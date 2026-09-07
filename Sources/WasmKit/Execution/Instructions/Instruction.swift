@@ -734,6 +734,234 @@ enum Instruction: Equatable {
     /// redoes the resolution from scratch so that the trap it raises is the
     /// one the spec asks for.
     case callIndirectSlow(Instruction.CallIndirectOperand)
+    /// Conditional pc-relative branch if `a == b` holds for `f32` operands
+    /// 
+    /// Fused form of a `f32` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `a == b` is
+    /// false when either operand is NaN.
+    case brIfF32Eq(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `a != b` holds for `f32` operands
+    /// 
+    /// Fused form of a `f32` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `a != b` is
+    /// true when either operand is NaN.
+    case brIfF32Ne(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `a < b` holds for `f32` operands
+    /// 
+    /// Fused form of a `f32` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `a < b` is
+    /// false when either operand is NaN.
+    case brIfF32Lt(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `a <= b` holds for `f32` operands
+    /// 
+    /// Fused form of a `f32` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `a <= b` is
+    /// false when either operand is NaN.
+    case brIfF32Le(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `!(a < b)` holds for `f32` operands
+    /// 
+    /// Fused form of a `f32` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `!(a < b)` is
+    /// true when either operand is NaN.
+    case brIfNotF32Lt(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `!(a <= b)` holds for `f32` operands
+    /// 
+    /// Fused form of a `f32` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `!(a <= b)` is
+    /// true when either operand is NaN.
+    case brIfNotF32Le(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `a == b` holds for `f64` operands
+    /// 
+    /// Fused form of a `f64` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `a == b` is
+    /// false when either operand is NaN.
+    case brIfF64Eq(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `a != b` holds for `f64` operands
+    /// 
+    /// Fused form of a `f64` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `a != b` is
+    /// true when either operand is NaN.
+    case brIfF64Ne(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `a < b` holds for `f64` operands
+    /// 
+    /// Fused form of a `f64` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `a < b` is
+    /// false when either operand is NaN.
+    case brIfF64Lt(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `a <= b` holds for `f64` operands
+    /// 
+    /// Fused form of a `f64` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `a <= b` is
+    /// false when either operand is NaN.
+    case brIfF64Le(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `!(a < b)` holds for `f64` operands
+    /// 
+    /// Fused form of a `f64` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `!(a < b)` is
+    /// true when either operand is NaN.
+    case brIfNotF64Lt(Instruction.BrIfCmpOperand)
+    /// Conditional pc-relative branch if `!(a <= b)` holds for `f64` operands
+    /// 
+    /// Fused form of a `f64` comparison followed by a conditional
+    /// branch. NaN falls on the side the polarity in the opcode name
+    /// says: an unordered comparison is false, so `!(a <= b)` is
+    /// true when either operand is NaN.
+    case brIfNotF64Le(Instruction.BrIfCmpOperand)
+    /// `result = (x add y) add z`, on `f32` operands
+    /// 
+    /// Superinstruction fusing `f32.add` with the
+    /// `f32.add` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f32AddAdd(Instruction.FloatBinBinOperand)
+    /// `result = (x add y) sub z`, on `f32` operands
+    /// 
+    /// Superinstruction fusing `f32.add` with the
+    /// `f32.sub` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f32AddSub(Instruction.FloatBinBinOperand)
+    /// `result = (x add y) mul z`, on `f32` operands
+    /// 
+    /// Superinstruction fusing `f32.add` with the
+    /// `f32.mul` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f32AddMul(Instruction.FloatBinBinOperand)
+    /// `result = (x sub y) add z`, on `f32` operands
+    /// 
+    /// Superinstruction fusing `f32.sub` with the
+    /// `f32.add` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f32SubAdd(Instruction.FloatBinBinOperand)
+    /// `result = (x sub y) sub z`, on `f32` operands
+    /// 
+    /// Superinstruction fusing `f32.sub` with the
+    /// `f32.sub` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f32SubSub(Instruction.FloatBinBinOperand)
+    /// `result = (x sub y) mul z`, on `f32` operands
+    /// 
+    /// Superinstruction fusing `f32.sub` with the
+    /// `f32.mul` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f32SubMul(Instruction.FloatBinBinOperand)
+    /// `result = (x mul y) add z`, on `f32` operands
+    /// 
+    /// Superinstruction fusing `f32.mul` with the
+    /// `f32.add` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f32MulAdd(Instruction.FloatBinBinOperand)
+    /// `result = (x mul y) sub z`, on `f32` operands
+    /// 
+    /// Superinstruction fusing `f32.mul` with the
+    /// `f32.sub` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f32MulSub(Instruction.FloatBinBinOperand)
+    /// `result = (x mul y) mul z`, on `f32` operands
+    /// 
+    /// Superinstruction fusing `f32.mul` with the
+    /// `f32.mul` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f32MulMul(Instruction.FloatBinBinOperand)
+    /// `result = (x add y) add z`, on `f64` operands
+    /// 
+    /// Superinstruction fusing `f64.add` with the
+    /// `f64.add` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f64AddAdd(Instruction.FloatBinBinOperand)
+    /// `result = (x add y) sub z`, on `f64` operands
+    /// 
+    /// Superinstruction fusing `f64.add` with the
+    /// `f64.sub` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f64AddSub(Instruction.FloatBinBinOperand)
+    /// `result = (x add y) mul z`, on `f64` operands
+    /// 
+    /// Superinstruction fusing `f64.add` with the
+    /// `f64.mul` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f64AddMul(Instruction.FloatBinBinOperand)
+    /// `result = (x sub y) add z`, on `f64` operands
+    /// 
+    /// Superinstruction fusing `f64.sub` with the
+    /// `f64.add` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f64SubAdd(Instruction.FloatBinBinOperand)
+    /// `result = (x sub y) sub z`, on `f64` operands
+    /// 
+    /// Superinstruction fusing `f64.sub` with the
+    /// `f64.sub` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f64SubSub(Instruction.FloatBinBinOperand)
+    /// `result = (x sub y) mul z`, on `f64` operands
+    /// 
+    /// Superinstruction fusing `f64.sub` with the
+    /// `f64.mul` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f64SubMul(Instruction.FloatBinBinOperand)
+    /// `result = (x mul y) add z`, on `f64` operands
+    /// 
+    /// Superinstruction fusing `f64.mul` with the
+    /// `f64.add` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f64MulAdd(Instruction.FloatBinBinOperand)
+    /// `result = (x mul y) sub z`, on `f64` operands
+    /// 
+    /// Superinstruction fusing `f64.mul` with the
+    /// `f64.sub` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f64MulSub(Instruction.FloatBinBinOperand)
+    /// `result = (x mul y) mul z`, on `f64` operands
+    /// 
+    /// Superinstruction fusing `f64.mul` with the
+    /// `f64.mul` that immediately consumes its result, keeping
+    /// the intermediate in a register instead of a frame slot. Each
+    /// operation rounds separately -- this is **not** a fused
+    /// multiply-add.
+    case f64MulMul(Instruction.FloatBinBinOperand)
 }
 
 extension Instruction {
@@ -1428,6 +1656,20 @@ extension Instruction {
             emitSlot { unsafeBitCast(($0.pointer, $0.value, $0.offset) as (VReg, VReg, UInt32), to: CodeSlot.self) }
         }
     }
+
+    struct FloatBinBinOperand: Equatable, InstructionImmediate {
+        var result: VReg
+        var x: VReg
+        var y: VReg
+        var z: VReg
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (result, x, y, z) = pc.read((VReg, VReg, VReg, VReg).self)
+            return Self(result: result, x: x, y: y, z: z)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.result, $0.x, $0.y, $0.z) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
+        }
+    }
 }
 
 extension Instruction {
@@ -1750,6 +1992,36 @@ extension Instruction {
         case .i64Store16Narrow(let immediate): return immediate
         case .i64Store32Narrow(let immediate): return immediate
         case .callIndirectSlow(let immediate): return immediate
+        case .brIfF32Eq(let immediate): return immediate
+        case .brIfF32Ne(let immediate): return immediate
+        case .brIfF32Lt(let immediate): return immediate
+        case .brIfF32Le(let immediate): return immediate
+        case .brIfNotF32Lt(let immediate): return immediate
+        case .brIfNotF32Le(let immediate): return immediate
+        case .brIfF64Eq(let immediate): return immediate
+        case .brIfF64Ne(let immediate): return immediate
+        case .brIfF64Lt(let immediate): return immediate
+        case .brIfF64Le(let immediate): return immediate
+        case .brIfNotF64Lt(let immediate): return immediate
+        case .brIfNotF64Le(let immediate): return immediate
+        case .f32AddAdd(let immediate): return immediate
+        case .f32AddSub(let immediate): return immediate
+        case .f32AddMul(let immediate): return immediate
+        case .f32SubAdd(let immediate): return immediate
+        case .f32SubSub(let immediate): return immediate
+        case .f32SubMul(let immediate): return immediate
+        case .f32MulAdd(let immediate): return immediate
+        case .f32MulSub(let immediate): return immediate
+        case .f32MulMul(let immediate): return immediate
+        case .f64AddAdd(let immediate): return immediate
+        case .f64AddSub(let immediate): return immediate
+        case .f64AddMul(let immediate): return immediate
+        case .f64SubAdd(let immediate): return immediate
+        case .f64SubSub(let immediate): return immediate
+        case .f64SubMul(let immediate): return immediate
+        case .f64MulAdd(let immediate): return immediate
+        case .f64MulSub(let immediate): return immediate
+        case .f64MulMul(let immediate): return immediate
         default: return nil
         }
     }
@@ -2076,6 +2348,36 @@ extension Instruction {
         case .i64Store16Narrow(let immediate): immediate.emit(to: emit)
         case .i64Store32Narrow(let immediate): immediate.emit(to: emit)
         case .callIndirectSlow(let immediate): immediate.emit(to: emit)
+        case .brIfF32Eq(let immediate): immediate.emit(to: emit)
+        case .brIfF32Ne(let immediate): immediate.emit(to: emit)
+        case .brIfF32Lt(let immediate): immediate.emit(to: emit)
+        case .brIfF32Le(let immediate): immediate.emit(to: emit)
+        case .brIfNotF32Lt(let immediate): immediate.emit(to: emit)
+        case .brIfNotF32Le(let immediate): immediate.emit(to: emit)
+        case .brIfF64Eq(let immediate): immediate.emit(to: emit)
+        case .brIfF64Ne(let immediate): immediate.emit(to: emit)
+        case .brIfF64Lt(let immediate): immediate.emit(to: emit)
+        case .brIfF64Le(let immediate): immediate.emit(to: emit)
+        case .brIfNotF64Lt(let immediate): immediate.emit(to: emit)
+        case .brIfNotF64Le(let immediate): immediate.emit(to: emit)
+        case .f32AddAdd(let immediate): immediate.emit(to: emit)
+        case .f32AddSub(let immediate): immediate.emit(to: emit)
+        case .f32AddMul(let immediate): immediate.emit(to: emit)
+        case .f32SubAdd(let immediate): immediate.emit(to: emit)
+        case .f32SubSub(let immediate): immediate.emit(to: emit)
+        case .f32SubMul(let immediate): immediate.emit(to: emit)
+        case .f32MulAdd(let immediate): immediate.emit(to: emit)
+        case .f32MulSub(let immediate): immediate.emit(to: emit)
+        case .f32MulMul(let immediate): immediate.emit(to: emit)
+        case .f64AddAdd(let immediate): immediate.emit(to: emit)
+        case .f64AddSub(let immediate): immediate.emit(to: emit)
+        case .f64AddMul(let immediate): immediate.emit(to: emit)
+        case .f64SubAdd(let immediate): immediate.emit(to: emit)
+        case .f64SubSub(let immediate): immediate.emit(to: emit)
+        case .f64SubMul(let immediate): immediate.emit(to: emit)
+        case .f64MulAdd(let immediate): immediate.emit(to: emit)
+        case .f64MulSub(let immediate): immediate.emit(to: emit)
+        case .f64MulMul(let immediate): immediate.emit(to: emit)
         default: return
         }
     }
@@ -2411,6 +2713,36 @@ extension Instruction {
         case .i64Store16Narrow: return 322
         case .i64Store32Narrow: return 323
         case .callIndirectSlow: return 324
+        case .brIfF32Eq: return 325
+        case .brIfF32Ne: return 326
+        case .brIfF32Lt: return 327
+        case .brIfF32Le: return 328
+        case .brIfNotF32Lt: return 329
+        case .brIfNotF32Le: return 330
+        case .brIfF64Eq: return 331
+        case .brIfF64Ne: return 332
+        case .brIfF64Lt: return 333
+        case .brIfF64Le: return 334
+        case .brIfNotF64Lt: return 335
+        case .brIfNotF64Le: return 336
+        case .f32AddAdd: return 337
+        case .f32AddSub: return 338
+        case .f32AddMul: return 339
+        case .f32SubAdd: return 340
+        case .f32SubSub: return 341
+        case .f32SubMul: return 342
+        case .f32MulAdd: return 343
+        case .f32MulSub: return 344
+        case .f32MulMul: return 345
+        case .f64AddAdd: return 346
+        case .f64AddSub: return 347
+        case .f64AddMul: return 348
+        case .f64SubAdd: return 349
+        case .f64SubSub: return 350
+        case .f64SubMul: return 351
+        case .f64MulAdd: return 352
+        case .f64MulSub: return 353
+        case .f64MulMul: return 354
         }
     }
 }
@@ -2747,6 +3079,36 @@ extension Instruction {
         case 322: return .i64Store16Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
         case 323: return .i64Store32Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
         case 324: return .callIndirectSlow(Instruction.CallIndirectOperand.load(from: &pc))
+        case 325: return .brIfF32Eq(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 326: return .brIfF32Ne(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 327: return .brIfF32Lt(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 328: return .brIfF32Le(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 329: return .brIfNotF32Lt(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 330: return .brIfNotF32Le(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 331: return .brIfF64Eq(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 332: return .brIfF64Ne(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 333: return .brIfF64Lt(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 334: return .brIfF64Le(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 335: return .brIfNotF64Lt(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 336: return .brIfNotF64Le(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 337: return .f32AddAdd(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 338: return .f32AddSub(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 339: return .f32AddMul(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 340: return .f32SubAdd(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 341: return .f32SubSub(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 342: return .f32SubMul(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 343: return .f32MulAdd(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 344: return .f32MulSub(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 345: return .f32MulMul(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 346: return .f64AddAdd(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 347: return .f64AddSub(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 348: return .f64AddMul(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 349: return .f64SubAdd(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 350: return .f64SubSub(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 351: return .f64SubMul(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 352: return .f64MulAdd(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 353: return .f64MulSub(Instruction.FloatBinBinOperand.load(from: &pc))
+        case 354: return .f64MulMul(Instruction.FloatBinBinOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -3086,6 +3448,36 @@ extension Instruction {
         case 322: return "i64Store16Narrow"
         case 323: return "i64Store32Narrow"
         case 324: return "callIndirectSlow"
+        case 325: return "brIfF32Eq"
+        case 326: return "brIfF32Ne"
+        case 327: return "brIfF32Lt"
+        case 328: return "brIfF32Le"
+        case 329: return "brIfNotF32Lt"
+        case 330: return "brIfNotF32Le"
+        case 331: return "brIfF64Eq"
+        case 332: return "brIfF64Ne"
+        case 333: return "brIfF64Lt"
+        case 334: return "brIfF64Le"
+        case 335: return "brIfNotF64Lt"
+        case 336: return "brIfNotF64Le"
+        case 337: return "f32AddAdd"
+        case 338: return "f32AddSub"
+        case 339: return "f32AddMul"
+        case 340: return "f32SubAdd"
+        case 341: return "f32SubSub"
+        case 342: return "f32SubMul"
+        case 343: return "f32MulAdd"
+        case 344: return "f32MulSub"
+        case 345: return "f32MulMul"
+        case 346: return "f64AddAdd"
+        case 347: return "f64AddSub"
+        case 348: return "f64AddMul"
+        case 349: return "f64SubAdd"
+        case 350: return "f64SubSub"
+        case 351: return "f64SubMul"
+        case 352: return "f64MulAdd"
+        case 353: return "f64MulSub"
+        case 354: return "f64MulMul"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }
@@ -3141,6 +3533,18 @@ protocol NextInstructionPredictor: ~Copyable {
     mutating func predictNext_brIfI64Eqz(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfI64Nez(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_callIndirectSlow(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF32Eq(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF32Ne(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF32Lt(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF32Le(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotF32Lt(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotF32Le(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64Eq(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64Ne(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64Lt(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64Le(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotF64Lt(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotF64Le(operandPc: Pc, sp: Sp) -> [Pc]
 }
 
 extension Instruction {
@@ -3192,6 +3596,18 @@ extension Instruction {
         case 297: return predictor.predictNext_brIfI64Eqz(operandPc: operandPc, sp: sp)
         case 298: return predictor.predictNext_brIfI64Nez(operandPc: operandPc, sp: sp)
         case 324: return predictor.predictNext_callIndirectSlow(operandPc: operandPc, sp: sp)
+        case 325: return predictor.predictNext_brIfF32Eq(operandPc: operandPc, sp: sp)
+        case 326: return predictor.predictNext_brIfF32Ne(operandPc: operandPc, sp: sp)
+        case 327: return predictor.predictNext_brIfF32Lt(operandPc: operandPc, sp: sp)
+        case 328: return predictor.predictNext_brIfF32Le(operandPc: operandPc, sp: sp)
+        case 329: return predictor.predictNext_brIfNotF32Lt(operandPc: operandPc, sp: sp)
+        case 330: return predictor.predictNext_brIfNotF32Le(operandPc: operandPc, sp: sp)
+        case 331: return predictor.predictNext_brIfF64Eq(operandPc: operandPc, sp: sp)
+        case 332: return predictor.predictNext_brIfF64Ne(operandPc: operandPc, sp: sp)
+        case 333: return predictor.predictNext_brIfF64Lt(operandPc: operandPc, sp: sp)
+        case 334: return predictor.predictNext_brIfF64Le(operandPc: operandPc, sp: sp)
+        case 335: return predictor.predictNext_brIfNotF64Lt(operandPc: operandPc, sp: sp)
+        case 336: return predictor.predictNext_brIfNotF64Le(operandPc: operandPc, sp: sp)
         default: return nil
         }
     }
@@ -3366,6 +3782,54 @@ extension Instruction {
             }
             do {
                 let inst = Instruction.callIndirectSlow(.init(rawTable: UInt64(0), rawCallerInstance: UInt64(0), rawType: UInt32(0), index: VReg.zero, spAddend: VReg.zero, rawSlowHandler: UInt64(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF32Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF32Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF32Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF32Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotF32Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotF32Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotF64Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotF64Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
         return map

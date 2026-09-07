@@ -286,68 +286,218 @@ struct FusedCompareBranchTests {
         }
     }
 
-    /// Float comparisons are never fused: NaN makes both a comparison and its
-    /// complement false, so `br_if_not` cannot be expressed as a flipped compare.
-    @Test
-    func floatCompareIsNotFused() throws {
-        let wat = """
-            (module
-                (func (export "brif32") (param $a f32) (param $b f32) (result i32)
-                    (block
-                        (br_if 0 (f32.lt (local.get $a) (local.get $b)))
-                        (return (i32.const 0))
-                    )
-                    (i32.const 1)
+    // MARK: - Fused float comparisons
+
+    /// The float comparison operators, with the opcode each (operator, branch
+    /// polarity) pair must fuse to.
+    ///
+    /// There is deliberately no `complement` here: NaN makes both `a < b` and
+    /// `a >= b` false, so the `br_if_not` form of a float comparison is a
+    /// *different opcode*, not a flipped operator. `gt`/`ge` fuse to `lt`/`le`
+    /// with the operands swapped, and `eq`/`ne` are each other's exact
+    /// complement even under NaN.
+    enum FCmpOp: String, CaseIterable {
+        case eq, ne, lt, gt, le, ge
+
+        /// Disassembler spelling of the opcode `br_if <cmp>` must fuse to.
+        func brIfOpcode(_ type: String) -> String {
+            switch self {
+            case .eq: return "br_if.\(type).eq"
+            case .ne: return "br_if.\(type).ne"
+            case .lt, .gt: return "br_if.\(type).lt"
+            case .le, .ge: return "br_if.\(type).le"
+            }
+        }
+        /// The same for `if` / a landing-pad `br_if`, which branch on the
+        /// *false* side.
+        func ifOpcode(_ type: String) -> String {
+            switch self {
+            case .eq: return "br_if.\(type).ne"
+            case .ne: return "br_if.\(type).eq"
+            case .lt, .gt: return "br_if.not.\(type).lt"
+            case .le, .ge: return "br_if.not.\(type).le"
+            }
+        }
+        /// How the standalone (unfused) comparison prints, e.g. `f64Gt(`.
+        func standaloneInstruction(_ type: String) -> String {
+            "\(type)\(rawValue.prefix(1).uppercased())\(rawValue.dropFirst())("
+        }
+
+        func holds<T: BinaryFloatingPoint>(_ a: T, _ b: T) -> Bool {
+            switch self {
+            case .eq: return a == b
+            case .ne: return a != b
+            case .lt: return a < b
+            case .gt: return a > b
+            case .le: return a <= b
+            case .ge: return a >= b
+            }
+        }
+    }
+
+    /// NaN in either or both operands, both signed zeroes, both infinities,
+    /// the smallest denormals and a couple of ordinary values.
+    static let f32Values: [Float32] = [
+        .nan, -Float32.nan, 0, -0.0, 1, -1, .infinity, -.infinity,
+        Float32(bitPattern: 1),  // smallest positive denormal
+        -Float32(bitPattern: 1),
+        .greatestFiniteMagnitude,
+    ]
+    static let f64Values: [Float64] = [
+        .nan, -Float64.nan, 0, -0.0, 1, -1, .infinity, -.infinity,
+        Float64(bitPattern: 1),  // smallest positive denormal
+        -Float64(bitPattern: 1),
+        .greatestFiniteMagnitude,
+    ]
+
+    /// The same three fusion sites as ``cmpModule``, plus the `i32.eqz` chain
+    /// LLVM emits for a `while` whose exit test is a float comparison
+    /// (mandelbrot's second unrolled escape check is exactly this shape).
+    static func fcmpModule(_ type: String, _ op: FCmpOp) -> String {
+        """
+        (module
+            (func (export "brif") (param $a \(type)) (param $b \(type)) (result i32)
+                (block
+                    (br_if 0 (\(type).\(op.rawValue) (local.get $a) (local.get $b)))
+                    (return (i32.const 0))
                 )
-                (func (export "if32") (param $a f32) (param $b f32) (result i32)
-                    (if (f32.lt (local.get $a) (local.get $b)) (then (return (i32.const 1))))
-                    (i32.const 0)
+                (i32.const 1)
+            )
+            (func (export "iff") (param $a \(type)) (param $b \(type)) (result i32)
+                (if (\(type).\(op.rawValue) (local.get $a) (local.get $b))
+                    (then (return (i32.const 1)))
                 )
-                (func (export "brif64") (param $a f64) (param $b f64) (result i32)
-                    (block
-                        (br_if 0 (f64.ge (local.get $a) (local.get $b)))
-                        (return (i32.const 0))
-                    )
-                    (i32.const 1)
-                )
-                (func (export "if64") (param $a f64) (param $b f64) (result i32)
-                    (if (f64.ge (local.get $a) (local.get $b)) (then (return (i32.const 1))))
+                (i32.const 0)
+            )
+            (func (export "brifcopy") (param $a \(type)) (param $b \(type)) (result i32)
+                (block (result i32)
+                    (i32.add (i32.const 1) (i32.const 0))
+                    (br_if 0 (\(type).\(op.rawValue) (local.get $a) (local.get $b)))
+                    (drop)
                     (i32.const 0)
                 )
             )
-            """
+            ;; `<cmp>; i32.eqz; if`: the pair is one condition with the polarity
+            ;; flipped, so both instructions must disappear.
+            (func (export "eqzif") (param $a \(type)) (param $b \(type)) (result i32)
+                (if (i32.eqz (\(type).\(op.rawValue) (local.get $a) (local.get $b)))
+                    (then (return (i32.const 1)))
+                )
+                (i32.const 0)
+            )
+        )
+        """
+    }
 
+    /// Every fused float branch, in both polarities, against the meaning of the
+    /// comparison it replaces: NaN in the left operand, the right operand and
+    /// both; signed zeroes; infinities; denormals.
+    private static func checkFloatFusion(
+        _ type: String, _ op: FCmpOp,
+        _ values: [some BinaryFloatingPoint], _ makeValue: (Double) -> Value
+    ) throws {
+        let wat = fcmpModule(type, op)
+        let text = try dump(wat)
+        #expect(text.contains(op.brIfOpcode(type) + " "), "not fused for br_if: \(text)")
+        #expect(text.contains(op.ifOpcode(type) + " "), "not fused for if: \(text)")
+        #expect(!text.contains(op.standaloneInstruction(type)), "comparison survived: \(text)")
+        #expect(!text.contains("i32Eqz("), "i32.eqz survived: \(text)")
+
+        try withInstances(wat) { instance in
+            let brif = try #require(instance.exports[function: "brif"])
+            let iff = try #require(instance.exports[function: "iff"])
+            let brifcopy = try #require(instance.exports[function: "brifcopy"])
+            let eqzif = try #require(instance.exports[function: "eqzif"])
+            for a in values {
+                for b in values {
+                    let held = op.holds(a, b)
+                    let args: [Value] = [makeValue(Double(a)), makeValue(Double(b))]
+                    let label = "\(type).\(op.rawValue) \(a), \(b)"
+                    #expect(try brif(args) == [.i32(held ? 1 : 0)], "br_if \(label)")
+                    #expect(try iff(args) == [.i32(held ? 1 : 0)], "if \(label)")
+                    #expect(try brifcopy(args) == [.i32(held ? 1 : 0)], "br_if(copy) \(label)")
+                    #expect(try eqzif(args) == [.i32(held ? 0 : 1)], "eqz+if \(label)")
+                }
+            }
+        }
+    }
+
+    @Test(arguments: FCmpOp.allCases)
+    func fuseF32(_ op: FCmpOp) throws {
+        // `Double(_: Float32)` is exact and NaN-preserving for the sign bit,
+        // which is all these values need.
+        try Self.checkFloatFusion("f32", op, Self.f32Values) { .f32(Float32($0).bitPattern) }
+    }
+
+    @Test(arguments: FCmpOp.allCases)
+    func fuseF64(_ op: FCmpOp) throws {
+        try Self.checkFloatFusion("f64", op, Self.f64Values) { .f64($0.bitPattern) }
+    }
+
+    /// `gt`/`ge` really do swap the operands rather than merely being
+    /// relabelled: the dump must name the registers in the other order.
+    @Test
+    func floatGtFusesToLtWithSwappedOperands() throws {
+        let text = try Self.dump(
+            """
+            (module
+                (func (export "f") (param $a f64) (param $b f64) (result i32)
+                    (block
+                        (br_if 0 (f64.gt (local.get $a) (local.get $b)))
+                        (return (i32.const 0))
+                    )
+                    (i32.const 1)
+                )
+            )
+            """)
+        // $a is reg:-5 (the result slot doubles as param 0), $b is reg:-4.
+        #expect(text.contains("br_if.f64.lt reg:-4, reg:-5,"), "operands not swapped: \(text)")
+    }
+
+    /// `<cmp>; i32.eqz; br_if` folds both instructions into one fused branch of
+    /// the opposite polarity, for integers as well as floats.
+    @Test
+    func integerCompareThroughEqzFusesWithFlippedPolarity() throws {
+        let wat = """
+            (module
+                (func (export "f") (param $a i32) (param $b i32) (result i32)
+                    (block
+                        (br_if 0 (i32.eqz (i32.lt_u (local.get $a) (local.get $b))))
+                        (return (i32.const 0))
+                    )
+                    (i32.const 1)
+                )
+            )
+            """
         let text = try Self.dump(wat)
-        #expect(text.contains("f32Lt("), "f32 comparison disappeared: \(text)")
-        #expect(text.contains("f64Ge("), "f64 comparison disappeared: \(text)")
-        #expect(!text.contains("br_if.f"), "float compare was fused: \(text)")
+        #expect(text.contains("br_if.i32.ge_u "), "not fused: \(text)")
+        #expect(!text.contains("i32Eqz("), "i32.eqz survived: \(text)")
+        #expect(!text.contains("= i32.lt_u "), "comparison survived: \(text)")
 
         try Self.withInstances(wat) { instance in
-            let brif32 = try #require(instance.exports[function: "brif32"])
-            let if32 = try #require(instance.exports[function: "if32"])
-            let brif64 = try #require(instance.exports[function: "brif64"])
-            let if64 = try #require(instance.exports[function: "if64"])
+            let f = try #require(instance.exports[function: "f"])
+            #expect(try f([.i32(1), .i32(2)]) == [.i32(0)])
+            #expect(try f([.i32(2), .i32(1)]) == [.i32(1)])
+            #expect(try f([.i32(2), .i32(2)]) == [.i32(1)])
+        }
+    }
 
-            let nan32 = Float32.nan
-            // Every comparison with NaN is false, in both branch polarities.
-            for other in [Float32(0), 1, -1, .infinity, -.infinity, nan32] {
-                #expect(try brif32([.f32(nan32.bitPattern), .f32(other.bitPattern)]) == [.i32(0)])
-                #expect(try if32([.f32(nan32.bitPattern), .f32(other.bitPattern)]) == [.i32(0)])
-                #expect(try brif32([.f32(other.bitPattern), .f32(nan32.bitPattern)]) == [.i32(0)])
-                #expect(try if32([.f32(other.bitPattern), .f32(nan32.bitPattern)]) == [.i32(0)])
-            }
-            #expect(try brif32([.f32(Float32(1).bitPattern), .f32(Float32(2).bitPattern)]) == [.i32(1)])
-            #expect(try if32([.f32(Float32(1).bitPattern), .f32(Float32(2).bitPattern)]) == [.i32(1)])
-
-            let nan64 = Float64.nan
-            for other in [Float64(0), 1, -1, .infinity, -.infinity, nan64] {
-                #expect(try brif64([.f64(nan64.bitPattern), .f64(other.bitPattern)]) == [.i32(0)])
-                #expect(try if64([.f64(nan64.bitPattern), .f64(other.bitPattern)]) == [.i32(0)])
-                #expect(try brif64([.f64(other.bitPattern), .f64(nan64.bitPattern)]) == [.i32(0)])
-                #expect(try if64([.f64(other.bitPattern), .f64(nan64.bitPattern)]) == [.i32(0)])
-            }
-            #expect(try brif64([.f64(Float64(2).bitPattern), .f64(Float64(1).bitPattern)]) == [.i32(1)])
-            #expect(try if64([.f64(Float64(2).bitPattern), .f64(Float64(1).bitPattern)]) == [.i32(1)])
+    /// An `i32.eqz` whose result is *not* consumed by a branch must still
+    /// materialize the boolean.
+    @Test
+    func eqzOfComparisonWithoutABranchStillProducesAValue() throws {
+        let wat = """
+            (module
+                (func (export "f") (param $a f64) (param $b f64) (result i32)
+                    (i32.eqz (f64.lt (local.get $a) (local.get $b)))
+                )
+            )
+            """
+        try Self.withInstances(wat) { instance in
+            let f = try #require(instance.exports[function: "f"])
+            #expect(try f([.f64(Float64(1).bitPattern), .f64(Float64(2).bitPattern)]) == [.i32(0)])
+            #expect(try f([.f64(Float64(2).bitPattern), .f64(Float64(1).bitPattern)]) == [.i32(1)])
+            #expect(try f([.f64(Float64.nan.bitPattern), .f64(Float64(1).bitPattern)]) == [.i32(1)])
         }
     }
 
