@@ -947,6 +947,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// Set when the emission is a `copyStack`, for the inverse-copy
             /// peephole in ``Translator/emitCopyStack(from:to:)``.
             let copy: (source: VReg, dest: VReg)?
+            /// Set when the emission is a `global.set`, for the redundant
+            /// `global.get` elision in
+            /// ``InstructionTranslator/visitGlobalGet(globalIndex:)``.
+            ///
+            /// `source` is where the stored value came from *before*
+            /// `ensureOnVReg` flattened it, so a following `global.get` can
+            /// re-push it as the same kind of value-stack entry the
+            /// `global.set` consumed. `valueHeight`/`slotHeight` are the value
+            /// stack's heights right after the operand was popped; a following
+            /// `global.get` only reuses the source when the stack is back
+            /// exactly there, which is what makes the re-push land on the very
+            /// slot the operand occupied.
+            let globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)?
             /// Set when the emission is a float `add`/`sub`/`mul` whose result
             /// can be folded into a following float operation. See
             /// ``FloatBinaryEmission``.
@@ -1162,6 +1175,26 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return copy
         }
 
+        /// The last emission when it is a `global.set` whose stored value a
+        /// `global.get` emitted right here would reload.
+        ///
+        /// `nil` under the same two conditions as ``lastCopy``:
+        /// - something has been emitted since. That covers every way the global
+        ///   could have been written in between -- another `global.set`, a
+        ///   `call`/`call_indirect`/`return_call` (an imported function may
+        ///   write any exported global), a branch (`emitWithLabel` appends
+        ///   slots without recording a last emission, so `end != insertingPC`),
+        ///   or a trap-taking instruction;
+        /// - a label is pinned at the current insertion point: control could
+        ///   then arrive here without having executed the store, and the global
+        ///   would hold whatever the other path left in it.
+        fileprivate var lastGlobalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? {
+            guard let lastEmission, let globalSet = lastEmission.globalSet else { return nil }
+            guard lastEmission.end.offsetFromHead == insertingPC.offsetFromHead else { return nil }
+            guard highestPinnedLabelOffset < insertingPC.offsetFromHead else { return nil }
+            return globalSet
+        }
+
         private mutating func emitSlot(_ codeSlot: CodeSlot) {
             trace("emitSlot[\(instructions.count)]: 0x\(String(codeSlot, radix: 16))")
             self.instructions.append(codeSlot)
@@ -1186,7 +1219,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             result: VReg? = nil,
             fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
             copy: (source: VReg, dest: VReg)? = nil,
-            floatBinary: (type: ValueType, op: FloatBinOp, lhs: VReg, rhs: VReg)? = nil
+            floatBinary: (type: ValueType, op: FloatBinOp, lhs: VReg, rhs: VReg)? = nil,
+            globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil
         ) {
             let position = insertingPC
             trace("emitInstruction: \(instruction)")
@@ -1198,7 +1232,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 position: position, end: insertingPC,
                 resultRelink: resultRelink, result: result,
                 fusable: fusable.map { ($0.condition, $0.result, $0.start ?? position) },
-                copy: copy, floatBinary: floatBinary
+                copy: copy, globalSet: globalSet, floatBinary: floatBinary
             )
         }
 
@@ -1545,12 +1579,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         resultRelink: ISeqBuilder.ResultRelink? = nil,
         result: VReg? = nil,
         fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
-        floatBinary: (type: ValueType, op: FloatBinOp, lhs: VReg, rhs: VReg)? = nil
+        floatBinary: (type: ValueType, op: FloatBinOp, lhs: VReg, rhs: VReg)? = nil,
+        globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil
     ) {
         let oldPC = iseqBuilder.insertingPC
         iseqBuilder.emit(
             instruction, resultRelink: resultRelink, result: result, fusable: fusable,
-            floatBinary: floatBinary)
+            floatBinary: floatBinary, globalSet: globalSet)
         self.updateInstructionMapping(from: oldPC)
     }
 
@@ -2964,6 +2999,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
     mutating func visitGlobalGet(globalIndex: UInt32) throws(WasmKitError) -> Output {
         let type = try module.globalType(globalIndex)
+        if try reuseValueStoredByPrecedingGlobalSet(globalIndex: globalIndex, type: type) {
+            return
+        }
         let result = valueStack.push(type)
         guard let global = module.resolveGlobal(globalIndex) else {
             // Skip actual code emission if validation-only mode
@@ -2974,16 +3012,89 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // of testing the value's tag on every access.
         emit(type == .v128 ? .globalGetV128(operand) : .globalGet(operand))
     }
+
+    /// Issue 024: elide a `global.get g` that reloads exactly what the
+    /// immediately preceding `global.set g` stored.
+    ///
+    /// The load is redundant by construction of the store that just ran, so
+    /// instead of emitting a `globalGet` the value the `global.set` consumed is
+    /// pushed back onto the value stack, as the very same kind of entry:
+    ///
+    /// - a **local** is re-pushed with ``ValueStack/pushLocal(_:locals:)``, i.e.
+    ///   exactly what `local.get` produces. A later write to that local before
+    ///   the value is consumed is materialized by `preserveLocalsOnStack`,
+    ///   unchanged;
+    /// - a **constant** is re-pushed as a constant-slot reference, as
+    ///   `visitConst` would;
+    /// - a **temporary** was popped by the `global.set`, which lowered the
+    ///   stack's slot height back to that temporary's own slot. Requiring the
+    ///   value stack to still be at exactly that height means the push below
+    ///   allocates the identical slot, so the value is already there and
+    ///   nothing has to be re-materialized. The same requirement rules out any
+    ///   instruction in between having pushed (and so overwritten) that slot.
+    ///
+    /// ``ISeqBuilder/lastGlobalSet`` supplies the rest of the preconditions:
+    /// the `global.set` must still be the last thing in the instruction buffer
+    /// (nothing emitted since -- no other `global.set`, no call whose imported
+    /// callee could write the global, no branch), and no label may be pinned at
+    /// the insertion point (control must be unable to reach the `global.get`
+    /// without having executed the store).
+    ///
+    /// The store itself is kept, so a later trap and any host observation of
+    /// the global still see the written value.
+    ///
+    /// - Returns: whether the `global.get` was elided.
+    private mutating func reuseValueStoredByPrecedingGlobalSet(
+        globalIndex: UInt32, type: ValueType
+    ) throws(WasmKitError) -> Bool {
+        guard let pending = iseqBuilder.lastGlobalSet, pending.globalIndex == globalIndex else {
+            return false
+        }
+        guard pending.valueHeight == valueStack.valueHeight,
+            pending.slotHeight == valueStack.slotHeight
+        else { return false }
+
+        switch pending.source {
+        case .local(let localIndex):
+            try valueStack.pushLocal(localIndex, locals: &locals)
+        case .const(let index, let constType):
+            valueStack.pushConst(index, type: constType)
+        case .vreg(let register):
+            let result = valueStack.push(type)
+            // The stack was popped back to this temporary's own slot by the
+            // `global.set` and has not moved since, so the push must hand back
+            // the very same slot -- including for `v128`, whose two slots are
+            // allocated from the same base.
+            assert(result == register, "global.get reuse landed on \(result) instead of \(register)")
+        }
+        // The `global.set` is no longer the last emission for peephole
+        // purposes: the value it stored now lives on the value stack, and a
+        // second `global.get` of the same global would have to alias the same
+        // slot, which the value stack cannot express.
+        iseqBuilder.resetLastEmission()
+        return true
+    }
+
     mutating func visitGlobalSet(globalIndex: UInt32) throws(WasmKitError) -> Output {
         let type = try module.globalType(globalIndex)
-        guard let value = try popVRegOperand(type) else { return }
+        guard let source = try popOperand(type) else { return }
+        // Heights *after* the pop: see `LastEmission.globalSet`.
+        let valueHeight = valueStack.valueHeight
+        let slotHeight = valueStack.slotHeight
+        let value = ensureOnVReg(source)
         guard let global = module.resolveGlobal(globalIndex) else {
             // Skip actual code emission if validation-only mode
             return
         }
         try validator.validateGlobalSet(global.globalType)
         let operand = Instruction.GlobalAndVRegOperand(reg: LLVReg(value), global: global)
-        emit(type == .v128 ? .globalSetV128(operand) : .globalSet(operand))
+        emit(
+            type == .v128 ? .globalSetV128(operand) : .globalSet(operand),
+            globalSet: (
+                globalIndex: globalIndex, source: source,
+                valueHeight: valueHeight, slotHeight: slotHeight
+            )
+        )
     }
 
     private mutating func pushEmit(
