@@ -85,11 +85,20 @@ typedef SWIFT_CC(swiftasync) void (* WASMKIT_NONNULL wasmkit_tc_exec)(
 /// with the ClangImporter that ignores the explicitly specified calling
 /// convention and it leads to a miscompilation of the tail call.
 /// See https://github.com/swiftlang/swift/issues/69264
-static inline void wasmkit_tc_start(
+///
+/// NOTE: It must also be an *out-of-line* function compiled by Clang (defined
+/// in _CWasmKit.c) rather than a `static inline` one pulled into the Swift
+/// module. `swiftasynccall` lowers to LLVM's `swifttailcc`, whose register mask
+/// on AArch64 does *not* preserve x20/x22 (`CSR_..._AAPCS_SwiftTail` subtracts
+/// them). When Swift emits the indirect call itself the convention is lost, so
+/// the call gets the ordinary AAPCS mask and the Swift caller happily keeps
+/// live values in x20/x22 across it -- values the handlers then clobber
+/// (`wasmkit_tc_internalCall` uses x22 as a scratch register). Compiling the
+/// trampoline with Clang gives the call site the correct mask, so the compiler
+/// spills whatever it needs around it.
+void wasmkit_tc_start(
     wasmkit_tc_exec exec, Sp sp, Pc pc, Md md, Ms ms, void *WASMKIT_NULLABLE state
-) {
-  exec(sp, pc, md, ms, state);
-}
+);
 #endif
 
 int wasmkit_address_sanitizer_enabled(void);
