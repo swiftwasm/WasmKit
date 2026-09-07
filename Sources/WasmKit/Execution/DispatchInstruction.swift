@@ -21,7 +21,7 @@ extension Execution {
         case 5: return try self.execute_call(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 6: return try self.execute_compilingCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 7: return try self.execute_internalCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 8: return try self.execute_callIndirect(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 8: return self.execute_callIndirect(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 9: return try self.execute_resizeFrameHeader(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 10: return try self.execute_returnCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 11: return try self.execute_returnCallIndirect(sp: &sp, pc: &pc, md: &md, ms: &ms)
@@ -387,6 +387,7 @@ extension Execution {
         case 322: return try self.executeToken_i32Store16Narrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // i64Store32Narrow shares i32StoreNarrow's handler body; see Instruction.handlerIdentity
         case 323: return try self.executeToken_i32StoreNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 324: return try self.execute_callIndirectSlow(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -1331,10 +1332,10 @@ extension Execution {
         return next
     }
     @_silgen_name("wasmkit_execute_callIndirect") @inline(__always)
-    mutating func execute_callIndirect(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+    mutating func execute_callIndirect(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.CallIndirectOperand.load(from: &pc.pointee)
         let next: CodeSlot
-        (pc.pointee, next) = try self.callIndirect(sp: &sp.pointee, pc: pc.pointee, md: &md.pointee, ms: &ms.pointee, immediate: immediate)
+        (pc.pointee, next) = self.callIndirect(sp: &sp.pointee, pc: pc.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_resizeFrameHeader") @inline(__always)
@@ -3811,6 +3812,13 @@ extension Execution {
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_callIndirectSlow") @inline(__always)
+    mutating func execute_callIndirectSlow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.CallIndirectOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = try self.callIndirectSlow(sp: &sp.pointee, pc: pc.pointee, md: &md.pointee, ms: &ms.pointee, immediate: immediate)
         return next
     }
 }

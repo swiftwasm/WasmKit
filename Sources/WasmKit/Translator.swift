@@ -1247,6 +1247,18 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             )
         )
     }
+
+    /// The head slot of the `callIndirectSlow` handler, baked into every
+    /// `call_indirect` immediate for the same reason `returnOperand` exists: the
+    /// fast handler must be able to hand off with one load and no call.
+    private var callIndirectSlowHandler: CodeSlot {
+        Instruction.callIndirectSlow(
+            Instruction.CallIndirectOperand(
+                rawTable: 0, rawCallerInstance: 0, rawType: 0,
+                index: 0, spAddend: 0, rawSlowHandler: 0
+            )
+        ).headSlot(threadingModel: engineConfiguration.threadingModel)
+    }
     let validator: InstructionValidator
 
     // Wasm debugging support.
@@ -2341,11 +2353,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         guard let spAddend = try visitCallLike(calleeType: calleeType) else { return }
         guard let address = address else { return }
         let internType = funcTypeInterner.intern(calleeType)
+        // The table handle and the caller's instance are fixed for the lifetime of
+        // this function, so bake both into the immediate rather than chasing
+        // `sp[-3] -> function entity -> instance -> tables[i]` on every call.
+        let table = try module.tables[validating: Int(tableIndex)]
         let operand = Instruction.CallIndirectOperand(
-            tableIndex: tableIndex,
+            table: table,
+            callerInstance: module,
             type: internType,
             index: address,
-            spAddend: spAddend
+            spAddend: spAddend,
+            slowHandler: callIndirectSlowHandler
         )
         emit(.callIndirect(operand))
     }
@@ -2422,8 +2440,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             stackTopHeightToCopy: stackTopHeightToCopy
         )
 
+        let table = try module.tables[validating: Int(tableIndex)]
         let operand = Instruction.ReturnCallIndirectOperand(
-            tableIndex: tableIndex,
+            table: table,
+            callerInstance: module,
             type: internType,
             index: address
         )

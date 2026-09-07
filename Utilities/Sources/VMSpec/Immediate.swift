@@ -199,6 +199,25 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "rawGlobal", type: .UInt64)
     }
 
+    /// The immediate shared by `callIndirect` and `callIndirectSlow`.
+    ///
+    /// `rawTable` and `rawCallerInstance` are baked by the translator: both are
+    /// fixed for the lifetime of the function being translated (a function
+    /// belongs to exactly one instance, and an instance's table list is fixed at
+    /// instantiation), so neither handler chases the instance to find them.
+    ///
+    /// `rawSlowHandler` is `callIndirectSlow`'s head slot, the same trick
+    /// `ReturnOperand` uses: `callIndirect` hands anything but the fast case off
+    /// by returning it, which keeps every call out of the fast handler.
+    static let callIndirectOperand = Self(name: "CallIndirectOperand") {
+        $0.field(name: "rawTable", type: .UInt64)
+        $0.field(name: "rawCallerInstance", type: .UInt64)
+        $0.field(name: "rawType", type: .UInt32)
+        $0.field(name: "index", type: .VReg)
+        $0.field(name: "spAddend", type: .VReg)
+        $0.field(name: "rawSlowHandler", type: .UInt64)
+    }
+
     /// The immediate of `_return`: the head slot of the `returnCrossInstance`
     /// handler, so that `_return` can hand a cross-instance return off without
     /// reading the engine configuration (which would mean a call, and a call
