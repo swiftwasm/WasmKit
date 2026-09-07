@@ -350,41 +350,43 @@ extension Execution {
         case 294: return self.execute_brIfI64GeS(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 295: return self.execute_brIfI64GeU(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 296: return self.execute_returnCrossInstance(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 297: return try self.execute_memoryOutOfBoundsTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 298: return try self.execute_unalignedAtomicTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 299: return try self.executeToken_i32LoadNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 300: return try self.executeToken_i64LoadNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        // f32LoadNarrow shares i32LoadNarrow's handler body; see Instruction.handlerIdentity
+        case 297: return self.execute_brIfI64Eqz(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 298: return self.execute_brIfI64Nez(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 299: return try self.execute_memoryOutOfBoundsTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 300: return try self.execute_unalignedAtomicTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 301: return try self.executeToken_i32LoadNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        // f64LoadNarrow shares i64LoadNarrow's handler body; see Instruction.handlerIdentity
         case 302: return try self.executeToken_i64LoadNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 303: return try self.executeToken_i32Load8SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 304: return try self.executeToken_i32Load8UNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 305: return try self.executeToken_i32Load16SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 306: return try self.executeToken_i32Load16UNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 307: return try self.executeToken_i64Load8SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // f32LoadNarrow shares i32LoadNarrow's handler body; see Instruction.handlerIdentity
+        case 303: return try self.executeToken_i32LoadNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // f64LoadNarrow shares i64LoadNarrow's handler body; see Instruction.handlerIdentity
+        case 304: return try self.executeToken_i64LoadNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 305: return try self.executeToken_i32Load8SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 306: return try self.executeToken_i32Load8UNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 307: return try self.executeToken_i32Load16SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 308: return try self.executeToken_i32Load16UNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 309: return try self.executeToken_i64Load8SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // i64Load8UNarrow shares i32Load8UNarrow's handler body; see Instruction.handlerIdentity
-        case 308: return try self.executeToken_i32Load8UNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 309: return try self.executeToken_i64Load16SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 310: return try self.executeToken_i32Load8UNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 311: return try self.executeToken_i64Load16SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // i64Load16UNarrow shares i32Load16UNarrow's handler body; see Instruction.handlerIdentity
-        case 310: return try self.executeToken_i32Load16UNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 311: return try self.executeToken_i64Load32SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 312: return try self.executeToken_i32Load16UNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 313: return try self.executeToken_i64Load32SNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // i64Load32UNarrow shares i32LoadNarrow's handler body; see Instruction.handlerIdentity
-        case 312: return try self.executeToken_i32LoadNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 313: return try self.executeToken_i32StoreNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 314: return try self.executeToken_i64StoreNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        // f32StoreNarrow shares i32StoreNarrow's handler body; see Instruction.handlerIdentity
+        case 314: return try self.executeToken_i32LoadNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 315: return try self.executeToken_i32StoreNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        // f64StoreNarrow shares i64StoreNarrow's handler body; see Instruction.handlerIdentity
         case 316: return try self.executeToken_i64StoreNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 317: return try self.executeToken_i32Store8Narrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 318: return try self.executeToken_i32Store16Narrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        // i64Store8Narrow shares i32Store8Narrow's handler body; see Instruction.handlerIdentity
+        // f32StoreNarrow shares i32StoreNarrow's handler body; see Instruction.handlerIdentity
+        case 317: return try self.executeToken_i32StoreNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // f64StoreNarrow shares i64StoreNarrow's handler body; see Instruction.handlerIdentity
+        case 318: return try self.executeToken_i64StoreNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 319: return try self.executeToken_i32Store8Narrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        // i64Store16Narrow shares i32Store16Narrow's handler body; see Instruction.handlerIdentity
         case 320: return try self.executeToken_i32Store16Narrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // i64Store8Narrow shares i32Store8Narrow's handler body; see Instruction.handlerIdentity
+        case 321: return try self.executeToken_i32Store8Narrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // i64Store16Narrow shares i32Store16Narrow's handler body; see Instruction.handlerIdentity
+        case 322: return try self.executeToken_i32Store16Narrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // i64Store32Narrow shares i32StoreNarrow's handler body; see Instruction.handlerIdentity
-        case 321: return try self.executeToken_i32StoreNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 323: return try self.executeToken_i32StoreNarrow(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -3599,6 +3601,20 @@ extension Execution {
         (pc.pointee, next) = self.returnCrossInstance(sp: &sp.pointee, pc: pc.pointee, md: &md.pointee, ms: &ms.pointee)
         return next
     }
+    @_silgen_name("wasmkit_execute_brIfI64Eqz") @inline(__always)
+    mutating func execute_brIfI64Eqz(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.BrIfOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfI64Eqz(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfI64Nez") @inline(__always)
+    mutating func execute_brIfI64Nez(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.BrIfOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfI64Nez(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
     @_silgen_name("wasmkit_execute_memoryOutOfBoundsTrap") @inline(__always)
     mutating func execute_memoryOutOfBoundsTrap(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
         try self.memoryOutOfBoundsTrap(sp: sp.pointee)
@@ -3826,7 +3842,7 @@ extension Instruction {
             #if os(WASI) || $Embedded
             fatalError("Direct threading is not supported on this platform")
             #else
-            return CodeSlot(wasmkit_tc_exec_handlers.297)
+            return CodeSlot(wasmkit_tc_exec_handlers.299)
             #endif
         }
         /// The direct-threaded head slot of the `unalignedAtomicTrap` pseudo-instruction.
@@ -3839,7 +3855,7 @@ extension Instruction {
             #if os(WASI) || $Embedded
             fatalError("Direct threading is not supported on this platform")
             #else
-            return CodeSlot(wasmkit_tc_exec_handlers.298)
+            return CodeSlot(wasmkit_tc_exec_handlers.300)
             #endif
         }
 }

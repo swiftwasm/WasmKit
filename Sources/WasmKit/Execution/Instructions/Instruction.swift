@@ -657,6 +657,14 @@ enum Instruction: Equatable {
     /// stack frame. It receives the *unmodified* `sp`/`pc` of the `_return`
     /// that handed off to it.
     case returnCrossInstance
+    /// Conditional pc-relative branch if the 64-bit operand is zero
+    /// 
+    /// Fused form of `i64.eqz` followed by `br_if`.
+    case brIfI64Eqz(Instruction.BrIfOperand)
+    /// Conditional pc-relative branch if the 64-bit operand is not zero
+    /// 
+    /// Fused form of `i64.eqz` followed by `br_if_not`.
+    case brIfI64Nez(Instruction.BrIfOperand)
     /// Raise `Trap(.memoryOutOfBounds)`. Dispatched to by the memory handlers; never emitted.
     case memoryOutOfBoundsTrap
     /// Raise `Trap(.unalignedAtomic)`. Dispatched to by the atomic handlers; never emitted.
@@ -1688,6 +1696,8 @@ extension Instruction {
         case .brIfI64LeU(let immediate): return immediate
         case .brIfI64GeS(let immediate): return immediate
         case .brIfI64GeU(let immediate): return immediate
+        case .brIfI64Eqz(let immediate): return immediate
+        case .brIfI64Nez(let immediate): return immediate
         case .i32LoadNarrow(let immediate): return immediate
         case .i64LoadNarrow(let immediate): return immediate
         case .f32LoadNarrow(let immediate): return immediate
@@ -2011,6 +2021,8 @@ extension Instruction {
         case .brIfI64LeU(let immediate): immediate.emit(to: emit)
         case .brIfI64GeS(let immediate): immediate.emit(to: emit)
         case .brIfI64GeU(let immediate): immediate.emit(to: emit)
+        case .brIfI64Eqz(let immediate): immediate.emit(to: emit)
+        case .brIfI64Nez(let immediate): immediate.emit(to: emit)
         case .i32LoadNarrow(let immediate): immediate.emit(to: emit)
         case .i64LoadNarrow(let immediate): immediate.emit(to: emit)
         case .f32LoadNarrow(let immediate): immediate.emit(to: emit)
@@ -2341,31 +2353,33 @@ extension Instruction {
         case .brIfI64GeS: return 294
         case .brIfI64GeU: return 295
         case .returnCrossInstance: return 296
-        case .memoryOutOfBoundsTrap: return 297
-        case .unalignedAtomicTrap: return 298
-        case .i32LoadNarrow: return 299
-        case .i64LoadNarrow: return 300
-        case .f32LoadNarrow: return 301
-        case .f64LoadNarrow: return 302
-        case .i32Load8SNarrow: return 303
-        case .i32Load8UNarrow: return 304
-        case .i32Load16SNarrow: return 305
-        case .i32Load16UNarrow: return 306
-        case .i64Load8SNarrow: return 307
-        case .i64Load8UNarrow: return 308
-        case .i64Load16SNarrow: return 309
-        case .i64Load16UNarrow: return 310
-        case .i64Load32SNarrow: return 311
-        case .i64Load32UNarrow: return 312
-        case .i32StoreNarrow: return 313
-        case .i64StoreNarrow: return 314
-        case .f32StoreNarrow: return 315
-        case .f64StoreNarrow: return 316
-        case .i32Store8Narrow: return 317
-        case .i32Store16Narrow: return 318
-        case .i64Store8Narrow: return 319
-        case .i64Store16Narrow: return 320
-        case .i64Store32Narrow: return 321
+        case .brIfI64Eqz: return 297
+        case .brIfI64Nez: return 298
+        case .memoryOutOfBoundsTrap: return 299
+        case .unalignedAtomicTrap: return 300
+        case .i32LoadNarrow: return 301
+        case .i64LoadNarrow: return 302
+        case .f32LoadNarrow: return 303
+        case .f64LoadNarrow: return 304
+        case .i32Load8SNarrow: return 305
+        case .i32Load8UNarrow: return 306
+        case .i32Load16SNarrow: return 307
+        case .i32Load16UNarrow: return 308
+        case .i64Load8SNarrow: return 309
+        case .i64Load8UNarrow: return 310
+        case .i64Load16SNarrow: return 311
+        case .i64Load16UNarrow: return 312
+        case .i64Load32SNarrow: return 313
+        case .i64Load32UNarrow: return 314
+        case .i32StoreNarrow: return 315
+        case .i64StoreNarrow: return 316
+        case .f32StoreNarrow: return 317
+        case .f64StoreNarrow: return 318
+        case .i32Store8Narrow: return 319
+        case .i32Store16Narrow: return 320
+        case .i64Store8Narrow: return 321
+        case .i64Store16Narrow: return 322
+        case .i64Store32Narrow: return 323
         }
     }
 }
@@ -2674,31 +2688,33 @@ extension Instruction {
         case 294: return .brIfI64GeS(Instruction.BrIfCmpOperand.load(from: &pc))
         case 295: return .brIfI64GeU(Instruction.BrIfCmpOperand.load(from: &pc))
         case 296: return .returnCrossInstance
-        case 297: return .memoryOutOfBoundsTrap
-        case 298: return .unalignedAtomicTrap
-        case 299: return .i32LoadNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 300: return .i64LoadNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 301: return .f32LoadNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 302: return .f64LoadNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 303: return .i32Load8SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 304: return .i32Load8UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 305: return .i32Load16SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 306: return .i32Load16UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 307: return .i64Load8SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 308: return .i64Load8UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 309: return .i64Load16SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 310: return .i64Load16UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 311: return .i64Load32SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 312: return .i64Load32UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
-        case 313: return .i32StoreNarrow(Instruction.StoreOperandNarrow.load(from: &pc))
-        case 314: return .i64StoreNarrow(Instruction.StoreOperandNarrow.load(from: &pc))
-        case 315: return .f32StoreNarrow(Instruction.StoreOperandNarrow.load(from: &pc))
-        case 316: return .f64StoreNarrow(Instruction.StoreOperandNarrow.load(from: &pc))
-        case 317: return .i32Store8Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
-        case 318: return .i32Store16Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
-        case 319: return .i64Store8Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
-        case 320: return .i64Store16Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
-        case 321: return .i64Store32Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
+        case 297: return .brIfI64Eqz(Instruction.BrIfOperand.load(from: &pc))
+        case 298: return .brIfI64Nez(Instruction.BrIfOperand.load(from: &pc))
+        case 299: return .memoryOutOfBoundsTrap
+        case 300: return .unalignedAtomicTrap
+        case 301: return .i32LoadNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 302: return .i64LoadNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 303: return .f32LoadNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 304: return .f64LoadNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 305: return .i32Load8SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 306: return .i32Load8UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 307: return .i32Load16SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 308: return .i32Load16UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 309: return .i64Load8SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 310: return .i64Load8UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 311: return .i64Load16SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 312: return .i64Load16UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 313: return .i64Load32SNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 314: return .i64Load32UNarrow(Instruction.LoadOperandNarrow.load(from: &pc))
+        case 315: return .i32StoreNarrow(Instruction.StoreOperandNarrow.load(from: &pc))
+        case 316: return .i64StoreNarrow(Instruction.StoreOperandNarrow.load(from: &pc))
+        case 317: return .f32StoreNarrow(Instruction.StoreOperandNarrow.load(from: &pc))
+        case 318: return .f64StoreNarrow(Instruction.StoreOperandNarrow.load(from: &pc))
+        case 319: return .i32Store8Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
+        case 320: return .i32Store16Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
+        case 321: return .i64Store8Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
+        case 322: return .i64Store16Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
+        case 323: return .i64Store32Narrow(Instruction.StoreOperandNarrow.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -3010,31 +3026,33 @@ extension Instruction {
         case 294: return "brIfI64GeS"
         case 295: return "brIfI64GeU"
         case 296: return "returnCrossInstance"
-        case 297: return "memoryOutOfBoundsTrap"
-        case 298: return "unalignedAtomicTrap"
-        case 299: return "i32LoadNarrow"
-        case 300: return "i64LoadNarrow"
-        case 301: return "f32LoadNarrow"
-        case 302: return "f64LoadNarrow"
-        case 303: return "i32Load8SNarrow"
-        case 304: return "i32Load8UNarrow"
-        case 305: return "i32Load16SNarrow"
-        case 306: return "i32Load16UNarrow"
-        case 307: return "i64Load8SNarrow"
-        case 308: return "i64Load8UNarrow"
-        case 309: return "i64Load16SNarrow"
-        case 310: return "i64Load16UNarrow"
-        case 311: return "i64Load32SNarrow"
-        case 312: return "i64Load32UNarrow"
-        case 313: return "i32StoreNarrow"
-        case 314: return "i64StoreNarrow"
-        case 315: return "f32StoreNarrow"
-        case 316: return "f64StoreNarrow"
-        case 317: return "i32Store8Narrow"
-        case 318: return "i32Store16Narrow"
-        case 319: return "i64Store8Narrow"
-        case 320: return "i64Store16Narrow"
-        case 321: return "i64Store32Narrow"
+        case 297: return "brIfI64Eqz"
+        case 298: return "brIfI64Nez"
+        case 299: return "memoryOutOfBoundsTrap"
+        case 300: return "unalignedAtomicTrap"
+        case 301: return "i32LoadNarrow"
+        case 302: return "i64LoadNarrow"
+        case 303: return "f32LoadNarrow"
+        case 304: return "f64LoadNarrow"
+        case 305: return "i32Load8SNarrow"
+        case 306: return "i32Load8UNarrow"
+        case 307: return "i32Load16SNarrow"
+        case 308: return "i32Load16UNarrow"
+        case 309: return "i64Load8SNarrow"
+        case 310: return "i64Load8UNarrow"
+        case 311: return "i64Load16SNarrow"
+        case 312: return "i64Load16UNarrow"
+        case 313: return "i64Load32SNarrow"
+        case 314: return "i64Load32UNarrow"
+        case 315: return "i32StoreNarrow"
+        case 316: return "i64StoreNarrow"
+        case 317: return "f32StoreNarrow"
+        case 318: return "f64StoreNarrow"
+        case 319: return "i32Store8Narrow"
+        case 320: return "i32Store16Narrow"
+        case 321: return "i64Store8Narrow"
+        case 322: return "i64Store16Narrow"
+        case 323: return "i64Store32Narrow"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }
@@ -3087,6 +3105,8 @@ protocol NextInstructionPredictor: ~Copyable {
     mutating func predictNext_brIfI64GeS(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfI64GeU(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_returnCrossInstance(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64Eqz(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64Nez(operandPc: Pc, sp: Sp) -> [Pc]
 }
 
 extension Instruction {
@@ -3135,6 +3155,8 @@ extension Instruction {
         case 294: return predictor.predictNext_brIfI64GeS(operandPc: operandPc, sp: sp)
         case 295: return predictor.predictNext_brIfI64GeU(operandPc: operandPc, sp: sp)
         case 296: return predictor.predictNext_returnCrossInstance(operandPc: operandPc, sp: sp)
+        case 297: return predictor.predictNext_brIfI64Eqz(operandPc: operandPc, sp: sp)
+        case 298: return predictor.predictNext_brIfI64Nez(operandPc: operandPc, sp: sp)
         default: return nil
         }
     }
@@ -3297,6 +3319,14 @@ extension Instruction {
             }
             do {
                 let inst = Instruction.returnCrossInstance
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64Eqz(.init(condition: LVReg(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64Nez(.init(condition: LVReg(0), offset: Int32(0)))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
         return map
