@@ -142,10 +142,12 @@ struct FusedCompareBranchTests {
                 )
                 (i32.const 0)
             )
-            ;; `br_if` out of a block with a result: the landing-pad path, which
-            ;; emits `br_if_not` and therefore also fuses to the complement.
-            ;; The stack value is already materialized so `preserveOnStack`
-            ;; emits nothing between the comparison and the branch.
+            ;; `br_if` out of a block with a result. The stack value is already
+            ;; materialized so `preserveOnStack` emits nothing between the
+            ;; comparison and the branch, and `copyOnBranch` finds it already in
+            ;; the destination slot, so the landing pad is collapsed away again
+            ;; (see `CollapsedBranchLandingPadTests`) and the fused branch keeps
+            ;; the original operator.
             (func (export "brifcopy") (param $a \(type)) (param $b \(type)) (result i32)
                 (block (result i32)
                     (i32.add (i32.const 1) (i32.const 0))
