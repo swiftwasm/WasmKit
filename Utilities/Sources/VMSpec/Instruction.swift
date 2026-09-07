@@ -154,8 +154,21 @@ extension VMGen {
         /// forms cost the same at best -- and one more instruction where the typed
         /// reads themselves fuse, as `(LVReg, LVReg)` does into a single `ldpsw` --
         /// so every other handler keeps the typed form.
+        ///
+        /// This deliberately excludes the memory handlers (`mayDispatchToTrap`), even
+        /// though they do read the next handler up front. Their immediate feeds a
+        /// *guest address* computation, and extracting a field out of the slot word
+        /// leaves the offset as a shifted register operand that LLVM folds into the
+        /// address add (`add x9, x9, x8, lsr #32`) instead of a plain `add x8, x8, x9`.
+        /// The address then resolves two cycles later, which on Apple silicon is
+        /// enough to lose the store-to-load forwarding / memory-dependence prediction
+        /// the byte-store-then-wide-load pattern depends on (guide 5.6.11-5.6.12):
+        /// `execute/argon2` (blake2b: `i32.store8` into a block, then `i64.load` over
+        /// the same bytes) went 170 ms -> 405 ms with these handlers on the word form,
+        /// and back to 163 ms without. They gained nothing from it anyway -- the word
+        /// read was instruction-count neutral for every one of them.
         var usesWordImmediateLoad: Bool {
-            readsNextHandlerUpFront || (immediate != nil && mayDispatchToTrap)
+            readsNextHandlerUpFront
         }
 
         private init(
