@@ -177,7 +177,12 @@ extension InstructionImmediate {
 
 extension UInt32: InstructionImmediate {
     static func load(from pc: inout Pc) -> Self {
-        UInt32(pc.read(UInt64.self))
+        // NOTE: `truncatingIfNeeded`, not the trapping `UInt32(_:)`. `emit`
+        // below writes the slot from a zero-extended `UInt32`, so the upper
+        // half is always zero and the range check was dead -- but the compiler
+        // cannot see that, so it emitted an `lsr`/`cbnz`/`brk` sequence in
+        // every handler taking a bare `UInt32`/`Int32` immediate (`br`).
+        UInt32(truncatingIfNeeded: pc.read(UInt64.self))
     }
     static func emit(to emitSlot: @escaping ((Self) -> CodeSlot) -> Void) {
         emitSlot { CodeSlot($0) }
@@ -186,7 +191,18 @@ extension UInt32: InstructionImmediate {
 
 extension Int32: InstructionImmediate {
     static func load(from pc: inout Pc) -> Self {
-        Int32(bitPattern: UInt32(pc.read(UInt64.self)))
+        // NOTE: See `UInt32.load` for why this must not be the trapping
+        // initialiser. On a little-endian host the value is read straight out
+        // of the low half of the slot, which is one `ldrsw` -- LLVM does not
+        // narrow the 64-bit load by itself, and `br` (the only user) then
+        // spends an extra `lsl`/`asr` pair sign-extending it.
+        #if _endian(little)
+        let value = pc.withMemoryRebound(to: Int32.self, capacity: 1) { $0.pointee }
+        pc += 1
+        return value
+        #else
+        return Int32(bitPattern: UInt32(truncatingIfNeeded: pc.read(UInt64.self)))
+        #endif
     }
     static func emit(to emitSlot: @escaping ((Self) -> CodeSlot) -> Void) {
         emitSlot { CodeSlot(UInt32(bitPattern: $0)) }

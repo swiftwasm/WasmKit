@@ -136,13 +136,31 @@ extension RawUnsignedInteger {
         let shift = other % Self(Self.bitWidth)
         return self >> shift
     }
+    // NOTE: `rotl`/`rotr` are spelled as the *masked* funnel-shift idiom
+    // `(x &<< n) | (x &>> ((0 &- n) & (bitWidth - 1)))` because that is the
+    // form LLVM recognises as `fshl`/`fshr` and lowers to a single `ror`/`rorv`
+    // on arm64 (and `rol`/`ror` on x86).
+    //
+    // The obvious spelling `self << shift | self >> (Self(bitWidth) - shift)`
+    // uses Swift's *smart* shifts, which are defined to produce 0 when the
+    // shift amount is >= bitWidth. For `shift == 0` the right operand is
+    // exactly `bitWidth`, so the compiler has to materialise that case with a
+    // `tst`/`csel` pair and the funnel-shift pattern never forms: the handler
+    // costs six instructions for the rotate instead of two.
+    //
+    // Wasm defines the rotate amount modulo the width (`i32.rotl` masks with
+    // 31, `i64.rotl` with 63), which is exactly what `& (bitWidth - 1)` does,
+    // and `&<<`/`&>>` are the masking shifts, so `n == 0`, `n == bitWidth`,
+    // `n > bitWidth` and "negative as unsigned" all fall out correctly.
     func rotl(_ other: Self) -> Self {
-        let shift = other % Self(Self.bitWidth)
-        return self << shift | self >> (Self(Self.bitWidth) - shift)
+        let mask = Self(Self.bitWidth - 1)
+        let shift = other & mask
+        return self &<< shift | self &>> ((0 &- shift) & mask)
     }
     func rotr(_ other: Self) -> Self {
-        let shift = other % Self(Self.bitWidth)
-        return self >> shift | self << (Self(Self.bitWidth) - shift)
+        let mask = Self(Self.bitWidth - 1)
+        let shift = other & mask
+        return self &>> shift | self &<< ((0 &- shift) & mask)
     }
 
     func divS(_ other: Self) throws -> Self {
