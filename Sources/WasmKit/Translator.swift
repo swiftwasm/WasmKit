@@ -791,6 +791,28 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
+    /// The operand width of a fused `and`+branch (`brIf{Not}{I32,I64}And`).
+    ///
+    /// The 32-bit form is not usable for a 64-bit `and`: it reads only the low
+    /// half of the slot, and `0x1_0000_0000 & 0x1_0000_0000` is non-zero with a
+    /// zero low half.
+    fileprivate enum FusedAndWidth {
+        case i32, i64
+
+        /// The fused branch for this width at the given branch polarity.
+        func makeBrIf(
+            polarity: FusedBranchPolarity, lhs: VReg, rhs: VReg, offset: Int32
+        ) -> Instruction {
+            let operand = Instruction.BrIfCmpOperand(lhs: lhs, rhs: rhs, offset: offset)
+            switch (self, polarity) {
+            case (.i32, .ifTrue): return Instruction.brIfI32And(operand)
+            case (.i32, .ifFalse): return Instruction.brIfNotI32And(operand)
+            case (.i64, .ifTrue): return Instruction.brIfI64And(operand)
+            case (.i64, .ifFalse): return Instruction.brIfNotI64And(operand)
+            }
+        }
+    }
+
     /// A float binary operation that has two-operation superinstruction forms
     /// (`f64MulAdd` and friends).
     fileprivate enum FloatBinOp {
@@ -856,6 +878,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case compare(kind: FusedCmpKind, lhs: VReg, rhs: VReg)
         /// `result = lhs <kind> rhs` for a float comparison
         case floatCompare(kind: FusedFCmpKind, lhs: VReg, rhs: VReg)
+        /// `result = lhs & rhs`, tested against zero by the branch that pops it
+        ///
+        /// A bit test (`x & mask != 0`) is what LLVM emits for every bitset
+        /// read and flag check, and the ISA has a dedicated branch for it. Both
+        /// polarities are separate opcodes: the complement of `(x & y) != 0` is
+        /// the same test with the branch inverted, not another bit test, so
+        /// there is nothing to flip (see ``FusedAndWidth``).
+        case and(width: FusedAndWidth, lhs: VReg, rhs: VReg)
         /// `result = (input == 0)` for a 32-bit `input`
         case i32Eqz(input: VReg)
         /// `result = (input == 0)` for a 64-bit `input`
@@ -2290,6 +2320,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return { polarity, offset in
                 kind.makeBrIf(polarity: polarity, lhs: lhs, rhs: rhs, offset: offset)
             }
+        case .and(let width, let lhs, let rhs):
+            // The polarity is part of the opcode here; see `FusedAndWidth`.
+            return { polarity, offset in
+                width.makeBrIf(polarity: polarity, lhs: lhs, rhs: rhs, offset: offset)
+            }
         case .i32Eqz(let input):
             // `eqz(x)` is non-zero exactly when `x` is zero, so the fused form
             // is just the plain branch with the opposite polarity on `x`.
@@ -3698,10 +3733,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return instruction(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value)))
         }
     }
+    /// `makeCondition`, when given, records the operation as a candidate for
+    /// fusion into the conditional branch that pops its result (`and` is the
+    /// only such binary operation today; see ``FusableCondition/and``).
     private mutating func visitBinary(
         _ operand: ValueType,
         _ result: ValueType,
-        _ instruction: @escaping (Instruction.BinaryOperand) -> Instruction
+        _ instruction: @escaping (Instruction.BinaryOperand) -> Instruction,
+        fusableCondition makeCondition: ((_ lhs: VReg, _ rhs: VReg) -> FusableCondition)? = nil
     ) throws(WasmKitError) {
         let rhs = try popVRegOperand(operand)
         let lhs = try popVRegOperand(operand)
@@ -3712,7 +3751,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             resultRelink: { newResult in
                 return instruction(Instruction.BinaryOperand(result: LVReg(newResult), lhs: lhs, rhs: rhs))
             },
-            result: result
+            result: result,
+            fusable: makeCondition.map { (($0(lhs, rhs)), result, nil) }
         )
     }
     /// Emits a float `add`/`sub`/`mul`, folding it with the float operation
@@ -3904,6 +3944,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .f64Add: return try visitFloatBinary(.f64, .add, Instruction.f64Add)
         case .f64Sub: return try visitFloatBinary(.f64, .sub, Instruction.f64Sub)
         case .f64Mul: return try visitFloatBinary(.f64, .mul, Instruction.f64Mul)
+        // `and` is recorded as a fusable condition: a bit test whose result is
+        // popped by a conditional branch becomes one `brIf{Not}{I32,I64}And`.
+        case .i32And:
+            return try visitBinary(.i32, .i32, Instruction.i32And) { .and(width: .i32, lhs: $0, rhs: $1) }
+        case .i64And:
+            return try visitBinary(.i64, .i64, Instruction.i64And) { .and(width: .i64, lhs: $0, rhs: $1) }
         default: break
         }
         let operand: ValueType
@@ -3958,16 +4004,31 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         try visitBinary(operand, result, instruction)
     }
     mutating func visitI64Eqz() throws(WasmKitError) -> Output {
+        // Captured before `popVRegOperand`, which resets the last emission.
+        let candidate = iseqBuilder.fusableEmission
         let value = try popVRegOperand(.i64)
         let result = valueStack.push(.i32)
         guard let value = value else { return }
+        // Same chain as `visitI32Eqz`: when the operand is what the previous
+        // instruction just computed, the pair is the negation of that
+        // instruction's condition, recorded at *its* start position so that a
+        // following branch rewinds both away. The operand here is an `i64`, so
+        // the only condition that can reach this is a 64-bit `and`
+        // (`i64.and; i64.eqz; br_if` -> `brIfNotI64And`); everything else a
+        // `FusableCondition` can describe produces an `i32`.
+        let fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)
+        if let candidate, candidate.result == value, iseqBuilder.canRewind(to: candidate) {
+            fusable = (.negated(candidate.condition), result, candidate.position)
+        } else {
+            fusable = (.i64Eqz(input: value), result, nil)
+        }
         emit(
             .i64Eqz(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value))),
             resultRelink: { newResult in
                 .i64Eqz(Instruction.UnaryOperand(result: LVReg(newResult), input: LVReg(value)))
             },
             result: result,
-            fusable: (.i64Eqz(input: value), result, nil)
+            fusable: fusable
         )
     }
     mutating func visitUnary(_ unary: WasmParser.Instruction.Unary) throws(WasmKitError) {

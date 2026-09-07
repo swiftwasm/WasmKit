@@ -956,6 +956,52 @@ extension VMGen {
 
     static let brIfFCmpInsts: [Instruction] = buildBrIfFCmpInsts()
 
+    // MARK: - Fused bit-test + branch instructions
+
+    /// The fused `and`+branch opcodes: branch on `(lhs & rhs) != 0` / `== 0`.
+    ///
+    /// LLVM lowers every "is this bit set" test -- bitset reads, flag checks,
+    /// hashbrown control-byte matches -- to `i32.and` followed by `br_if`, and
+    /// the `and`'s result is a value-stack temporary the branch immediately
+    /// pops. Fusing the pair removes a store, a load and a dispatch, exactly as
+    /// the compare+branch forms do (wasmi has the same family,
+    /// `branch_i32_{and,not_and}`).
+    ///
+    /// Both polarities are real opcodes rather than one opcode plus a
+    /// translator-side complement: unlike a comparison, the complement of
+    /// `(x & y) != 0` is not another `and` test, it is the same test with the
+    /// branch inverted. Each handler is `tst` plus one real conditional branch.
+    ///
+    /// The 64-bit forms exist because `brIf`/`brIfNot` read only the low 32
+    /// bits of the condition slot (`sp[i32:]`), so they cannot stand in for a
+    /// 64-bit bit test: `0x1_0000_0000 & 0x1_0000_0000` is non-zero yet has a
+    /// zero low half.
+    static func buildBrIfAndInsts() -> [Instruction] {
+        var results: [Instruction] = []
+        for type in intValueTypes {
+            let typeName = type.uppercased()
+            for negated in [false, true] {
+                let predicate = negated ? "(lhs & rhs) == 0" : "(lhs & rhs) != 0"
+                results.append(
+                    Instruction(
+                        name: negated ? "brIfNot\(typeName)And" : "brIf\(typeName)And",
+                        documentation: """
+                            Conditional pc-relative branch if `\(predicate)` for `\(type)` operands
+
+                            Fused form of `\(type).and` followed by \
+                            `\(negated ? "br_if_not" : "br_if")`.
+                            """,
+                        isControl: true, mayUpdateFrame: false,
+                        immediateLayout: .brIfCmpOperand
+                    )
+                )
+            }
+        }
+        return results
+    }
+
+    static let brIfAndInsts: [Instruction] = buildBrIfAndInsts()
+
     // MARK: - Two-operation float superinstructions
 
     /// One of the two-operation float superinstructions: `result = (x op1 y) op2 z`.
@@ -1212,6 +1258,8 @@ extension VMGen {
         // and handler-assembly diffs stay meaningful.
         instructions += brIfFCmpInsts
         instructions += floatBinBinOps.map(\.instruction)
+        // NOTE: Appended last, for the same reason `brIfCmpInsts` is.
+        instructions += brIfAndInsts
         return instructions
     }
 
