@@ -100,6 +100,64 @@ extension VMGen {
             self.isControl
         }
 
+        /// Handlers whose body is not a leaf: it ends up calling a Swift function
+        /// that the optimizer does not inline into the trampoline (a `bl` shows up in
+        /// the handler's assembly), so the handler has a real stack frame.
+        ///
+        /// Such a handler must *not* read the next handler pointer before its body
+        /// (see ``readsNextHandlerUpFront``): the loaded value would be live across
+        /// the call and get spilled to the native stack, costing a `str`/`ldr` pair
+        /// and, for the smaller ones, a larger frame. Every one of these is cold
+        /// (table/memory/reference metadata, profiling hooks, shuffle) except the
+        /// float `min`/`max` family, which calls `Swift.min`/`Swift.max`.
+        ///
+        /// This list is not derivable from the spec, so it is maintained by hand. It
+        /// is not a correctness property: getting it wrong only costs a couple of
+        /// instructions in the affected handler, which the per-handler
+        /// instruction-count diff in `AGENTS.md` catches.
+        private static let nonLeafBodies: Set<String> = [
+            "f32Min", "f32Max", "f64Min", "f64Max",
+            "memorySize", "memoryDataDrop",
+            "tableSize", "tableElementDrop",
+            "refFunc", "refNull",
+            "onEnter", "onExit",
+            "catchHandlersEnd",
+            "i8x16Shuffle",
+        ]
+
+        /// Whether the generated wrapper reads the next instruction's head slot (and
+        /// bumps `pc`) right after loading the immediate, instead of after the body.
+        ///
+        /// The point is to put the 64-bit load of the last immediate slot and the
+        /// 64-bit load of the next handler pointer next to each other, so that LLVM
+        /// folds them and the `pc` advance into a single `ldp x8, x4, [x1], #0x10`.
+        /// After the body, the next-handler load cannot be hoisted over the handler's
+        /// result store -- as far as the optimizer knows `sp` and `pc` may alias --
+        /// and stays a separate `ldr` plus `add`.
+        ///
+        /// Only handlers with an immediate can benefit, and only if holding the
+        /// next-handler value across the body is free: see ``nonLeafBodies``, and
+        /// note that a throwing body has a frame for the same reason. `mayUpdatePc`
+        /// handlers compute their own next slot, and `mayDispatchToTrap` handlers
+        /// already read it up front for a different reason.
+        var readsNextHandlerUpFront: Bool {
+            immediate != nil && !mayUpdatePc && !mayDispatchToTrap && !mayThrow
+                && !Self.nonLeafBodies.contains(name)
+        }
+
+        /// Whether the generated wrapper decodes the immediate with
+        /// `loadWords(from:)` (one 64-bit read per code slot plus bit-field
+        /// extractions) instead of `load(from:)` (one narrow typed read per field).
+        ///
+        /// Worth it exactly when the next handler pointer is read right after the
+        /// immediate, so that the two 64-bit loads pair. Without the pairing the two
+        /// forms cost the same at best -- and one more instruction where the typed
+        /// reads themselves fuse, as `(LVReg, LVReg)` does into a single `ldpsw` --
+        /// so every other handler keeps the typed form.
+        var usesWordImmediateLoad: Bool {
+            readsNextHandlerUpFront || (immediate != nil && mayDispatchToTrap)
+        }
+
         private init(
             name: String,
             documentation: String?,

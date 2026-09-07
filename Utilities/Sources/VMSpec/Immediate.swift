@@ -30,11 +30,55 @@ extension VMGen {
             build(&self)
         }
 
+        /// The order the fields are physically laid out in, when it differs from the
+        /// declaration order. See ``pack(_:)``.
+        private var physicalOrder: [String]?
+
         mutating func field(name: String, type: PrimitiveType) {
             fields.append(ImmediateField(name: name, type: type))
         }
 
-        typealias SlotLayout = [ImmediateField]
+        /// Overrides the byte order the fields are packed into the code slots in,
+        /// without changing the order of the generated struct's stored properties
+        /// (and therefore of its memberwise initializer, which the translator calls).
+        ///
+        /// Placement matters because of one AArch64 addressing mode: a signed 4-byte
+        /// register field sitting at byte offset 0 of a slot is extracted for free,
+        /// LLVM folding its sign extension into `str x9, [x0, w8, sxtw]` -- and an
+        /// extended-register **store** address measurably lengthens the store-to-load
+        /// chain between two handlers that pass a value through a stack slot
+        /// (`execute/mandelbrot`, a serial `f64` chain, ran 84 ms with the extended
+        /// store and 51 ms with a plain one). Every other placement costs exactly one
+        /// `sbfx`/`asr` and gives a plain `[base, index]` address, so the result
+        /// register of a hot handler is placed away from offset 0 on purpose.
+        mutating func pack(_ names: String...) {
+            precondition(
+                Set(names) == Set(fields.map(\.name)) && names.count == fields.count,
+                "\(self.name): pack() must list every field exactly once"
+            )
+            physicalOrder = names
+        }
+
+        /// The fields in the order they are laid out in the code slots.
+        var placedFieldOrder: [ImmediateField] {
+            guard let physicalOrder else { return fields }
+            return physicalOrder.map { name in fields.first { $0.name == name }! }
+        }
+
+        /// A field together with the byte offset it occupies inside its code slot.
+        struct PlacedField {
+            var field: ImmediateField
+            /// Byte offset of the field from the start of its containing code slot.
+            var byteOffset: Int
+
+            var name: String { field.name }
+            var type: PrimitiveType { field.type }
+            /// Bit position of the field inside the slot read as one little-endian
+            /// 64-bit word.
+            var bitOffset: Int { byteOffset * 8 }
+        }
+
+        typealias SlotLayout = [PlacedField]
 
         /// Splits the fields into CodeSlot sized slots.
         func slots() -> [SlotLayout] {
@@ -43,14 +87,14 @@ extension VMGen {
             var currentSlot: SlotLayout = []
             var currentSize = 0
 
-            for field in fields {
+            for field in placedFieldOrder {
                 currentSize = VMGen.alignUp(currentSize, to: field.type.alignment)
                 if currentSize + field.type.size > slotSize {
                     slots.append(currentSlot)
                     currentSlot = []
                     currentSize = 0
                 }
-                currentSlot.append(field)
+                currentSlot.append(PlacedField(field: field, byteOffset: currentSize))
                 currentSize += field.type.size
             }
             if !currentSlot.isEmpty {
@@ -58,6 +102,20 @@ extension VMGen {
             }
 
             return slots
+        }
+
+        /// The expression that extracts `field` out of the code slot read as the
+        /// 64-bit word `word`. Mirrors the byte placement `emit(to:)` produces, on a
+        /// little-endian host (``buildDeclaration()`` guards the big-endian case).
+        private static func wordExtraction(of field: PlacedField, from word: String) -> String {
+            let shifted = field.bitOffset == 0 ? word : "\(word) >> \(field.bitOffset)"
+            switch field.type.name {
+            case "VReg": return "VReg(byteOffset: Int16(truncatingIfNeeded: \(shifted)))"
+            case "LVReg": return "LVReg(storage: Int32(truncatingIfNeeded: \(shifted)))"
+            case "LLVReg": return "LLVReg(storage: Int64(truncatingIfNeeded: \(shifted)))"
+            case "UntypedValue": return "UntypedValue(storage: \(shifted))"
+            default: return "\(field.type.name)(truncatingIfNeeded: \(shifted))"
+            }
         }
 
         /// Builds the type declaration derived from the layout.
@@ -104,6 +162,63 @@ extension VMGen {
 
             output += """
                     return Self(\(fields.map { "\($0.name): \($0.name)" }.joined(separator: ", ")))
+                }
+            """
+
+            // Emit `loadWords` method: the same decoding, but reading each code slot
+            // as a single 64-bit word and extracting the fields with shifts.
+            //
+            // Two reasons the handlers that can use it prefer it over `load`:
+            //
+            // 1. The typed reads above lower to one narrow load per field
+            //    (`ldrsw`/`ldrsh`/...); this form is one 64-bit load plus a
+            //    `sbfx`/`asr` per field, and an extraction is cheaper than a load.
+            // 2. More importantly, the 64-bit load of the *last* immediate slot can
+            //    pair with the 64-bit load of the next handler pointer that follows
+            //    it in the instruction sequence, so LLVM folds both loads and the
+            //    `pc` advance into a single `ldp x8, x4, [x1], #0x10`. Narrow typed
+            //    reads cannot pair with it. `VMGen` emits the next-handler read
+            //    immediately after the immediate load for exactly this reason; see
+            //    `Instruction.readsNextHandlerUpFront`.
+            //
+            // The bit positions assume a little-endian host, since they mirror the
+            // byte placement of the tuple `emit(to:)` writes; on a big-endian host
+            // this falls back to the typed reads.
+
+            output += """
+
+                @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+                    #if !_endian(little)
+                    return load(from: &pc)
+                    #else
+
+            """
+
+            for (index, slot) in slots.enumerated() {
+                if slot.count == 1, slot[0].type.size == VMGen.CodeSlotSize {
+                    // Already a single 64-bit load; leave it typed.
+                    output += """
+                            let \(slot[0].name) = pc.read(\(slot[0].type.name).self)
+
+                    """
+                    continue
+                }
+                let word = "word\(index)"
+                output += """
+                        let \(word) = pc.read(UInt64.self)
+
+                """
+                for field in slot {
+                    output += """
+                            let \(field.name) = \(Self.wordExtraction(of: field, from: word))
+
+                    """
+                }
+            }
+
+            output += """
+                    return Self(\(fields.map { "\($0.name): \($0.name)" }.joined(separator: ", ")))
+                    #endif
                 }
             """
 
@@ -158,6 +273,9 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "result", type: .LVReg)
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "rhs", type: .VReg)
+        // Keep `result` out of byte offset 0 so its store is a plain
+        // `str x9, [x0, x8]`; see `ImmediateLayout.pack(_:)`.
+        $0.pack("lhs", "rhs", "result")
     }
 
     static let unary = Self(name: "UnaryOperand") {

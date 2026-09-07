@@ -1302,42 +1302,42 @@ extension Execution {
 extension Execution {
     @_silgen_name("wasmkit_execute_copyStack") @inline(__always)
     mutating func execute_copyStack(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.CopyStackOperand.load(from: &pc.pointee)
-        self.copyStack(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.CopyStackOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.copyStack(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_globalGet") @inline(__always)
     mutating func execute_globalGet(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.GlobalAndVRegOperand.load(from: &pc.pointee)
-        self.globalGet(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.GlobalAndVRegOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.globalGet(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_globalSet") @inline(__always)
     mutating func execute_globalSet(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.GlobalAndVRegOperand.load(from: &pc.pointee)
-        self.globalSet(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.GlobalAndVRegOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.globalSet(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_globalGetV128") @inline(__always)
     mutating func execute_globalGetV128(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.GlobalAndVRegOperand.load(from: &pc.pointee)
-        self.globalGetV128(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.GlobalAndVRegOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.globalGetV128(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_globalSetV128") @inline(__always)
     mutating func execute_globalSetV128(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.GlobalAndVRegOperand.load(from: &pc.pointee)
-        self.globalSetV128(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.GlobalAndVRegOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.globalSetV128(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_call") @inline(__always)
@@ -1446,7 +1446,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Load") @inline(__always)
     mutating func execute_i32Load(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -1454,7 +1454,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load") @inline(__always)
     mutating func execute_i64Load(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -1462,7 +1462,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f32Load") @inline(__always)
     mutating func execute_f32Load(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .rawF32($0) }) { return trap.directThreadedHeadSlot }
@@ -1470,7 +1470,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f64Load") @inline(__always)
     mutating func execute_f64Load(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .rawF64($0) }) { return trap.directThreadedHeadSlot }
@@ -1478,7 +1478,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Load8S") @inline(__always)
     mutating func execute_i32Load8S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int8.self, castToValue: { .init(signed: Int32($0)) }) { return trap.directThreadedHeadSlot }
@@ -1486,7 +1486,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Load8U") @inline(__always)
     mutating func execute_i32Load8U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -1494,7 +1494,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Load16S") @inline(__always)
     mutating func execute_i32Load16S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int16.self, castToValue: { .init(signed: Int32($0)) }) { return trap.directThreadedHeadSlot }
@@ -1502,7 +1502,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Load16U") @inline(__always)
     mutating func execute_i32Load16U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -1510,7 +1510,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load8S") @inline(__always)
     mutating func execute_i64Load8S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int8.self, castToValue: { .init(signed: Int64($0)) }) { return trap.directThreadedHeadSlot }
@@ -1518,7 +1518,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load8U") @inline(__always)
     mutating func execute_i64Load8U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -1526,7 +1526,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load16S") @inline(__always)
     mutating func execute_i64Load16S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int16.self, castToValue: { .init(signed: Int64($0)) }) { return trap.directThreadedHeadSlot }
@@ -1534,7 +1534,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load16U") @inline(__always)
     mutating func execute_i64Load16U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -1542,7 +1542,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load32S") @inline(__always)
     mutating func execute_i64Load32S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int32.self, castToValue: { .init(signed: Int64($0)) }) { return trap.directThreadedHeadSlot }
@@ -1550,7 +1550,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load32U") @inline(__always)
     mutating func execute_i64Load32U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -1558,7 +1558,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Store") @inline(__always)
     mutating func execute_i32Store(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i32 }) { return trap.directThreadedHeadSlot }
@@ -1566,7 +1566,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Store") @inline(__always)
     mutating func execute_i64Store(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
@@ -1574,7 +1574,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f32Store") @inline(__always)
     mutating func execute_f32Store(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.rawF32 }) { return trap.directThreadedHeadSlot }
@@ -1582,7 +1582,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f64Store") @inline(__always)
     mutating func execute_f64Store(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.rawF64 }) { return trap.directThreadedHeadSlot }
@@ -1590,7 +1590,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Store8") @inline(__always)
     mutating func execute_i32Store8(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
@@ -1598,7 +1598,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Store16") @inline(__always)
     mutating func execute_i32Store16(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
@@ -1606,7 +1606,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Store8") @inline(__always)
     mutating func execute_i64Store8(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
@@ -1614,7 +1614,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Store16") @inline(__always)
     mutating func execute_i64Store16(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
@@ -1622,7 +1622,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Store32") @inline(__always)
     mutating func execute_i64Store32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
@@ -1678,10 +1678,10 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_v128Const") @inline(__always)
     mutating func execute_v128Const(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.V128ConstOperand.load(from: &pc.pointee)
-        self.v128Const(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.V128ConstOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.v128Const(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_i8x16Shuffle") @inline(__always)
@@ -1702,194 +1702,194 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_const32") @inline(__always)
     mutating func execute_const32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.Const32Operand.load(from: &pc.pointee)
-        self.const32(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.Const32Operand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.const32(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_const64") @inline(__always)
     mutating func execute_const64(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.Const64Operand.load(from: &pc.pointee)
-        self.const64(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.Const64Operand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.const64(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_i32Add") @inline(__always)
     mutating func execute_i32Add(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Add") @inline(__always)
     mutating func execute_i64Add(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32Sub") @inline(__always)
     mutating func execute_i32Sub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Sub") @inline(__always)
     mutating func execute_i64Sub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].sub(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].sub(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32Mul") @inline(__always)
     mutating func execute_i32Mul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].mul(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].mul(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Mul") @inline(__always)
     mutating func execute_i64Mul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].mul(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].mul(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32And") @inline(__always)
     mutating func execute_i32And(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64And") @inline(__always)
     mutating func execute_i64And(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32Or") @inline(__always)
     mutating func execute_i32Or(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].or(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].or(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Or") @inline(__always)
     mutating func execute_i64Or(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32Xor") @inline(__always)
     mutating func execute_i32Xor(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].xor(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].xor(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Xor") @inline(__always)
     mutating func execute_i64Xor(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].xor(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].xor(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32Shl") @inline(__always)
     mutating func execute_i32Shl(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Shl") @inline(__always)
     mutating func execute_i64Shl(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32ShrS") @inline(__always)
     mutating func execute_i32ShrS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrS(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrS(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64ShrS") @inline(__always)
     mutating func execute_i64ShrS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrS(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrS(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32ShrU") @inline(__always)
     mutating func execute_i32ShrU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64ShrU") @inline(__always)
     mutating func execute_i64ShrU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32Rotl") @inline(__always)
     mutating func execute_i32Rotl(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].rotl(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].rotl(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Rotl") @inline(__always)
     mutating func execute_i64Rotl(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32Rotr") @inline(__always)
     mutating func execute_i32Rotr(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].rotr(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].rotr(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Rotr") @inline(__always)
     mutating func execute_i64Rotr(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotr(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotr(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32DivS") @inline(__always)
@@ -1958,290 +1958,290 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Eq") @inline(__always)
     mutating func execute_i32Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].eq(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].eq(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Eq") @inline(__always)
     mutating func execute_i64Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].eq(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].eq(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32Ne") @inline(__always)
     mutating func execute_i32Ne(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ne(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ne(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64Ne") @inline(__always)
     mutating func execute_i64Ne(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ne(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ne(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32LtS") @inline(__always)
     mutating func execute_i32LtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64LtS") @inline(__always)
     mutating func execute_i64LtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltS(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltS(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32LtU") @inline(__always)
     mutating func execute_i32LtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltU(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltU(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64LtU") @inline(__always)
     mutating func execute_i64LtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltU(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltU(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32GtS") @inline(__always)
     mutating func execute_i32GtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtS(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtS(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64GtS") @inline(__always)
     mutating func execute_i64GtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].gtS(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].gtS(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32GtU") @inline(__always)
     mutating func execute_i32GtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtU(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtU(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64GtU") @inline(__always)
     mutating func execute_i64GtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].gtU(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].gtU(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32LeS") @inline(__always)
     mutating func execute_i32LeS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].leS(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].leS(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64LeS") @inline(__always)
     mutating func execute_i64LeS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].leS(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].leS(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32LeU") @inline(__always)
     mutating func execute_i32LeU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].leU(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].leU(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64LeU") @inline(__always)
     mutating func execute_i64LeU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].leU(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].leU(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32GeS") @inline(__always)
     mutating func execute_i32GeS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].geS(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].geS(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64GeS") @inline(__always)
     mutating func execute_i64GeS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].geS(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].geS(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32GeU") @inline(__always)
     mutating func execute_i32GeU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].geU(sp.pointee[i32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].geU(sp.pointee[i32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i64GeU") @inline(__always)
     mutating func execute_i64GeU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].geU(sp.pointee[i64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].geU(sp.pointee[i64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_i32Clz") @inline(__always)
     mutating func execute_i32Clz(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].clz
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].clz
         return next
     }
     @_silgen_name("wasmkit_execute_i64Clz") @inline(__always)
     mutating func execute_i64Clz(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].clz
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].clz
         return next
     }
     @_silgen_name("wasmkit_execute_i32Ctz") @inline(__always)
     mutating func execute_i32Ctz(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].ctz
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].ctz
         return next
     }
     @_silgen_name("wasmkit_execute_i64Ctz") @inline(__always)
     mutating func execute_i64Ctz(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].ctz
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].ctz
         return next
     }
     @_silgen_name("wasmkit_execute_i32Popcnt") @inline(__always)
     mutating func execute_i32Popcnt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].popcnt
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].popcnt
         return next
     }
     @_silgen_name("wasmkit_execute_i64Popcnt") @inline(__always)
     mutating func execute_i64Popcnt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].popcnt
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].popcnt
         return next
     }
     @_silgen_name("wasmkit_execute_i32Eqz") @inline(__always)
     mutating func execute_i32Eqz(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].eqz
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].eqz
         return next
     }
     @_silgen_name("wasmkit_execute_i64Eqz") @inline(__always)
     mutating func execute_i64Eqz(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
         return next
     }
     @_silgen_name("wasmkit_execute_i32WrapI64") @inline(__always)
     mutating func execute_i32WrapI64(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
         return next
     }
     @_silgen_name("wasmkit_execute_i64ExtendI32S") @inline(__always)
     mutating func execute_i64ExtendI32S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
         return next
     }
     @_silgen_name("wasmkit_execute_i64ExtendI32U") @inline(__always)
     mutating func execute_i64ExtendI32U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
         return next
     }
     @_silgen_name("wasmkit_execute_i32Extend8S") @inline(__always)
     mutating func execute_i32Extend8S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].extend8S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].extend8S
         return next
     }
     @_silgen_name("wasmkit_execute_i64Extend8S") @inline(__always)
     mutating func execute_i64Extend8S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].extend8S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].extend8S
         return next
     }
     @_silgen_name("wasmkit_execute_i32Extend16S") @inline(__always)
     mutating func execute_i32Extend16S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].extend16S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].extend16S
         return next
     }
     @_silgen_name("wasmkit_execute_i64Extend16S") @inline(__always)
     mutating func execute_i64Extend16S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].extend16S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].extend16S
         return next
     }
     @_silgen_name("wasmkit_execute_i64Extend32S") @inline(__always)
     mutating func execute_i64Extend32S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].extend32S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.input].extend32S
         return next
     }
     @_silgen_name("wasmkit_execute_i32TruncF32S") @inline(__always)
@@ -2374,162 +2374,162 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f32ConvertI32S") @inline(__always)
     mutating func execute_f32ConvertI32S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[i32: immediate.input].convertToF32S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[i32: immediate.input].convertToF32S
         return next
     }
     @_silgen_name("wasmkit_execute_f32ConvertI32U") @inline(__always)
     mutating func execute_f32ConvertI32U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[i32: immediate.input].convertToF32U
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[i32: immediate.input].convertToF32U
         return next
     }
     @_silgen_name("wasmkit_execute_f32ConvertI64S") @inline(__always)
     mutating func execute_f32ConvertI64S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[i64: immediate.input].convertToF32S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[i64: immediate.input].convertToF32S
         return next
     }
     @_silgen_name("wasmkit_execute_f32ConvertI64U") @inline(__always)
     mutating func execute_f32ConvertI64U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[i64: immediate.input].convertToF32U
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[i64: immediate.input].convertToF32U
         return next
     }
     @_silgen_name("wasmkit_execute_f64ConvertI32S") @inline(__always)
     mutating func execute_f64ConvertI32S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[i32: immediate.input].convertToF64S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[i32: immediate.input].convertToF64S
         return next
     }
     @_silgen_name("wasmkit_execute_f64ConvertI32U") @inline(__always)
     mutating func execute_f64ConvertI32U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[i32: immediate.input].convertToF64U
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[i32: immediate.input].convertToF64U
         return next
     }
     @_silgen_name("wasmkit_execute_f64ConvertI64S") @inline(__always)
     mutating func execute_f64ConvertI64S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[i64: immediate.input].convertToF64S
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[i64: immediate.input].convertToF64S
         return next
     }
     @_silgen_name("wasmkit_execute_f64ConvertI64U") @inline(__always)
     mutating func execute_f64ConvertI64U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[i64: immediate.input].convertToF64U
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[i64: immediate.input].convertToF64U
         return next
     }
     @_silgen_name("wasmkit_execute_f32ReinterpretI32") @inline(__always)
     mutating func execute_f32ReinterpretI32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[i32: immediate.input].reinterpretToF32
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[i32: immediate.input].reinterpretToF32
         return next
     }
     @_silgen_name("wasmkit_execute_f64ReinterpretI64") @inline(__always)
     mutating func execute_f64ReinterpretI64(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[i64: immediate.input].reinterpretToF64
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[i64: immediate.input].reinterpretToF64
         return next
     }
     @_silgen_name("wasmkit_execute_i32ReinterpretF32") @inline(__always)
     mutating func execute_i32ReinterpretF32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.input].reinterpretToI32
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.input].reinterpretToI32
         return next
     }
     @_silgen_name("wasmkit_execute_i64ReinterpretF64") @inline(__always)
     mutating func execute_i64ReinterpretF64(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = sp.pointee[f64: immediate.input].reinterpretToI64
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[f64: immediate.input].reinterpretToI64
         return next
     }
     @_silgen_name("wasmkit_execute_f32Add") @inline(__always)
     mutating func execute_f32Add(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].add(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].add(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Add") @inline(__always)
     mutating func execute_f64Add(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].add(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].add(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Sub") @inline(__always)
     mutating func execute_f32Sub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].sub(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].sub(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Sub") @inline(__always)
     mutating func execute_f64Sub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].sub(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].sub(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Mul") @inline(__always)
     mutating func execute_f32Mul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].mul(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].mul(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Mul") @inline(__always)
     mutating func execute_f64Mul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].mul(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].mul(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Div") @inline(__always)
     mutating func execute_f32Div(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].div(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].div(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Div") @inline(__always)
     mutating func execute_f64Div(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].div(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].div(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Min") @inline(__always)
@@ -2566,250 +2566,250 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f32CopySign") @inline(__always)
     mutating func execute_f32CopySign(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].copySign(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.lhs].copySign(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64CopySign") @inline(__always)
     mutating func execute_f64CopySign(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].copySign(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.lhs].copySign(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Eq") @inline(__always)
     mutating func execute_f32Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].eq(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].eq(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Eq") @inline(__always)
     mutating func execute_f64Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].eq(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].eq(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Ne") @inline(__always)
     mutating func execute_f32Ne(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].ne(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].ne(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Ne") @inline(__always)
     mutating func execute_f64Ne(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].ne(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].ne(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Lt") @inline(__always)
     mutating func execute_f32Lt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].lt(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].lt(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Lt") @inline(__always)
     mutating func execute_f64Lt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].lt(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].lt(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Gt") @inline(__always)
     mutating func execute_f32Gt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].gt(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].gt(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Gt") @inline(__always)
     mutating func execute_f64Gt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].gt(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].gt(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Le") @inline(__always)
     mutating func execute_f32Le(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].le(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].le(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Le") @inline(__always)
     mutating func execute_f64Le(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].le(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].le(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Ge") @inline(__always)
     mutating func execute_f32Ge(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].ge(sp.pointee[f32: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.lhs].ge(sp.pointee[f32: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f64Ge") @inline(__always)
     mutating func execute_f64Ge(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].ge(sp.pointee[f64: immediate.rhs])
+        let immediate = Instruction.BinaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.lhs].ge(sp.pointee[f64: immediate.rhs])
         return next
     }
     @_silgen_name("wasmkit_execute_f32Abs") @inline(__always)
     mutating func execute_f32Abs(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].abs
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].abs
         return next
     }
     @_silgen_name("wasmkit_execute_f64Abs") @inline(__always)
     mutating func execute_f64Abs(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].abs
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].abs
         return next
     }
     @_silgen_name("wasmkit_execute_f32Neg") @inline(__always)
     mutating func execute_f32Neg(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].neg
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].neg
         return next
     }
     @_silgen_name("wasmkit_execute_f64Neg") @inline(__always)
     mutating func execute_f64Neg(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].neg
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].neg
         return next
     }
     @_silgen_name("wasmkit_execute_f32Ceil") @inline(__always)
     mutating func execute_f32Ceil(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].ceil
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].ceil
         return next
     }
     @_silgen_name("wasmkit_execute_f64Ceil") @inline(__always)
     mutating func execute_f64Ceil(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].ceil
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].ceil
         return next
     }
     @_silgen_name("wasmkit_execute_f32Floor") @inline(__always)
     mutating func execute_f32Floor(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].floor
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].floor
         return next
     }
     @_silgen_name("wasmkit_execute_f64Floor") @inline(__always)
     mutating func execute_f64Floor(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].floor
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].floor
         return next
     }
     @_silgen_name("wasmkit_execute_f32Trunc") @inline(__always)
     mutating func execute_f32Trunc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].trunc
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].trunc
         return next
     }
     @_silgen_name("wasmkit_execute_f64Trunc") @inline(__always)
     mutating func execute_f64Trunc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].trunc
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].trunc
         return next
     }
     @_silgen_name("wasmkit_execute_f32Nearest") @inline(__always)
     mutating func execute_f32Nearest(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].nearest
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].nearest
         return next
     }
     @_silgen_name("wasmkit_execute_f64Nearest") @inline(__always)
     mutating func execute_f64Nearest(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].nearest
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].nearest
         return next
     }
     @_silgen_name("wasmkit_execute_f32Sqrt") @inline(__always)
     mutating func execute_f32Sqrt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].sqrt
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f32: immediate.input].sqrt
         return next
     }
     @_silgen_name("wasmkit_execute_f64Sqrt") @inline(__always)
     mutating func execute_f64Sqrt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].sqrt
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.input].sqrt
         return next
     }
     @_silgen_name("wasmkit_execute_f64PromoteF32") @inline(__always)
     mutating func execute_f64PromoteF32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f64: immediate.result] = sp.pointee[f32: immediate.input].promoteF32
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f32: immediate.input].promoteF32
         return next
     }
     @_silgen_name("wasmkit_execute_f32DemoteF64") @inline(__always)
     mutating func execute_f32DemoteF64(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[f32: immediate.result] = sp.pointee[f64: immediate.input].demoteF64
+        let immediate = Instruction.UnaryOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f32: immediate.result] = sp.pointee[f64: immediate.input].demoteF64
         return next
     }
     @_silgen_name("wasmkit_execute_select") @inline(__always)
     mutating func execute_select(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.SelectOperand.load(from: &pc.pointee)
-        self.select(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.SelectOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.select(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_refNull") @inline(__always)
@@ -2822,10 +2822,10 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_refIsNull") @inline(__always)
     mutating func execute_refIsNull(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RefIsNullOperand.load(from: &pc.pointee)
-        self.refIsNull(sp: sp.pointee, immediate: immediate)
+        let immediate = Instruction.RefIsNullOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        self.refIsNull(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_refFunc") @inline(__always)
@@ -2924,7 +2924,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicLoad") @inline(__always)
     mutating func execute_i32AtomicLoad(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -2932,7 +2932,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicLoad") @inline(__always)
     mutating func execute_i64AtomicLoad(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -2940,7 +2940,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicLoad8U") @inline(__always)
     mutating func execute_i32AtomicLoad8U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -2948,7 +2948,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicLoad16U") @inline(__always)
     mutating func execute_i32AtomicLoad16U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -2956,7 +2956,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicLoad8U") @inline(__always)
     mutating func execute_i64AtomicLoad8U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -2964,7 +2964,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicLoad16U") @inline(__always)
     mutating func execute_i64AtomicLoad16U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -2972,7 +2972,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicLoad32U") @inline(__always)
     mutating func execute_i64AtomicLoad32U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -2980,7 +2980,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicStore") @inline(__always)
     mutating func execute_i32AtomicStore(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i32 }) { return trap.directThreadedHeadSlot }
@@ -2988,7 +2988,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicStore") @inline(__always)
     mutating func execute_i64AtomicStore(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
@@ -2996,7 +2996,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicStore8") @inline(__always)
     mutating func execute_i32AtomicStore8(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
@@ -3004,7 +3004,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicStore16") @inline(__always)
     mutating func execute_i32AtomicStore16(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
@@ -3012,7 +3012,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicStore8") @inline(__always)
     mutating func execute_i64AtomicStore8(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
@@ -3020,7 +3020,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicStore16") @inline(__always)
     mutating func execute_i64AtomicStore16(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
@@ -3028,7 +3028,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicStore32") @inline(__always)
     mutating func execute_i64AtomicStore32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
@@ -3036,7 +3036,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmwAdd") @inline(__always)
     mutating func execute_i32AtomicRmwAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_add_32($0, $1) }, castFromValue: { $0.i32 }, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -3044,7 +3044,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmwAdd") @inline(__always)
     mutating func execute_i64AtomicRmwAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt64.self, atomicOp: { wasmkit_atomic_rmw_add_64($0, $1) }, castFromValue: { $0.i64 }, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -3052,7 +3052,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmwSub") @inline(__always)
     mutating func execute_i32AtomicRmwSub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_sub_32($0, $1) }, castFromValue: { $0.i32 }, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -3060,7 +3060,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmwSub") @inline(__always)
     mutating func execute_i64AtomicRmwSub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt64.self, atomicOp: { wasmkit_atomic_rmw_sub_64($0, $1) }, castFromValue: { $0.i64 }, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -3068,7 +3068,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmwAnd") @inline(__always)
     mutating func execute_i32AtomicRmwAnd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_and_32($0, $1) }, castFromValue: { $0.i32 }, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -3076,7 +3076,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmwAnd") @inline(__always)
     mutating func execute_i64AtomicRmwAnd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt64.self, atomicOp: { wasmkit_atomic_rmw_and_64($0, $1) }, castFromValue: { $0.i64 }, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -3084,7 +3084,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmwOr") @inline(__always)
     mutating func execute_i32AtomicRmwOr(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_or_32($0, $1) }, castFromValue: { $0.i32 }, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -3092,7 +3092,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmwOr") @inline(__always)
     mutating func execute_i64AtomicRmwOr(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt64.self, atomicOp: { wasmkit_atomic_rmw_or_64($0, $1) }, castFromValue: { $0.i64 }, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -3100,7 +3100,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmwXor") @inline(__always)
     mutating func execute_i32AtomicRmwXor(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_xor_32($0, $1) }, castFromValue: { $0.i32 }, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -3108,7 +3108,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmwXor") @inline(__always)
     mutating func execute_i64AtomicRmwXor(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt64.self, atomicOp: { wasmkit_atomic_rmw_xor_64($0, $1) }, castFromValue: { $0.i64 }, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -3116,7 +3116,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmwXchg") @inline(__always)
     mutating func execute_i32AtomicRmwXchg(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_xchg_32($0, $1) }, castFromValue: { $0.i32 }, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -3124,7 +3124,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmwXchg") @inline(__always)
     mutating func execute_i64AtomicRmwXchg(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt64.self, atomicOp: { wasmkit_atomic_rmw_xchg_64($0, $1) }, castFromValue: { $0.i64 }, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -3132,7 +3132,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw8AddU") @inline(__always)
     mutating func execute_i32AtomicRmw8AddU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_add_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3140,7 +3140,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw8AddU") @inline(__always)
     mutating func execute_i64AtomicRmw8AddU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_add_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3148,7 +3148,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw8SubU") @inline(__always)
     mutating func execute_i32AtomicRmw8SubU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_sub_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3156,7 +3156,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw8SubU") @inline(__always)
     mutating func execute_i64AtomicRmw8SubU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_sub_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3164,7 +3164,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw8AndU") @inline(__always)
     mutating func execute_i32AtomicRmw8AndU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_and_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3172,7 +3172,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw8AndU") @inline(__always)
     mutating func execute_i64AtomicRmw8AndU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_and_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3180,7 +3180,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw8OrU") @inline(__always)
     mutating func execute_i32AtomicRmw8OrU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_or_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3188,7 +3188,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw8OrU") @inline(__always)
     mutating func execute_i64AtomicRmw8OrU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_or_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3196,7 +3196,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw8XorU") @inline(__always)
     mutating func execute_i32AtomicRmw8XorU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_xor_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3204,7 +3204,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw8XorU") @inline(__always)
     mutating func execute_i64AtomicRmw8XorU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_xor_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3212,7 +3212,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw8XchgU") @inline(__always)
     mutating func execute_i32AtomicRmw8XchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_xchg_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3220,7 +3220,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw8XchgU") @inline(__always)
     mutating func execute_i64AtomicRmw8XchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt8.self, atomicOp: { wasmkit_atomic_rmw_xchg_8($0, $1) }, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3228,7 +3228,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw16AddU") @inline(__always)
     mutating func execute_i32AtomicRmw16AddU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_add_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3236,7 +3236,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw16AddU") @inline(__always)
     mutating func execute_i64AtomicRmw16AddU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_add_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3244,7 +3244,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw16SubU") @inline(__always)
     mutating func execute_i32AtomicRmw16SubU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_sub_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3252,7 +3252,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw16SubU") @inline(__always)
     mutating func execute_i64AtomicRmw16SubU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_sub_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3260,7 +3260,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw16AndU") @inline(__always)
     mutating func execute_i32AtomicRmw16AndU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_and_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3268,7 +3268,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw16AndU") @inline(__always)
     mutating func execute_i64AtomicRmw16AndU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_and_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3276,7 +3276,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw16OrU") @inline(__always)
     mutating func execute_i32AtomicRmw16OrU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_or_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3284,7 +3284,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw16OrU") @inline(__always)
     mutating func execute_i64AtomicRmw16OrU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_or_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3292,7 +3292,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw16XorU") @inline(__always)
     mutating func execute_i32AtomicRmw16XorU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_xor_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3300,7 +3300,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw16XorU") @inline(__always)
     mutating func execute_i64AtomicRmw16XorU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_xor_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3308,7 +3308,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw16XchgU") @inline(__always)
     mutating func execute_i32AtomicRmw16XchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_xchg_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3316,7 +3316,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw16XchgU") @inline(__always)
     mutating func execute_i64AtomicRmw16XchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt16.self, atomicOp: { wasmkit_atomic_rmw_xchg_16($0, $1) }, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3324,7 +3324,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw32AddU") @inline(__always)
     mutating func execute_i64AtomicRmw32AddU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_add_32($0, $1) }, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3332,7 +3332,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw32SubU") @inline(__always)
     mutating func execute_i64AtomicRmw32SubU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_sub_32($0, $1) }, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3340,7 +3340,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw32AndU") @inline(__always)
     mutating func execute_i64AtomicRmw32AndU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_and_32($0, $1) }, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3348,7 +3348,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw32OrU") @inline(__always)
     mutating func execute_i64AtomicRmw32OrU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_or_32($0, $1) }, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3356,7 +3356,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw32XorU") @inline(__always)
     mutating func execute_i64AtomicRmw32XorU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_xor_32($0, $1) }, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3364,7 +3364,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw32XchgU") @inline(__always)
     mutating func execute_i64AtomicRmw32XchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.RmwOperand.load(from: &pc.pointee)
+        let immediate = Instruction.RmwOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicRmw(sp: sp.pointee, md: md.pointee, ms: ms.pointee, rmwOperand: immediate, loadAs: UInt32.self, atomicOp: { wasmkit_atomic_rmw_xchg_32($0, $1) }, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3372,7 +3372,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmwCmpxchg") @inline(__always)
     mutating func execute_i32AtomicRmwCmpxchg(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.CmpxchgOperand.load(from: &pc.pointee)
+        let immediate = Instruction.CmpxchgOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicCmpxchg(sp: sp.pointee, md: md.pointee, ms: ms.pointee, cmpxchgOperand: immediate, loadAs: UInt32.self, atomicCmpxchg: { ptr, expected, desired in var exp = expected; _ = wasmkit_atomic_cmpxchg_32(ptr, &exp, desired); return exp }, castFromValue: { $0.i32 }, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -3380,7 +3380,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmwCmpxchg") @inline(__always)
     mutating func execute_i64AtomicRmwCmpxchg(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.CmpxchgOperand.load(from: &pc.pointee)
+        let immediate = Instruction.CmpxchgOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicCmpxchg(sp: sp.pointee, md: md.pointee, ms: ms.pointee, cmpxchgOperand: immediate, loadAs: UInt64.self, atomicCmpxchg: { ptr, expected, desired in var exp = expected; _ = wasmkit_atomic_cmpxchg_64(ptr, &exp, desired); return exp }, castFromValue: { $0.i64 }, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -3388,7 +3388,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw8CmpxchgU") @inline(__always)
     mutating func execute_i32AtomicRmw8CmpxchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.CmpxchgOperand.load(from: &pc.pointee)
+        let immediate = Instruction.CmpxchgOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicCmpxchg(sp: sp.pointee, md: md.pointee, ms: ms.pointee, cmpxchgOperand: immediate, loadAs: UInt8.self, atomicCmpxchg: { ptr, expected, desired in var exp = expected; _ = wasmkit_atomic_cmpxchg_8(ptr, &exp, desired); return exp }, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3396,7 +3396,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32AtomicRmw16CmpxchgU") @inline(__always)
     mutating func execute_i32AtomicRmw16CmpxchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.CmpxchgOperand.load(from: &pc.pointee)
+        let immediate = Instruction.CmpxchgOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicCmpxchg(sp: sp.pointee, md: md.pointee, ms: ms.pointee, cmpxchgOperand: immediate, loadAs: UInt16.self, atomicCmpxchg: { ptr, expected, desired in var exp = expected; _ = wasmkit_atomic_cmpxchg_16(ptr, &exp, desired); return exp }, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3404,7 +3404,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw8CmpxchgU") @inline(__always)
     mutating func execute_i64AtomicRmw8CmpxchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.CmpxchgOperand.load(from: &pc.pointee)
+        let immediate = Instruction.CmpxchgOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicCmpxchg(sp: sp.pointee, md: md.pointee, ms: ms.pointee, cmpxchgOperand: immediate, loadAs: UInt8.self, atomicCmpxchg: { ptr, expected, desired in var exp = expected; _ = wasmkit_atomic_cmpxchg_8(ptr, &exp, desired); return exp }, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3412,7 +3412,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw16CmpxchgU") @inline(__always)
     mutating func execute_i64AtomicRmw16CmpxchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.CmpxchgOperand.load(from: &pc.pointee)
+        let immediate = Instruction.CmpxchgOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicCmpxchg(sp: sp.pointee, md: md.pointee, ms: ms.pointee, cmpxchgOperand: immediate, loadAs: UInt16.self, atomicCmpxchg: { ptr, expected, desired in var exp = expected; _ = wasmkit_atomic_cmpxchg_16(ptr, &exp, desired); return exp }, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3420,7 +3420,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64AtomicRmw32CmpxchgU") @inline(__always)
     mutating func execute_i64AtomicRmw32CmpxchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.CmpxchgOperand.load(from: &pc.pointee)
+        let immediate = Instruction.CmpxchgOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = atomicCmpxchg(sp: sp.pointee, md: md.pointee, ms: ms.pointee, cmpxchgOperand: immediate, loadAs: UInt32.self, atomicCmpxchg: { ptr, expected, desired in var exp = expected; _ = wasmkit_atomic_cmpxchg_32(ptr, &exp, desired); return exp }, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3662,7 +3662,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32LoadNarrow") @inline(__always)
     mutating func execute_i32LoadNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
@@ -3670,7 +3670,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64LoadNarrow") @inline(__always)
     mutating func execute_i64LoadNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
@@ -3678,7 +3678,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f32LoadNarrow") @inline(__always)
     mutating func execute_f32LoadNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .rawF32($0) }) { return trap.directThreadedHeadSlot }
@@ -3686,7 +3686,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f64LoadNarrow") @inline(__always)
     mutating func execute_f64LoadNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .rawF64($0) }) { return trap.directThreadedHeadSlot }
@@ -3694,7 +3694,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Load8SNarrow") @inline(__always)
     mutating func execute_i32Load8SNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int8.self, castToValue: { .init(signed: Int32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3702,7 +3702,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Load8UNarrow") @inline(__always)
     mutating func execute_i32Load8UNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3710,7 +3710,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Load16SNarrow") @inline(__always)
     mutating func execute_i32Load16SNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int16.self, castToValue: { .init(signed: Int32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3718,7 +3718,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Load16UNarrow") @inline(__always)
     mutating func execute_i32Load16UNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
@@ -3726,7 +3726,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load8SNarrow") @inline(__always)
     mutating func execute_i64Load8SNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int8.self, castToValue: { .init(signed: Int64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3734,7 +3734,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load8UNarrow") @inline(__always)
     mutating func execute_i64Load8UNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3742,7 +3742,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load16SNarrow") @inline(__always)
     mutating func execute_i64Load16SNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int16.self, castToValue: { .init(signed: Int64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3750,7 +3750,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load16UNarrow") @inline(__always)
     mutating func execute_i64Load16UNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3758,7 +3758,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load32SNarrow") @inline(__always)
     mutating func execute_i64Load32SNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int32.self, castToValue: { .init(signed: Int64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3766,7 +3766,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Load32UNarrow") @inline(__always)
     mutating func execute_i64Load32UNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.LoadOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryLoadNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
@@ -3774,7 +3774,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32StoreNarrow") @inline(__always)
     mutating func execute_i32StoreNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i32 }) { return trap.directThreadedHeadSlot }
@@ -3782,7 +3782,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64StoreNarrow") @inline(__always)
     mutating func execute_i64StoreNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
@@ -3790,7 +3790,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f32StoreNarrow") @inline(__always)
     mutating func execute_f32StoreNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.rawF32 }) { return trap.directThreadedHeadSlot }
@@ -3798,7 +3798,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f64StoreNarrow") @inline(__always)
     mutating func execute_f64StoreNarrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.rawF64 }) { return trap.directThreadedHeadSlot }
@@ -3806,7 +3806,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Store8Narrow") @inline(__always)
     mutating func execute_i32Store8Narrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
@@ -3814,7 +3814,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i32Store16Narrow") @inline(__always)
     mutating func execute_i32Store16Narrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
@@ -3822,7 +3822,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Store8Narrow") @inline(__always)
     mutating func execute_i64Store8Narrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
@@ -3830,7 +3830,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Store16Narrow") @inline(__always)
     mutating func execute_i64Store16Narrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
@@ -3838,7 +3838,7 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_i64Store32Narrow") @inline(__always)
     mutating func execute_i64Store32Narrow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.StoreOperandNarrow.load(from: &pc.pointee)
+        let immediate = Instruction.StoreOperandNarrow.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
@@ -3937,164 +3937,164 @@ extension Execution {
     }
     @_silgen_name("wasmkit_execute_f32AddAdd") @inline(__always)
     mutating func execute_f32AddAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f32: immediate.x].add(sp.pointee[f32: immediate.y])
-        sp.pointee[f32: immediate.result] = intermediate.add(sp.pointee[f32: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f32: immediate.x].add(sp.pointee[f32: immediate.y])
+        sp.pointee[f32: immediate.result] = intermediate.add(sp.pointee[f32: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f32AddSub") @inline(__always)
     mutating func execute_f32AddSub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f32: immediate.x].add(sp.pointee[f32: immediate.y])
-        sp.pointee[f32: immediate.result] = intermediate.sub(sp.pointee[f32: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f32: immediate.x].add(sp.pointee[f32: immediate.y])
+        sp.pointee[f32: immediate.result] = intermediate.sub(sp.pointee[f32: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f32AddMul") @inline(__always)
     mutating func execute_f32AddMul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f32: immediate.x].add(sp.pointee[f32: immediate.y])
-        sp.pointee[f32: immediate.result] = intermediate.mul(sp.pointee[f32: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f32: immediate.x].add(sp.pointee[f32: immediate.y])
+        sp.pointee[f32: immediate.result] = intermediate.mul(sp.pointee[f32: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f32SubAdd") @inline(__always)
     mutating func execute_f32SubAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f32: immediate.x].sub(sp.pointee[f32: immediate.y])
-        sp.pointee[f32: immediate.result] = intermediate.add(sp.pointee[f32: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f32: immediate.x].sub(sp.pointee[f32: immediate.y])
+        sp.pointee[f32: immediate.result] = intermediate.add(sp.pointee[f32: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f32SubSub") @inline(__always)
     mutating func execute_f32SubSub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f32: immediate.x].sub(sp.pointee[f32: immediate.y])
-        sp.pointee[f32: immediate.result] = intermediate.sub(sp.pointee[f32: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f32: immediate.x].sub(sp.pointee[f32: immediate.y])
+        sp.pointee[f32: immediate.result] = intermediate.sub(sp.pointee[f32: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f32SubMul") @inline(__always)
     mutating func execute_f32SubMul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f32: immediate.x].sub(sp.pointee[f32: immediate.y])
-        sp.pointee[f32: immediate.result] = intermediate.mul(sp.pointee[f32: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f32: immediate.x].sub(sp.pointee[f32: immediate.y])
+        sp.pointee[f32: immediate.result] = intermediate.mul(sp.pointee[f32: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f32MulAdd") @inline(__always)
     mutating func execute_f32MulAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f32: immediate.x].mul(sp.pointee[f32: immediate.y])
-        sp.pointee[f32: immediate.result] = intermediate.add(sp.pointee[f32: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f32: immediate.x].mul(sp.pointee[f32: immediate.y])
+        sp.pointee[f32: immediate.result] = intermediate.add(sp.pointee[f32: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f32MulSub") @inline(__always)
     mutating func execute_f32MulSub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f32: immediate.x].mul(sp.pointee[f32: immediate.y])
-        sp.pointee[f32: immediate.result] = intermediate.sub(sp.pointee[f32: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f32: immediate.x].mul(sp.pointee[f32: immediate.y])
+        sp.pointee[f32: immediate.result] = intermediate.sub(sp.pointee[f32: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f32MulMul") @inline(__always)
     mutating func execute_f32MulMul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f32: immediate.x].mul(sp.pointee[f32: immediate.y])
-        sp.pointee[f32: immediate.result] = intermediate.mul(sp.pointee[f32: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f32: immediate.x].mul(sp.pointee[f32: immediate.y])
+        sp.pointee[f32: immediate.result] = intermediate.mul(sp.pointee[f32: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f64AddAdd") @inline(__always)
     mutating func execute_f64AddAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f64: immediate.x].add(sp.pointee[f64: immediate.y])
-        sp.pointee[f64: immediate.result] = intermediate.add(sp.pointee[f64: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].add(sp.pointee[f64: immediate.y])
+        sp.pointee[f64: immediate.result] = intermediate.add(sp.pointee[f64: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f64AddSub") @inline(__always)
     mutating func execute_f64AddSub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f64: immediate.x].add(sp.pointee[f64: immediate.y])
-        sp.pointee[f64: immediate.result] = intermediate.sub(sp.pointee[f64: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].add(sp.pointee[f64: immediate.y])
+        sp.pointee[f64: immediate.result] = intermediate.sub(sp.pointee[f64: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f64AddMul") @inline(__always)
     mutating func execute_f64AddMul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f64: immediate.x].add(sp.pointee[f64: immediate.y])
-        sp.pointee[f64: immediate.result] = intermediate.mul(sp.pointee[f64: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].add(sp.pointee[f64: immediate.y])
+        sp.pointee[f64: immediate.result] = intermediate.mul(sp.pointee[f64: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f64SubAdd") @inline(__always)
     mutating func execute_f64SubAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f64: immediate.x].sub(sp.pointee[f64: immediate.y])
-        sp.pointee[f64: immediate.result] = intermediate.add(sp.pointee[f64: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].sub(sp.pointee[f64: immediate.y])
+        sp.pointee[f64: immediate.result] = intermediate.add(sp.pointee[f64: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f64SubSub") @inline(__always)
     mutating func execute_f64SubSub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f64: immediate.x].sub(sp.pointee[f64: immediate.y])
-        sp.pointee[f64: immediate.result] = intermediate.sub(sp.pointee[f64: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].sub(sp.pointee[f64: immediate.y])
+        sp.pointee[f64: immediate.result] = intermediate.sub(sp.pointee[f64: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f64SubMul") @inline(__always)
     mutating func execute_f64SubMul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f64: immediate.x].sub(sp.pointee[f64: immediate.y])
-        sp.pointee[f64: immediate.result] = intermediate.mul(sp.pointee[f64: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].sub(sp.pointee[f64: immediate.y])
+        sp.pointee[f64: immediate.result] = intermediate.mul(sp.pointee[f64: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f64MulAdd") @inline(__always)
     mutating func execute_f64MulAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f64: immediate.x].mul(sp.pointee[f64: immediate.y])
-        sp.pointee[f64: immediate.result] = intermediate.add(sp.pointee[f64: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].mul(sp.pointee[f64: immediate.y])
+        sp.pointee[f64: immediate.result] = intermediate.add(sp.pointee[f64: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f64MulSub") @inline(__always)
     mutating func execute_f64MulSub(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f64: immediate.x].mul(sp.pointee[f64: immediate.y])
-        sp.pointee[f64: immediate.result] = intermediate.sub(sp.pointee[f64: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].mul(sp.pointee[f64: immediate.y])
+        sp.pointee[f64: immediate.result] = intermediate.sub(sp.pointee[f64: immediate.z])
         return next
     }
     @_silgen_name("wasmkit_execute_f64MulMul") @inline(__always)
     mutating func execute_f64MulMul(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
-        let immediate = Instruction.FloatBinBinOperand.load(from: &pc.pointee)
-        let intermediate = sp.pointee[f64: immediate.x].mul(sp.pointee[f64: immediate.y])
-        sp.pointee[f64: immediate.result] = intermediate.mul(sp.pointee[f64: immediate.z])
+        let immediate = Instruction.FloatBinBinOperand.loadWords(from: &pc.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].mul(sp.pointee[f64: immediate.y])
+        sp.pointee[f64: immediate.result] = intermediate.mul(sp.pointee[f64: immediate.z])
         return next
     }
 }

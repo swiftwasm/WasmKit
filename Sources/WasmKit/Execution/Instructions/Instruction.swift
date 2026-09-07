@@ -974,6 +974,16 @@ extension Instruction {
             let (source, dest) = pc.read((LVReg, LVReg).self)
             return Self(source: source, dest: dest)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let source = LVReg(storage: Int32(truncatingIfNeeded: word0))
+            let dest = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(source: source, dest: dest)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.source, $0.dest) as (LVReg, LVReg), to: CodeSlot.self) }
         }
@@ -986,6 +996,15 @@ extension Instruction {
             let (reg) = pc.read((LLVReg).self)
             let (rawGlobal) = pc.read((UInt64).self)
             return Self(reg: reg, rawGlobal: rawGlobal)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let reg = pc.read(LLVReg.self)
+            let rawGlobal = pc.read(UInt64.self)
+            return Self(reg: reg, rawGlobal: rawGlobal)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.reg) as (LLVReg), to: CodeSlot.self) }
@@ -1000,6 +1019,16 @@ extension Instruction {
             let (rawCallee) = pc.read((UInt64).self)
             let (spAddend, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(rawCallee: rawCallee, spAddend: spAddend)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let rawCallee = pc.read(UInt64.self)
+            let word1 = pc.read(UInt64.self)
+            let spAddend = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            return Self(rawCallee: rawCallee, spAddend: spAddend)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.rawCallee }
@@ -1021,6 +1050,20 @@ extension Instruction {
             let (rawSlowHandler) = pc.read((UInt64).self)
             return Self(rawTable: rawTable, rawCallerInstance: rawCallerInstance, rawType: rawType, index: index, spAddend: spAddend, rawSlowHandler: rawSlowHandler)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let rawTable = pc.read(UInt64.self)
+            let rawCallerInstance = pc.read(UInt64.self)
+            let word2 = pc.read(UInt64.self)
+            let rawType = UInt32(truncatingIfNeeded: word2)
+            let index = VReg(byteOffset: Int16(truncatingIfNeeded: word2 >> 32))
+            let spAddend = VReg(byteOffset: Int16(truncatingIfNeeded: word2 >> 48))
+            let rawSlowHandler = pc.read(UInt64.self)
+            return Self(rawTable: rawTable, rawCallerInstance: rawCallerInstance, rawType: rawType, index: index, spAddend: spAddend, rawSlowHandler: rawSlowHandler)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.rawTable }
             emitSlot { $0.rawCallerInstance }
@@ -1036,6 +1079,16 @@ extension Instruction {
             let (delta, sizeToCopy, _, _, _, _) = pc.read((VReg, UInt16, UInt8, UInt8, UInt8, UInt8).self)
             return Self(delta: delta, sizeToCopy: sizeToCopy)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let delta = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let sizeToCopy = UInt16(truncatingIfNeeded: word0 >> 16)
+            return Self(delta: delta, sizeToCopy: sizeToCopy)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.delta, $0.sizeToCopy, 0, 0, 0, 0) as (VReg, UInt16, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
         }
@@ -1046,6 +1099,14 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (rawCallee) = pc.read((UInt64).self)
             return Self(rawCallee: rawCallee)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let rawCallee = pc.read(UInt64.self)
+            return Self(rawCallee: rawCallee)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.rawCallee }
@@ -1063,6 +1124,18 @@ extension Instruction {
             let (rawType, index, _, _) = pc.read((UInt32, VReg, UInt8, UInt8).self)
             return Self(rawTable: rawTable, rawCallerInstance: rawCallerInstance, rawType: rawType, index: index)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let rawTable = pc.read(UInt64.self)
+            let rawCallerInstance = pc.read(UInt64.self)
+            let word2 = pc.read(UInt64.self)
+            let rawType = UInt32(truncatingIfNeeded: word2)
+            let index = VReg(byteOffset: Int16(truncatingIfNeeded: word2 >> 32))
+            return Self(rawTable: rawTable, rawCallerInstance: rawCallerInstance, rawType: rawType, index: index)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.rawTable }
             emitSlot { $0.rawCallerInstance }
@@ -1076,6 +1149,16 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (condition, offset) = pc.read((LVReg, Int32).self)
             return Self(condition: condition, offset: offset)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let condition = LVReg(storage: Int32(truncatingIfNeeded: word0))
+            let offset = Int32(truncatingIfNeeded: word0 >> 32)
+            return Self(condition: condition, offset: offset)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.condition, $0.offset) as (LVReg, Int32), to: CodeSlot.self) }
@@ -1091,6 +1174,17 @@ extension Instruction {
             let (count, index, _, _, _, _) = pc.read((UInt16, VReg, UInt8, UInt8, UInt8, UInt8).self)
             return Self(rawBaseAddress: rawBaseAddress, count: count, index: index)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let rawBaseAddress = pc.read(UInt64.self)
+            let word1 = pc.read(UInt64.self)
+            let count = UInt16(truncatingIfNeeded: word1)
+            let index = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            return Self(rawBaseAddress: rawBaseAddress, count: count, index: index)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.rawBaseAddress }
             emitSlot { unsafeBitCast(($0.count, $0.index, 0, 0, 0, 0) as (UInt16, VReg, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1102,6 +1196,14 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (crossInstanceHandler) = pc.read((UInt64).self)
             return Self(crossInstanceHandler: crossInstanceHandler)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let crossInstanceHandler = pc.read(UInt64.self)
+            return Self(crossInstanceHandler: crossInstanceHandler)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.crossInstanceHandler }
@@ -1116,6 +1218,17 @@ extension Instruction {
             let (offset) = pc.read((UInt64).self)
             let (pointer, result, _, _, _, _) = pc.read((VReg, VReg, UInt8, UInt8, UInt8, UInt8).self)
             return Self(offset: offset, pointer: pointer, result: result)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let offset = pc.read(UInt64.self)
+            let word1 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            return Self(offset: offset, pointer: pointer, result: result)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.offset }
@@ -1132,6 +1245,17 @@ extension Instruction {
             let (pointer, value, _, _, _, _) = pc.read((VReg, VReg, UInt8, UInt8, UInt8, UInt8).self)
             return Self(offset: offset, pointer: pointer, value: value)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let offset = pc.read(UInt64.self)
+            let word1 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            let value = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            return Self(offset: offset, pointer: pointer, value: value)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.offset }
             emitSlot { unsafeBitCast(($0.pointer, $0.value, 0, 0, 0, 0) as (VReg, VReg, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1145,6 +1269,16 @@ extension Instruction {
             let (memoryIndex, result) = pc.read((UInt32, LVReg).self)
             return Self(memoryIndex: memoryIndex, result: result)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let memoryIndex = UInt32(truncatingIfNeeded: word0)
+            let result = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(memoryIndex: memoryIndex, result: result)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.memoryIndex, $0.result) as (UInt32, LVReg), to: CodeSlot.self) }
         }
@@ -1157,6 +1291,17 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, delta, memory) = pc.read((VReg, VReg, UInt32).self)
             return Self(result: result, delta: delta, memory: memory)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let delta = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let memory = UInt32(truncatingIfNeeded: word0 >> 32)
+            return Self(result: result, delta: delta, memory: memory)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.result, $0.delta, $0.memory) as (VReg, VReg, UInt32), to: CodeSlot.self) }
@@ -1173,6 +1318,19 @@ extension Instruction {
             let (size, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(segmentIndex: segmentIndex, destOffset: destOffset, sourceOffset: sourceOffset, size: size)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let segmentIndex = UInt32(truncatingIfNeeded: word0)
+            let destOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            let sourceOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 48))
+            let word1 = pc.read(UInt64.self)
+            let size = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            return Self(segmentIndex: segmentIndex, destOffset: destOffset, sourceOffset: sourceOffset, size: size)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.segmentIndex, $0.destOffset, $0.sourceOffset) as (UInt32, VReg, VReg), to: CodeSlot.self) }
             emitSlot { unsafeBitCast(($0.size, 0, 0, 0, 0, 0, 0) as (VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1184,6 +1342,15 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (segmentIndex, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
             return Self(segmentIndex: segmentIndex)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let segmentIndex = UInt32(truncatingIfNeeded: word0)
+            return Self(segmentIndex: segmentIndex)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.segmentIndex, 0, 0, 0, 0) as (UInt32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1198,6 +1365,17 @@ extension Instruction {
             let (destOffset, sourceOffset, size) = pc.read((VReg, VReg, LVReg).self)
             return Self(destOffset: destOffset, sourceOffset: sourceOffset, size: size)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let destOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let sourceOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let size = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(destOffset: destOffset, sourceOffset: sourceOffset, size: size)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.destOffset, $0.sourceOffset, $0.size) as (VReg, VReg, LVReg), to: CodeSlot.self) }
         }
@@ -1210,6 +1388,17 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (destOffset, value, size) = pc.read((VReg, VReg, LVReg).self)
             return Self(destOffset: destOffset, value: value, size: size)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let destOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let value = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let size = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(destOffset: destOffset, value: value, size: size)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.destOffset, $0.value, $0.size) as (VReg, VReg, LVReg), to: CodeSlot.self) }
@@ -1225,6 +1414,17 @@ extension Instruction {
             let (hi) = pc.read((UInt64).self)
             let (result, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(lo: lo, hi: hi, result: result)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let lo = pc.read(UInt64.self)
+            let hi = pc.read(UInt64.self)
+            let word2 = pc.read(UInt64.self)
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word2))
+            return Self(lo: lo, hi: hi, result: result)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.lo }
@@ -1259,6 +1459,35 @@ extension Instruction {
             let (lhs, rhs, result, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
             return Self(lane0: lane0, lane1: lane1, lane2: lane2, lane3: lane3, lane4: lane4, lane5: lane5, lane6: lane6, lane7: lane7, lane8: lane8, lane9: lane9, lane10: lane10, lane11: lane11, lane12: lane12, lane13: lane13, lane14: lane14, lane15: lane15, lhs: lhs, rhs: rhs, result: result)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let lane0 = UInt8(truncatingIfNeeded: word0)
+            let lane1 = UInt8(truncatingIfNeeded: word0 >> 8)
+            let lane2 = UInt8(truncatingIfNeeded: word0 >> 16)
+            let lane3 = UInt8(truncatingIfNeeded: word0 >> 24)
+            let lane4 = UInt8(truncatingIfNeeded: word0 >> 32)
+            let lane5 = UInt8(truncatingIfNeeded: word0 >> 40)
+            let lane6 = UInt8(truncatingIfNeeded: word0 >> 48)
+            let lane7 = UInt8(truncatingIfNeeded: word0 >> 56)
+            let word1 = pc.read(UInt64.self)
+            let lane8 = UInt8(truncatingIfNeeded: word1)
+            let lane9 = UInt8(truncatingIfNeeded: word1 >> 8)
+            let lane10 = UInt8(truncatingIfNeeded: word1 >> 16)
+            let lane11 = UInt8(truncatingIfNeeded: word1 >> 24)
+            let lane12 = UInt8(truncatingIfNeeded: word1 >> 32)
+            let lane13 = UInt8(truncatingIfNeeded: word1 >> 40)
+            let lane14 = UInt8(truncatingIfNeeded: word1 >> 48)
+            let lane15 = UInt8(truncatingIfNeeded: word1 >> 56)
+            let word2 = pc.read(UInt64.self)
+            let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word2))
+            let rhs = VReg(byteOffset: Int16(truncatingIfNeeded: word2 >> 16))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word2 >> 32))
+            return Self(lane0: lane0, lane1: lane1, lane2: lane2, lane3: lane3, lane4: lane4, lane5: lane5, lane6: lane6, lane7: lane7, lane8: lane8, lane9: lane9, lane10: lane10, lane11: lane11, lane12: lane12, lane13: lane13, lane14: lane14, lane15: lane15, lhs: lhs, rhs: rhs, result: result)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.lane0, $0.lane1, $0.lane2, $0.lane3, $0.lane4, $0.lane5, $0.lane6, $0.lane7) as (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
             emitSlot { unsafeBitCast(($0.lane8, $0.lane9, $0.lane10, $0.lane11, $0.lane12, $0.lane13, $0.lane14, $0.lane15) as (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1281,6 +1510,23 @@ extension Instruction {
             let (input0, input1, input2, result) = pc.read((VReg, VReg, VReg, VReg).self)
             return Self(opcode: opcode, lane: lane, reserved: reserved, offset: offset, input0: input0, input1: input1, input2: input2, result: result)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let opcode = UInt16(truncatingIfNeeded: word0)
+            let lane = UInt8(truncatingIfNeeded: word0 >> 16)
+            let reserved = UInt8(truncatingIfNeeded: word0 >> 24)
+            let offset = pc.read(UInt64.self)
+            let word2 = pc.read(UInt64.self)
+            let input0 = VReg(byteOffset: Int16(truncatingIfNeeded: word2))
+            let input1 = VReg(byteOffset: Int16(truncatingIfNeeded: word2 >> 16))
+            let input2 = VReg(byteOffset: Int16(truncatingIfNeeded: word2 >> 32))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word2 >> 48))
+            return Self(opcode: opcode, lane: lane, reserved: reserved, offset: offset, input0: input0, input1: input1, input2: input2, result: result)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.opcode, $0.lane, $0.reserved, 0, 0, 0, 0) as (UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
             emitSlot { $0.offset }
@@ -1295,6 +1541,16 @@ extension Instruction {
             let (value, result) = pc.read((UInt32, LVReg).self)
             return Self(value: value, result: result)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let value = UInt32(truncatingIfNeeded: word0)
+            let result = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(value: value, result: result)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.value, $0.result) as (UInt32, LVReg), to: CodeSlot.self) }
         }
@@ -1308,6 +1564,15 @@ extension Instruction {
             let (result) = pc.read((LLVReg).self)
             return Self(value: value, result: result)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let value = pc.read(UntypedValue.self)
+            let result = pc.read(LLVReg.self)
+            return Self(value: value, result: result)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.value) as (UntypedValue), to: CodeSlot.self) }
             emitSlot { unsafeBitCast(($0.result) as (LLVReg), to: CodeSlot.self) }
@@ -1319,11 +1584,22 @@ extension Instruction {
         var lhs: VReg
         var rhs: VReg
         @inline(__always) static func load(from pc: inout Pc) -> Self {
-            let (result, lhs, rhs) = pc.read((LVReg, VReg, VReg).self)
+            let (lhs, rhs, result) = pc.read((VReg, VReg, LVReg).self)
             return Self(result: result, lhs: lhs, rhs: rhs)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let rhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let result = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(result: result, lhs: lhs, rhs: rhs)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
-            emitSlot { unsafeBitCast(($0.result, $0.lhs, $0.rhs) as (LVReg, VReg, VReg), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.lhs, $0.rhs, $0.result) as (VReg, VReg, LVReg), to: CodeSlot.self) }
         }
     }
 
@@ -1333,6 +1609,16 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, input) = pc.read((LVReg, LVReg).self)
             return Self(result: result, input: input)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let result = LVReg(storage: Int32(truncatingIfNeeded: word0))
+            let input = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(result: result, input: input)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.result, $0.input) as (LVReg, LVReg), to: CodeSlot.self) }
@@ -1348,6 +1634,18 @@ extension Instruction {
             let (result, condition, onTrue, onFalse) = pc.read((VReg, VReg, VReg, VReg).self)
             return Self(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let condition = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let onTrue = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            let onFalse = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 48))
+            return Self(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.result, $0.condition, $0.onTrue, $0.onFalse) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
         }
@@ -1359,6 +1657,16 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, rawType, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(result: result, rawType: rawType)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let rawType = UInt8(truncatingIfNeeded: word0 >> 16)
+            return Self(result: result, rawType: rawType)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.result, $0.rawType, 0, 0, 0, 0, 0) as (VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1372,6 +1680,16 @@ extension Instruction {
             let (value, result) = pc.read((LVReg, LVReg).self)
             return Self(value: value, result: result)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let value = LVReg(storage: Int32(truncatingIfNeeded: word0))
+            let result = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(value: value, result: result)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.value, $0.result) as (LVReg, LVReg), to: CodeSlot.self) }
         }
@@ -1383,6 +1701,16 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (index, result) = pc.read((UInt32, LVReg).self)
             return Self(index: index, result: result)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let index = UInt32(truncatingIfNeeded: word0)
+            let result = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(index: index, result: result)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.index, $0.result) as (UInt32, LVReg), to: CodeSlot.self) }
@@ -1397,6 +1725,17 @@ extension Instruction {
             let (index, result, tableIndex) = pc.read((VReg, VReg, UInt32).self)
             return Self(index: index, result: result, tableIndex: tableIndex)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let index = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let tableIndex = UInt32(truncatingIfNeeded: word0 >> 32)
+            return Self(index: index, result: result, tableIndex: tableIndex)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.index, $0.result, $0.tableIndex) as (VReg, VReg, UInt32), to: CodeSlot.self) }
         }
@@ -1410,6 +1749,17 @@ extension Instruction {
             let (index, value, tableIndex) = pc.read((VReg, VReg, UInt32).self)
             return Self(index: index, value: value, tableIndex: tableIndex)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let index = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let value = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let tableIndex = UInt32(truncatingIfNeeded: word0 >> 32)
+            return Self(index: index, value: value, tableIndex: tableIndex)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.index, $0.value, $0.tableIndex) as (VReg, VReg, UInt32), to: CodeSlot.self) }
         }
@@ -1421,6 +1771,16 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (tableIndex, result) = pc.read((UInt32, LVReg).self)
             return Self(tableIndex: tableIndex, result: result)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let tableIndex = UInt32(truncatingIfNeeded: word0)
+            let result = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            return Self(tableIndex: tableIndex, result: result)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.tableIndex, $0.result) as (UInt32, LVReg), to: CodeSlot.self) }
@@ -1437,6 +1797,19 @@ extension Instruction {
             let (value, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(tableIndex: tableIndex, result: result, delta: delta, value: value)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let tableIndex = UInt32(truncatingIfNeeded: word0)
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            let delta = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 48))
+            let word1 = pc.read(UInt64.self)
+            let value = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            return Self(tableIndex: tableIndex, result: result, delta: delta, value: value)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.tableIndex, $0.result, $0.delta) as (UInt32, VReg, VReg), to: CodeSlot.self) }
             emitSlot { unsafeBitCast(($0.value, 0, 0, 0, 0, 0, 0) as (VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1452,6 +1825,19 @@ extension Instruction {
             let (tableIndex, destOffset, value) = pc.read((UInt32, VReg, VReg).self)
             let (size, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(tableIndex: tableIndex, destOffset: destOffset, value: value, size: size)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let tableIndex = UInt32(truncatingIfNeeded: word0)
+            let destOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            let value = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 48))
+            let word1 = pc.read(UInt64.self)
+            let size = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            return Self(tableIndex: tableIndex, destOffset: destOffset, value: value, size: size)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.tableIndex, $0.destOffset, $0.value) as (UInt32, VReg, VReg), to: CodeSlot.self) }
@@ -1470,6 +1856,20 @@ extension Instruction {
             let (destOffset, sourceOffset, size, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
             return Self(sourceIndex: sourceIndex, destIndex: destIndex, destOffset: destOffset, sourceOffset: sourceOffset, size: size)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let sourceIndex = UInt32(truncatingIfNeeded: word0)
+            let destIndex = UInt32(truncatingIfNeeded: word0 >> 32)
+            let word1 = pc.read(UInt64.self)
+            let destOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            let sourceOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            let size = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 32))
+            return Self(sourceIndex: sourceIndex, destIndex: destIndex, destOffset: destOffset, sourceOffset: sourceOffset, size: size)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.sourceIndex, $0.destIndex) as (UInt32, UInt32), to: CodeSlot.self) }
             emitSlot { unsafeBitCast(($0.destOffset, $0.sourceOffset, $0.size, 0, 0) as (VReg, VReg, VReg, UInt8, UInt8), to: CodeSlot.self) }
@@ -1487,6 +1887,20 @@ extension Instruction {
             let (destOffset, sourceOffset, size, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
             return Self(tableIndex: tableIndex, segmentIndex: segmentIndex, destOffset: destOffset, sourceOffset: sourceOffset, size: size)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let tableIndex = UInt32(truncatingIfNeeded: word0)
+            let segmentIndex = UInt32(truncatingIfNeeded: word0 >> 32)
+            let word1 = pc.read(UInt64.self)
+            let destOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            let sourceOffset = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            let size = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 32))
+            return Self(tableIndex: tableIndex, segmentIndex: segmentIndex, destOffset: destOffset, sourceOffset: sourceOffset, size: size)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.tableIndex, $0.segmentIndex) as (UInt32, UInt32), to: CodeSlot.self) }
             emitSlot { unsafeBitCast(($0.destOffset, $0.sourceOffset, $0.size, 0, 0) as (VReg, VReg, VReg, UInt8, UInt8), to: CodeSlot.self) }
@@ -1498,6 +1912,15 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (index, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
             return Self(index: index)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let index = UInt32(truncatingIfNeeded: word0)
+            return Self(index: index)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.index, 0, 0, 0, 0) as (UInt32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1513,6 +1936,18 @@ extension Instruction {
             let (offset) = pc.read((UInt64).self)
             let (pointer, value, result, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
             return Self(offset: offset, pointer: pointer, value: value, result: result)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let offset = pc.read(UInt64.self)
+            let word1 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            let value = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 32))
+            return Self(offset: offset, pointer: pointer, value: value, result: result)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.offset }
@@ -1531,6 +1966,19 @@ extension Instruction {
             let (pointer, expected, replacement, result) = pc.read((VReg, VReg, VReg, VReg).self)
             return Self(offset: offset, pointer: pointer, expected: expected, replacement: replacement, result: result)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let offset = pc.read(UInt64.self)
+            let word1 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            let expected = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            let replacement = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 32))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 48))
+            return Self(offset: offset, pointer: pointer, expected: expected, replacement: replacement, result: result)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.offset }
             emitSlot { unsafeBitCast(($0.pointer, $0.expected, $0.replacement, $0.result) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
@@ -1548,6 +1996,19 @@ extension Instruction {
             let (pointer, expected, timeout, result) = pc.read((VReg, VReg, VReg, VReg).self)
             return Self(offset: offset, pointer: pointer, expected: expected, timeout: timeout, result: result)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let offset = pc.read(UInt64.self)
+            let word1 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            let expected = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            let timeout = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 32))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 48))
+            return Self(offset: offset, pointer: pointer, expected: expected, timeout: timeout, result: result)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.offset }
             emitSlot { unsafeBitCast(($0.pointer, $0.expected, $0.timeout, $0.result) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
@@ -1564,6 +2025,18 @@ extension Instruction {
             let (pointer, count, result, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
             return Self(offset: offset, pointer: pointer, count: count, result: result)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let offset = pc.read(UInt64.self)
+            let word1 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            let count = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 32))
+            return Self(offset: offset, pointer: pointer, count: count, result: result)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.offset }
             emitSlot { unsafeBitCast(($0.pointer, $0.count, $0.result, 0, 0) as (VReg, VReg, VReg, UInt8, UInt8), to: CodeSlot.self) }
@@ -1577,6 +2050,16 @@ extension Instruction {
             let (tagIndex, payloadBase, _, _) = pc.read((UInt32, VReg, UInt8, UInt8).self)
             return Self(tagIndex: tagIndex, payloadBase: payloadBase)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let tagIndex = UInt32(truncatingIfNeeded: word0)
+            let payloadBase = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            return Self(tagIndex: tagIndex, payloadBase: payloadBase)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.tagIndex, $0.payloadBase, 0, 0) as (UInt32, VReg, UInt8, UInt8), to: CodeSlot.self) }
         }
@@ -1587,6 +2070,15 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (exnRef, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(exnRef: exnRef)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let exnRef = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            return Self(exnRef: exnRef)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.exnRef, 0, 0, 0, 0, 0, 0) as (VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1601,6 +2093,16 @@ extension Instruction {
             let (count, _, _, _, _, _, _) = pc.read((UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(rawBaseAddress: rawBaseAddress, count: count)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let rawBaseAddress = pc.read(UInt64.self)
+            let word1 = pc.read(UInt64.self)
+            let count = UInt16(truncatingIfNeeded: word1)
+            return Self(rawBaseAddress: rawBaseAddress, count: count)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.rawBaseAddress }
             emitSlot { unsafeBitCast(($0.count, 0, 0, 0, 0, 0, 0) as (UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1612,6 +2114,15 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (count, _, _, _, _, _, _) = pc.read((UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(count: count)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let count = UInt16(truncatingIfNeeded: word0)
+            return Self(count: count)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.count, 0, 0, 0, 0, 0, 0) as (UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
@@ -1626,6 +2137,17 @@ extension Instruction {
             let (lhs, rhs, offset) = pc.read((VReg, VReg, Int32).self)
             return Self(lhs: lhs, rhs: rhs, offset: offset)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let rhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let offset = Int32(truncatingIfNeeded: word0 >> 32)
+            return Self(lhs: lhs, rhs: rhs, offset: offset)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.lhs, $0.rhs, $0.offset) as (VReg, VReg, Int32), to: CodeSlot.self) }
         }
@@ -1638,6 +2160,17 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (pointer, result, offset) = pc.read((VReg, VReg, UInt32).self)
             return Self(pointer: pointer, result: result, offset: offset)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let offset = UInt32(truncatingIfNeeded: word0 >> 32)
+            return Self(pointer: pointer, result: result, offset: offset)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.pointer, $0.result, $0.offset) as (VReg, VReg, UInt32), to: CodeSlot.self) }
@@ -1652,6 +2185,17 @@ extension Instruction {
             let (pointer, value, offset) = pc.read((VReg, VReg, UInt32).self)
             return Self(pointer: pointer, value: value, offset: offset)
         }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let value = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let offset = UInt32(truncatingIfNeeded: word0 >> 32)
+            return Self(pointer: pointer, value: value, offset: offset)
+            #endif
+        }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.pointer, $0.value, $0.offset) as (VReg, VReg, UInt32), to: CodeSlot.self) }
         }
@@ -1665,6 +2209,18 @@ extension Instruction {
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, x, y, z) = pc.read((VReg, VReg, VReg, VReg).self)
             return Self(result: result, x: x, y: y, z: z)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let x = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let y = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            let z = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 48))
+            return Self(result: result, x: x, y: y, z: z)
+            #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.result, $0.x, $0.y, $0.z) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }

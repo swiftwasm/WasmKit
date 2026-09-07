@@ -574,8 +574,9 @@ enum VMGen {
 
             """
             if let immediate = inst.immediate {
+                let loader = inst.usesWordImmediateLoad ? "loadWords" : "load"
                 output += """
-                        let \(immediate.label) = \(immediate.type).load(from: &pc.pointee)
+                        let \(immediate.label) = \(immediate.type).\(loader)(from: &pc.pointee)
 
                 """
             }
@@ -597,6 +598,21 @@ enum VMGen {
                         let next = pc.pointee.pointee
                         pc.pointee = pc.pointee.advanced(by: 1)
                         \(impl)
+
+                """
+            } else if inst.readsNextHandlerUpFront {
+                // Read the next head slot right after the immediate and bump `pc` up
+                // front, so that the two 64-bit loads are adjacent: LLVM folds them and
+                // the `pc` advance into one `ldp x8, x4, [x1], #0x10`. Placed after the
+                // body instead, the next-handler load cannot be hoisted over the
+                // handler's result store (it may alias, as far as the optimizer knows)
+                // and stays a separate `ldr` + `add`. See
+                // `ImmediateLayout.buildDeclaration()` for the matching one-word
+                // immediate read.
+                output += """
+                        let next = pc.pointee.pointee
+                        pc.pointee = pc.pointee.advanced(by: 1)
+                        \(inlineImpls[inst.name] ?? call)
 
                 """
             } else {

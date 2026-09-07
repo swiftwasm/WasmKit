@@ -154,6 +154,17 @@ protocol InstructionImmediate {
 }
 
 extension InstructionImmediate {
+    /// Loads an immediate by reading each of its code slots as a single 64-bit
+    /// word, for handlers that read the next handler pointer right after the
+    /// immediate: the last slot's load then pairs with it into one `ldp`.
+    ///
+    /// The generated immediate types override this with the shift-based decoding;
+    /// this default covers the hand-written conformances, whose immediate already
+    /// is a whole code slot.
+    @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+        load(from: &pc)
+    }
+
     /// Emits the immediate value
     ///
     /// - Parameter emitSlot: The closure to emit a slot.
