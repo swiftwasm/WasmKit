@@ -49,7 +49,7 @@ enum Instruction: Equatable {
     /// WebAssembly Core Instruction `br_table`
     case brTable(Instruction.BrTableOperand)
     /// Return from a function
-    case _return
+    case _return(Instruction.ReturnOperand)
     /// End the execution of the VM
     /// 
     /// This instruction is used to signal the end of the execution of the VM at
@@ -649,6 +649,14 @@ enum Instruction: Equatable {
     /// 
     /// Fused form of `i64.ge_u` followed by `br_if`.
     case brIfI64GeU(Instruction.BrIfCmpOperand)
+    /// Return from a function whose caller runs in another instance
+    /// 
+    /// Never emitted by the translator. `_return` dispatches to this when the
+    /// frame it pops was entered from a different instance, so that the common
+    /// intra-module return handler contains no call and therefore needs no
+    /// stack frame. It receives the *unmodified* `sp`/`pc` of the `_return`
+    /// that handed off to it.
+    case returnCrossInstance
 }
 
 extension Instruction {
@@ -772,6 +780,17 @@ extension Instruction {
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { $0.rawBaseAddress }
             emitSlot { unsafeBitCast(($0.count, $0.index, 0, 0, 0, 0) as (UInt16, VReg, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
+    struct ReturnOperand: Equatable, InstructionImmediate {
+        var crossInstanceHandler: UInt64
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (crossInstanceHandler) = pc.read((UInt64).self)
+            return Self(crossInstanceHandler: crossInstanceHandler)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { $0.crossInstanceHandler }
         }
     }
 
@@ -1318,6 +1337,7 @@ extension Instruction {
         case .brIf(let immediate): return immediate
         case .brIfNot(let immediate): return immediate
         case .brTable(let immediate): return immediate
+        case ._return(let immediate): return immediate
         case .i32Load(let immediate): return immediate
         case .i64Load(let immediate): return immediate
         case .f32Load(let immediate): return immediate
@@ -1617,6 +1637,7 @@ extension Instruction {
         case .brIf(let immediate): immediate.emit(to: emit)
         case .brIfNot(let immediate): immediate.emit(to: emit)
         case .brTable(let immediate): immediate.emit(to: emit)
+        case ._return(let immediate): immediate.emit(to: emit)
         case .i32Load(let immediate): immediate.emit(to: emit)
         case .i64Load(let immediate): immediate.emit(to: emit)
         case .f32Load(let immediate): immediate.emit(to: emit)
@@ -2197,6 +2218,7 @@ extension Instruction {
         case .brIfI64LeU: return 293
         case .brIfI64GeS: return 294
         case .brIfI64GeU: return 295
+        case .returnCrossInstance: return 296
         }
     }
 }
@@ -2226,7 +2248,7 @@ extension Instruction {
         case 15: return .brIf(Instruction.BrIfOperand.load(from: &pc))
         case 16: return .brIfNot(Instruction.BrIfOperand.load(from: &pc))
         case 17: return .brTable(Instruction.BrTableOperand.load(from: &pc))
-        case 18: return ._return
+        case 18: return ._return(Instruction.ReturnOperand.load(from: &pc))
         case 19: return .endOfExecution
         case 20: return .i32Load(Instruction.LoadOperand.load(from: &pc))
         case 21: return .i64Load(Instruction.LoadOperand.load(from: &pc))
@@ -2504,6 +2526,7 @@ extension Instruction {
         case 293: return .brIfI64LeU(Instruction.BrIfCmpOperand.load(from: &pc))
         case 294: return .brIfI64GeS(Instruction.BrIfCmpOperand.load(from: &pc))
         case 295: return .brIfI64GeU(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 296: return .returnCrossInstance
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -2814,6 +2837,7 @@ extension Instruction {
         case 293: return "brIfI64LeU"
         case 294: return "brIfI64GeS"
         case 295: return "brIfI64GeU"
+        case 296: return "returnCrossInstance"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }
@@ -2865,6 +2889,7 @@ protocol NextInstructionPredictor: ~Copyable {
     mutating func predictNext_brIfI64LeU(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfI64GeS(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfI64GeU(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_returnCrossInstance(operandPc: Pc, sp: Sp) -> [Pc]
 }
 
 extension Instruction {
@@ -2912,6 +2937,7 @@ extension Instruction {
         case 293: return predictor.predictNext_brIfI64LeU(operandPc: operandPc, sp: sp)
         case 294: return predictor.predictNext_brIfI64GeS(operandPc: operandPc, sp: sp)
         case 295: return predictor.predictNext_brIfI64GeU(operandPc: operandPc, sp: sp)
+        case 296: return predictor.predictNext_returnCrossInstance(operandPc: operandPc, sp: sp)
         default: return nil
         }
     }
@@ -2969,7 +2995,7 @@ extension Instruction {
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction._return
+                let inst = Instruction._return(.init(crossInstanceHandler: UInt64(0)))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
@@ -3070,6 +3096,10 @@ extension Instruction {
             }
             do {
                 let inst = Instruction.brIfI64GeU(.init(lhs: VReg(0), rhs: VReg(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.returnCrossInstance
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
         return map

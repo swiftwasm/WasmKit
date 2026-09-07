@@ -834,7 +834,8 @@ extension VMGen {
                 $0.field(name: "index", type: .VReg)
             },
             Instruction(name: "_return", documentation: "Return from a function",
-                        isControl: true, mayUpdateFrame: true, useCurrentMemory: .write),
+                        isControl: true, mayUpdateFrame: true, useCurrentMemory: .write,
+                        immediateLayout: .returnOperand),
             Instruction(name: "endOfExecution", documentation: """
                         End the execution of the VM
 
@@ -871,6 +872,21 @@ extension VMGen {
         // handlers in the linked binary) stable makes before/after handler
         // assembly diffs and benchmark comparisons meaningful.
         instructions += brIfCmpInsts
+        instructions += [
+            Instruction(
+                name: "returnCrossInstance",
+                documentation: """
+                    Return from a function whose caller runs in another instance
+
+                    Never emitted by the translator. `_return` dispatches to this when the
+                    frame it pops was entered from a different instance, so that the common
+                    intra-module return handler contains no call and therefore needs no
+                    stack frame. It receives the *unmodified* `sp`/`pc` of the `_return`
+                    that handed off to it.
+                    """,
+                isControl: true, mayUpdateFrame: true, useCurrentMemory: .write
+            )
+        ]
         return instructions
     }
 

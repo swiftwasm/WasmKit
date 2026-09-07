@@ -182,6 +182,14 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "rawGlobal", type: .UInt64)
     }
 
+    /// The immediate of `_return`: the head slot of the `returnCrossInstance`
+    /// handler, so that `_return` can hand a cross-instance return off without
+    /// reading the engine configuration (which would mean a call, and a call
+    /// means a stack frame on the hottest return path).
+    static let returnOperand = Self(name: "ReturnOperand") {
+        $0.field(name: "crossInstanceHandler", type: .UInt64)
+    }
+
     static let brIfOperand = Self(name: "BrIfOperand") {
         $0.field(name: "condition", type: .LVReg)
         $0.field(name: "offset", type: .Int32)
