@@ -166,6 +166,20 @@ public struct EngineConfiguration: Sendable {
     @_spi(OnlyForCLI)
     public var foldsIntegerOperationPairs: Bool? = nil
 
+    /// Overrides whether the translator hands an integer value from the
+    /// instruction that produces it to the instruction that consumes it in the
+    /// accumulator register `ireg`, instead of through a frame slot. `nil` (the
+    /// default) leaves the decision to the threading model.
+    ///
+    /// Same trade-off, and same escape hatch, as
+    /// ``foldsIntegerOperationPairs``: the accumulator forms are emitted under
+    /// direct threading only, and the disassembler can only decode a
+    /// *token*-threaded instruction sequence, so `wasmkit-cli explore` and the
+    /// translator tests set this to `true` to see what the default engine
+    /// compiles.
+    @_spi(OnlyForCLI)
+    public var usesAccumulator: Bool? = nil
+
     /// Initializes a new instance of `EngineConfiguration`.
     ///
     /// - Parameter threadingModel: The threading model to use for the virtual

@@ -76,8 +76,47 @@ typedef uintptr_t Ms;
 ///
 /// See https://clang.llvm.org/docs/AttributeReference.html#swiftasynccall for
 /// more information about `swiftasynccall`.
+///
+/// `ireg`/`freg` are the accumulators (issue 012): one 64-bit integer and one
+/// double handed straight from a producing handler to the consuming one instead
+/// of through a frame slot. They are *dead* at every call, trap, host call,
+/// exception edge and label -- the translator materializes the value into its
+/// slot before all of those -- so a handler that does not use them forwards the
+/// incoming values unchanged, and a handler that starts or resumes a chain (or
+/// that has a real `bl` in it, where `swifttailcc` would otherwise force a
+/// spill: `x4`/`d0` are not callee-saved) passes zero.
 typedef SWIFT_CC(swiftasync) void (* WASMKIT_NONNULL wasmkit_tc_exec)(
-    uint64_t *WASMKIT_NONNULL sp, Pc, Md, Ms, SWIFT_CONTEXT void *WASMKIT_NULLABLE state);
+    uint64_t *WASMKIT_NONNULL sp, Pc, Md, Ms, uint64_t ireg, double freg,
+    SWIFT_CONTEXT void *WASMKIT_NULLABLE state);
+
+/// Declares two accumulator values that the handler about to be tail-called is
+/// guaranteed not to read.
+///
+/// The accumulators live in `x4`/`d0`, which `swifttailcc` does *not* preserve
+/// across a call, so a trampoline whose body contains a real `bl` (a call, a
+/// trap constructor, `memcpy`, a non-inlined helper) would have to spill and
+/// reload them just to forward them: 5 to 14 extra instructions, measured, in
+/// each of the 59 handlers that have one.
+///
+/// It does not have to. The accumulator's live range is exactly one dispatch
+/// -- the translator emits the `*Acc` form of a producer only when the very
+/// next instruction consumes it, and materializes the value into its frame slot
+/// (`accToSlot`) before every label, branch edge, call and trapping
+/// instruction. So every handler that is not that one consumer receives a value
+/// that is already dead, and may hand on anything at all.
+///
+/// Handing on an *indeterminate* value is what makes that free: the register
+/// simply keeps whatever it happened to hold, and the compiler emits nothing.
+/// Handing on a constant instead costs two instructions (`mov x4, #0` plus
+/// `movi d0, #0`) in every one of those handlers. The self-initialization is
+/// the usual way to spell "deliberately indeterminate" in C; the pragma is
+/// there because that is also how the compiler spells the warning.
+#define WASMKIT_DEAD_ACCUMULATORS(ireg, freg)               \
+    _Pragma("clang diagnostic push")                        \
+    _Pragma("clang diagnostic ignored \"-Wuninitialized\"") \
+    uint64_t ireg = ireg;                                   \
+    double freg = freg;                                     \
+    _Pragma("clang diagnostic pop")
 
 /// The entry point for executing a direct-threaded interpreter loop.
 /// The interpreter loop is implemented as a tail-recursive function that

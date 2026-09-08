@@ -12,6 +12,9 @@ wasmkit_address_sanitizer_enabled(void)
 void wasmkit_tc_start(
     wasmkit_tc_exec exec, Sp sp, Pc pc, Md md, Ms ms, void *WASMKIT_NULLABLE state
 ) {
-    exec(sp, pc, md, ms, state);
+    // A fresh handler chain always starts where the accumulators are dead by
+    // construction (a function entry, a `catch` landing pad, a host-call
+    // re-entry), so they start at zero. See the typedef in _CWasmKit.h.
+    exec(sp, pc, md, ms, 0, 0.0, state);
 }
 #endif

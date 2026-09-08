@@ -10,16 +10,38 @@ extension VMGen {
     struct ExecutionParameter: CaseIterable {
         /// The label of the parameter.
         let label: String
-        /// The type of the parameter.
+        /// The type of the parameter, as spelled on the Swift side.
         let type: String
+        /// The type of the parameter, as spelled in the generated C trampoline.
+        ///
+        /// `Sp`/`Pc`/`Md`/`Ms` are C typedefs the ClangImporter re-exports, so the two
+        /// spellings coincide; the accumulators are plain scalars and need the C names.
+        var cType: String { cTypeOverride ?? type }
+        private let cTypeOverride: String?
+
+        init(label: String, type: String, cType: String? = nil) {
+            self.label = label
+            self.type = type
+            self.cTypeOverride = cType
+        }
 
         static let sp = Self(label: "sp", type: "Sp")
         static let pc = Self(label: "pc", type: "Pc")
         static let md = Self(label: "md", type: "Md")
         static let ms = Self(label: "ms", type: "Ms")
+        /// The integer accumulator: one 64-bit value handed from a producing
+        /// handler straight to the consuming one, instead of through a frame slot.
+        ///
+        /// It is *dead* at every call, trap, host call, exception edge and label
+        /// (the translator materialises it with `accToSlot` before all of those),
+        /// so a handler that does not use it simply forwards the incoming value
+        /// and a handler that starts or resumes a chain passes zero. See issue 012.
+        static let ireg = Self(label: "ireg", type: "UInt64", cType: "uint64_t")
+        /// The float accumulator, the `freg` half of the same idea (stage 2).
+        static let freg = Self(label: "freg", type: "Double", cType: "double")
 
         /// All cases of `ExecParam`.
-        static var allCases = [sp, pc, md, ms]
+        static var allCases = [sp, pc, md, ms, ireg, freg]
     }
 
     /// An immediate operand of an instruction.
@@ -96,9 +118,64 @@ extension VMGen {
         /// handler's cold path can reach it without materialising an `Instruction`.
         var isTrapPseudoInstruction: Bool = false
 
+        /// How this instruction's handler body uses the integer accumulator `ireg`.
+        ///
+        /// `.none` (the default) means the body never mentions it, so the trampoline
+        /// forwards the incoming value untouched and the Swift body does not even take
+        /// the parameter. `.read` takes it by value, `.write` takes it `inout`.
+        var useIreg: RegisterUse = .none
+
+        /// How this instruction's handler body uses the float accumulator `freg`.
+        var useFreg: RegisterUse = .none
+
         var mayUpdatePc: Bool {
             self.isControl
         }
+
+        /// Whether the direct-threaded trampoline hands the incoming accumulators to
+        /// the next handler, or hands it indeterminate values instead.
+        ///
+        /// Forwarding is free for a leaf handler: the values arrive in `x4`/`d0`,
+        /// nothing in the body touches them, and the tail call passes them straight on.
+        /// It is *not* free for a handler with a real `bl` in it -- `swifttailcc` does
+        /// not preserve `x4`/`d0` across a call -- and that is exactly what
+        /// ``spillsAccumulatorOnForward`` lists.
+        ///
+        /// Such a handler is allowed to drop them, because the accumulator's live range
+        /// is exactly one dispatch: the translator emits a producer's `*Acc` form only
+        /// when the immediately following instruction consumes it, and materializes the
+        /// value into its slot before every label, branch edge, call and trapping
+        /// instruction. So no handler in this list is ever the consumer of a live
+        /// accumulator. See `WASMKIT_DEAD_ACCUMULATORS` in `_CWasmKit.h`.
+        var forwardsAccumulator: Bool {
+            !Self.spillsAccumulatorOnForward.contains(name)
+        }
+
+        /// The handlers whose assembly grows when they forward the accumulators.
+        ///
+        /// Every one of them contains a real `bl`, so `x4`/`d0` would have to be spilled
+        /// around it; measured at 5 to 14 instructions each. Like ``nonLeafBodies`` this
+        /// is not derivable from the spec (`i32.div_u` throws and is still a leaf, while
+        /// `simd` does not throw and is not), so it is maintained by hand.
+        ///
+        /// It is not a correctness property, only a cost one: getting it wrong shows up
+        /// in the per-handler instruction-count diff described in `AGENTS.md`. To
+        /// regenerate it, set it to `[]`, rebuild, and take the names that grew.
+        private static let spillsAccumulatorOnForward: Set<String> = [
+            "brTable", "call", "callIndirectSlow", "catchHandlers", "catchHandlersEnd",
+            "compilingCall", "endOfExecution", "f32Max", "f32Min", "f64Max", "f64Min",
+            "i32DivS", "i32TruncF32S", "i32TruncF32U", "i32TruncF64S", "i32TruncF64U",
+            "i32TruncSatF32S", "i32TruncSatF32U", "i32TruncSatF64S", "i32TruncSatF64U",
+            "i64TruncF32S", "i64TruncF32U", "i64TruncF64S", "i64TruncF64U",
+            "i64TruncSatF32S", "i64TruncSatF32U", "i64TruncSatF64S", "i64TruncSatF64U",
+            "i8x16Shuffle", "internalCall", "memoryAtomicNotify", "memoryAtomicWait32",
+            "memoryAtomicWait64", "memoryCopy", "memoryDataDrop", "memoryFill",
+            "memoryGrow", "memoryInit", "memorySize", "onEnter", "onExit", "refFunc",
+            "refNull", "resizeFrameHeader", "returnCall", "returnCallIndirect",
+            "returnCrossInstance", "simd", "tableCopy", "tableElementDrop", "tableFill",
+            "tableGet", "tableGrow", "tableInit", "tableSet", "tableSize", "throwRef",
+            "throwTag",
+        ]
 
         /// Handlers whose body is not a leaf: it ends up calling a Swift function
         /// that the optimizer does not inline into the trampoline (a `bl` shows up in
@@ -249,6 +326,20 @@ extension VMGen {
             )
         }
 
+        /// Marks this instruction's handler body as using the integer accumulator.
+        func usingIreg(_ use: RegisterUse) -> Instruction {
+            var copy = self
+            copy.useIreg = use
+            return copy
+        }
+
+        /// Marks this instruction's handler body as using the float accumulator.
+        func usingFreg(_ use: RegisterUse) -> Instruction {
+            var copy = self
+            copy.useFreg = use
+            return copy
+        }
+
         typealias Parameter = (label: String, type: String, isInout: Bool)
 
         /// The parameters of the execution function of this instruction.
@@ -268,6 +359,16 @@ extension VMGen {
                 vregs += [(.md, false), (.ms, false)]
             case .write:
                 vregs += [(.md, true), (.ms, true)]
+            }
+            switch useIreg {
+            case .none: break
+            case .read: vregs += [(.ireg, false)]
+            case .write: vregs += [(.ireg, true)]
+            }
+            switch useFreg {
+            case .none: break
+            case .read: vregs += [(.freg, false)]
+            case .write: vregs += [(.freg, true)]
             }
             var parameters: [Parameter] = vregs.map { ($0.reg.label, $0.reg.type, $0.isInout) }
             if let immediate = self.immediate {
@@ -1156,6 +1257,130 @@ extension VMGen {
         return results
     }()
 
+    // MARK: - Accumulator (`ireg`) forms
+
+    /// The three accumulator forms of one integer binary operation (issue 012).
+    ///
+    /// A three-address register machine routes every intermediate through a
+    /// frame slot: the producer stores its result and the consumer immediately
+    /// loads it back, paying a store-to-load forwarding round trip (~4 cycles on
+    /// Apple silicon) on a chain that has no slack to hide it. A static census
+    /// of the wasmi-benchmarks corpus, taken *after* the two-operation
+    /// superinstructions of issue 022 had already folded the pairs they cover,
+    /// still finds 33.3% of all result-producing VM instructions to be
+    /// single-use temporaries read by the very next instruction -- 21.2% of all
+    /// operand memory traffic.
+    ///
+    /// These opcodes hand the value over in `ireg` instead. Three forms are
+    /// needed, and only three, because the two ends of a chain are independent:
+    ///
+    /// | form | meaning | who emits it |
+    /// |---|---|---|
+    /// | `<op>ToAcc` | `ireg = sp[lhs] <op> sp[rhs]` | the producer at the head of a chain |
+    /// | `<op>FromAcc` | `sp[result] = ireg <op> sp[operand]` | the consumer at the tail |
+    /// | `<op>InAcc` | `ireg = ireg <op> sp[operand]` | a link in the middle |
+    ///
+    /// The value in `ireg` is always in the *slot* representation, i.e. an `i32`
+    /// is zero-extended to 64 bits exactly as `sp[i32:]` stores it, so the two
+    /// halves of a chain can be split at any point without a conversion. On
+    /// AArch64 that costs nothing: a `w`-register write zeroes the upper half.
+    ///
+    /// `div`/`rem` are excluded for the same reason issue 022 excludes them:
+    /// they trap, and a trapping producer on the accumulator path would put the
+    /// deadness rule (`WASMKIT_DEAD_ACCUMULATORS` in `_CWasmKit.h`) on a path it
+    /// does not hold on.
+    struct IntAccBinOpInfo {
+        /// `i32` or `i64`.
+        let type: String
+        /// The operation, in `Add`/`ShrU`/... spelling.
+        let op: String
+
+        /// Whether `a op b` and `b op a` are the same operation. A commutative
+        /// consumer reaches the "accumulator is my right operand" shape by
+        /// swapping its operands, so it needs no reversed opcode; the
+        /// non-commutative ones simply do not fold in that position (issue 022
+        /// measured reversed shapes at 72 of 3216 `i32` pairs).
+        var isCommutative: Bool {
+            ["Add", "Mul", "And", "Or", "Xor"].contains(op)
+        }
+
+        var toAccName: String { "\(type)\(op)ToAcc" }
+        var fromAccName: String { "\(type)\(op)FromAcc" }
+        var inAccName: String { "\(type)\(op)InAcc" }
+
+        private func documentation(_ expression: String) -> String {
+            """
+            `\(expression)`, on `\(type)` operands
+
+            An accumulator form of `\(type).\(VMGen.snakeCase(pascalCase: op))`
+            (issue 012): `ireg` is the integer accumulator, a value handed
+            straight from the handler that produces it to the handler that
+            consumes it instead of through a frame slot. Wrapping and
+            shift-amount masking are exactly those of the plain instruction.
+            """
+        }
+
+        var toAcc: Instruction {
+            Instruction(
+                name: toAccName, documentation: documentation("ireg = x \(VMGen.snakeCase(pascalCase: op)) y"),
+                immediateLayout: .accBinary
+            ).usingIreg(.write)
+        }
+        var fromAcc: Instruction {
+            Instruction(
+                name: fromAccName, documentation: documentation("result = ireg \(VMGen.snakeCase(pascalCase: op)) y"),
+                immediateLayout: .accUnary
+            ).usingIreg(.read)
+        }
+        var inAcc: Instruction {
+            Instruction(
+                name: inAccName, documentation: documentation("ireg = ireg \(VMGen.snakeCase(pascalCase: op)) y"),
+                immediateLayout: .acc
+            ).usingIreg(.write)
+        }
+    }
+
+    /// The 11 non-trapping integer binary operations, for both widths.
+    static let intAccBinOps: [IntAccBinOpInfo] = {
+        let ops = ["Add", "Sub", "Mul", "And", "Or", "Xor", "Shl", "ShrS", "ShrU", "Rotl", "Rotr"]
+        return intValueTypes.flatMap { type in
+            ops.map { IntAccBinOpInfo(type: type, op: $0) }
+        }
+    }()
+
+    /// The fused compare+branch forms whose left operand is the accumulator.
+    ///
+    /// The right operand never needs its own family: an integer comparison with
+    /// its operands swapped is another integer comparison in the same set
+    /// (`Eq`/`Ne` are symmetric, `Lt`<->`Gt`, `Le`<->`Ge`), so the translator
+    /// swaps instead. Both branch polarities are likewise reached by
+    /// complementing the predicate, exactly as ``brIfCmpInsts`` does.
+    static func buildBrIfAccCmpInsts() -> [Instruction] {
+        var results: [Instruction] = []
+        for type in intValueTypes {
+            for op in brIfCmpOps {
+                let typeName = type.uppercased()
+                results.append(
+                    Instruction(
+                        name: "brIf\(typeName)\(op)Acc",
+                        documentation: """
+                            Conditional pc-relative branch if `ireg \(VMGen.snakeCase(pascalCase: op)) y` holds for `\(type)` operands
+
+                            The accumulator form of `brIf\(typeName)\(op)` (issue 012): the
+                            comparison's left operand arrives in `ireg` from the handler that
+                            produced it, so the branch reads one slot instead of two.
+                            """,
+                        isControl: true, mayUpdateFrame: false,
+                        immediateLayout: .brIfAccCmpOperand
+                    ).usingIreg(.read)
+                )
+            }
+        }
+        return results
+    }
+
+    static let brIfAccCmpInsts: [Instruction] = buildBrIfAccCmpInsts()
+
     // MARK: - Instruction generation
 
     static func buildInstructions() -> [Instruction] {
@@ -1401,6 +1626,52 @@ extension VMGen {
         // direct-threaded handlers do not move in the linked binary and
         // before/after handler-assembly diffs stay meaningful.
         instructions += intBinBinOps.map(\.instruction)
+        // The accumulator (`ireg`) forms, issue 012 stage 1.
+        //
+        // NOTE: Appended last, for the same reason `brIfCmpInsts` is: every
+        // pre-existing opcode ID keeps its value, so the existing
+        // direct-threaded handlers do not move in the linked binary and
+        // before/after handler-assembly diffs stay meaningful.
+        instructions += intAccBinOps.map(\.toAcc)
+        instructions += intAccBinOps.map(\.fromAcc)
+        instructions += intAccBinOps.map(\.inAcc)
+        instructions += brIfAccCmpInsts
+        instructions += [
+            Instruction(
+                name: "brIfAcc",
+                documentation: """
+                    Conditional pc-relative branch if the accumulator is non-zero
+
+                    The accumulator form of `brIf` (issue 012): the condition arrives in
+                    `ireg` from the handler that computed it, so the branch loads nothing.
+                    Only the low 32 bits are tested, exactly as `brIf` tests only
+                    `sp[i32:]` of its condition slot.
+                    """,
+                isControl: true, mayUpdateFrame: false,
+                immediateLayout: .brIfAccOperand
+            ).usingIreg(.read),
+            Instruction(
+                name: "brIfNotAcc",
+                documentation: """
+                    Conditional pc-relative branch if the accumulator is zero
+
+                    The accumulator form of `brIfNot`. See `brIfAcc`.
+                    """,
+                isControl: true, mayUpdateFrame: false,
+                immediateLayout: .brIfAccOperand
+            ).usingIreg(.read),
+            Instruction(
+                name: "globalGetToAcc",
+                documentation: """
+                    `global.get` for a scalar global, straight into the accumulator
+
+                    The accumulator form of `globalGet` (issue 012). It writes no frame
+                    slot, so it is one code slot instead of two and the instruction that
+                    pops the value loads nothing.
+                    """,
+                immediateLayout: .globalOperand
+            ).usingIreg(.write),
+        ]
         return instructions
     }
 

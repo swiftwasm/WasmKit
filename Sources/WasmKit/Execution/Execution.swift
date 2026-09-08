@@ -734,17 +734,28 @@ extension Execution {
             defer { stats.dump() }
         #endif
         var opcode = pc.read(OpcodeID.self)
+        // The accumulators (issue 012). Token threading has no ABI to extend: they are
+        // two more locals threaded through the switch as `inout` parameters, which the
+        // optimizer keeps in registers exactly as it keeps `sp`/`pc`. They are dead at
+        // every label, call and trap, so they start at zero and are reset on every
+        // exception edge.
+        var ireg: UInt64 = 0
+        var freg: Double = 0
         while true {
             do {
                 while true {
                     #if EngineStats
                         stats.track(opcode)
                     #endif
-                    opcode = try doExecute(opcode, sp: &sp, pc: &pc, md: &md, ms: &ms)
+                    opcode = try doExecute(opcode, sp: &sp, pc: &pc, md: &md, ms: &ms, ireg: &ireg, freg: &freg)
                 }
             } catch let exception as WasmKitException {
                 if handleException(exception, sp: &sp, pc: &pc, md: &md, ms: &ms) {
                     opcode = pc.read(OpcodeID.self)
+                    // Resumption always lands on a `catch` landing pad, i.e. a label,
+                    // where the accumulator is dead by construction.
+                    ireg = 0
+                    freg = 0
                     continue
                 }
                 throw exception

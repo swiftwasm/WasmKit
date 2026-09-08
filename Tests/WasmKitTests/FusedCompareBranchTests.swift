@@ -94,6 +94,8 @@ struct FusedCompareBranchTests {
         // so ask for them explicitly to see what the default engine compiles.
         var configuration = EngineConfiguration(threadingModel: .token)
         configuration.foldsIntegerOperationPairs = true
+        // Likewise for the accumulator forms (issue 012).
+        configuration.usesAccumulator = true
         let store = Store(engine: Engine(configuration: configuration))
         let instance = try module.instantiate(store: store)
         var out = ""

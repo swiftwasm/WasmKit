@@ -709,6 +709,78 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
+        /// The comparison that holds exactly when this one does with its
+        /// operands exchanged (`a < b` is `b > a`).
+        ///
+        /// Used when the value travelling in the accumulator is the comparison's
+        /// *right* operand: the accumulator forms only read it on the left, so
+        /// the translator swaps the operands and the predicate instead of
+        /// doubling the opcode family. Exact for integers -- unlike floats,
+        /// where NaN makes no such rewrite available.
+        var swapped: FusedCmpKind {
+            switch self {
+            case .i32Eq: return .i32Eq
+            case .i32Ne: return .i32Ne
+            case .i32LtS: return .i32GtS
+            case .i32LtU: return .i32GtU
+            case .i32GtS: return .i32LtS
+            case .i32GtU: return .i32LtU
+            case .i32LeS: return .i32GeS
+            case .i32LeU: return .i32GeU
+            case .i32GeS: return .i32LeS
+            case .i32GeU: return .i32LeU
+            case .i64Eq: return .i64Eq
+            case .i64Ne: return .i64Ne
+            case .i64LtS: return .i64GtS
+            case .i64LtU: return .i64GtU
+            case .i64GtS: return .i64LtS
+            case .i64GtU: return .i64LtU
+            case .i64LeS: return .i64GeS
+            case .i64LeU: return .i64GeU
+            case .i64GeS: return .i64LeS
+            case .i64GeU: return .i64LeU
+            }
+        }
+
+        /// The value type of this comparison's operands.
+        var operandType: ValueType {
+            switch self {
+            case .i32Eq, .i32Ne, .i32LtS, .i32LtU, .i32GtS, .i32GtU, .i32LeS, .i32LeU, .i32GeS,
+                .i32GeU:
+                return .i32
+            case .i64Eq, .i64Ne, .i64LtS, .i64LtU, .i64GtS, .i64GtU, .i64LeS, .i64LeU, .i64GeS,
+                .i64GeU:
+                return .i64
+            }
+        }
+
+        /// The accumulator form of the fused `brIf*`, whose left operand is
+        /// `ireg` instead of a frame slot.
+        var makeBrIfAcc: (Instruction.BrIfAccCmpOperand) -> Instruction {
+            switch self {
+            case .i32Eq: return Instruction.brIfI32EqAcc
+            case .i32Ne: return Instruction.brIfI32NeAcc
+            case .i32LtS: return Instruction.brIfI32LtSAcc
+            case .i32LtU: return Instruction.brIfI32LtUAcc
+            case .i32GtS: return Instruction.brIfI32GtSAcc
+            case .i32GtU: return Instruction.brIfI32GtUAcc
+            case .i32LeS: return Instruction.brIfI32LeSAcc
+            case .i32LeU: return Instruction.brIfI32LeUAcc
+            case .i32GeS: return Instruction.brIfI32GeSAcc
+            case .i32GeU: return Instruction.brIfI32GeUAcc
+            case .i64Eq: return Instruction.brIfI64EqAcc
+            case .i64Ne: return Instruction.brIfI64NeAcc
+            case .i64LtS: return Instruction.brIfI64LtSAcc
+            case .i64LtU: return Instruction.brIfI64LtUAcc
+            case .i64GtS: return Instruction.brIfI64GtSAcc
+            case .i64GtU: return Instruction.brIfI64GtUAcc
+            case .i64LeS: return Instruction.brIfI64LeSAcc
+            case .i64LeU: return Instruction.brIfI64LeUAcc
+            case .i64GeS: return Instruction.brIfI64GeSAcc
+            case .i64GeU: return Instruction.brIfI64GeUAcc
+            }
+        }
+
         /// The fused `brIf*` instruction taking `BrIfCmpOperand`.
         var makeBrIf: (Instruction.BrIfCmpOperand) -> Instruction {
             switch self {
@@ -907,6 +979,136 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
+
+    /// The three accumulator forms of one integer binary operation (issue 012).
+    ///
+    /// See `IntAccBinOpInfo` in the VM spec for what the three do. `nil` for a
+    /// float type: `freg` is stage 2.
+    fileprivate struct AccBinaryForms {
+        /// `ireg = sp[lhs] <op> sp[rhs]`
+        let toAcc: (Instruction.AccBinaryOperand) -> Instruction
+        /// `sp[result] = ireg <op> sp[operand]`
+        let fromAcc: (Instruction.AccUnaryOperand) -> Instruction
+        /// `ireg = ireg <op> sp[operand]`
+        let inAcc: (Instruction.AccOperand) -> Instruction
+    }
+
+    fileprivate static func accBinaryForms(_ type: ValueType, _ op: BinBinOp) -> AccBinaryForms? {
+        switch (type, op) {
+        case (.i32, .add):
+            return AccBinaryForms(
+                toAcc: Instruction.i32AddToAcc,
+                fromAcc: Instruction.i32AddFromAcc,
+                inAcc: Instruction.i32AddInAcc)
+        case (.i32, .sub):
+            return AccBinaryForms(
+                toAcc: Instruction.i32SubToAcc,
+                fromAcc: Instruction.i32SubFromAcc,
+                inAcc: Instruction.i32SubInAcc)
+        case (.i32, .mul):
+            return AccBinaryForms(
+                toAcc: Instruction.i32MulToAcc,
+                fromAcc: Instruction.i32MulFromAcc,
+                inAcc: Instruction.i32MulInAcc)
+        case (.i32, .and):
+            return AccBinaryForms(
+                toAcc: Instruction.i32AndToAcc,
+                fromAcc: Instruction.i32AndFromAcc,
+                inAcc: Instruction.i32AndInAcc)
+        case (.i32, .or):
+            return AccBinaryForms(
+                toAcc: Instruction.i32OrToAcc,
+                fromAcc: Instruction.i32OrFromAcc,
+                inAcc: Instruction.i32OrInAcc)
+        case (.i32, .xor):
+            return AccBinaryForms(
+                toAcc: Instruction.i32XorToAcc,
+                fromAcc: Instruction.i32XorFromAcc,
+                inAcc: Instruction.i32XorInAcc)
+        case (.i32, .shl):
+            return AccBinaryForms(
+                toAcc: Instruction.i32ShlToAcc,
+                fromAcc: Instruction.i32ShlFromAcc,
+                inAcc: Instruction.i32ShlInAcc)
+        case (.i32, .shrS):
+            return AccBinaryForms(
+                toAcc: Instruction.i32ShrSToAcc,
+                fromAcc: Instruction.i32ShrSFromAcc,
+                inAcc: Instruction.i32ShrSInAcc)
+        case (.i32, .shrU):
+            return AccBinaryForms(
+                toAcc: Instruction.i32ShrUToAcc,
+                fromAcc: Instruction.i32ShrUFromAcc,
+                inAcc: Instruction.i32ShrUInAcc)
+        case (.i32, .rotl):
+            return AccBinaryForms(
+                toAcc: Instruction.i32RotlToAcc,
+                fromAcc: Instruction.i32RotlFromAcc,
+                inAcc: Instruction.i32RotlInAcc)
+        case (.i32, .rotr):
+            return AccBinaryForms(
+                toAcc: Instruction.i32RotrToAcc,
+                fromAcc: Instruction.i32RotrFromAcc,
+                inAcc: Instruction.i32RotrInAcc)
+        case (.i64, .add):
+            return AccBinaryForms(
+                toAcc: Instruction.i64AddToAcc,
+                fromAcc: Instruction.i64AddFromAcc,
+                inAcc: Instruction.i64AddInAcc)
+        case (.i64, .sub):
+            return AccBinaryForms(
+                toAcc: Instruction.i64SubToAcc,
+                fromAcc: Instruction.i64SubFromAcc,
+                inAcc: Instruction.i64SubInAcc)
+        case (.i64, .mul):
+            return AccBinaryForms(
+                toAcc: Instruction.i64MulToAcc,
+                fromAcc: Instruction.i64MulFromAcc,
+                inAcc: Instruction.i64MulInAcc)
+        case (.i64, .and):
+            return AccBinaryForms(
+                toAcc: Instruction.i64AndToAcc,
+                fromAcc: Instruction.i64AndFromAcc,
+                inAcc: Instruction.i64AndInAcc)
+        case (.i64, .or):
+            return AccBinaryForms(
+                toAcc: Instruction.i64OrToAcc,
+                fromAcc: Instruction.i64OrFromAcc,
+                inAcc: Instruction.i64OrInAcc)
+        case (.i64, .xor):
+            return AccBinaryForms(
+                toAcc: Instruction.i64XorToAcc,
+                fromAcc: Instruction.i64XorFromAcc,
+                inAcc: Instruction.i64XorInAcc)
+        case (.i64, .shl):
+            return AccBinaryForms(
+                toAcc: Instruction.i64ShlToAcc,
+                fromAcc: Instruction.i64ShlFromAcc,
+                inAcc: Instruction.i64ShlInAcc)
+        case (.i64, .shrS):
+            return AccBinaryForms(
+                toAcc: Instruction.i64ShrSToAcc,
+                fromAcc: Instruction.i64ShrSFromAcc,
+                inAcc: Instruction.i64ShrSInAcc)
+        case (.i64, .shrU):
+            return AccBinaryForms(
+                toAcc: Instruction.i64ShrUToAcc,
+                fromAcc: Instruction.i64ShrUFromAcc,
+                inAcc: Instruction.i64ShrUInAcc)
+        case (.i64, .rotl):
+            return AccBinaryForms(
+                toAcc: Instruction.i64RotlToAcc,
+                fromAcc: Instruction.i64RotlFromAcc,
+                inAcc: Instruction.i64RotlInAcc)
+        case (.i64, .rotr):
+            return AccBinaryForms(
+                toAcc: Instruction.i64RotrToAcc,
+                fromAcc: Instruction.i64RotrFromAcc,
+                inAcc: Instruction.i64RotrInAcc)
+        default: return nil
+        }
+    }
+
     /// A just-emitted binary operation whose result can be kept in a register
     /// by folding it into the operation that consumes it.
     fileprivate struct BinaryEmission {
@@ -917,6 +1119,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let lhs: VReg
         let rhs: VReg
         let result: VReg
+        /// An instruction that must be re-emitted at ``position`` before the
+        /// superinstruction that replaces this emission.
+        ///
+        /// Set when this emission is an accumulator-consuming form: the value in
+        /// `lhs` reaches it in a register, so ``position`` points at the
+        /// *producer*, and rewinding there removes both. Re-emitting the
+        /// producer in its plain, slot-writing form puts `lhs` back where the
+        /// superinstruction expects it, so a superinstruction always wins over
+        /// an accumulator hand-off -- it removes the same frame-slot round trip
+        /// *and* a dispatch. `nil` for an ordinary emission.
+        let prefix: (() -> Instruction)?
     }
 
     /// A just-emitted instruction whose result feeds a following conditional
@@ -959,6 +1172,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// The register the candidate writes its `i32` result to.
         let result: VReg
         let condition: FusableCondition
+        /// Set when one of the comparison's operands came from the instruction
+        /// immediately before it, so that the branch can rewind that producer
+        /// too and read the operand out of the accumulator. Independent of
+        /// ``position``: when the extra rewind is refused, the plain fusion
+        /// still applies. See ``ISeqBuilder/AccCompare``.
+        let accCompare: ISeqBuilder.AccCompare?
     }
 
     fileprivate struct ISeqBuilder: ~Copyable {
@@ -1042,7 +1261,68 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// Set when the emission is a binary arithmetic operation whose
             /// result can be folded into the operation that consumes it. See
             /// ``BinaryEmission``.
-            let binary: (type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg)?
+            let binary:
+                (
+                    type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg,
+                    prefix: (position: MetaProgramCounter, make: () -> Instruction)?
+                )?
+            /// Set when the emission produces a single integer result that could
+            /// just as well be produced straight into the accumulator. See
+            /// ``AccProducer``.
+            let accProducer:
+                (type: ValueType, reemit: () -> Instruction, reemitPlain: () -> Instruction)?
+            /// Set when the emission is a comparison one of whose operands is
+            /// the result of the instruction immediately before it, so that a
+            /// branch fusing the comparison can rewind that producer as well and
+            /// take the operand out of the accumulator. See ``AccCompare``.
+            let accCompare: AccCompare?
+        }
+
+        /// A comparison whose left operand (after any operand swap) can arrive
+        /// in the accumulator, together with the producer that would put it
+        /// there.
+        ///
+        /// This is deliberately *separate* from ``FusableCondition``: the plain
+        /// compare+branch fusion must keep working when the extra rewind is
+        /// refused (a label pinned between the producer and the comparison), and
+        /// it would not if the condition's recorded start position were moved
+        /// back onto the producer.
+        fileprivate struct AccCompare {
+            /// The predicate with the accumulator as its left operand, i.e. the
+            /// original predicate, or its swap when the accumulated value is the
+            /// comparison's right operand.
+            let kind: FusedCmpKind
+            /// The slot operand that stays a slot.
+            let rhs: VReg
+            /// Where the producer starts; the fusion rewinds here.
+            let producerPosition: MetaProgramCounter
+            /// Builds the producer's accumulator-producing form.
+            let reemitProducer: () -> Instruction
+        }
+
+        /// The last emitted instruction when its result can be redirected from
+        /// its frame slot into the accumulator (issue 012).
+        ///
+        /// ``reemit`` builds the accumulator-producing form of the very same
+        /// operation -- `i32AddToAcc` for an `i32Add`, `i32AddInAcc` for an
+        /// `i32AddFromAcc` that is already reading the accumulator, and so on.
+        /// The consumer that pops ``result`` rewinds to ``position``, emits
+        /// `reemit()` in place of the original, and then emits its own
+        /// accumulator-reading form. Because the two are emitted back to back
+        /// the value lives in `ireg` for exactly one dispatch, which is what
+        /// makes the "dead everywhere else" rule the ABI relies on hold by
+        /// construction.
+        fileprivate struct AccProducer {
+            let position: MetaProgramCounter
+            let end: MetaProgramCounter
+            let type: ValueType
+            let result: VReg
+            /// Builds the accumulator-producing form of the operation.
+            let reemit: () -> Instruction
+            /// Rebuilds the operation exactly as it stands in the buffer, for a
+            /// later fold that needs the value back in its slot after all. See
+            /// ``BinaryEmission/prefix``.
+            let reemitPlain: () -> Instruction
         }
 
         private var labels: [LabelEntry] = []
@@ -1138,7 +1418,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 position: fusable.start,
                 end: lastEmission.end,
                 result: fusable.result,
-                condition: fusable.condition
+                condition: fusable.condition,
+                accCompare: lastEmission.accCompare
             )
         }
 
@@ -1150,10 +1431,32 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 let result = lastEmission.result
             else { return nil }
             return BinaryEmission(
-                position: lastEmission.position, end: lastEmission.end,
+                position: binary.prefix?.position ?? lastEmission.position,
+                end: lastEmission.end,
                 type: binary.type, op: binary.op, lhs: binary.lhs, rhs: binary.rhs,
-                result: result
+                result: result, prefix: binary.prefix?.make
             )
+        }
+
+        /// The last emitted instruction when it can produce its result into the
+        /// accumulator instead of a frame slot. `nil` when it produced no
+        /// relinkable result, or when it has no accumulator form.
+        fileprivate var accProducer: AccProducer? {
+            guard let lastEmission, let acc = lastEmission.accProducer,
+                let result = lastEmission.result
+            else { return nil }
+            return AccProducer(
+                position: lastEmission.position, end: lastEmission.end,
+                type: acc.type, result: result, reemit: acc.reemit,
+                reemitPlain: acc.reemitPlain
+            )
+        }
+
+        /// Whether `producer` is still the last thing in the buffer and can be
+        /// replaced by its accumulator-producing form.
+        fileprivate func canRewind(to producer: AccProducer) -> Bool {
+            guard producer.end.offsetFromHead == insertingPC.offsetFromHead else { return false }
+            return canRewind(to: producer.position)
         }
 
         /// Whether `emission` is still the last thing in the buffer and can be
@@ -1338,8 +1641,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             result: VReg? = nil,
             fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
             copy: (source: VReg, dest: VReg)? = nil,
-            binary: (type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg)? = nil,
-            globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil
+            binary:
+                (
+                    type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg,
+                    prefix: (position: MetaProgramCounter, make: () -> Instruction)?
+                )? = nil,
+            globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil,
+            accProducer:
+                (type: ValueType, reemit: () -> Instruction, reemitPlain: () -> Instruction)? = nil,
+            accCompare: AccCompare? = nil
         ) {
             let position = insertingPC
             trace("emitInstruction: \(instruction)")
@@ -1351,7 +1661,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 position: position, end: insertingPC,
                 resultRelink: resultRelink, result: result,
                 fusable: fusable.map { ($0.condition, $0.result, $0.start ?? position) },
-                copy: copy, globalSet: globalSet, binary: binary
+                copy: copy, globalSet: globalSet, binary: binary, accProducer: accProducer,
+                accCompare: accCompare
             )
         }
 
@@ -1698,13 +2009,20 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         resultRelink: ISeqBuilder.ResultRelink? = nil,
         result: VReg? = nil,
         fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
-        binary: (type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg)? = nil,
-        globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil
+        binary:
+            (
+                type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg,
+                prefix: (position: MetaProgramCounter, make: () -> Instruction)?
+            )? = nil,
+        globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil,
+        accProducer:
+            (type: ValueType, reemit: () -> Instruction, reemitPlain: () -> Instruction)? = nil,
+        accCompare: ISeqBuilder.AccCompare? = nil
     ) {
         let oldPC = iseqBuilder.insertingPC
         iseqBuilder.emit(
             instruction, resultRelink: resultRelink, result: result, fusable: fusable,
-            binary: binary, globalSet: globalSet)
+            binary: binary, globalSet: globalSet, accProducer: accProducer, accCompare: accCompare)
         self.updateInstructionMapping(from: oldPC)
     }
 
@@ -2188,6 +2506,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     mutating func visitIf(blockType: WasmParser.BlockType) throws(WasmKitError) -> Output {
         // Captured before `popVRegOperand`, which resets the last emission.
         let fusable = iseqBuilder.fusableEmission
+        let accCandidate = iseqBuilder.accProducer
         // Pop condition value
         let condition = try popVRegOperand(.i32)
         let blockType = try module.resolveBlockType(blockType)
@@ -2218,6 +2537,21 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             iseqBuilder.emitBranchWithLabel(endLabel) { iseqBuilder, selfPC, endPC in
                 let targetPC = iseqBuilder.resolveLabel(elseLabel) ?? endPC
                 return makeFused(.ifFalse, Int32(targetPC.offsetFromHead - selfPC.offsetFromHead))
+            }
+            self.updateInstructionMapping(from: oldPC)
+            return
+        }
+        // The condition may instead have been produced by the instruction right
+        // before the `if`, in which case it travels in the accumulator.
+        // `preserveOnStack` above may have emitted copies; `canRewind` refuses
+        // when it did.
+        if let producer = accConditionProducer(accCandidate, condition: condition) {
+            rewindProducerIntoAccumulator(producer)
+            let oldPC = iseqBuilder.insertingPC
+            iseqBuilder.emitWithLabel(Instruction.brIfNotAcc, endLabel) { iseqBuilder, selfPC, endPC in
+                let targetPC = iseqBuilder.resolveLabel(elseLabel) ?? endPC
+                return Instruction.BrIfAccOperand(
+                    offset: Int32(targetPC.offsetFromHead - selfPC.offsetFromHead))
             }
             self.updateInstructionMapping(from: oldPC)
             return
@@ -2406,6 +2740,28 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     ) -> FusedBranchFactory? {
         guard let candidate, candidate.result == condition else { return nil }
         guard iseqBuilder.canRewind(to: candidate) else { return nil }
+
+        // The comparison's own operand may itself have been produced by the
+        // instruction immediately before it. When the buffer can be rewound that
+        // far as well, both go: the producer comes back in its
+        // accumulator-producing form and the branch reads `ireg` instead of a
+        // second slot. When it cannot -- a label pinned between the two -- the
+        // plain compare+branch fusion below still applies, which is why this is
+        // recorded separately from the ``FusableCondition``.
+        if usesAccumulator, let acc = candidate.accCompare,
+            iseqBuilder.canRewind(to: acc.producerPosition)
+        {
+            let kind = acc.kind
+            let rhs = acc.rhs
+            let reemit = acc.reemitProducer
+            iseqBuilder.rewind(to: acc.producerPosition)
+            self.rewindInstructionMapping(to: acc.producerPosition)
+            emit(reemit())
+            return { polarity, offset in
+                let fused = polarity == .ifTrue ? kind : kind.complement
+                return fused.makeBrIfAcc(Instruction.BrIfAccCmpOperand(rhs: rhs, offset: offset))
+            }
+        }
 
         let factory = Self.fusedBranchFactory(for: candidate.condition)
         iseqBuilder.rewind(to: candidate.position)
@@ -2600,9 +2956,44 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         try markUnreachable()
     }
 
+    /// The last emission when a conditional branch emitted right here can read
+    /// `condition` out of the accumulator instead of loading it from a slot.
+    ///
+    /// The candidate must have produced exactly this condition, still be the
+    /// last thing in the buffer, and be an `i32`: `br_if` takes a Wasm `i32`
+    /// condition, and `brIfAcc` accordingly tests only the accumulator's low
+    /// half, exactly as `brIf` tests only `sp[i32:]` of its condition slot.
+    private func accConditionProducer(
+        _ candidate: ISeqBuilder.AccProducer?, condition: VReg
+    ) -> ISeqBuilder.AccProducer? {
+        guard usesAccumulator, let candidate, candidate.type == .i32,
+            candidate.result == condition, iseqBuilder.canRewind(to: candidate)
+        else { return nil }
+        return candidate
+    }
+
+    /// Rewinds `producer` into its accumulator form and emits `brIfAcc` /
+    /// `brIfNotAcc` in place of the `brIf` / `brIfNot` that would have loaded
+    /// the condition back out of a frame slot.
+    private mutating func emitBrIfAcc(
+        _ producer: ISeqBuilder.AccProducer,
+        polarity: FusedBranchPolarity,
+        to ref: LabelRef
+    ) {
+        rewindProducerIntoAccumulator(producer)
+        let branchPC = iseqBuilder.insertingPC
+        let makeInstruction = polarity == .ifTrue ? Instruction.brIfAcc : Instruction.brIfNotAcc
+        iseqBuilder.emitWithLabel(makeInstruction, ref) { _, selfPC, target in
+            Instruction.BrIfAccOperand(
+                offset: Int32(target.offsetFromHead - selfPC.offsetFromHead))
+        }
+        self.updateInstructionMapping(from: branchPC)
+    }
+
     mutating func visitBrIf(relativeDepth: UInt32) throws(WasmKitError) -> Output {
         // Captured before `popVRegOperand`, which resets the last emission.
         let fusable = iseqBuilder.fusableEmission
+        let accCandidate = iseqBuilder.accProducer
         let frame = try controlStack.branchTarget(relativeDepth: relativeDepth)
         let condition = try popVRegOperand(.i32)
         let handlersToUnwind = controlStack.catchHandlersToUnwind(relativeDepth: relativeDepth)
@@ -2617,6 +3008,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     makeFused(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
                 }
                 self.updateInstructionMapping(from: oldPC)
+                return
+            }
+            // The condition was not a comparison, but it may still have been
+            // computed by the instruction immediately before this one -- an
+            // arithmetic result or a `global.get` used directly as a truth
+            // value. Hand it over in the accumulator instead of storing and
+            // reloading it.
+            if let producer = accConditionProducer(accCandidate, condition: condition) {
+                emitBrIfAcc(producer, polarity: .ifTrue, to: frame.continuation)
                 return
             }
             // Only attempted after the comparison fusion has been ruled out:
@@ -2667,15 +3067,33 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // NOTE: `preserveOnStack` above may have emitted copies; when it did,
             // `canRewind` refuses and we fall back to the unfused form.
             let makeFused = fuseCompareIntoBranch(fusable, condition: condition)
+            // Same idea as the copy-free path: the condition may have been
+            // produced by the instruction right before the check, in which case
+            // it travels in the accumulator. `preserveOnStack` above may have
+            // emitted copies, and `canRewind` refuses when it did.
+            let accProducer =
+                makeFused == nil
+                ? accConditionProducer(accCandidate, condition: condition) : nil
             // `preserveOnStack` above materializes the branch's operands
             // unconditionally, so its last copy can be folded into the
-            // condition check. Only attempted when the comparison was not
-            // fused: see the note at the copy-free path above.
-            let fusedCopy = makeFused == nil ? takeCopyToFuseIntoBranch() : nil
+            // condition check. Only attempted when neither the comparison nor
+            // the accumulator was used: see the note at the copy-free path.
+            let fusedCopy =
+                makeFused == nil && accProducer == nil ? takeCopyToFuseIntoBranch() : nil
+            if let accProducer {
+                // Rewinding the producer moves the insertion point back onto it,
+                // so the condition check's position is only known afterwards.
+                rewindProducerIntoAccumulator(accProducer)
+            }
             let conditionCheckPC = iseqBuilder.insertingPC
             if let makeFused {
                 iseqBuilder.emitBranchWithLabel(onBranchNotTaken) { _, conditionCheckAt, continuation in
                     makeFused(.ifFalse, Int32(continuation.offsetFromHead - conditionCheckAt.offsetFromHead))
+                }
+            } else if accProducer != nil {
+                iseqBuilder.emitWithLabel(Instruction.brIfNotAcc, onBranchNotTaken) { _, conditionCheckAt, continuation in
+                    Instruction.BrIfAccOperand(
+                        offset: Int32(continuation.offsetFromHead - conditionCheckAt.offsetFromHead))
                 }
             } else if let fusedCopy {
                 emitBrIfCopy(fusedCopy, condition: condition, polarity: .ifFalse, to: onBranchNotTaken)
@@ -2720,6 +3138,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 if let makeFused {
                     iseqBuilder.emitBranchWithLabel(frame.continuation) { _, selfPC, continuation in
                         makeFused(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
+                    }
+                } else if accProducer != nil {
+                    // The producer's accumulator form was emitted before the
+                    // condition check and is *below* `conditionCheckPC`, so the
+                    // rewind above left it in place; only the branch is
+                    // re-emitted, with the polarity the collapse needs.
+                    iseqBuilder.emitWithLabel(Instruction.brIfAcc, frame.continuation) { _, selfPC, continuation in
+                        Instruction.BrIfAccOperand(
+                            offset: Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
                     }
                 } else if let fusedCopy {
                     // The copy folded into the condition check is still owed;
@@ -3275,7 +3702,24 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let operand = Instruction.GlobalAndVRegOperand(reg: LLVReg(result), global: global)
         // The shape of a global never changes, so pick the handler here instead
         // of testing the value's tag on every access.
-        emit(type == .v128 ? .globalGetV128(operand) : .globalGet(operand))
+        if type == .v128 {
+            emit(.globalGetV128(operand))
+            return
+        }
+        emit(
+            .globalGet(operand),
+            result: result,
+            // A scalar `global.get` whose value the next instruction pops can
+            // load straight into the accumulator, skipping the frame slot
+            // entirely -- `counter-global`'s loop is exactly that shape. Only
+            // integers: `freg` is stage 2, and a float would need its own form.
+            accProducer: usesAccumulator && (type == .i32 || type == .i64)
+                ? (
+                    type, { .globalGetToAcc(Instruction.GlobalOperand(global: global)) },
+                    { .globalGet(operand) }
+                )
+                : nil
+        )
     }
 
     /// Issue 024: elide a `global.get g` that reloads exactly what the
@@ -4008,6 +4452,37 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
+    /// Whether the translator hands an integer value from its producer to its
+    /// consumer in the accumulator register rather than through a frame slot
+    /// (issue 012).
+    ///
+    /// Gated to direct threading for the same reason as ``foldsBinaryPairs(of:)``
+    /// and issue 015's narrow memory accesses: under token threading every
+    /// opcode is an arm of one big `switch` in `doExecute`, and 89 more arms cost
+    /// dispatch on every instruction, including in functions that contain no
+    /// foldable pair at all. Direct threading has no such switch -- the handler
+    /// table is indexed, not searched -- so it pays only for what it uses.
+    private var usesAccumulator: Bool {
+        engineConfiguration.usesAccumulator
+            ?? (engineConfiguration.threadingModel == .direct)
+    }
+
+    /// Rewinds the accumulator producer `producer` away and re-emits it in its
+    /// accumulator-producing form, leaving the insertion point where the
+    /// consumer's accumulator-reading form must go.
+    ///
+    /// The producer and the consumer end up adjacent in the buffer, which is
+    /// what keeps the accumulator live for exactly one dispatch -- the property
+    /// the ABI's "dead everywhere else" rule (`WASMKIT_DEAD_ACCUMULATORS` in
+    /// `_CWasmKit.h`) is built on. The caller must emit the consumer
+    /// immediately; leaving the buffer short would drop the producer.
+    private mutating func rewindProducerIntoAccumulator(_ producer: ISeqBuilder.AccProducer) {
+        let reemit = producer.reemit
+        iseqBuilder.rewind(to: producer.position)
+        self.rewindInstructionMapping(to: producer.position)
+        emit(reemit())
+    }
+
     /// Emits a binary arithmetic operation, folding it with the operation that
     /// produced one of its operands whenever the ISA has a superinstruction for
     /// the pair.
@@ -4044,6 +4519,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     ) throws(WasmKitError) {
         // Captured before `popVRegOperand`, which resets the last emission.
         let candidate = iseqBuilder.binaryEmission
+        let accCandidate = iseqBuilder.accProducer
         let rhs = try popVRegOperand(type)
         let lhs = try popVRegOperand(type)
         let result = valueStack.push(type)
@@ -4075,6 +4551,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 let y = candidate.rhs
                 iseqBuilder.rewind(to: candidate.position)
                 self.rewindInstructionMapping(to: candidate.position)
+                // The candidate was reading `x` out of the accumulator, so the
+                // rewind removed its producer too; put the producer back in its
+                // plain form, which writes `x` to the slot the superinstruction
+                // reads. See `BinaryEmission.prefix`.
+                if let prefix = candidate.prefix {
+                    emit(prefix())
+                }
                 emit(
                     make(Instruction.BinBinOperand(result: result, x: x, y: y, z: z)),
                     resultRelink: { newResult in
@@ -4086,14 +4569,78 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
+        // No superinstruction covers the pair: try the accumulator instead. A
+        // superinstruction is preferred when both apply because it removes the
+        // same frame-slot round trip *and* a whole dispatch, so it strictly
+        // dominates -- the ordering the design in issue 012 §2.3 prescribes.
+        if usesAccumulator, let accCandidate, accCandidate.type == type,
+            let forms = Self.accBinaryForms(type, op), iseqBuilder.canRewind(to: accCandidate)
+        {
+            // The accumulated value must be exactly one of the two operands and
+            // not both: `t op t` would read the accumulator twice, and the
+            // second read comes from a slot that is no longer written once the
+            // producer is rewound away. A commutative consumer reaches the
+            // "accumulator on the right" shape by swapping its operands; a
+            // non-commutative one simply does not fold there (issue 022 measured
+            // that shape at 72 of 3216 `i32` pairs).
+            var operand: VReg?
+            if accCandidate.result == lhs, accCandidate.result != rhs {
+                operand = rhs
+            } else if accCandidate.result == rhs, accCandidate.result != lhs, op.isCommutative {
+                operand = lhs
+            }
+            if let operand {
+                let producerPosition = accCandidate.position
+                let reemitProducerPlain = accCandidate.reemitPlain
+                let accResult = accCandidate.result
+                rewindProducerIntoAccumulator(accCandidate)
+                let accForm = forms.fromAcc(
+                    Instruction.AccUnaryOperand(result: LVReg(result), operand: operand))
+                emit(
+                    accForm,
+                    resultRelink: { newResult in
+                        forms.fromAcc(
+                            Instruction.AccUnaryOperand(result: LVReg(newResult), operand: operand))
+                    },
+                    result: result,
+                    // Still a superinstruction candidate. A superinstruction
+                    // removes the same round trip *and* a dispatch, so it must
+                    // keep winning over the accumulator; taking it means undoing
+                    // this fold, which is what the `prefix` is for.
+                    binary: (
+                        type: type, op: op, lhs: accResult, rhs: operand,
+                        prefix: (position: producerPosition, make: reemitProducerPlain)
+                    ),
+                    // Also still an accumulator candidate: if the value this
+                    // instruction writes is popped by the very next one, it
+                    // becomes the chaining form and stops writing the slot.
+                    accProducer: (
+                        type,
+                        { forms.inAcc(Instruction.AccOperand(operand: operand)) },
+                        { accForm }
+                    )
+                )
+                return
+            }
+        }
+
+        let plainForm = instruction(Instruction.BinaryOperand(result: LVReg(result), lhs: lhs, rhs: rhs))
         emit(
-            instruction(Instruction.BinaryOperand(result: LVReg(result), lhs: lhs, rhs: rhs)),
+            plainForm,
             resultRelink: { newResult in
                 instruction(Instruction.BinaryOperand(result: LVReg(newResult), lhs: lhs, rhs: rhs))
             },
             result: result,
             fusable: makeCondition.map { (($0(lhs, rhs)), result, nil) },
-            binary: (type: type, op: op, lhs: lhs, rhs: rhs)
+            binary: (type: type, op: op, lhs: lhs, rhs: rhs, prefix: nil),
+            // Recording the candidate costs two closure allocations per
+            // instruction translated, so it is skipped entirely when the
+            // accumulator is off (token threading): translation is startup cost.
+            accProducer: usesAccumulator
+                ? Self.accBinaryForms(type, op).map { forms in
+                    (type, { forms.toAcc(Instruction.AccBinaryOperand(lhs: lhs, rhs: rhs)) }, { plainForm })
+                }
+                : nil
         )
     }
 
@@ -4113,18 +4660,57 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             try visitBinary(operand, .i32, instruction)
             return
         }
+        // Captured before `popVRegOperand`, which resets the last emission.
+        let accCandidate = iseqBuilder.accProducer
         let rhs = try popVRegOperand(operand)
         let lhs = try popVRegOperand(operand)
         let result = valueStack.push(.i32)
         guard let lhs = lhs, let rhs = rhs else { return }
+        let plain = makeCondition(lhs, rhs)
         emit(
             instruction(Instruction.BinaryOperand(result: LVReg(result), lhs: lhs, rhs: rhs)),
             resultRelink: { newResult in
                 return instruction(Instruction.BinaryOperand(result: LVReg(newResult), lhs: lhs, rhs: rhs))
             },
             result: result,
-            fusable: (makeCondition(lhs, rhs), result, nil)
+            fusable: (plain, result, nil),
+            accCompare: accComparisonCondition(accCandidate, plain, lhs: lhs, rhs: rhs)
         )
+    }
+
+    /// Upgrades a just-built comparison condition to its accumulator form when
+    /// one of the comparison's operands is exactly what the instruction
+    /// immediately before it produced.
+    ///
+    /// Returns `nil` when it does not apply, in which case the caller records
+    /// the plain condition. The comparison itself is still emitted in its slot
+    /// form either way: the rewrite only happens if a branch actually consumes
+    /// the comparison, and it is that branch (through
+    /// ``fuseCompareIntoBranch(_:condition:)``) that rewinds both instructions
+    /// away and re-emits them.
+    private func accComparisonCondition(
+        _ candidate: ISeqBuilder.AccProducer?,
+        _ condition: FusableCondition,
+        lhs: VReg, rhs: VReg
+    ) -> ISeqBuilder.AccCompare? {
+        guard usesAccumulator, let candidate, iseqBuilder.canRewind(to: candidate),
+            case .compare(let kind, _, _) = condition, candidate.type == kind.operandType
+        else { return nil }
+        // The accumulator forms read it on the left, so a value produced into
+        // the comparison's *right* operand swaps both the operands and the
+        // predicate (`a < ireg` is `ireg > a`). The operand must be exactly one
+        // of the two: `t <cmp> t` would read a slot the rewind stops writing.
+        if candidate.result == lhs, candidate.result != rhs {
+            return ISeqBuilder.AccCompare(
+                kind: kind, rhs: rhs, producerPosition: candidate.position,
+                reemitProducer: candidate.reemit)
+        }
+        if candidate.result == rhs, candidate.result != lhs {
+            return ISeqBuilder.AccCompare(
+                kind: kind.swapped, rhs: lhs, producerPosition: candidate.position,
+                reemitProducer: candidate.reemit)
+        }
+        return nil
     }
     private mutating func visitConversion(_ from: ValueType, _ to: ValueType, _ instruction: @escaping (Instruction.UnaryOperand) -> Instruction) throws(WasmKitError) {
         try popPushEmit(from, to) { value, result in

@@ -31,6 +31,7 @@ package struct Explore: ParsableCommand {
         // emitted only under direct threading, and this command exists to show
         // what the default engine compiles a module to, so ask for them anyway.
         configuration.foldsIntegerOperationPairs = true
+        configuration.usesAccumulator = true
         let engine = Engine(configuration: configuration)
         let store = Store(engine: engine)
 

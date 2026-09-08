@@ -395,6 +395,57 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "z", type: .VReg)
     }
 
+    // MARK: - Accumulator (`ireg`) immediate layouts
+    //
+    // An accumulator form carries one operand fewer than the slot form it
+    // replaces: the value that would have travelled through a frame slot is
+    // handed over in a register instead (issue 012). Every one of these fits in
+    // a single code slot.
+
+    /// `ireg = sp[lhs] <op> sp[rhs]`: the accumulator-*producing* form of a
+    /// binary operation. There is no result field -- the result is the
+    /// accumulator -- so the handler has no store at all.
+    static let accBinary = Self(name: "AccBinaryOperand") {
+        $0.field(name: "lhs", type: .VReg)
+        $0.field(name: "rhs", type: .VReg)
+    }
+
+    /// `sp[result] = ireg <op> sp[operand]`: the accumulator-*consuming* form,
+    /// writing its result back to a frame slot.
+    ///
+    /// `operand` is placed first so that `result` does not sit at byte offset 0;
+    /// see ``ImmediateLayout/pack(_:)`` for why that matters to the store's
+    /// addressing mode.
+    static let accUnary = Self(name: "AccUnaryOperand") {
+        $0.field(name: "result", type: .LVReg)
+        $0.field(name: "operand", type: .VReg)
+        $0.pack("operand", "result")
+    }
+
+    /// `ireg = ireg <op> sp[operand]`: the chaining form, which both consumes
+    /// and produces the accumulator and so touches no result slot at all.
+    static let acc = Self(name: "AccOperand") {
+        $0.field(name: "operand", type: .VReg)
+    }
+
+    /// `if ireg <cmp> sp[rhs] then branch`: a fused compare+branch whose left
+    /// operand is the accumulator.
+    static let brIfAccCmpOperand = Self(name: "BrIfAccCmpOperand") {
+        $0.field(name: "rhs", type: .VReg)
+        $0.field(name: "offset", type: .Int32)
+    }
+
+    /// `if ireg != 0 then branch`, and the `brIfNotAcc` complement.
+    static let brIfAccOperand = Self(name: "BrIfAccOperand") {
+        $0.field(name: "offset", type: .Int32)
+    }
+
+    /// A global read straight into the accumulator: no result slot, so the
+    /// instruction is one code slot where ``globalAndVRegOperand`` is two.
+    static let globalOperand = Self(name: "GlobalOperand") {
+        $0.field(name: "rawGlobal", type: .UInt64)
+    }
+
     static let call = Self(name: "CallOperand") {
         $0.field(name: "rawCallee", type: .UInt64)
         $0.field(name: "spAddend", type: .VReg)

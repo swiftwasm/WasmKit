@@ -234,6 +234,15 @@ extension Instruction.GlobalAndVRegOperand {
     }
 }
 
+extension Instruction.GlobalOperand {
+    init(global: InternalGlobal) {
+        self.init(rawGlobal: UInt64(UInt(bitPattern: global.bitPattern)))
+    }
+    var global: InternalGlobal {
+        InternalGlobal(bitPattern: UInt(rawGlobal)).unsafelyUnwrapped
+    }
+}
+
 extension Instruction.BrTableOperand {
     struct Entry {
         var offset: Int32
@@ -529,6 +538,21 @@ extension Instruction {
             func brIfCmp(_ name: String, _ op: Instruction.BrIfCmpOperand) {
                 target.write("br_if.\(name) \(reg(op.lhs)), \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
             }
+            /// `acc = <name> x, y`: the accumulator-producing form.
+            func accToAcc(_ name: String, _ op: Instruction.AccBinaryOperand) {
+                target.write("acc = \(name) \(reg(op.lhs)), \(reg(op.rhs))")
+            }
+            /// `result = <name> acc, y`: the accumulator-consuming form.
+            func accFromAcc(_ name: String, _ op: Instruction.AccUnaryOperand) {
+                target.write("\(reg(op.result)) = \(name) acc, \(reg(op.operand))")
+            }
+            /// `acc = <name> acc, y`: the chaining form.
+            func accInAcc(_ name: String, _ op: Instruction.AccOperand) {
+                target.write("acc = \(name) acc, \(reg(op.operand))")
+            }
+            func brIfAccCmp(_ name: String, _ op: Instruction.BrIfAccCmpOperand) {
+                target.write("br_if.\(name) acc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            }
             switch instruction {
             case .unreachable:
                 target.write("unreachable")
@@ -718,6 +742,98 @@ extension Instruction {
                 for i in 0..<table.count {
                     target.write("\n  \(i): \(branchTarget(instructionOffset, Int(table.baseAddress[Int(i)].offset)) )")
                 }
+            case .i32AddToAcc(let op): accToAcc("i32.add", op)
+            case .i32SubToAcc(let op): accToAcc("i32.sub", op)
+            case .i32MulToAcc(let op): accToAcc("i32.mul", op)
+            case .i32AndToAcc(let op): accToAcc("i32.and", op)
+            case .i32OrToAcc(let op): accToAcc("i32.or", op)
+            case .i32XorToAcc(let op): accToAcc("i32.xor", op)
+            case .i32ShlToAcc(let op): accToAcc("i32.shl", op)
+            case .i32ShrSToAcc(let op): accToAcc("i32.shr_s", op)
+            case .i32ShrUToAcc(let op): accToAcc("i32.shr_u", op)
+            case .i32RotlToAcc(let op): accToAcc("i32.rotl", op)
+            case .i32RotrToAcc(let op): accToAcc("i32.rotr", op)
+            case .i64AddToAcc(let op): accToAcc("i64.add", op)
+            case .i64SubToAcc(let op): accToAcc("i64.sub", op)
+            case .i64MulToAcc(let op): accToAcc("i64.mul", op)
+            case .i64AndToAcc(let op): accToAcc("i64.and", op)
+            case .i64OrToAcc(let op): accToAcc("i64.or", op)
+            case .i64XorToAcc(let op): accToAcc("i64.xor", op)
+            case .i64ShlToAcc(let op): accToAcc("i64.shl", op)
+            case .i64ShrSToAcc(let op): accToAcc("i64.shr_s", op)
+            case .i64ShrUToAcc(let op): accToAcc("i64.shr_u", op)
+            case .i64RotlToAcc(let op): accToAcc("i64.rotl", op)
+            case .i64RotrToAcc(let op): accToAcc("i64.rotr", op)
+            case .i32AddFromAcc(let op): accFromAcc("i32.add", op)
+            case .i32SubFromAcc(let op): accFromAcc("i32.sub", op)
+            case .i32MulFromAcc(let op): accFromAcc("i32.mul", op)
+            case .i32AndFromAcc(let op): accFromAcc("i32.and", op)
+            case .i32OrFromAcc(let op): accFromAcc("i32.or", op)
+            case .i32XorFromAcc(let op): accFromAcc("i32.xor", op)
+            case .i32ShlFromAcc(let op): accFromAcc("i32.shl", op)
+            case .i32ShrSFromAcc(let op): accFromAcc("i32.shr_s", op)
+            case .i32ShrUFromAcc(let op): accFromAcc("i32.shr_u", op)
+            case .i32RotlFromAcc(let op): accFromAcc("i32.rotl", op)
+            case .i32RotrFromAcc(let op): accFromAcc("i32.rotr", op)
+            case .i64AddFromAcc(let op): accFromAcc("i64.add", op)
+            case .i64SubFromAcc(let op): accFromAcc("i64.sub", op)
+            case .i64MulFromAcc(let op): accFromAcc("i64.mul", op)
+            case .i64AndFromAcc(let op): accFromAcc("i64.and", op)
+            case .i64OrFromAcc(let op): accFromAcc("i64.or", op)
+            case .i64XorFromAcc(let op): accFromAcc("i64.xor", op)
+            case .i64ShlFromAcc(let op): accFromAcc("i64.shl", op)
+            case .i64ShrSFromAcc(let op): accFromAcc("i64.shr_s", op)
+            case .i64ShrUFromAcc(let op): accFromAcc("i64.shr_u", op)
+            case .i64RotlFromAcc(let op): accFromAcc("i64.rotl", op)
+            case .i64RotrFromAcc(let op): accFromAcc("i64.rotr", op)
+            case .i32AddInAcc(let op): accInAcc("i32.add", op)
+            case .i32SubInAcc(let op): accInAcc("i32.sub", op)
+            case .i32MulInAcc(let op): accInAcc("i32.mul", op)
+            case .i32AndInAcc(let op): accInAcc("i32.and", op)
+            case .i32OrInAcc(let op): accInAcc("i32.or", op)
+            case .i32XorInAcc(let op): accInAcc("i32.xor", op)
+            case .i32ShlInAcc(let op): accInAcc("i32.shl", op)
+            case .i32ShrSInAcc(let op): accInAcc("i32.shr_s", op)
+            case .i32ShrUInAcc(let op): accInAcc("i32.shr_u", op)
+            case .i32RotlInAcc(let op): accInAcc("i32.rotl", op)
+            case .i32RotrInAcc(let op): accInAcc("i32.rotr", op)
+            case .i64AddInAcc(let op): accInAcc("i64.add", op)
+            case .i64SubInAcc(let op): accInAcc("i64.sub", op)
+            case .i64MulInAcc(let op): accInAcc("i64.mul", op)
+            case .i64AndInAcc(let op): accInAcc("i64.and", op)
+            case .i64OrInAcc(let op): accInAcc("i64.or", op)
+            case .i64XorInAcc(let op): accInAcc("i64.xor", op)
+            case .i64ShlInAcc(let op): accInAcc("i64.shl", op)
+            case .i64ShrSInAcc(let op): accInAcc("i64.shr_s", op)
+            case .i64ShrUInAcc(let op): accInAcc("i64.shr_u", op)
+            case .i64RotlInAcc(let op): accInAcc("i64.rotl", op)
+            case .i64RotrInAcc(let op): accInAcc("i64.rotr", op)
+            case .brIfI32EqAcc(let op): brIfAccCmp("i32.eq", op)
+            case .brIfI32NeAcc(let op): brIfAccCmp("i32.ne", op)
+            case .brIfI32LtSAcc(let op): brIfAccCmp("i32.lt_s", op)
+            case .brIfI32LtUAcc(let op): brIfAccCmp("i32.lt_u", op)
+            case .brIfI32GtSAcc(let op): brIfAccCmp("i32.gt_s", op)
+            case .brIfI32GtUAcc(let op): brIfAccCmp("i32.gt_u", op)
+            case .brIfI32LeSAcc(let op): brIfAccCmp("i32.le_s", op)
+            case .brIfI32LeUAcc(let op): brIfAccCmp("i32.le_u", op)
+            case .brIfI32GeSAcc(let op): brIfAccCmp("i32.ge_s", op)
+            case .brIfI32GeUAcc(let op): brIfAccCmp("i32.ge_u", op)
+            case .brIfI64EqAcc(let op): brIfAccCmp("i64.eq", op)
+            case .brIfI64NeAcc(let op): brIfAccCmp("i64.ne", op)
+            case .brIfI64LtSAcc(let op): brIfAccCmp("i64.lt_s", op)
+            case .brIfI64LtUAcc(let op): brIfAccCmp("i64.lt_u", op)
+            case .brIfI64GtSAcc(let op): brIfAccCmp("i64.gt_s", op)
+            case .brIfI64GtUAcc(let op): brIfAccCmp("i64.gt_u", op)
+            case .brIfI64LeSAcc(let op): brIfAccCmp("i64.le_s", op)
+            case .brIfI64LeUAcc(let op): brIfAccCmp("i64.le_u", op)
+            case .brIfI64GeSAcc(let op): brIfAccCmp("i64.ge_s", op)
+            case .brIfI64GeUAcc(let op): brIfAccCmp("i64.ge_u", op)
+            case .brIfAcc(let op):
+                target.write("br_if acc, \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfNotAcc(let op):
+                target.write("br_if_not acc, \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .globalGetToAcc(let op):
+                target.write("acc = global.get \(global(op.global))")
             case ._return:
                 target.write("return")
             default:
