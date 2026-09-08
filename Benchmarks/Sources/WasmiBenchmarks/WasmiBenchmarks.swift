@@ -332,7 +332,7 @@ final class Runner {
 
     private func emit(_ line: String) {
         print(line)
-        fflush(stdout)
+        fflush(nil)
     }
 
     // MARK: Guest memory
