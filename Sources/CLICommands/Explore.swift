@@ -35,6 +35,7 @@ package struct Explore: ParsableCommand {
         // The accumulator forms of the loads and stores exist only for the
         // two-code-slot encoding, which is likewise direct-threading-only.
         configuration.emitsNarrowMemoryAccess = true
+        configuration.emitsImmediateOperands = true
         let engine = Engine(configuration: configuration)
         let store = Store(engine: engine)
 

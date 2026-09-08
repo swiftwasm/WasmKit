@@ -3087,6 +3087,582 @@ enum Instruction: Equatable {
     /// value arrives in the float accumulator, so the handler loads no
     /// value slot and stores `d0` directly.
     case f64StoreFromFAcc(Instruction.AccMemoryPointerOperand)
+    /// `i32.add` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.add`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32AddImm(Instruction.BinaryImmOperand)
+    /// `i32.mul` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.mul`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32MulImm(Instruction.BinaryImmOperand)
+    /// `i32.and` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.and`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32AndImm(Instruction.BinaryImmOperand)
+    /// `i32.or` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.or`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32OrImm(Instruction.BinaryImmOperand)
+    /// `i32.xor` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.xor`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32XorImm(Instruction.BinaryImmOperand)
+    /// `i32.shl` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.shl`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32ShlImm(Instruction.BinaryImmOperand)
+    /// `i32.shr_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.shr_s`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32ShrSImm(Instruction.BinaryImmOperand)
+    /// `i32.shr_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.shr_u`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32ShrUImm(Instruction.BinaryImmOperand)
+    /// `i32.rotl` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.rotl`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32RotlImm(Instruction.BinaryImmOperand)
+    /// `i32.rotr` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.rotr`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32RotrImm(Instruction.BinaryImmOperand)
+    /// `i64.add` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.add`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64AddImm(Instruction.BinaryImmOperand)
+    /// `i64.mul` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.mul`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64MulImm(Instruction.BinaryImmOperand)
+    /// `i64.and` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.and`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64AndImm(Instruction.BinaryImmOperand)
+    /// `i64.or` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.or`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64OrImm(Instruction.BinaryImmOperand)
+    /// `i64.xor` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.xor`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64XorImm(Instruction.BinaryImmOperand)
+    /// `i64.shl` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.shl`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64ShlImm(Instruction.BinaryImmOperand)
+    /// `i64.shr_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.shr_s`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64ShrSImm(Instruction.BinaryImmOperand)
+    /// `i64.shr_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.shr_u`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64ShrUImm(Instruction.BinaryImmOperand)
+    /// `i64.rotl` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.rotl`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64RotlImm(Instruction.BinaryImmOperand)
+    /// `i64.rotr` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.rotr`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64RotrImm(Instruction.BinaryImmOperand)
+    /// `i32.eq` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.eq`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32EqImm(Instruction.BinaryImmOperand)
+    /// `i32.ne` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.ne`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32NeImm(Instruction.BinaryImmOperand)
+    /// `i32.lt_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.lt_s`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32LtSImm(Instruction.BinaryImmOperand)
+    /// `i32.lt_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.lt_u`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32LtUImm(Instruction.BinaryImmOperand)
+    /// `i32.gt_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.gt_s`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32GtSImm(Instruction.BinaryImmOperand)
+    /// `i32.gt_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.gt_u`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32GtUImm(Instruction.BinaryImmOperand)
+    /// `i32.le_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.le_s`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32LeSImm(Instruction.BinaryImmOperand)
+    /// `i32.le_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.le_u`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32LeUImm(Instruction.BinaryImmOperand)
+    /// `i32.ge_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.ge_s`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32GeSImm(Instruction.BinaryImmOperand)
+    /// `i32.ge_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i32.ge_u`: the right
+    /// operand is a 32-bit immediate
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i32GeUImm(Instruction.BinaryImmOperand)
+    /// `i64.eq` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.eq`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64EqImm(Instruction.BinaryImmOperand)
+    /// `i64.ne` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.ne`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64NeImm(Instruction.BinaryImmOperand)
+    /// `i64.lt_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.lt_s`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64LtSImm(Instruction.BinaryImmOperand)
+    /// `i64.lt_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.lt_u`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64LtUImm(Instruction.BinaryImmOperand)
+    /// `i64.gt_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.gt_s`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64GtSImm(Instruction.BinaryImmOperand)
+    /// `i64.gt_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.gt_u`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64GtUImm(Instruction.BinaryImmOperand)
+    /// `i64.le_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.le_s`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64LeSImm(Instruction.BinaryImmOperand)
+    /// `i64.le_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.le_u`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64LeUImm(Instruction.BinaryImmOperand)
+    /// `i64.ge_s` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.ge_s`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64GeSImm(Instruction.BinaryImmOperand)
+    /// `i64.ge_u` with a constant right operand
+    ///
+    /// Immediate-operand form of `i64.ge_u`: the right
+    /// operand is a 32-bit immediate, sign-extended to 64 bits
+    /// carried in the instruction instead of a constant-pool slot,
+    /// which removes one stack load per execution and one slot from
+    /// the frame's constant pool.
+    case i64GeUImm(Instruction.BinaryImmOperand)
+    /// Conditional pc-relative branch if `i32.eq` against a constant holds
+    ///
+    /// Fused form of `i32.eq` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32EqImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i32.ne` against a constant holds
+    ///
+    /// Fused form of `i32.ne` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32NeImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i32.lt_s` against a constant holds
+    ///
+    /// Fused form of `i32.lt_s` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32LtSImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i32.lt_u` against a constant holds
+    ///
+    /// Fused form of `i32.lt_u` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32LtUImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i32.gt_s` against a constant holds
+    ///
+    /// Fused form of `i32.gt_s` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32GtSImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i32.gt_u` against a constant holds
+    ///
+    /// Fused form of `i32.gt_u` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32GtUImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i32.le_s` against a constant holds
+    ///
+    /// Fused form of `i32.le_s` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32LeSImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i32.le_u` against a constant holds
+    ///
+    /// Fused form of `i32.le_u` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32LeUImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i32.ge_s` against a constant holds
+    ///
+    /// Fused form of `i32.ge_s` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32GeSImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i32.ge_u` against a constant holds
+    ///
+    /// Fused form of `i32.ge_u` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI32GeUImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.eq` against a constant holds
+    ///
+    /// Fused form of `i64.eq` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64EqImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.ne` against a constant holds
+    ///
+    /// Fused form of `i64.ne` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64NeImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.lt_s` against a constant holds
+    ///
+    /// Fused form of `i64.lt_s` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64LtSImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.lt_u` against a constant holds
+    ///
+    /// Fused form of `i64.lt_u` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64LtUImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.gt_s` against a constant holds
+    ///
+    /// Fused form of `i64.gt_s` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64GtSImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.gt_u` against a constant holds
+    ///
+    /// Fused form of `i64.gt_u` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64GtUImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.le_s` against a constant holds
+    ///
+    /// Fused form of `i64.le_s` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64LeSImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.le_u` against a constant holds
+    ///
+    /// Fused form of `i64.le_u` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64LeUImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.ge_s` against a constant holds
+    ///
+    /// Fused form of `i64.ge_s` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64GeSImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `i64.ge_u` against a constant holds
+    ///
+    /// Fused form of `i64.ge_u` with a constant
+    /// right operand followed by `br_if`.
+    case brIfI64GeUImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `(lhs & imm) != 0` for `i32` operands
+    ///
+    /// Fused form of `i32.and` with a constant mask followed by `br_if`.
+    case brIfI32AndImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `(lhs & imm) == 0` for `i32` operands
+    ///
+    /// Fused form of `i32.and` with a constant mask followed by `br_if_not`.
+    case brIfNotI32AndImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `(lhs & imm) != 0` for `i64` operands
+    ///
+    /// Fused form of `i64.and` with a constant mask followed by `br_if`.
+    case brIfI64AndImm(Instruction.BrIfCmpImmOperand)
+    /// Conditional pc-relative branch if `(lhs & imm) == 0` for `i64` operands
+    ///
+    /// Fused form of `i64.and` with a constant mask followed by `br_if_not`.
+    case brIfNotI64AndImm(Instruction.BrIfCmpImmOperand)
+    /// `ireg = x add imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32AddImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32AddImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x mul imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32MulImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32MulImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x and imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32AndImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32AndImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x or imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32OrImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32OrImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x xor imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32XorImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32XorImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x shl imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32ShlImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32ShlImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x shr_s imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32ShrSImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32ShrSImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x shr_u imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32ShrUImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32ShrUImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x rotl imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32RotlImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32RotlImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x rotr imm`, on `i32` operands
+    ///
+    /// The accumulator-producing form of `i32RotrImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i32RotrImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x add imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64AddImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64AddImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x mul imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64MulImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64MulImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x and imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64AndImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64AndImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x or imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64OrImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64OrImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x xor imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64XorImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64XorImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x shl imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64ShlImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64ShlImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x shr_s imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64ShrSImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64ShrSImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x shr_u imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64ShrUImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64ShrUImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x rotl imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64RotlImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64RotlImmToAcc(Instruction.AccBinaryImmOperand)
+    /// `ireg = x rotr imm`, on `i64` operands
+    ///
+    /// The accumulator-producing form of `i64RotrImm`: the constant
+    /// stays in the instruction and the result is handed to the next
+    /// handler in `ireg` instead of through a frame slot, so the
+    /// handler has neither an operand load nor a result store.
+    case i64RotrImmToAcc(Instruction.AccBinaryImmOperand)
 }
 
 extension Instruction {
@@ -4642,6 +5218,79 @@ extension Instruction {
             emitSlot { unsafeBitCast(($0.x, $0.y, $0.z, 0, 0) as (VReg, VReg, VReg, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
+
+    struct BinaryImmOperand: Equatable, InstructionImmediate {
+        var result: VReg
+        var lhs: VReg
+        var imm: Int32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (result, lhs, imm) = pc.read((VReg, VReg, Int32).self)
+            return Self(result: result, lhs: lhs, imm: imm)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let imm = Int32(truncatingIfNeeded: word0 >> 32)
+            return Self(result: result, lhs: lhs, imm: imm)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.result, $0.lhs, $0.imm) as (VReg, VReg, Int32), to: CodeSlot.self) }
+        }
+    }
+
+    struct BrIfCmpImmOperand: Equatable, InstructionImmediate {
+        var lhs: VReg
+        var imm: Int32
+        var offset: Int32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (lhs, imm) = pc.read((VReg, Int32).self)
+            let (offset, _, _, _, _) = pc.read((Int32, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(lhs: lhs, imm: imm, offset: offset)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let imm = Int32(truncatingIfNeeded: word0 >> 32)
+            let word1 = pc.read(UInt64.self)
+            let offset = Int32(truncatingIfNeeded: word1)
+            return Self(lhs: lhs, imm: imm, offset: offset)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.lhs, $0.imm) as (VReg, Int32), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (Int32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
+    struct AccBinaryImmOperand: Equatable, InstructionImmediate {
+        var lhs: VReg
+        var imm: Int32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (lhs, imm) = pc.read((VReg, Int32).self)
+            return Self(lhs: lhs, imm: imm)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let imm = Int32(truncatingIfNeeded: word0 >> 32)
+            return Self(lhs: lhs, imm: imm)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.lhs, $0.imm) as (VReg, Int32), to: CodeSlot.self) }
+        }
+    }
 }
 
 extension Instruction {
@@ -5245,6 +5894,90 @@ extension Instruction {
         case .f64LoadToFAcc(let immediate): return immediate
         case .f64LoadFromAccToFAcc(let immediate): return immediate
         case .f64StoreFromFAcc(let immediate): return immediate
+        case .i32AddImm(let immediate): return immediate
+        case .i32MulImm(let immediate): return immediate
+        case .i32AndImm(let immediate): return immediate
+        case .i32OrImm(let immediate): return immediate
+        case .i32XorImm(let immediate): return immediate
+        case .i32ShlImm(let immediate): return immediate
+        case .i32ShrSImm(let immediate): return immediate
+        case .i32ShrUImm(let immediate): return immediate
+        case .i32RotlImm(let immediate): return immediate
+        case .i32RotrImm(let immediate): return immediate
+        case .i64AddImm(let immediate): return immediate
+        case .i64MulImm(let immediate): return immediate
+        case .i64AndImm(let immediate): return immediate
+        case .i64OrImm(let immediate): return immediate
+        case .i64XorImm(let immediate): return immediate
+        case .i64ShlImm(let immediate): return immediate
+        case .i64ShrSImm(let immediate): return immediate
+        case .i64ShrUImm(let immediate): return immediate
+        case .i64RotlImm(let immediate): return immediate
+        case .i64RotrImm(let immediate): return immediate
+        case .i32EqImm(let immediate): return immediate
+        case .i32NeImm(let immediate): return immediate
+        case .i32LtSImm(let immediate): return immediate
+        case .i32LtUImm(let immediate): return immediate
+        case .i32GtSImm(let immediate): return immediate
+        case .i32GtUImm(let immediate): return immediate
+        case .i32LeSImm(let immediate): return immediate
+        case .i32LeUImm(let immediate): return immediate
+        case .i32GeSImm(let immediate): return immediate
+        case .i32GeUImm(let immediate): return immediate
+        case .i64EqImm(let immediate): return immediate
+        case .i64NeImm(let immediate): return immediate
+        case .i64LtSImm(let immediate): return immediate
+        case .i64LtUImm(let immediate): return immediate
+        case .i64GtSImm(let immediate): return immediate
+        case .i64GtUImm(let immediate): return immediate
+        case .i64LeSImm(let immediate): return immediate
+        case .i64LeUImm(let immediate): return immediate
+        case .i64GeSImm(let immediate): return immediate
+        case .i64GeUImm(let immediate): return immediate
+        case .brIfI32EqImm(let immediate): return immediate
+        case .brIfI32NeImm(let immediate): return immediate
+        case .brIfI32LtSImm(let immediate): return immediate
+        case .brIfI32LtUImm(let immediate): return immediate
+        case .brIfI32GtSImm(let immediate): return immediate
+        case .brIfI32GtUImm(let immediate): return immediate
+        case .brIfI32LeSImm(let immediate): return immediate
+        case .brIfI32LeUImm(let immediate): return immediate
+        case .brIfI32GeSImm(let immediate): return immediate
+        case .brIfI32GeUImm(let immediate): return immediate
+        case .brIfI64EqImm(let immediate): return immediate
+        case .brIfI64NeImm(let immediate): return immediate
+        case .brIfI64LtSImm(let immediate): return immediate
+        case .brIfI64LtUImm(let immediate): return immediate
+        case .brIfI64GtSImm(let immediate): return immediate
+        case .brIfI64GtUImm(let immediate): return immediate
+        case .brIfI64LeSImm(let immediate): return immediate
+        case .brIfI64LeUImm(let immediate): return immediate
+        case .brIfI64GeSImm(let immediate): return immediate
+        case .brIfI64GeUImm(let immediate): return immediate
+        case .brIfI32AndImm(let immediate): return immediate
+        case .brIfNotI32AndImm(let immediate): return immediate
+        case .brIfI64AndImm(let immediate): return immediate
+        case .brIfNotI64AndImm(let immediate): return immediate
+        case .i32AddImmToAcc(let immediate): return immediate
+        case .i32MulImmToAcc(let immediate): return immediate
+        case .i32AndImmToAcc(let immediate): return immediate
+        case .i32OrImmToAcc(let immediate): return immediate
+        case .i32XorImmToAcc(let immediate): return immediate
+        case .i32ShlImmToAcc(let immediate): return immediate
+        case .i32ShrSImmToAcc(let immediate): return immediate
+        case .i32ShrUImmToAcc(let immediate): return immediate
+        case .i32RotlImmToAcc(let immediate): return immediate
+        case .i32RotrImmToAcc(let immediate): return immediate
+        case .i64AddImmToAcc(let immediate): return immediate
+        case .i64MulImmToAcc(let immediate): return immediate
+        case .i64AndImmToAcc(let immediate): return immediate
+        case .i64OrImmToAcc(let immediate): return immediate
+        case .i64XorImmToAcc(let immediate): return immediate
+        case .i64ShlImmToAcc(let immediate): return immediate
+        case .i64ShrSImmToAcc(let immediate): return immediate
+        case .i64ShrUImmToAcc(let immediate): return immediate
+        case .i64RotlImmToAcc(let immediate): return immediate
+        case .i64RotrImmToAcc(let immediate): return immediate
         default: return nil
         }
     }
@@ -5852,6 +6585,90 @@ extension Instruction {
         case .f64LoadToFAcc(let immediate): immediate.emit(to: emit)
         case .f64LoadFromAccToFAcc(let immediate): immediate.emit(to: emit)
         case .f64StoreFromFAcc(let immediate): immediate.emit(to: emit)
+        case .i32AddImm(let immediate): immediate.emit(to: emit)
+        case .i32MulImm(let immediate): immediate.emit(to: emit)
+        case .i32AndImm(let immediate): immediate.emit(to: emit)
+        case .i32OrImm(let immediate): immediate.emit(to: emit)
+        case .i32XorImm(let immediate): immediate.emit(to: emit)
+        case .i32ShlImm(let immediate): immediate.emit(to: emit)
+        case .i32ShrSImm(let immediate): immediate.emit(to: emit)
+        case .i32ShrUImm(let immediate): immediate.emit(to: emit)
+        case .i32RotlImm(let immediate): immediate.emit(to: emit)
+        case .i32RotrImm(let immediate): immediate.emit(to: emit)
+        case .i64AddImm(let immediate): immediate.emit(to: emit)
+        case .i64MulImm(let immediate): immediate.emit(to: emit)
+        case .i64AndImm(let immediate): immediate.emit(to: emit)
+        case .i64OrImm(let immediate): immediate.emit(to: emit)
+        case .i64XorImm(let immediate): immediate.emit(to: emit)
+        case .i64ShlImm(let immediate): immediate.emit(to: emit)
+        case .i64ShrSImm(let immediate): immediate.emit(to: emit)
+        case .i64ShrUImm(let immediate): immediate.emit(to: emit)
+        case .i64RotlImm(let immediate): immediate.emit(to: emit)
+        case .i64RotrImm(let immediate): immediate.emit(to: emit)
+        case .i32EqImm(let immediate): immediate.emit(to: emit)
+        case .i32NeImm(let immediate): immediate.emit(to: emit)
+        case .i32LtSImm(let immediate): immediate.emit(to: emit)
+        case .i32LtUImm(let immediate): immediate.emit(to: emit)
+        case .i32GtSImm(let immediate): immediate.emit(to: emit)
+        case .i32GtUImm(let immediate): immediate.emit(to: emit)
+        case .i32LeSImm(let immediate): immediate.emit(to: emit)
+        case .i32LeUImm(let immediate): immediate.emit(to: emit)
+        case .i32GeSImm(let immediate): immediate.emit(to: emit)
+        case .i32GeUImm(let immediate): immediate.emit(to: emit)
+        case .i64EqImm(let immediate): immediate.emit(to: emit)
+        case .i64NeImm(let immediate): immediate.emit(to: emit)
+        case .i64LtSImm(let immediate): immediate.emit(to: emit)
+        case .i64LtUImm(let immediate): immediate.emit(to: emit)
+        case .i64GtSImm(let immediate): immediate.emit(to: emit)
+        case .i64GtUImm(let immediate): immediate.emit(to: emit)
+        case .i64LeSImm(let immediate): immediate.emit(to: emit)
+        case .i64LeUImm(let immediate): immediate.emit(to: emit)
+        case .i64GeSImm(let immediate): immediate.emit(to: emit)
+        case .i64GeUImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32EqImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32NeImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32LtSImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32LtUImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32GtSImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32GtUImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32LeSImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32LeUImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32GeSImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32GeUImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64EqImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64NeImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64LtSImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64LtUImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64GtSImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64GtUImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64LeSImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64LeUImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64GeSImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64GeUImm(let immediate): immediate.emit(to: emit)
+        case .brIfI32AndImm(let immediate): immediate.emit(to: emit)
+        case .brIfNotI32AndImm(let immediate): immediate.emit(to: emit)
+        case .brIfI64AndImm(let immediate): immediate.emit(to: emit)
+        case .brIfNotI64AndImm(let immediate): immediate.emit(to: emit)
+        case .i32AddImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i32MulImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i32AndImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i32OrImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i32XorImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i32ShlImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i32ShrSImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i32ShrUImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i32RotlImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i32RotrImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64AddImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64MulImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64AndImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64OrImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64XorImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64ShlImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64ShrSImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64ShrUImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64RotlImmToAcc(let immediate): immediate.emit(to: emit)
+        case .i64RotrImmToAcc(let immediate): immediate.emit(to: emit)
         default: return
         }
     }
@@ -6468,6 +7285,90 @@ extension Instruction {
         case .f64LoadToFAcc: return 603
         case .f64LoadFromAccToFAcc: return 604
         case .f64StoreFromFAcc: return 605
+        case .i32AddImm: return 606
+        case .i32MulImm: return 607
+        case .i32AndImm: return 608
+        case .i32OrImm: return 609
+        case .i32XorImm: return 610
+        case .i32ShlImm: return 611
+        case .i32ShrSImm: return 612
+        case .i32ShrUImm: return 613
+        case .i32RotlImm: return 614
+        case .i32RotrImm: return 615
+        case .i64AddImm: return 616
+        case .i64MulImm: return 617
+        case .i64AndImm: return 618
+        case .i64OrImm: return 619
+        case .i64XorImm: return 620
+        case .i64ShlImm: return 621
+        case .i64ShrSImm: return 622
+        case .i64ShrUImm: return 623
+        case .i64RotlImm: return 624
+        case .i64RotrImm: return 625
+        case .i32EqImm: return 626
+        case .i32NeImm: return 627
+        case .i32LtSImm: return 628
+        case .i32LtUImm: return 629
+        case .i32GtSImm: return 630
+        case .i32GtUImm: return 631
+        case .i32LeSImm: return 632
+        case .i32LeUImm: return 633
+        case .i32GeSImm: return 634
+        case .i32GeUImm: return 635
+        case .i64EqImm: return 636
+        case .i64NeImm: return 637
+        case .i64LtSImm: return 638
+        case .i64LtUImm: return 639
+        case .i64GtSImm: return 640
+        case .i64GtUImm: return 641
+        case .i64LeSImm: return 642
+        case .i64LeUImm: return 643
+        case .i64GeSImm: return 644
+        case .i64GeUImm: return 645
+        case .brIfI32EqImm: return 646
+        case .brIfI32NeImm: return 647
+        case .brIfI32LtSImm: return 648
+        case .brIfI32LtUImm: return 649
+        case .brIfI32GtSImm: return 650
+        case .brIfI32GtUImm: return 651
+        case .brIfI32LeSImm: return 652
+        case .brIfI32LeUImm: return 653
+        case .brIfI32GeSImm: return 654
+        case .brIfI32GeUImm: return 655
+        case .brIfI64EqImm: return 656
+        case .brIfI64NeImm: return 657
+        case .brIfI64LtSImm: return 658
+        case .brIfI64LtUImm: return 659
+        case .brIfI64GtSImm: return 660
+        case .brIfI64GtUImm: return 661
+        case .brIfI64LeSImm: return 662
+        case .brIfI64LeUImm: return 663
+        case .brIfI64GeSImm: return 664
+        case .brIfI64GeUImm: return 665
+        case .brIfI32AndImm: return 666
+        case .brIfNotI32AndImm: return 667
+        case .brIfI64AndImm: return 668
+        case .brIfNotI64AndImm: return 669
+        case .i32AddImmToAcc: return 670
+        case .i32MulImmToAcc: return 671
+        case .i32AndImmToAcc: return 672
+        case .i32OrImmToAcc: return 673
+        case .i32XorImmToAcc: return 674
+        case .i32ShlImmToAcc: return 675
+        case .i32ShrSImmToAcc: return 676
+        case .i32ShrUImmToAcc: return 677
+        case .i32RotlImmToAcc: return 678
+        case .i32RotrImmToAcc: return 679
+        case .i64AddImmToAcc: return 680
+        case .i64MulImmToAcc: return 681
+        case .i64AndImmToAcc: return 682
+        case .i64OrImmToAcc: return 683
+        case .i64XorImmToAcc: return 684
+        case .i64ShlImmToAcc: return 685
+        case .i64ShrSImmToAcc: return 686
+        case .i64ShrUImmToAcc: return 687
+        case .i64RotlImmToAcc: return 688
+        default: return 689  // .i64RotrImmToAcc
         }
     }
 }
@@ -7085,6 +7986,90 @@ extension Instruction {
         case 603: return .f64LoadToFAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
         case 604: return .f64LoadFromAccToFAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
         case 605: return .f64StoreFromFAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 606: return .i32AddImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 607: return .i32MulImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 608: return .i32AndImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 609: return .i32OrImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 610: return .i32XorImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 611: return .i32ShlImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 612: return .i32ShrSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 613: return .i32ShrUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 614: return .i32RotlImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 615: return .i32RotrImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 616: return .i64AddImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 617: return .i64MulImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 618: return .i64AndImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 619: return .i64OrImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 620: return .i64XorImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 621: return .i64ShlImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 622: return .i64ShrSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 623: return .i64ShrUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 624: return .i64RotlImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 625: return .i64RotrImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 626: return .i32EqImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 627: return .i32NeImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 628: return .i32LtSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 629: return .i32LtUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 630: return .i32GtSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 631: return .i32GtUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 632: return .i32LeSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 633: return .i32LeUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 634: return .i32GeSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 635: return .i32GeUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 636: return .i64EqImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 637: return .i64NeImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 638: return .i64LtSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 639: return .i64LtUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 640: return .i64GtSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 641: return .i64GtUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 642: return .i64LeSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 643: return .i64LeUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 644: return .i64GeSImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 645: return .i64GeUImm(Instruction.BinaryImmOperand.load(from: &pc))
+        case 646: return .brIfI32EqImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 647: return .brIfI32NeImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 648: return .brIfI32LtSImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 649: return .brIfI32LtUImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 650: return .brIfI32GtSImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 651: return .brIfI32GtUImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 652: return .brIfI32LeSImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 653: return .brIfI32LeUImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 654: return .brIfI32GeSImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 655: return .brIfI32GeUImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 656: return .brIfI64EqImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 657: return .brIfI64NeImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 658: return .brIfI64LtSImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 659: return .brIfI64LtUImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 660: return .brIfI64GtSImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 661: return .brIfI64GtUImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 662: return .brIfI64LeSImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 663: return .brIfI64LeUImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 664: return .brIfI64GeSImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 665: return .brIfI64GeUImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 666: return .brIfI32AndImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 667: return .brIfNotI32AndImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 668: return .brIfI64AndImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 669: return .brIfNotI64AndImm(Instruction.BrIfCmpImmOperand.load(from: &pc))
+        case 670: return .i32AddImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 671: return .i32MulImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 672: return .i32AndImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 673: return .i32OrImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 674: return .i32XorImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 675: return .i32ShlImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 676: return .i32ShrSImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 677: return .i32ShrUImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 678: return .i32RotlImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 679: return .i32RotrImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 680: return .i64AddImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 681: return .i64MulImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 682: return .i64AndImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 683: return .i64OrImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 684: return .i64XorImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 685: return .i64ShlImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 686: return .i64ShrSImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 687: return .i64ShrUImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 688: return .i64RotlImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
+        case 689: return .i64RotrImmToAcc(Instruction.AccBinaryImmOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -7705,6 +8690,90 @@ extension Instruction {
         case 603: return "f64LoadToFAcc"
         case 604: return "f64LoadFromAccToFAcc"
         case 605: return "f64StoreFromFAcc"
+        case 606: return "i32AddImm"
+        case 607: return "i32MulImm"
+        case 608: return "i32AndImm"
+        case 609: return "i32OrImm"
+        case 610: return "i32XorImm"
+        case 611: return "i32ShlImm"
+        case 612: return "i32ShrSImm"
+        case 613: return "i32ShrUImm"
+        case 614: return "i32RotlImm"
+        case 615: return "i32RotrImm"
+        case 616: return "i64AddImm"
+        case 617: return "i64MulImm"
+        case 618: return "i64AndImm"
+        case 619: return "i64OrImm"
+        case 620: return "i64XorImm"
+        case 621: return "i64ShlImm"
+        case 622: return "i64ShrSImm"
+        case 623: return "i64ShrUImm"
+        case 624: return "i64RotlImm"
+        case 625: return "i64RotrImm"
+        case 626: return "i32EqImm"
+        case 627: return "i32NeImm"
+        case 628: return "i32LtSImm"
+        case 629: return "i32LtUImm"
+        case 630: return "i32GtSImm"
+        case 631: return "i32GtUImm"
+        case 632: return "i32LeSImm"
+        case 633: return "i32LeUImm"
+        case 634: return "i32GeSImm"
+        case 635: return "i32GeUImm"
+        case 636: return "i64EqImm"
+        case 637: return "i64NeImm"
+        case 638: return "i64LtSImm"
+        case 639: return "i64LtUImm"
+        case 640: return "i64GtSImm"
+        case 641: return "i64GtUImm"
+        case 642: return "i64LeSImm"
+        case 643: return "i64LeUImm"
+        case 644: return "i64GeSImm"
+        case 645: return "i64GeUImm"
+        case 646: return "brIfI32EqImm"
+        case 647: return "brIfI32NeImm"
+        case 648: return "brIfI32LtSImm"
+        case 649: return "brIfI32LtUImm"
+        case 650: return "brIfI32GtSImm"
+        case 651: return "brIfI32GtUImm"
+        case 652: return "brIfI32LeSImm"
+        case 653: return "brIfI32LeUImm"
+        case 654: return "brIfI32GeSImm"
+        case 655: return "brIfI32GeUImm"
+        case 656: return "brIfI64EqImm"
+        case 657: return "brIfI64NeImm"
+        case 658: return "brIfI64LtSImm"
+        case 659: return "brIfI64LtUImm"
+        case 660: return "brIfI64GtSImm"
+        case 661: return "brIfI64GtUImm"
+        case 662: return "brIfI64LeSImm"
+        case 663: return "brIfI64LeUImm"
+        case 664: return "brIfI64GeSImm"
+        case 665: return "brIfI64GeUImm"
+        case 666: return "brIfI32AndImm"
+        case 667: return "brIfNotI32AndImm"
+        case 668: return "brIfI64AndImm"
+        case 669: return "brIfNotI64AndImm"
+        case 670: return "i32AddImmToAcc"
+        case 671: return "i32MulImmToAcc"
+        case 672: return "i32AndImmToAcc"
+        case 673: return "i32OrImmToAcc"
+        case 674: return "i32XorImmToAcc"
+        case 675: return "i32ShlImmToAcc"
+        case 676: return "i32ShrSImmToAcc"
+        case 677: return "i32ShrUImmToAcc"
+        case 678: return "i32RotlImmToAcc"
+        case 679: return "i32RotrImmToAcc"
+        case 680: return "i64AddImmToAcc"
+        case 681: return "i64MulImmToAcc"
+        case 682: return "i64AndImmToAcc"
+        case 683: return "i64OrImmToAcc"
+        case 684: return "i64XorImmToAcc"
+        case 685: return "i64ShlImmToAcc"
+        case 686: return "i64ShrSImmToAcc"
+        case 687: return "i64ShrUImmToAcc"
+        case 688: return "i64RotlImmToAcc"
+        case 689: return "i64RotrImmToAcc"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }
@@ -7811,6 +8880,30 @@ protocol NextInstructionPredictor: ~Copyable {
     mutating func predictNext_brIfNotF64LeAcc(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfNotF64GtAcc(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfNotF64GeAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32EqImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32NeImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32LtSImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32LtUImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32GtSImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32GtUImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32LeSImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32LeUImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32GeSImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32GeUImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64EqImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64NeImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64LtSImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64LtUImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64GtSImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64GtUImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64LeSImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64LeUImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64GeSImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64GeUImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI32AndImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotI32AndImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfI64AndImm(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotI64AndImm(operandPc: Pc, sp: Sp) -> [Pc]
 }
 
 extension Instruction {
@@ -7913,6 +9006,30 @@ extension Instruction {
         case 599: return predictor.predictNext_brIfNotF64LeAcc(operandPc: operandPc, sp: sp)
         case 600: return predictor.predictNext_brIfNotF64GtAcc(operandPc: operandPc, sp: sp)
         case 601: return predictor.predictNext_brIfNotF64GeAcc(operandPc: operandPc, sp: sp)
+        case 646: return predictor.predictNext_brIfI32EqImm(operandPc: operandPc, sp: sp)
+        case 647: return predictor.predictNext_brIfI32NeImm(operandPc: operandPc, sp: sp)
+        case 648: return predictor.predictNext_brIfI32LtSImm(operandPc: operandPc, sp: sp)
+        case 649: return predictor.predictNext_brIfI32LtUImm(operandPc: operandPc, sp: sp)
+        case 650: return predictor.predictNext_brIfI32GtSImm(operandPc: operandPc, sp: sp)
+        case 651: return predictor.predictNext_brIfI32GtUImm(operandPc: operandPc, sp: sp)
+        case 652: return predictor.predictNext_brIfI32LeSImm(operandPc: operandPc, sp: sp)
+        case 653: return predictor.predictNext_brIfI32LeUImm(operandPc: operandPc, sp: sp)
+        case 654: return predictor.predictNext_brIfI32GeSImm(operandPc: operandPc, sp: sp)
+        case 655: return predictor.predictNext_brIfI32GeUImm(operandPc: operandPc, sp: sp)
+        case 656: return predictor.predictNext_brIfI64EqImm(operandPc: operandPc, sp: sp)
+        case 657: return predictor.predictNext_brIfI64NeImm(operandPc: operandPc, sp: sp)
+        case 658: return predictor.predictNext_brIfI64LtSImm(operandPc: operandPc, sp: sp)
+        case 659: return predictor.predictNext_brIfI64LtUImm(operandPc: operandPc, sp: sp)
+        case 660: return predictor.predictNext_brIfI64GtSImm(operandPc: operandPc, sp: sp)
+        case 661: return predictor.predictNext_brIfI64GtUImm(operandPc: operandPc, sp: sp)
+        case 662: return predictor.predictNext_brIfI64LeSImm(operandPc: operandPc, sp: sp)
+        case 663: return predictor.predictNext_brIfI64LeUImm(operandPc: operandPc, sp: sp)
+        case 664: return predictor.predictNext_brIfI64GeSImm(operandPc: operandPc, sp: sp)
+        case 665: return predictor.predictNext_brIfI64GeUImm(operandPc: operandPc, sp: sp)
+        case 666: return predictor.predictNext_brIfI32AndImm(operandPc: operandPc, sp: sp)
+        case 667: return predictor.predictNext_brIfNotI32AndImm(operandPc: operandPc, sp: sp)
+        case 668: return predictor.predictNext_brIfI64AndImm(operandPc: operandPc, sp: sp)
+        case 669: return predictor.predictNext_brIfNotI64AndImm(operandPc: operandPc, sp: sp)
         default: return nil
         }
     }
@@ -8291,6 +9408,102 @@ extension Instruction {
             }
             do {
                 let inst = Instruction.brIfNotF64GeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32EqImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32NeImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32LtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32LtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32GtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32GtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32LeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32LeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32GeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32GeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64EqImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64NeImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64LtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64LtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64GtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64GtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64LeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64LeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64GeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64GeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI32AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotI32AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfI64AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotI64AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
         return map

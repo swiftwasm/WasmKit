@@ -194,6 +194,20 @@ public struct EngineConfiguration: Sendable {
     @_spi(OnlyForCLI)
     public var emitsNarrowMemoryAccess: Bool? = nil
 
+    /// Overrides whether the translator encodes a constant operand into the
+    /// instruction (`i32AddImm`, `brIfI32NeImm`, ...) instead of reading it
+    /// from the constant pool. `nil` (the default) leaves the decision to the
+    /// threading model.
+    ///
+    /// Same trade-off, and same escape hatch, as
+    /// ``foldsIntegerOperationPairs``: the immediate-operand forms are emitted
+    /// under direct threading only, and the disassembler can only decode a
+    /// *token*-threaded instruction sequence, so `wasmkit-cli explore` and the
+    /// translator tests set this to `true` to see what the default engine
+    /// compiles.
+    @_spi(OnlyForCLI)
+    public var emitsImmediateOperands: Bool? = nil
+
     /// Initializes a new instance of `EngineConfiguration`.
     ///
     /// - Parameter threadingModel: The threading model to use for the virtual

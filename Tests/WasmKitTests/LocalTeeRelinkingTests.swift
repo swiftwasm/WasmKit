@@ -135,6 +135,9 @@ struct LocalTeeRelinkingTests {
         // leaves the result there as well as in the local's slot, so the
         // loop-carried dependency never goes through memory.
         #expect(text.contains("acc = copy reg:"), "no accumulator seed: \(text)")
+        // This dump is token-threaded, where the immediate-operand forms are not
+        // emitted (see `ImmediateOperandTests.tokenThreadingKeepsTheRegisterRegisterForms`),
+        // so the `1` still comes from a slot.
         #expect(text.contains("= acc = i32.sub acc,"), "sub disappeared: \(text)")
 
         try Self.withInstances(wat) { instance in

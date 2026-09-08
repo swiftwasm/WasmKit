@@ -545,7 +545,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     enum MetaValueOnStack {
         case local(ValueType, LocalIndex)
         case stack(MetaValue)
-        case const(ValueType, Int)
+        /// A constant that has not been materialized into its slot. The value
+        /// itself is carried here rather than a constant-pool index: a pool
+        /// slot is only assigned if the value is ever read as a register
+        /// operand (see ``ConstSlots``).
+        case const(ValueType, UntypedValue)
 
         var type: MetaValue {
             switch self {
@@ -558,7 +562,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     enum ValueSource {
         case vreg(VReg)
-        case const(Int, ValueType)
+        case const(UntypedValue, ValueType)
         case local(LocalIndex)
 
         /// The stack slot the value occupies, when it is a materialized
@@ -608,9 +612,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.slotHeight += type.stackSlotCount
             maxSlotHeight = max(maxSlotHeight, slotHeight)
         }
-        mutating func pushConst(_ index: Int, type: ValueType) {
-            assert(index < stackLayout.constantSlotSize)
-            self.values.append(.const(type, index))
+        mutating func pushConst(_ value: UntypedValue, type: ValueType) {
+            self.values.append(.const(type, value))
             self.startSlotOffsets.append(slotHeight)
             self.slotHeight += type.stackSlotCount
             maxSlotHeight = max(maxSlotHeight, slotHeight)
@@ -637,14 +640,20 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return copies
         }
 
-        mutating func preserveConstsOnStack(depth: Int) -> [(source: VReg, to: VReg, type: ValueType)] {
-            var copies: [(source: VReg, to: VReg, type: ValueType)] = []
+        /// Materializes the constants in the top `depth` entries into their own
+        /// slots, returning what has to be written where.
+        ///
+        /// The constant is written with a `const32`/`const64` rather than copied
+        /// out of a pool slot: it costs the same one instruction and leaves the
+        /// pool untouched.
+        mutating func preserveConstsOnStack(depth: Int) -> [(value: UntypedValue, to: VReg, type: ValueType)] {
+            var copies: [(value: UntypedValue, to: VReg, type: ValueType)] = []
             for offset in 0..<min(depth, self.valueHeight) {
                 let valueIndex = self.values.count - 1 - offset
                 let value = self.values[valueIndex]
-                guard case .const(let type, let index) = value else { continue }
+                guard case .const(let type, let constant) = value else { continue }
                 self.values[valueIndex] = .stack(.some(type))
-                copies.append((stackLayout.constReg(index), self.stackRegBase + VReg(slotIndex: startSlotOffsets[valueIndex]), type))
+                copies.append((constant, self.stackRegBase + VReg(slotIndex: startSlotOffsets[valueIndex]), type))
             }
             return copies
         }
@@ -673,8 +682,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 source = .local(localIndex)
             case .stack:
                 source = .vreg(stackRegBase + VReg(slotIndex: startSlotOffsets[valueIndex]))
-            case .const(let type, let index):
-                source = .const(index, type)
+            case .const(let type, let constant):
+                source = .const(constant, type)
             }
             return source
         }
@@ -694,8 +703,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 source = .local(localIndex)
             case .stack:
                 source = .vreg(stackRegBase + VReg(slotIndex: startSlotOffset))
-            case .const(let type, let index):
-                source = .const(index, type)
+            case .const(let type, let constant):
+                source = .const(constant, type)
             }
             return (value.type, source)
         }
@@ -864,6 +873,199 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             case .i64GeU: return Instruction.brIfI64GeU
             }
         }
+
+        /// The comparison that holds exactly when this one does with its
+        /// operands exchanged (`a < b` becomes `b > a`).
+        ///
+        /// Used to reach the right-immediate form when the *constant* is the
+        /// left operand: `c < x` is emitted as `x > c`. Unlike ``complement``
+        /// this is only ever applied to integer comparisons, where it is exact.
+        var swappedOperands: FusedCmpKind {
+            switch self {
+            case .i32Eq: return .i32Eq
+            case .i32Ne: return .i32Ne
+            case .i32LtS: return .i32GtS
+            case .i32LtU: return .i32GtU
+            case .i32GtS: return .i32LtS
+            case .i32GtU: return .i32LtU
+            case .i32LeS: return .i32GeS
+            case .i32LeU: return .i32GeU
+            case .i32GeS: return .i32LeS
+            case .i32GeU: return .i32LeU
+            case .i64Eq: return .i64Eq
+            case .i64Ne: return .i64Ne
+            case .i64LtS: return .i64GtS
+            case .i64LtU: return .i64GtU
+            case .i64GtS: return .i64LtS
+            case .i64GtU: return .i64LtU
+            case .i64LeS: return .i64GeS
+            case .i64LeU: return .i64GeU
+            case .i64GeS: return .i64LeS
+            case .i64GeU: return .i64LeU
+            }
+        }
+
+
+        /// The standalone comparison-with-a-constant instruction taking
+        /// `BinaryImmOperand`.
+        var makeCmpImm: (Instruction.BinaryImmOperand) -> Instruction {
+            switch self {
+            case .i32Eq: return Instruction.i32EqImm
+            case .i32Ne: return Instruction.i32NeImm
+            case .i32LtS: return Instruction.i32LtSImm
+            case .i32LtU: return Instruction.i32LtUImm
+            case .i32GtS: return Instruction.i32GtSImm
+            case .i32GtU: return Instruction.i32GtUImm
+            case .i32LeS: return Instruction.i32LeSImm
+            case .i32LeU: return Instruction.i32LeUImm
+            case .i32GeS: return Instruction.i32GeSImm
+            case .i32GeU: return Instruction.i32GeUImm
+            case .i64Eq: return Instruction.i64EqImm
+            case .i64Ne: return Instruction.i64NeImm
+            case .i64LtS: return Instruction.i64LtSImm
+            case .i64LtU: return Instruction.i64LtUImm
+            case .i64GtS: return Instruction.i64GtSImm
+            case .i64GtU: return Instruction.i64GtUImm
+            case .i64LeS: return Instruction.i64LeSImm
+            case .i64LeU: return Instruction.i64LeUImm
+            case .i64GeS: return Instruction.i64GeSImm
+            case .i64GeU: return Instruction.i64GeUImm
+            }
+        }
+
+        /// The fused compare-with-a-constant + branch instruction taking
+        /// `BrIfCmpImmOperand`.
+        var makeBrIfImm: (Instruction.BrIfCmpImmOperand) -> Instruction {
+            switch self {
+            case .i32Eq: return Instruction.brIfI32EqImm
+            case .i32Ne: return Instruction.brIfI32NeImm
+            case .i32LtS: return Instruction.brIfI32LtSImm
+            case .i32LtU: return Instruction.brIfI32LtUImm
+            case .i32GtS: return Instruction.brIfI32GtSImm
+            case .i32GtU: return Instruction.brIfI32GtUImm
+            case .i32LeS: return Instruction.brIfI32LeSImm
+            case .i32LeU: return Instruction.brIfI32LeUImm
+            case .i32GeS: return Instruction.brIfI32GeSImm
+            case .i32GeU: return Instruction.brIfI32GeUImm
+            case .i64Eq: return Instruction.brIfI64EqImm
+            case .i64Ne: return Instruction.brIfI64NeImm
+            case .i64LtS: return Instruction.brIfI64LtSImm
+            case .i64LtU: return Instruction.brIfI64LtUImm
+            case .i64GtS: return Instruction.brIfI64GtSImm
+            case .i64GtU: return Instruction.brIfI64GtUImm
+            case .i64LeS: return Instruction.brIfI64LeSImm
+            case .i64LeU: return Instruction.brIfI64LeUImm
+            case .i64GeS: return Instruction.brIfI64GeSImm
+            case .i64GeU: return Instruction.brIfI64GeUImm
+            }
+        }
+    }
+
+    /// An integer arithmetic / bitwise / shift operation that has an
+    /// immediate-operand form (`i32AddImm`, `i64ShrUImm`, ...).
+    ///
+    /// `sub` is not a member: the translator rewrites `x - c` into `x + (-c)`,
+    /// so no `*SubImm` opcode exists. See ``immediateBinaryForm(type:immOp:lhs:rhs:)``.
+    fileprivate enum IntBinImmOp {
+        case add, mul, and, or, xor, shl, shrS, shrU, rotl, rotr
+
+        /// Whether `a op b` and `b op a` are the same operation, i.e. whether a
+        /// constant *left* operand can be moved to the immediate position.
+        ///
+        /// (Measured over the benchmark corpus this never fires: LLVM already
+        /// canonicalises a commutative operation's constant to the right. It is
+        /// here for hand-written and non-LLVM guests.)
+        var isCommutative: Bool {
+            switch self {
+            case .add, .mul, .and, .or, .xor: return true
+            case .shl, .shrS, .shrU, .rotl, .rotr: return false
+            }
+        }
+
+        /// The two-operation-superinstruction spelling of this operation.
+        ///
+        /// Not always the operation the *source* had: `x - c` is emitted as
+        /// `x + (-c)`, so a superinstruction folding it has to be an `add` over
+        /// the negated constant. Recording the source's `sub` here instead
+        /// silently compiles `x - (-c)`, which is how `execute/word-count`
+        /// turned into an infinite loop.
+        var binBinOp: BinBinOp {
+            switch self {
+            case .add: return .add
+            case .mul: return .mul
+            case .and: return .and
+            case .or: return .or
+            case .xor: return .xor
+            case .shl: return .shl
+            case .shrS: return .shrS
+            case .shrU: return .shrU
+            case .rotl: return .rotl
+            case .rotr: return .rotr
+            }
+        }
+    }
+
+    /// The accumulator-producing form of the immediate-operand instruction for
+    /// `type` and `op`, i.e. `ireg = sp[lhs] <op> imm`.
+    ///
+    /// `nil` for a type that has no immediate forms (floats). Only the
+    /// producing form exists; see ``AccBinaryImmOperand``.
+    fileprivate static func accBinaryImmInstruction(
+        _ type: ValueType, _ op: IntBinImmOp
+    ) -> ((Instruction.AccBinaryImmOperand) -> Instruction)? {
+        switch (type, op) {
+        case (.i32, .add): return Instruction.i32AddImmToAcc
+        case (.i32, .mul): return Instruction.i32MulImmToAcc
+        case (.i32, .and): return Instruction.i32AndImmToAcc
+        case (.i32, .or): return Instruction.i32OrImmToAcc
+        case (.i32, .xor): return Instruction.i32XorImmToAcc
+        case (.i32, .shl): return Instruction.i32ShlImmToAcc
+        case (.i32, .shrS): return Instruction.i32ShrSImmToAcc
+        case (.i32, .shrU): return Instruction.i32ShrUImmToAcc
+        case (.i32, .rotl): return Instruction.i32RotlImmToAcc
+        case (.i32, .rotr): return Instruction.i32RotrImmToAcc
+        case (.i64, .add): return Instruction.i64AddImmToAcc
+        case (.i64, .mul): return Instruction.i64MulImmToAcc
+        case (.i64, .and): return Instruction.i64AndImmToAcc
+        case (.i64, .or): return Instruction.i64OrImmToAcc
+        case (.i64, .xor): return Instruction.i64XorImmToAcc
+        case (.i64, .shl): return Instruction.i64ShlImmToAcc
+        case (.i64, .shrS): return Instruction.i64ShrSImmToAcc
+        case (.i64, .shrU): return Instruction.i64ShrUImmToAcc
+        case (.i64, .rotl): return Instruction.i64RotlImmToAcc
+        case (.i64, .rotr): return Instruction.i64RotrImmToAcc
+        default: return nil
+        }
+    }
+
+    /// The immediate-operand instruction for `type` and `op`.
+    fileprivate static func intBinImmInstruction(
+        _ type: ValueType, _ op: IntBinImmOp
+    ) -> (Instruction.BinaryImmOperand) -> Instruction {
+        switch (type, op) {
+        case (.i32, .add): return Instruction.i32AddImm
+        case (.i32, .mul): return Instruction.i32MulImm
+        case (.i32, .and): return Instruction.i32AndImm
+        case (.i32, .or): return Instruction.i32OrImm
+        case (.i32, .xor): return Instruction.i32XorImm
+        case (.i32, .shl): return Instruction.i32ShlImm
+        case (.i32, .shrS): return Instruction.i32ShrSImm
+        case (.i32, .shrU): return Instruction.i32ShrUImm
+        case (.i32, .rotl): return Instruction.i32RotlImm
+        case (.i32, .rotr): return Instruction.i32RotrImm
+        case (.i64, .add): return Instruction.i64AddImm
+        case (.i64, .mul): return Instruction.i64MulImm
+        case (.i64, .and): return Instruction.i64AndImm
+        case (.i64, .or): return Instruction.i64OrImm
+        case (.i64, .xor): return Instruction.i64XorImm
+        case (.i64, .shl): return Instruction.i64ShlImm
+        case (.i64, .shrS): return Instruction.i64ShrSImm
+        case (.i64, .shrU): return Instruction.i64ShrUImm
+        case (.i64, .rotl): return Instruction.i64RotlImm
+        case (.i64, .rotr): return Instruction.i64RotrImm
+        default:
+            preconditionFailure("Internal consistency error: no immediate-operand instruction for \(type) \(op)")
+        }
     }
 
     /// A float comparison that the ISA has fused compare+branch forms for.
@@ -999,6 +1201,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             case (.i32, .ifFalse): return Instruction.brIfNotI32And(operand)
             case (.i64, .ifTrue): return Instruction.brIfI64And(operand)
             case (.i64, .ifFalse): return Instruction.brIfNotI64And(operand)
+            }
+        }
+
+        /// The same, with the mask as an instruction immediate.
+        func makeBrIfImm(
+            polarity: FusedBranchPolarity, lhs: VReg, imm: Int32, offset: Int32
+        ) -> Instruction {
+            let operand = Instruction.BrIfCmpImmOperand(lhs: lhs, imm: imm, offset: offset)
+            switch (self, polarity) {
+            case (.i32, .ifTrue): return Instruction.brIfI32AndImm(operand)
+            case (.i32, .ifFalse): return Instruction.brIfNotI32AndImm(operand)
+            case (.i64, .ifTrue): return Instruction.brIfI64AndImm(operand)
+            case (.i64, .ifFalse): return Instruction.brIfNotI64AndImm(operand)
             }
         }
     }
@@ -1341,6 +1556,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let op: BinBinOp
         let lhs: VReg
         let rhs: VReg
+        /// Set when `rhs` is a constant this emission encoded into the
+        /// instruction rather than reading from a slot (issue 003). A
+        /// superinstruction has no immediate form, so a fold materializes the
+        /// constant into a pool slot at that point -- and only then, which is
+        /// what keeps the pool small for the immediates that are *not* folded.
+        let rhsConstant: UntypedValue?
         let result: VReg
         /// An instruction that must be re-emitted at ``position`` before the
         /// superinstruction that replaces this emission.
@@ -1361,6 +1582,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     fileprivate enum FusableCondition {
         /// `result = lhs <kind> rhs`
         case compare(kind: FusedCmpKind, lhs: VReg, rhs: VReg)
+        /// `result = lhs <kind> imm`, the right operand being a constant baked
+        /// into the instruction rather than read from the constant pool.
+        case compareImm(kind: FusedCmpKind, lhs: VReg, imm: Int32)
         /// `result = lhs <kind> rhs` for a float comparison
         case floatCompare(kind: FusedFCmpKind, lhs: VReg, rhs: VReg)
         /// `result = lhs & rhs`, tested against zero by the branch that pops it
@@ -1371,6 +1595,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// the same test with the branch inverted, not another bit test, so
         /// there is nothing to flip (see ``FusedAndWidth``).
         case and(width: FusedAndWidth, lhs: VReg, rhs: VReg)
+        /// `result = lhs & imm`, tested against zero by the branch that pops
+        /// it: the same bit test with the mask baked into the instruction.
+        case andImm(width: FusedAndWidth, lhs: VReg, imm: Int32)
         /// `result = (input == 0)` for a 32-bit `input`
         case i32Eqz(input: VReg)
         /// `result = (input == 0)` for a 64-bit `input`
@@ -1502,6 +1729,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let binary:
                 (
                     type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg,
+                    rhsConstant: UntypedValue?,
                     prefix: (position: MetaProgramCounter, make: () -> Instruction)?
                 )?
             /// Set when the emission produces a single integer result that could
@@ -1717,6 +1945,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 position: binary.prefix?.position ?? lastEmission.position,
                 end: lastEmission.end,
                 type: binary.type, op: binary.op, lhs: binary.lhs, rhs: binary.rhs,
+                rhsConstant: binary.rhsConstant,
                 result: result, prefix: binary.prefix?.make
             )
         }
@@ -1931,6 +2160,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             binary:
                 (
                     type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg,
+                    rhsConstant: UntypedValue?,
                     prefix: (position: MetaProgramCounter, make: () -> Instruction)?
                 )? = nil,
             globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil,
@@ -2042,21 +2272,23 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 })
         }
 
-        /// Emit a branch instruction with a single immediate slot at the current
-        /// insertion point with a resolved label position.
+        /// Emit a branch instruction with a known number of immediate slots at
+        /// the current insertion point with a resolved label position.
         ///
         /// Unlike ``emitWithLabel(_:_:line:make:)`` the immediate type is not
         /// statically known here, which is what lets the compare+branch fusion
-        /// pick between `BrIfCmpOperand` and `BrIfOperand` at runtime. Every
-        /// branch immediate occupies exactly one code slot.
+        /// pick between `BrIfCmpOperand`, `BrIfCmpImmOperand` and `BrIfOperand`
+        /// at runtime. The *number of slots* still has to be fixed up front,
+        /// since they are reserved now and filled in when the label is pinned.
         mutating func emitBranchWithLabel(
             _ ref: LabelRef,
+            immediateSlots: Int = 1,
             line: UInt = #line,
             make: @escaping InstructionFactoryWithLabel
         ) {
             let insertAt = insertingPC
             emitSlot(0)  // dummy opcode
-            emitSlot(0)  // dummy immediate
+            for _ in 0..<immediateSlots { emitSlot(0) }  // dummy immediate
             emitWithLabel(
                 ref, insertAt: insertAt, line: line,
                 make: { builder, source, target in
@@ -2064,7 +2296,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     #if DEBUG
                         var slotCount = 0
                         instruction.emitImmediate(to: { _ in slotCount += 1 })
-                        assert(slotCount == 1, "emitBranchWithLabel requires a single-slot immediate")
+                        assert(
+                            slotCount == immediateSlots,
+                            "emitBranchWithLabel reserved \(immediateSlots) immediate slots but the instruction needs \(slotCount)"
+                        )
                     #endif
                     return instruction
                 })
@@ -2144,28 +2379,61 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
+    /// The function's constant pool: the constants that live in frame slots and
+    /// are copied into every frame by the callee's frame-init image.
+    ///
+    /// Reservation and allocation are two separate steps, because most constants
+    /// never need a slot at all:
+    ///
+    /// - ``reserve(_:)`` runs when the constant is pushed on the value stack.
+    ///   It only decides whether the pool *could* hold this constant, so that
+    ///   the caller can fall back to materializing it with `const32`/`const64`
+    ///   while it still has a stack slot to materialize into.
+    /// - ``allocate(_:)`` runs when the constant is actually read as a register
+    ///   operand, and hands out the slot index.
+    ///
+    /// The split is what makes the pool shrink now that most constant operands
+    /// are encoded into the instruction (issue 003): a constant used only by
+    /// immediate-operand instructions, by `local.set`, or across a branch is
+    /// reserved and then never allocated, so it costs nothing in the frame.
+    /// Measured over the 20 wasmi-benchmarks modules, 71.7% of the entries the
+    /// old eager allocation put in the pool are of that kind.
     struct ConstSlots {
+        /// The constants that have been given a pool slot, in slot order.
         private(set) var values: [UntypedValue]
         private var indexByValue: [UntypedValue: Int]
+        /// Every distinct constant that may still be allocated a slot.
+        ///
+        /// `allocate(_:)` can never fail because this set is capped at the
+        /// pool size and nothing outside it is ever allocated.
+        private var reserved: Set<UntypedValue>
         let stackLayout: StackLayout
 
         init(stackLayout: StackLayout) {
             self.values = []
             self.indexByValue = [:]
+            self.reserved = []
             self.stackLayout = stackLayout
         }
 
-        mutating func allocate(_ value: Value) -> Int? {
-            let untyped = UntypedValue(value)
-            if let allocated = indexByValue[untyped] {
-                // NOTE: Share the same const slot for exactly the same bit pattern
-                // values even having different types
-                return allocated
-            }
-            guard values.count < stackLayout.constantSlotSize else { return nil }
+        /// Reserves pool space for `value`; `false` when the pool is full.
+        mutating func reserve(_ value: UntypedValue) -> Bool {
+            // NOTE: Share the same const slot for exactly the same bit pattern
+            // values even having different types
+            if reserved.contains(value) { return true }
+            guard reserved.count < stackLayout.constantSlotSize else { return false }
+            reserved.insert(value)
+            return true
+        }
+
+        /// The pool slot index of a reserved constant, assigning one on first
+        /// use. The value must have been reserved.
+        mutating func allocate(_ value: UntypedValue) -> Int {
+            if let allocated = indexByValue[value] { return allocated }
+            assert(reserved.contains(value), "allocating a constant that was never reserved")
             let constSlotIndex = values.count
-            values.append(untyped)
-            indexByValue[untyped] = constSlotIndex
+            values.append(value)
+            indexByValue[value] = constSlotIndex
             return constSlotIndex
         }
     }
@@ -2308,6 +2576,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         binary:
             (
                 type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg,
+                rhsConstant: UntypedValue?,
                 prefix: (position: MetaProgramCounter, make: () -> Instruction)?
             )? = nil,
         globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil,
@@ -2410,8 +2679,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     private mutating func preserveOnStack(depth: Int, site: StaticString = #function) {
         assertPreservationStaysInCurrentFrame(depth: depth, caller: site)
         preserveLocalsOnStack(depth: depth)
-        for (source, dest, type) in valueStack.preserveConstsOnStack(depth: depth) {
-            emitCopyValueSlots(type, from: source, to: dest)
+        for (value, dest, type) in valueStack.preserveConstsOnStack(depth: depth) {
+            // A `copyStack` out of the constant pool, not a `const32` into the
+            // slot: issue 025 fuses exactly this copy into the branch that
+            // follows it (`copy r5 <- rC ; br_if`), and a `const32` has no
+            // source register for `brIfCopy` to take over. So the constant does
+            // get a pool slot here -- it is only the *operand* uses that the
+            // immediate forms take away.
+            emitCopyValueSlots(type, from: stackLayout.constReg(constantSlots.allocate(value)), to: dest)
         }
     }
 
@@ -2451,6 +2726,21 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let controlFrame = try controlStack.currentFrame()
         return try self.checkBeforePop(typeHint: typeHint, depth: depth, controlFrame: controlFrame)
     }
+    /// Writes a constant straight into `result` with `const32`/`const64`.
+    ///
+    /// Used for `local.set $x (i32.const c)`, the one place a constant reaches a
+    /// fixed slot without a copy that some later fusion wants to absorb. The
+    /// preserve/argument/result paths deliberately copy out of the constant pool
+    /// instead; see `preserveOnStack`.
+    private mutating func emitConstant(_ value: UntypedValue, type: ValueType, to result: VReg) {
+        let is32Bit = type == .i32 || type == .f32
+        if is32Bit {
+            emit(.const32(Instruction.Const32Operand(value: UInt32(truncatingIfNeeded: value.storage), result: LVReg(result))))
+        } else {
+            emit(.const64(Instruction.Const64Operand(value: value, result: LLVReg(result))))
+        }
+    }
+
     private mutating func ensureOnVReg(_ source: ValueSource) -> VReg {
         // TODO: Copy to stack if source is on preg
         // let copyTo = valueStack.stackRegBase + VReg(slotIndex: valueStack.slotHeight)
@@ -2459,8 +2749,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return register
         case .local(let index):
             return stackLayout.localReg(index)
-        case .const(let index, _):
-            return stackLayout.constReg(index)
+        case .const(let value, _):
+            // The constant is read as a register here, so it does need a pool
+            // slot; this is the only place one is handed out.
+            return stackLayout.constReg(constantSlots.allocate(value))
         }
     }
     private mutating func ensureOnStack(_ source: ValueSource, type: ValueType) -> VReg {
@@ -2471,8 +2763,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .local(let localIndex):
             emitCopyValueSlots(type, from: localReg(localIndex), to: copyTo)
             return copyTo
-        case .const(let index, _):
-            emitCopyValueSlots(type, from: stackLayout.constReg(index), to: copyTo)
+        case .const(let value, _):
+            // See `preserveOnStack` for why this copies out of the pool rather
+            // than materializing the constant in place.
+            emitCopyValueSlots(type, from: stackLayout.constReg(constantSlots.allocate(value)), to: copyTo)
             return copyTo
         }
     }
@@ -2523,8 +2817,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 _ = try valueStack.pushLocal(localIndex, locals: &locals)
             case .vreg, nil:
                 _ = valueStack.push(type)
-            case .const(let index, let type):
-                valueStack.pushConst(index, type: type)
+            case .const(let value, let type):
+                valueStack.pushConst(value, type: type)
             }
         }
         return stackHeight
@@ -2845,11 +3139,16 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
 
     /// The `VReg` a value stack entry lives in, without materializing anything.
-    private func vreg(of source: ValueSource) -> VReg {
+    ///
+    /// `nil` for a constant that has not been given a pool slot yet (issue 003
+    /// hands one out only when the constant is read as a register). The only
+    /// caller compares the result against the register a previous *instruction*
+    /// wrote, which a constant never is, so `nil` is simply "not that register".
+    private func vreg(of source: ValueSource) -> VReg? {
         switch source {
         case .vreg(let register): return register
         case .local(let index): return stackLayout.localReg(index)
-        case .const(let index, _): return stackLayout.constReg(index)
+        case .const: return nil
         }
     }
 
@@ -2933,9 +3232,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // `canRewind` refuses and we fall back to the unfused form.
         if let makeFused = fuseCompareIntoBranch(fusable, condition: condition) {
             let oldPC = iseqBuilder.insertingPC
-            iseqBuilder.emitBranchWithLabel(endLabel) { iseqBuilder, selfPC, endPC in
+            iseqBuilder.emitBranchWithLabel(endLabel, immediateSlots: makeFused.immediateSlots) { iseqBuilder, selfPC, endPC in
                 let targetPC = iseqBuilder.resolveLabel(elseLabel) ?? endPC
-                return makeFused(.ifFalse, Int32(targetPC.offsetFromHead - selfPC.offsetFromHead))
+                return makeFused.make(.ifFalse, Int32(targetPC.offsetFromHead - selfPC.offsetFromHead))
             }
             self.updateInstructionMapping(from: oldPC)
             return
@@ -3116,7 +3415,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// The polarity is supplied at emission time so that a branch already
     /// emitted as `ifFalse` can be re-emitted as `ifTrue` if the landing pad it
     /// skipped over turns out to be empty (see ``visitBrIf(relativeDepth:)``).
-    private typealias FusedBranchFactory = (_ polarity: FusedBranchPolarity, _ offset: Int32) -> Instruction
+    ///
+    /// `immediateSlots` has to be known *before* `make` runs, because the
+    /// instruction's slots are reserved when the branch is emitted while the
+    /// offset (and therefore the instruction itself) is only known once the
+    /// target label is pinned. Every fused branch immediate is one code slot
+    /// except the compare-with-a-constant forms, whose 32-bit immediate does
+    /// not fit next to a 32-bit offset (see ``BrIfCmpImmOperand``).
+    private struct FusedBranchFactory {
+        let immediateSlots: Int
+        let make: (_ polarity: FusedBranchPolarity, _ offset: Int32) -> Instruction
+    }
 
     /// Folds a just-emitted comparison into the conditional branch about to be
     /// emitted.
@@ -3155,7 +3464,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             iseqBuilder.rewind(to: acc.producerPosition)
             self.rewindInstructionMapping(to: acc.producerPosition)
             emit(reemit())
-            return { polarity, offset in makeBranch(polarity, offset) }
+            return FusedBranchFactory(immediateSlots: 1) { polarity, offset in
+                makeBranch(polarity, offset)
+            }
         }
 
         let factory = Self.fusedBranchFactory(for: candidate.condition)
@@ -3176,26 +3487,37 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     private static func fusedBranchFactory(for condition: FusableCondition) -> FusedBranchFactory {
         switch condition {
         case .compare(let kind, let lhs, let rhs):
-            return { polarity, offset in
+            return FusedBranchFactory(immediateSlots: 1) { polarity, offset in
                 let fused = polarity == .ifTrue ? kind : kind.complement
                 return fused.makeBrIf(Instruction.BrIfCmpOperand(lhs: lhs, rhs: rhs, offset: offset))
             }
+        case .compareImm(let kind, let lhs, let imm):
+            return FusedBranchFactory(immediateSlots: 2) { polarity, offset in
+                let fused = polarity == .ifTrue ? kind : kind.complement
+                return fused.makeBrIfImm(
+                    Instruction.BrIfCmpImmOperand(lhs: lhs, imm: imm, offset: offset)
+                )
+            }
         case .floatCompare(let kind, let lhs, let rhs):
             // The polarity is part of the opcode here; see `FusedFCmpKind`.
-            return { polarity, offset in
+            return FusedBranchFactory(immediateSlots: 1) { polarity, offset in
                 kind.makeBrIf(polarity: polarity, lhs: lhs, rhs: rhs, offset: offset)
             }
         case .and(let width, let lhs, let rhs):
             // The polarity is part of the opcode here; see `FusedAndWidth`.
-            return { polarity, offset in
+            return FusedBranchFactory(immediateSlots: 1) { polarity, offset in
                 width.makeBrIf(polarity: polarity, lhs: lhs, rhs: rhs, offset: offset)
+            }
+        case .andImm(let width, let lhs, let imm):
+            return FusedBranchFactory(immediateSlots: 2) { polarity, offset in
+                width.makeBrIfImm(polarity: polarity, lhs: lhs, imm: imm, offset: offset)
             }
         case .i32Eqz(let input):
             // `eqz(x)` is non-zero exactly when `x` is zero, so the fused form
             // is just the plain branch with the opposite polarity on `x`.
             // `brIf`/`brIfNot` test `sp[i32:]`, which is exactly the width of
             // an `i32.eqz` input.
-            return { polarity, offset in
+            return FusedBranchFactory(immediateSlots: 1) { polarity, offset in
                 let operand = Instruction.BrIfOperand(condition: LVReg(input), offset: offset)
                 switch polarity {
                 case .ifTrue: return Instruction.brIfNot(operand)
@@ -3206,7 +3528,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // Same shape, but `brIf`/`brIfNot` would only look at the low 32
             // bits of the slot (0x1_0000_0000 is not zero yet has a zero low
             // half), so the 64-bit opcodes are used instead.
-            return { polarity, offset in
+            return FusedBranchFactory(immediateSlots: 1) { polarity, offset in
                 let operand = Instruction.BrIfOperand(condition: LVReg(input), offset: offset)
                 switch polarity {
                 case .ifTrue: return Instruction.brIfI64Eqz(operand)
@@ -3219,7 +3541,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // boolean the comparison produced is 0 or 1, and `eqz` inverts it
             // exactly -- so it is correct for float comparisons too.
             let innerFactory = fusedBranchFactory(for: inner)
-            return { polarity, offset in innerFactory(polarity.flipped, offset) }
+            return FusedBranchFactory(immediateSlots: innerFactory.immediateSlots) { polarity, offset in
+                innerFactory.make(polarity.flipped, offset)
+            }
         }
     }
 
@@ -3418,8 +3742,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // and no exception handlers need unwinding.
             if let makeFused = fuseCompareIntoBranch(fusable, condition: condition) {
                 let oldPC = iseqBuilder.insertingPC
-                iseqBuilder.emitBranchWithLabel(frame.continuation) { _, selfPC, continuation in
-                    makeFused(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
+                iseqBuilder.emitBranchWithLabel(frame.continuation, immediateSlots: makeFused.immediateSlots) { _, selfPC, continuation in
+                    makeFused.make(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
                 }
                 self.updateInstructionMapping(from: oldPC)
                 return
@@ -3505,8 +3829,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
             let conditionCheckPC = iseqBuilder.insertingPC
             if let makeFused {
-                iseqBuilder.emitBranchWithLabel(onBranchNotTaken) { _, conditionCheckAt, continuation in
-                    makeFused(.ifFalse, Int32(continuation.offsetFromHead - conditionCheckAt.offsetFromHead))
+                iseqBuilder.emitBranchWithLabel(onBranchNotTaken, immediateSlots: makeFused.immediateSlots) { _, conditionCheckAt, continuation in
+                    makeFused.make(.ifFalse, Int32(continuation.offsetFromHead - conditionCheckAt.offsetFromHead))
                 }
             } else if accProducer != nil {
                 iseqBuilder.emitWithLabel(Instruction.brIfNotAcc, onBranchNotTaken) { _, conditionCheckAt, continuation in
@@ -3559,8 +3883,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 iseqBuilder.rewind(to: conditionCheckPC)
                 self.rewindInstructionMapping(to: conditionCheckPC)
                 if let makeFused {
-                    iseqBuilder.emitBranchWithLabel(frame.continuation) { _, selfPC, continuation in
-                        makeFused(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
+                    iseqBuilder.emitBranchWithLabel(frame.continuation, immediateSlots: makeFused.immediateSlots) { _, selfPC, continuation in
+                        makeFused.make(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
                     }
                 } else if accProducer != nil {
                     // The producer's accumulator form was emitted before the
@@ -4069,15 +4393,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         guard try checkBeforePop(typeHint: type) else { return }
         let op = try valueStack.pop(type)
 
-        if case .const(let slotIndex, _) = op {
+        if case .const(let value, _) = op {
             // Optimize (local.set $x (i32.const $c)) to reg:$x = 42 rather than through const slot
-            let value = constantSlots.values[slotIndex]
-            let is32Bit = type == .i32 || type == .f32
-            if is32Bit {
-                emit(.const32(Instruction.Const32Operand(value: UInt32(value.storage), result: LVReg(result))))
-            } else {
-                emit(.const64(Instruction.Const64Operand(value: value, result: LLVReg(result))))
-            }
+            emitConstant(value, type: type, to: result)
             return
         }
 
@@ -5003,24 +5321,32 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
 
     private mutating func visitConst(_ type: ValueType, _ value: Value) {
-        // TODO: document this behavior
-        if let constSlotIndex = constantSlots.allocate(value) {
+        // The constant is not emitted here: it is pushed on the value stack as
+        // a constant, and whoever consumes it decides how it materializes -- as
+        // an instruction immediate (issue 003), as a `const32`/`const64` into a
+        // local or a stack slot, or, only if it is read as a register operand,
+        // as a constant-pool slot. `reserve` fails only when the pool is
+        // already full, in which case the constant has to be materialized here
+        // while there is still a stack slot for it.
+        let untyped = UntypedValue(value)
+        if constantSlots.reserve(untyped) {
             // Audit (issue 008): no reset needed, for the same reason as
             // `visitLocalGet` -- a constant slot is never a stack temporary, so
             // it can never be mistaken for the last emission's result.
-            valueStack.pushConst(constSlotIndex, type: type)
+            valueStack.pushConst(untyped, type: type)
             return
         }
-        let value = UntypedValue(value)
         let is32Bit = type == .i32 || type == .f32
         if is32Bit {
             pushEmit(
                 type,
                 {
-                    .const32(Instruction.Const32Operand(value: UInt32(value.storage), result: LVReg($0)))
+                    .const32(
+                        Instruction.Const32Operand(
+                            value: UInt32(truncatingIfNeeded: untyped.storage), result: LVReg($0)))
                 })
         } else {
-            pushEmit(type, { .const64(Instruction.Const64Operand(value: value, result: LLVReg($0))) })
+            pushEmit(type, { .const64(Instruction.Const64Operand(value: untyped, result: LLVReg($0))) })
         }
     }
     mutating func visitI32Const(value: Int32) -> Output { visitConst(.i32, .i32(UInt32(bitPattern: value))) }
@@ -5082,6 +5408,124 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         )
     }
+    /// Whether to emit the immediate-operand integer forms (`i32AddImm`,
+    /// `brIfI32NeImm`, ...).
+    ///
+    /// Direct threading only, for the same reason as ``usesAccumulator``,
+    /// ``foldsBinaryPairs(of:)`` and issue 015's narrow memory accesses. Under
+    /// token threading every opcode is a
+    /// case of one large `switch` inlined into `Execution.execute`, and
+    /// dispatching to a case the compiler places at the far end of that
+    /// function costs far more than the one stack load an immediate removes --
+    /// a dispatch is the expensive part there, and only the fused
+    /// compare-with-a-constant branches remove one. Measured on the
+    /// wasmi-benchmarks suite, emitting these forms under token threading cost
+    /// **21% on the execute geomean and 23% on CoreMark** (`matrix-mul` 1.40x,
+    /// `spectralnorm` 1.49x), while under direct threading they gain ~3% and
+    /// ~4%. The opcodes stay in the ISA either way, so a token-threaded engine
+    /// still executes them correctly if handed such an instruction sequence.
+    private var emitsImmediateOperandForms: Bool {
+        engineConfiguration.emitsImmediateOperands
+            ?? (engineConfiguration.threadingModel == .direct)
+    }
+
+    /// The constant a value-stack operand holds, when it is a constant-pool
+    /// entry rather than a materialized value.
+    private func constantOperand(_ source: ValueSource) -> UInt64? {
+        guard case .const(let value, _) = source else { return nil }
+        return value.storage
+    }
+
+    /// The `Int32` immediate field encoding `raw` as an operand of `type`, or
+    /// `nil` when the constant does not fit.
+    ///
+    /// An `i32` operand is the low 32 bits of the slot, so *every* `i32`
+    /// constant is representable. An `i64` operand is the whole slot and the
+    /// immediate is **sign-extended**, so only constants that survive a
+    /// truncate-to-32-and-sign-extend round trip fit; the rest keep using the
+    /// constant pool. Measured over the benchmark corpus, 46% of the `i64`
+    /// two-operand instructions with a constant operand fall back this way
+    /// (66% over the whole 20-module corpus, which is dominated by
+    /// float-bit-twiddling masks in `ffmpeg`/`spidermonkey`).
+    private static func immediateEncoding(of raw: UInt64, as type: ValueType) -> Int32? {
+        let low = Int32(bitPattern: UInt32(truncatingIfNeeded: raw))
+        switch type {
+        case .i32: return low
+        case .i64: return UInt64(bitPattern: Int64(low)) == raw ? low : nil
+        default: return nil
+        }
+    }
+
+    /// The immediate-operand form of a fusable binary operation, and whether
+    /// the constant has to be negated first.
+    ///
+    /// `x - c` is emitted as `x + (-c)` (as wasmi does), so there is no
+    /// `*SubImm` opcode. Float operations and the trapping `div`/`rem` have no
+    /// immediate form at all.
+    fileprivate static func immediateOperation(
+        of op: BinBinOp
+    ) -> (op: IntBinImmOp, negateConstant: Bool)? {
+        switch op {
+        case .add: return (.add, false)
+        case .sub: return (.add, true)
+        case .mul: return (.mul, false)
+        case .and: return (.and, false)
+        case .or: return (.or, false)
+        case .xor: return (.xor, false)
+        case .shl: return (.shl, false)
+        case .shrS: return (.shrS, false)
+        case .shrU: return (.shrU, false)
+        case .rotl: return (.rotl, false)
+        case .rotr: return (.rotr, false)
+        // Float-only operations (`div`, and anything added later) have no
+        // immediate form: `immediateEncoding(of:as:)` would reject them anyway,
+        // but saying so here keeps the switch honest.
+        default: return nil
+        }
+    }
+
+    /// Picks the immediate-operand encoding of an integer binary operation, if
+    /// one of its operands is a constant that fits.
+    private mutating func immediateBinaryForm(
+        type: ValueType,
+        immOp: (op: IntBinImmOp, negateConstant: Bool),
+        lhs lhsSource: ValueSource,
+        rhs rhsSource: ValueSource
+    ) -> (op: IntBinImmOp, lhs: VReg, imm: Int32, constant: UntypedValue?)? {
+        guard emitsImmediateOperandForms else { return nil }
+        if let raw = constantOperand(rhsSource) {
+            // `x - c` is emitted as `x + (-c)`, like wasmi, so that no
+            // `*SubImm` opcode has to exist. The negation is done on the
+            // wrapping unsigned bit pattern, which makes it exact for every
+            // constant -- `Int32.min` included, since `x - 0x8000_0000` and
+            // `x + 0x8000_0000` are the same value modulo 2^32. For `i64` the
+            // fit check below is applied to the *negated* constant, so
+            // e.g. `x - 0x8000_0000` still encodes (as `+(-2^31)`) even though
+            // `0x8000_0000` itself does not.
+            // The negation is done on the wrapping unsigned bit pattern, so it
+            // is exact for every constant including `Int32.min`. It is narrowed
+            // back to the operand width so that the pool entry a
+            // superinstruction may later need has the same shape `visitConst`
+            // would have given it -- otherwise `-3` as an `i32` would occupy a
+            // second slot next to the one `i32.const -3` already has.
+            var value = immOp.negateConstant ? (0 &- raw) : raw
+            if type == .i32 { value = UInt64(UInt32(truncatingIfNeeded: value)) }
+            if let imm = Self.immediateEncoding(of: value, as: type) {
+                return (immOp.op, ensureOnVReg(lhsSource), imm, UntypedValue(storage: value))
+            }
+        }
+        // A constant *left* operand only reaches the immediate position when
+        // the operation commutes. This never combines with the `sub` rewrite:
+        // `c - x` is not `(-c) + x`.
+        if !immOp.negateConstant, immOp.op.isCommutative,
+            let raw = constantOperand(lhsSource),
+            let imm = Self.immediateEncoding(of: raw, as: type)
+        {
+            return (immOp.op, ensureOnVReg(rhsSource), imm, UntypedValue(storage: raw))
+        }
+        return nil
+    }
+
     /// The plain, unfused form. Only the operations that cannot take part in a
     /// superinstruction come here: `div`/`rem`, which trap, and the float
     /// `div`/`min`/`max`/`copysign`, which have no fused opcode. Everything
@@ -5201,15 +5645,24 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ type: ValueType,
         _ op: BinBinOp,
         _ instruction: @escaping (Instruction.BinaryOperand) -> Instruction,
-        fusableCondition makeCondition: ((_ lhs: VReg, _ rhs: VReg) -> FusableCondition)? = nil
+        fusableCondition makeCondition: ((_ lhs: VReg, _ rhs: VReg) -> FusableCondition)? = nil,
+        fusableImmCondition makeImmCondition: ((_ lhs: VReg, _ imm: Int32) -> FusableCondition)? = nil
     ) throws(WasmKitError) {
-        // Captured before `popVRegOperand`, which resets the last emission.
+        // Captured before `popOperand`, which resets the last emission.
         let candidate = iseqBuilder.binaryEmission
         let accCandidate = iseqBuilder.accProducer
-        let rhs = try popVRegOperand(type)
-        let lhs = try popVRegOperand(type)
+        // Popped as `ValueSource`s rather than through `popVRegOperand`: a
+        // constant operand must not be given a constant-pool slot until we know
+        // the immediate form below is not taken. The two folds are unaffected --
+        // they match against the register a previous *instruction* wrote, which
+        // is always a value-stack temporary, so a constant (or a local) can
+        // never be that register and `stackRegister` is exactly the right test.
+        let rhsSource = try popOperand(type)
+        let lhsSource = try popOperand(type)
         let result = valueStack.push(type)
-        guard let lhs = lhs, let rhs = rhs else { return }
+        guard let lhsSource = lhsSource, let rhsSource = rhsSource else { return }
+        let lhsProduced = lhsSource.stackRegister
+        let rhsProduced = rhsSource.stackRegister
 
         if let candidate, candidate.type == type, foldsBinaryPairs(of: type),
             iseqBuilder.canRewind(to: candidate)
@@ -5218,23 +5671,42 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // written once the producer is rewound away. (`t op t` cannot arise
             // from a well-formed operand stack, but the check is cheap and
             // keeps the argument local.)
-            var fused: (make: (Instruction.BinBinOperand) -> Instruction, z: VReg)?
-            if candidate.result == lhs, candidate.result != rhs,
+            var fused: (make: (Instruction.BinBinOperand) -> Instruction, z: ValueSource)?
+            if candidate.result == lhsProduced, candidate.result != rhsProduced,
                 let make = Self.binBinInstruction(type, candidate.op, op, reversed: false)
             {
-                fused = (make, rhs)
-            } else if candidate.result == rhs, candidate.result != lhs {
+                fused = (make, rhsSource)
+            } else if candidate.result == rhsProduced, candidate.result != lhsProduced {
                 if op.isCommutative,
                     let make = Self.binBinInstruction(type, candidate.op, op, reversed: false)
                 {
-                    fused = (make, lhs)
+                    fused = (make, lhsSource)
                 } else if let make = Self.binBinInstruction(type, candidate.op, op, reversed: true) {
-                    fused = (make, lhs)
+                    fused = (make, lhsSource)
                 }
             }
-            if let (make, z) = fused {
+            // The producer may have encoded its right operand as an immediate;
+            // the superinstruction has no immediate form, so the constant needs
+            // a pool slot. Reserving and allocating it *here* rather than at the
+            // producer is what keeps the pool out of the ~93% of immediate
+            // instructions that no superinstruction folds -- and out of the
+            // reservation budget, so it never pushes another constant out.
+            // (`x - c` is recorded as `x + (-c)`, whose bit pattern
+            // `visitConst` never saw, which is why this reserves rather than
+            // just allocating. A full pool simply means no fold.)
+            var foldedConstantReg: VReg?
+            if fused != nil, let constant = candidate.rhsConstant {
+                if constantSlots.reserve(constant) {
+                    foldedConstantReg = stackLayout.constReg(constantSlots.allocate(constant))
+                } else {
+                    // Pool full: no slot to read the constant from, so no fold.
+                    fused = nil
+                }
+            }
+            if let (make, zSource) = fused {
+                let z = ensureOnVReg(zSource)
                 let x = candidate.lhs
-                let y = candidate.rhs
+                let y = foldedConstantReg ?? candidate.rhs
                 iseqBuilder.rewind(to: candidate.position)
                 self.rewindInstructionMapping(to: candidate.position)
                 // The candidate was reading `x` out of the accumulator, so the
@@ -5285,13 +5757,16 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // "accumulator on the right" shape by swapping its operands; a
             // non-commutative one simply does not fold there (issue 022 measured
             // that shape at 72 of 3216 `i32` pairs).
-            var operand: VReg?
-            if accCandidate.result == lhs, accCandidate.result != rhs {
-                operand = rhs
-            } else if accCandidate.result == rhs, accCandidate.result != lhs, op.isCommutative {
-                operand = lhs
+            var operandSource: ValueSource?
+            if accCandidate.result == lhsProduced, accCandidate.result != rhsProduced {
+                operandSource = rhsSource
+            } else if accCandidate.result == rhsProduced, accCandidate.result != lhsProduced,
+                op.isCommutative
+            {
+                operandSource = lhsSource
             }
-            if let operand {
+            if let operandSource {
+                let operand = ensureOnVReg(operandSource)
                 let producerPosition = accCandidate.position
                 let reemitProducerPlain = accCandidate.reemitPlain
                 let accResult = accCandidate.result
@@ -5316,7 +5791,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     // keep winning over the accumulator; taking it means undoing
                     // this fold, which is what the `prefix` is for.
                     binary: (
-                        type: type, op: op, lhs: accResult, rhs: operand,
+                        type: type, op: op, lhs: accResult, rhs: operand, rhsConstant: nil,
                         prefix: (position: producerPosition, make: reemitProducerPlain)
                     ),
                     // Also still an accumulator candidate: if the value this
@@ -5348,20 +5823,23 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 (
                     make: (Instruction.AccUnaryOperand) -> Instruction,
                     chain: (Instruction.AccOperand) -> Instruction,
-                    operand: VReg
+                    operand: ValueSource
                 )?
-            if accCandidate.result == lhs, accCandidate.result != rhs {
-                choice = (forms.fromAcc, forms.inAcc, rhs)
-            } else if accCandidate.result == rhs, accCandidate.result != lhs {
+            if accCandidate.result == lhsProduced, accCandidate.result != rhsProduced {
+                choice = (forms.fromAcc, forms.inAcc, rhsSource)
+            } else if accCandidate.result == rhsProduced, accCandidate.result != lhsProduced {
                 if op.isCommutative {
                     // `freg <op> lhs`, which is `lhs <op> rhs` exactly for
                     // IEEE-754 `+` and `*`.
-                    choice = (forms.fromAcc, forms.inAcc, lhs)
+                    choice = (forms.fromAcc, forms.inAcc, lhsSource)
                 } else if let fromAccRev = forms.fromAccRev, let inAccRev = forms.inAccRev {
-                    choice = (fromAccRev, inAccRev, lhs)
+                    choice = (fromAccRev, inAccRev, lhsSource)
                 }
             }
-            if let (make, chain, operand) = choice {
+            if let (make, chain, operandSource) = choice {
+                let operand = ensureOnVReg(operandSource)
+                let lhs = ensureOnVReg(lhsSource)
+                let rhs = ensureOnVReg(rhsSource)
                 let producerPosition = accCandidate.position
                 let reemitProducerPlain = accCandidate.reemitPlain
                 rewindProducerIntoAccumulator(accCandidate, accToFreg)
@@ -5390,7 +5868,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     // (`ST_MEM_ORDER_VIOL_LD_NONSPEC` 2.3M -> 60.8M) and runs
                     // 1.55x slower.
                     binary: (
-                        type: type, op: op, lhs: lhs, rhs: rhs,
+                        type: type, op: op, lhs: lhs, rhs: rhs, rhsConstant: nil,
                         prefix: (position: producerPosition, make: reemitProducerPlain)
                     ),
                     accProducer: (
@@ -5412,13 +5890,22 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         if usesAccumulator, let forms = Self.accBinaryForms(type, op),
             let loopParameter = accLoopParameterToTake(type)
         {
-            var operand: VReg?
-            if loopParameter == lhs, loopParameter != rhs {
-                operand = rhs
-            } else if loopParameter == rhs, loopParameter != lhs, op.isCommutative {
-                operand = lhs
+            // A loop parameter is a frame slot, never a constant, so matching on
+            // the materialized registers here would be wrong only for the
+            // *other* operand -- which is why the sources are compared and the
+            // registers taken afterwards.
+            var operandSource: ValueSource?
+            if loopParameter == lhsSource.stackRegister, loopParameter != rhsSource.stackRegister {
+                operandSource = rhsSource
+            } else if loopParameter == rhsSource.stackRegister,
+                loopParameter != lhsSource.stackRegister, op.isCommutative
+            {
+                operandSource = lhsSource
             }
-            if let operand {
+            if let operandSource {
+                let operand = ensureOnVReg(operandSource)
+                let lhs = ensureOnVReg(lhsSource)
+                let rhs = ensureOnVReg(rhsSource)
                 let position = iseqBuilder.insertingPC
                 controlStack.markAccParameterTaken(
                     revert: (
@@ -5443,6 +5930,55 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
+        // Neither fold applied, so a constant operand can now be encoded into
+        // the instruction. This is deliberately *last*: a superinstruction
+        // removes a whole dispatch and the accumulator a frame-slot round trip,
+        // both of which beat the one stack load an immediate saves, so the
+        // immediate form must never preempt either (issue 003 vs 012/022).
+        if let immOp = Self.immediateOperation(of: op),
+            let form = immediateBinaryForm(
+                type: type, immOp: immOp, lhs: lhsSource, rhs: rhsSource)
+        {
+            let make = Self.intBinImmInstruction(type, form.op)
+            let lhs = form.lhs
+            let imm = form.imm
+            let immForm = make(Instruction.BinaryImmOperand(result: result, lhs: lhs, imm: imm))
+            emit(
+                immForm,
+                resultRelink: { newResult in
+                    make(Instruction.BinaryImmOperand(result: newResult, lhs: lhs, imm: imm))
+                },
+                result: result,
+                fusable: makeImmCondition.map { ($0(lhs, imm), result, nil) },
+                // Still a superinstruction candidate, with the constant carried
+                // instead of a register: otherwise encoding it into the
+                // instruction would cost every fold whose producer takes a
+                // constant, which is 12% of them.
+                binary: (
+                    type: type, op: form.op.binBinOp, lhs: lhs,
+                    rhs: .zero, rhsConstant: form.constant, prefix: nil
+                ),
+                // The immediate form is still an accumulator producer: issue 012
+                // would otherwise lose every chain whose head takes a constant,
+                // which is most of them (`i32.add x, 4` is the commonest
+                // instruction in the corpus). `*ImmToAcc` is the only extra
+                // opcode family this needs -- the consumer end is unchanged.
+                accProducer: usesAccumulator
+                    ? Self.accBinaryImmInstruction(type, form.op).map { toAcc in
+                        (
+                            type,
+                            { toAcc(Instruction.AccBinaryImmOperand(lhs: lhs, imm: imm)) },
+                            nil,
+                            { immForm }
+                        )
+                    }
+                    : nil
+            )
+            return
+        }
+
+        let lhs = ensureOnVReg(lhsSource)
+        let rhs = ensureOnVReg(rhsSource)
         let plainForm = instruction(Instruction.BinaryOperand(result: LVReg(result), lhs: lhs, rhs: rhs))
         emit(
             plainForm,
@@ -5451,7 +5987,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             },
             result: result,
             fusable: makeCondition.map { (($0(lhs, rhs)), result, nil) },
-            binary: (type: type, op: op, lhs: lhs, rhs: rhs, prefix: nil),
+            binary: (type: type, op: op, lhs: lhs, rhs: rhs, rhsConstant: nil, prefix: nil),
             // Recording the candidate costs two closure allocations per
             // instruction translated, so it is skipped entirely when the
             // accumulator is off (token threading): translation is startup cost.
@@ -5489,12 +6025,58 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             try visitBinary(operand, .i32, instruction)
             return
         }
-        // Captured before `popVRegOperand`, which resets the last emission.
+        // Captured before `popOperand`, which resets the last emission.
         let accCandidate = iseqBuilder.accProducer
-        let rhs = try popVRegOperand(operand)
-        let lhs = try popVRegOperand(operand)
+        // See `visitFusableBinary` for why these are `ValueSource`s.
+        let rhsSource = try popOperand(operand)
+        let lhsSource = try popOperand(operand)
         let result = valueStack.push(.i32)
-        guard let lhs = lhs, let rhs = rhs else { return }
+        guard let lhsSource = lhsSource, let rhsSource = rhsSource else { return }
+
+        // The accumulator form is tried first and wins: it removes a frame-slot
+        // round trip, and when a branch consumes the comparison it removes a
+        // whole instruction, both of which beat the one load an immediate saves.
+        // It can only apply when an operand is the register the previous
+        // instruction wrote, which a constant never is, so this only decides the
+        // "previous result <cmp> constant" shape.
+        let accComparisonApplies =
+            usesAccumulator && accCandidate != nil
+            && (accCandidate!.result == lhsSource.stackRegister
+                || accCandidate!.result == rhsSource.stackRegister)
+
+        if !accComparisonApplies, emitsImmediateOperandForms,
+            case .compare(let kind, _, _) = makeCondition(.zero, .zero)
+        {
+            var immediate: (kind: FusedCmpKind, lhs: VReg, imm: Int32)?
+            if let raw = constantOperand(rhsSource),
+                let imm = Self.immediateEncoding(of: raw, as: operand)
+            {
+                immediate = (kind, ensureOnVReg(lhsSource), imm)
+            } else if let raw = constantOperand(lhsSource),
+                let imm = Self.immediateEncoding(of: raw, as: operand)
+            {
+                // `c < x` is `x > c`. Exchanging the operands of an *integer*
+                // comparison is exact.
+                immediate = (kind.swappedOperands, ensureOnVReg(rhsSource), imm)
+            }
+            if let immediate {
+                let make = immediate.kind.makeCmpImm
+                let lhs = immediate.lhs
+                let imm = immediate.imm
+                emit(
+                    make(Instruction.BinaryImmOperand(result: result, lhs: lhs, imm: imm)),
+                    resultRelink: { newResult in
+                        make(Instruction.BinaryImmOperand(result: newResult, lhs: lhs, imm: imm))
+                    },
+                    result: result,
+                    fusable: (.compareImm(kind: immediate.kind, lhs: lhs, imm: imm), result, nil)
+                )
+                return
+            }
+        }
+
+        let lhs = ensureOnVReg(lhsSource)
+        let rhs = ensureOnVReg(rhsSource)
         let plain = makeCondition(lhs, rhs)
         emit(
             instruction(Instruction.BinaryOperand(result: LVReg(result), lhs: lhs, rhs: rhs)),
@@ -5565,6 +6147,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 },
                 producerPosition: candidate.position, reemitProducer: toFreg)
         case .and, .i32Eqz, .i64Eqz, .negated:
+            return nil
+        case .compareImm, .andImm:
+            // There is no `brIf*AccImm`: an accumulator compare reads its right
+            // operand from a slot. This is never reached in practice anyway --
+            // `visitCmp` only picks the immediate form when the accumulator
+            // upgrade does not apply, which is the priority order issue 003
+            // keeps (superinstruction > accumulator > immediate).
             return nil
         }
     }
@@ -5728,9 +6317,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .i64Rotl: return try visitFusableBinary(.i64, .rotl, Instruction.i64Rotl)
         case .i64Rotr: return try visitFusableBinary(.i64, .rotr, Instruction.i64Rotr)
         case .i32And:
-            return try visitFusableBinary(.i32, .and, Instruction.i32And) { .and(width: .i32, lhs: $0, rhs: $1) }
+            return try visitFusableBinary(
+                .i32, .and, Instruction.i32And,
+                fusableCondition: { .and(width: .i32, lhs: $0, rhs: $1) },
+                fusableImmCondition: { .andImm(width: .i32, lhs: $0, imm: $1) })
         case .i64And:
-            return try visitFusableBinary(.i64, .and, Instruction.i64And) { .and(width: .i64, lhs: $0, rhs: $1) }
+            return try visitFusableBinary(
+                .i64, .and, Instruction.i64And,
+                fusableCondition: { .and(width: .i64, lhs: $0, rhs: $1) },
+                fusableImmCondition: { .andImm(width: .i64, lhs: $0, imm: $1) })
         default: break
         }
         let operand: ValueType

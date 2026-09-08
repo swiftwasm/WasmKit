@@ -278,6 +278,25 @@ extension VMGen.ImmediateLayout {
         $0.pack("lhs", "rhs", "result")
     }
 
+    /// Immediate layout of the integer arithmetic and comparison instructions
+    /// that take their right operand as a constant baked into the instruction
+    /// (`i32AddImm`, `i64AndImm`, `i32LtUImm`, ...).
+    ///
+    /// Two pre-shifted 2-byte ``VReg``s (issue 017) plus a 4-byte immediate fill
+    /// exactly one 8-byte code slot, so an immediate-operand instruction is two
+    /// code slots -- the same size as the register-register instruction it
+    /// replaces, minus one stack load and one constant-pool slot.
+    ///
+    /// `result` sits at byte offset 0, which is safe: it is a *2*-byte field, so
+    /// LLVM extracts it with an `sxth`/`sbfx` and the store keeps a plain
+    /// `[base, index]` address. The addressing-mode hazard ``pack(_:)``
+    /// documents only applies to a 4-byte signed field at offset 0.
+    static let binaryImm = Self(name: "BinaryImmOperand") {
+        $0.field(name: "result", type: .VReg)
+        $0.field(name: "lhs", type: .VReg)
+        $0.field(name: "imm", type: .Int32)
+    }
+
     static let unary = Self(name: "UnaryOperand") {
         $0.field(name: "result", type: .LVReg)
         $0.field(name: "input", type: .LVReg)
@@ -379,6 +398,24 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "offset", type: .Int32)
     }
 
+    /// Immediate layout of the fused "compare against a constant, then branch"
+    /// instructions (`brIf{I32,I64}{Eq,Ne,...}Imm`). **Two** code slots.
+    ///
+    /// The branch offset does not fit next to a 32-bit immediate in one slot, so
+    /// this is the one immediate layout that deliberately spends a second slot.
+    /// A 16-bit offset would fit (measured over the 20 wasmi-benchmarks modules:
+    /// 188 of 371,779 branch offsets, 0.05%, need more than 16 bits, all of them
+    /// in `ffmpeg`/`spidermonkey`), but it would buy nothing: the offset is read
+    /// with one load either way, so the narrow form has the *same* instruction
+    /// count and saves only a code slot -- while needing a wide fallback family
+    /// for the forward branches whose offset is not yet known when the
+    /// instruction's size has to be committed.
+    static let brIfCmpImmOperand = Self(name: "BrIfCmpImmOperand") {
+        $0.field(name: "lhs", type: .VReg)
+        $0.field(name: "imm", type: .Int32)
+        $0.field(name: "offset", type: .Int32)
+    }
+
     /// Immediate layout of the two-operation superinstructions (`f64MulAdd`,
     /// `i32ShlAdd` and friends): `result = (x <op1> y) <op2> z`, or
     /// `result = z <op2> (x <op1> y)` for the reversed forms.
@@ -420,6 +457,20 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "result", type: .LVReg)
         $0.field(name: "operand", type: .VReg)
         $0.pack("operand", "result")
+    }
+
+    /// `ireg = sp[lhs] <op> imm`: the accumulator-producing form of an
+    /// immediate-operand binary operation.
+    ///
+    /// Without this the two optimisations would exclude each other on the
+    /// producer side: the head of almost every accumulator chain takes a
+    /// constant (`i32.add x, 4`), so encoding the constant into the instruction
+    /// would stop the chain from starting. Only the *producing* form is needed
+    /// -- the consumer at the other end is a different instruction and keeps its
+    /// own `FromAcc`/`InAcc` opcodes.
+    static let accBinaryImm = Self(name: "AccBinaryImmOperand") {
+        $0.field(name: "lhs", type: .VReg)
+        $0.field(name: "imm", type: .Int32)
     }
 
     /// `ireg = ireg <op> sp[operand]`: the chaining form, which both consumes

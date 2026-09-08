@@ -133,6 +133,23 @@ enum VMGen {
             sp.pointee[\(op.resultType): immediate.result] = \(op.mayThrow ? "try " : "")sp.pointee[\(op.lhsType): immediate.lhs].\(camelCase(pascalCase: op.op))(sp.pointee[\(op.rhsType): immediate.rhs])
             """
         }
+        for op in intBinImmInsts + intCmpImmInsts {
+            // `immediate.i32` / `immediate.i64` widen the 4-byte immediate to the
+            // operand type (sign-extending for `i64`); see `BinaryImmOperand`.
+            inlineImpls[op.instruction.name] = """
+            sp.pointee[\(op.resultType): immediate.result] = sp.pointee[\(op.type): immediate.lhs].\(camelCase(pascalCase: op.op))(immediate.\(op.type))
+            """
+        }
+        for op in intBinImmInsts {
+            // The accumulator holds the value in the *slot* representation; see
+            // `intAccBinOps` for why that costs nothing on AArch64.
+            let method = camelCase(pascalCase: op.op)
+            let value = "sp.pointee[\(op.type): immediate.lhs].\(method)(immediate.\(op.type))"
+            let stored = op.type == "i32" ? "UInt64(\(value))" : value
+            inlineImpls[op.toAccName] = """
+            ireg.pointee = \(stored)
+            """
+        }
         for op in floatBinBinOps {
             // The intermediate is bound to a `let` and both operations use the
             // ordinary `+`/`-`/`*`, so LLVM rounds each one separately: Wasm
@@ -519,8 +536,19 @@ enum VMGen {
                 switch self {
 
         """
+        // NOTE: The last instruction is emitted as the `default` arm rather than
+        // as a `case`. It is still exhaustive -- both this switch and the enum
+        // are generated from `instructions` -- but past ~600 cases the type
+        // checker gives up on proving that ("unable to check that this switch is
+        // exhaustive in reasonable time"), and a `default` removes that work.
+        // Spelling the *last* instruction as the default rather than adding an
+        // unreachable one keeps every arm reachable, so no warning either.
         for (i, inst) in instructions.enumerated() {
-            output += "        case .\(inst.name): return \(i)\n"
+            if i == instructions.count - 1 {
+                output += "        default: return \(i)  // .\(inst.name)\n"
+            } else {
+                output += "        case .\(inst.name): return \(i)\n"
+            }
         }
         output += """
                 }

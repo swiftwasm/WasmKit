@@ -1196,6 +1196,162 @@ extension VMGen {
 
     static let brIfAndInsts: [Instruction] = buildBrIfAndInsts()
 
+    /// The immediate-operand counterpart of ``brIfAndInsts``: the mask is baked
+    /// into the instruction rather than read from a constant-pool slot.
+    ///
+    /// A bit test is almost always against a *constant* mask, so without these
+    /// the immediate-operand `and` (issue 003) and the fused bit-test branch
+    /// (issue 023) would exclude each other.
+    static func buildBrIfAndImmInsts() -> [Instruction] {
+        var results: [Instruction] = []
+        for type in intValueTypes {
+            let typeName = type.uppercased()
+            for negated in [false, true] {
+                let predicate = negated ? "(lhs & imm) == 0" : "(lhs & imm) != 0"
+                results.append(
+                    Instruction(
+                        name: negated ? "brIfNot\(typeName)AndImm" : "brIf\(typeName)AndImm",
+                        documentation: """
+                            Conditional pc-relative branch if `\(predicate)` for `\(type)` operands
+
+                            Fused form of `\(type).and` with a constant mask followed by \
+                            `\(negated ? "br_if_not" : "br_if")`.
+                            """,
+                        isControl: true, mayUpdateFrame: false,
+                        immediateLayout: .brIfCmpImmOperand
+                    )
+                )
+            }
+        }
+        return results
+    }
+
+    static let brIfAndImmInsts: [Instruction] = buildBrIfAndImmInsts()
+
+    // MARK: - Immediate-operand integer instructions
+
+    /// One of the integer arithmetic / bitwise / shift operations that has an
+    /// immediate-operand form, where the right operand is a constant baked into
+    /// the instruction instead of a constant-pool slot read back from the frame.
+    ///
+    /// Measured over the 20 wasmi-benchmarks modules, 60.7% of all two-operand
+    /// integer instructions (1,119,181 of 1,844,708) take a constant-pool
+    /// operand; the constant is on the *right* in 97.9% of them, which is why
+    /// only a right-immediate form exists (the translator swaps a commutative
+    /// operation's operands, and flips a comparison's predicate, to reach it).
+    ///
+    /// **`Sub` is deliberately absent.** `x - c` is canonicalised to
+    /// `x + (-c)` in the translator, exactly as wasmi does, which halves the
+    /// arithmetic opcode count. The negation is done on the wrapping unsigned
+    /// bit pattern, so it is exact for every constant including `Int32.min`.
+    struct IntImmOpInfo {
+        /// `i32` or `i64`.
+        let type: String
+        /// The operation, in `Add`/`ShrU`/`LtS` spelling.
+        let op: String
+        /// `i32` for comparisons (which produce a boolean), `type` otherwise.
+        let resultType: String
+
+        var name: String { "\(type)\(op)Imm" }
+        var toAccName: String { "\(type)\(op)ImmToAcc" }
+
+        var instruction: Instruction {
+            Instruction(
+                name: name,
+                documentation: """
+                    `\(type).\(VMGen.snakeCase(pascalCase: op))` with a constant right operand
+
+                    Immediate-operand form of `\(type).\(VMGen.snakeCase(pascalCase: op))`: the right
+                    operand is a 32-bit immediate\(type == "i64" ? ", sign-extended to 64 bits" : "")
+                    carried in the instruction instead of a constant-pool slot,
+                    which removes one stack load per execution and one slot from
+                    the frame's constant pool.
+                    """,
+                immediateLayout: .binaryImm
+            )
+        }
+    }
+
+    /// The arithmetic, bitwise and shift operations with an immediate form.
+    static let intBinImmOps = [
+        "Add", "Mul", "And", "Or", "Xor", "Shl", "ShrS", "ShrU", "Rotl", "Rotr",
+    ]
+
+    /// The accumulator-producing form of an immediate-operand arithmetic
+    /// instruction (`i32AddImmToAcc`): `ireg = sp[lhs] <op> imm`.
+    ///
+    /// See ``ImmediateLayout/accBinaryImm`` for why only this one form exists.
+    /// Comparisons have none: their result is a boolean the accumulator chain
+    /// does not carry.
+    static func accImmInstruction(_ info: IntImmOpInfo) -> Instruction {
+        Instruction(
+            name: info.toAccName,
+            documentation: """
+                `ireg = x \(VMGen.snakeCase(pascalCase: info.op)) imm`, on `\(info.type)` operands
+
+                The accumulator-producing form of `\(info.name)`: the constant
+                stays in the instruction and the result is handed to the next
+                handler in `ireg` instead of through a frame slot, so the
+                handler has neither an operand load nor a result store.
+                """,
+            immediateLayout: .accBinaryImm
+        ).usingIreg(.write)
+    }
+
+    static let intBinImmInsts: [IntImmOpInfo] = {
+        var results: [IntImmOpInfo] = []
+        for type in intValueTypes {
+            for op in intBinImmOps {
+                results.append(IntImmOpInfo(type: type, op: op, resultType: type))
+            }
+        }
+        return results
+    }()
+
+    /// The comparisons with an immediate form. Same set as ``brIfCmpOps``, so
+    /// that every fused compare+branch has a standalone counterpart for the
+    /// cases where the boolean is not consumed by a branch.
+    static let intCmpImmInsts: [IntImmOpInfo] = {
+        var results: [IntImmOpInfo] = []
+        for type in intValueTypes {
+            for op in brIfCmpOps {
+                results.append(IntImmOpInfo(type: type, op: op, resultType: "i32"))
+            }
+        }
+        return results
+    }()
+
+    /// The fused "compare against a constant, then branch" instructions.
+    ///
+    /// The counterpart of ``brIfCmpInsts`` for the case where the comparison's
+    /// right operand is a constant: `<cmp>Imm` + `br_if` becomes one
+    /// instruction. Like the register-register fused branches these have no
+    /// `brIfNot` variants -- the translator flips the predicate instead.
+    static func buildBrIfCmpImmInsts() -> [Instruction] {
+        var results: [Instruction] = []
+        for type in intValueTypes {
+            for op in brIfCmpOps {
+                let typeName = type.uppercased()
+                results.append(
+                    Instruction(
+                        name: "brIf\(typeName)\(op)Imm",
+                        documentation: """
+                            Conditional pc-relative branch if `\(type).\(VMGen.snakeCase(pascalCase: op))` against a constant holds
+
+                            Fused form of `\(type).\(VMGen.snakeCase(pascalCase: op))` with a constant
+                            right operand followed by `br_if`.
+                            """,
+                        isControl: true, mayUpdateFrame: false,
+                        immediateLayout: .brIfCmpImmOperand
+                    )
+                )
+            }
+        }
+        return results
+    }
+
+    static let brIfCmpImmInsts: [Instruction] = buildBrIfCmpImmInsts()
+
     // MARK: - Two-operation float superinstructions
 
     /// One of the two-operation float superinstructions: `result = (x op1 y) op2 z`.
@@ -2086,6 +2242,15 @@ extension VMGen {
         instructions += brIfFAccCmpInsts
         instructions += floatAccUnaryOps.map(floatAccUnaryToAcc)
         instructions += floatAccMemoryInsts
+        // NOTE: Appended after every family that landed before this one
+        // (fused and-test branches, brIfCopy, the integer superinstructions and
+        // the accumulator forms), so that every pre-existing opcode ID keeps
+        // its value.
+        instructions += intBinImmInsts.map(\.instruction)
+        instructions += intCmpImmInsts.map(\.instruction)
+        instructions += brIfCmpImmInsts
+        instructions += brIfAndImmInsts
+        instructions += intBinImmInsts.map(accImmInstruction)
         return instructions
     }
 
