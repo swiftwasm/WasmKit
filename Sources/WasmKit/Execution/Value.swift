@@ -252,8 +252,21 @@ extension UInt64 {
 @_silgen_name("llvm.maximum.f32") private func _llvmMaximumF32(_ a: Float32, _ b: Float32) -> Float32
 @_silgen_name("llvm.minimum.f64") private func _llvmMinimumF64(_ a: Float64, _ b: Float64) -> Float64
 @_silgen_name("llvm.maximum.f64") private func _llvmMaximumF64(_ a: Float64, _ b: Float64) -> Float64
-@_silgen_name("llvm.minimum.v2f32") private func _llvmMinimumF32x2(_ a: SIMD2<Float32>, _ b: SIMD2<Float32>) -> SIMD2<Float32>
-@_silgen_name("llvm.maximum.v2f32") private func _llvmMaximumF32x2(_ a: SIMD2<Float32>, _ b: SIMD2<Float32>) -> SIMD2<Float32>
+// The two-lane forms bind the vector intrinsic only where Swift passes and returns
+// `SIMD2<Float32>` in a single vector register (AArch64); on x86_64 the Swift ABI returns it
+// indirectly and the LLVM verifier rejects the declaration ("Intrinsic has incorrect return
+// type"), so those targets compute lane 0 with the scalar intrinsic and keep lane 1 zero.
+#if arch(arm64)
+    @_silgen_name("llvm.minimum.v2f32") private func _llvmMinimumF32x2(_ a: SIMD2<Float32>, _ b: SIMD2<Float32>) -> SIMD2<Float32>
+    @_silgen_name("llvm.maximum.v2f32") private func _llvmMaximumF32x2(_ a: SIMD2<Float32>, _ b: SIMD2<Float32>) -> SIMD2<Float32>
+#else
+    @inline(__always) private func _llvmMinimumF32x2(_ a: SIMD2<Float32>, _ b: SIMD2<Float32>) -> SIMD2<Float32> {
+        SIMD2(_llvmMinimumF32(a.x, b.x), 0)
+    }
+    @inline(__always) private func _llvmMaximumF32x2(_ a: SIMD2<Float32>, _ b: SIMD2<Float32>) -> SIMD2<Float32> {
+        SIMD2(_llvmMaximumF32(a.x, b.x), 0)
+    }
+#endif
 
 @_silgen_name("llvm.fptosi.sat.i32.f32") private func _llvmFPToSISatI32F32(_ a: Float32) -> Int32
 @_silgen_name("llvm.fptoui.sat.i32.f32") private func _llvmFPToUISatI32F32(_ a: Float32) -> UInt32
