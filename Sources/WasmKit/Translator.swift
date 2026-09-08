@@ -411,6 +411,26 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             var kind: Kind
             var reachable: Bool = true
 
+            /// Set on a `loop` whose last block parameter *may* be carried
+            /// round the back edge in the integer accumulator instead of
+            /// through its frame slot (issue 012 stage 1b). The entry edge
+            /// seeds `ireg` with a `slotToAcc`; nothing else changes unless
+            /// ``accParameterTaken`` is set.
+            var accParameter: (slot: VReg, type: ValueType)? = nil
+            /// Where the loop body starts, i.e. the insertion point right after
+            /// the header label. The parameter may only be taken out of `ireg`
+            /// by the *first* instruction of the body: only then is the value's
+            /// live range one dispatch long on every path into the header.
+            fileprivate var bodyStart: MetaProgramCounter? = nil
+            /// Set once that first instruction really did read the parameter
+            /// from `ireg`.
+            var accParameterTaken: Bool = false
+            /// How to put the body's first instruction back in its slot-reading
+            /// form, for a back edge that cannot deliver the value in `ireg`.
+            /// See ``InstructionTranslator/revertAccParameter(relativeDepth:)``.
+            fileprivate var accHeaderRevert:
+                (position: MetaProgramCounter, result: VReg, makePlain: (VReg) -> Instruction)? = nil
+
             var copyTypes: [ValueType] {
                 switch self.kind {
                 case .block, .if, .tryTable:
@@ -434,6 +454,44 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         mutating func popFrame() -> ControlFrame? {
             self.frames.popLast()
+        }
+
+        /// Records that the innermost frame's loop parameter is now read out of
+        /// the accumulator. See ``ControlFrame/accParameterTaken``.
+        fileprivate mutating func markAccParameterTaken(
+            revert: (position: MetaProgramCounter, result: VReg, makePlain: (VReg) -> Instruction)
+        ) {
+            guard !frames.isEmpty else { return }
+            frames[frames.count - 1].accParameterTaken = true
+            frames[frames.count - 1].accHeaderRevert = revert
+        }
+
+        /// Follows the header instruction's result when
+        /// ``InstructionTranslator/relinkLastInstructionResult`` moves it into a
+        /// local's slot, so that a later revert rebuilds the instruction that is
+        /// actually in the buffer.
+        fileprivate mutating func updateAccHeaderResult(at position: MetaProgramCounter, to result: VReg) {
+            guard !frames.isEmpty else { return }
+            let index = frames.count - 1
+            guard var revert = frames[index].accHeaderRevert,
+                revert.position.offsetFromHead == position.offsetFromHead
+            else { return }
+            revert.result = result
+            frames[index].accHeaderRevert = revert
+        }
+
+        /// Takes the revert back out for a branch target, clearing the frame's
+        /// accumulator parameter. Returns what to patch, or `nil` when the
+        /// frame never took the parameter.
+        fileprivate mutating func takeAccParameterRevert(relativeDepth: UInt32)
+            -> (position: MetaProgramCounter, result: VReg, makePlain: (VReg) -> Instruction)?
+        {
+            let index = frames.count - 1 - Int(relativeDepth)
+            guard frames.indices.contains(index), frames[index].accParameterTaken else { return nil }
+            let revert = frames[index].accHeaderRevert
+            frames[index].accParameterTaken = false
+            frames[index].accHeaderRevert = nil
+            return revert
         }
 
         mutating func markUnreachable() throws(WasmKitError) {
@@ -991,6 +1049,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let fromAcc: (Instruction.AccUnaryOperand) -> Instruction
         /// `ireg = ireg <op> sp[operand]`
         let inAcc: (Instruction.AccOperand) -> Instruction
+        /// `sp[result] = ireg = ireg <op> sp[operand]` (issue 012 stage 1b)
+        let fromAccToAcc: (Instruction.AccUnaryOperand) -> Instruction
     }
 
     fileprivate static func accBinaryForms(_ type: ValueType, _ op: BinBinOp) -> AccBinaryForms? {
@@ -999,112 +1059,134 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return AccBinaryForms(
                 toAcc: Instruction.i32AddToAcc,
                 fromAcc: Instruction.i32AddFromAcc,
-                inAcc: Instruction.i32AddInAcc)
+                inAcc: Instruction.i32AddInAcc,
+                fromAccToAcc: Instruction.i32AddFromAccToAcc)
         case (.i32, .sub):
             return AccBinaryForms(
                 toAcc: Instruction.i32SubToAcc,
                 fromAcc: Instruction.i32SubFromAcc,
-                inAcc: Instruction.i32SubInAcc)
+                inAcc: Instruction.i32SubInAcc,
+                fromAccToAcc: Instruction.i32SubFromAccToAcc)
         case (.i32, .mul):
             return AccBinaryForms(
                 toAcc: Instruction.i32MulToAcc,
                 fromAcc: Instruction.i32MulFromAcc,
-                inAcc: Instruction.i32MulInAcc)
+                inAcc: Instruction.i32MulInAcc,
+                fromAccToAcc: Instruction.i32MulFromAccToAcc)
         case (.i32, .and):
             return AccBinaryForms(
                 toAcc: Instruction.i32AndToAcc,
                 fromAcc: Instruction.i32AndFromAcc,
-                inAcc: Instruction.i32AndInAcc)
+                inAcc: Instruction.i32AndInAcc,
+                fromAccToAcc: Instruction.i32AndFromAccToAcc)
         case (.i32, .or):
             return AccBinaryForms(
                 toAcc: Instruction.i32OrToAcc,
                 fromAcc: Instruction.i32OrFromAcc,
-                inAcc: Instruction.i32OrInAcc)
+                inAcc: Instruction.i32OrInAcc,
+                fromAccToAcc: Instruction.i32OrFromAccToAcc)
         case (.i32, .xor):
             return AccBinaryForms(
                 toAcc: Instruction.i32XorToAcc,
                 fromAcc: Instruction.i32XorFromAcc,
-                inAcc: Instruction.i32XorInAcc)
+                inAcc: Instruction.i32XorInAcc,
+                fromAccToAcc: Instruction.i32XorFromAccToAcc)
         case (.i32, .shl):
             return AccBinaryForms(
                 toAcc: Instruction.i32ShlToAcc,
                 fromAcc: Instruction.i32ShlFromAcc,
-                inAcc: Instruction.i32ShlInAcc)
+                inAcc: Instruction.i32ShlInAcc,
+                fromAccToAcc: Instruction.i32ShlFromAccToAcc)
         case (.i32, .shrS):
             return AccBinaryForms(
                 toAcc: Instruction.i32ShrSToAcc,
                 fromAcc: Instruction.i32ShrSFromAcc,
-                inAcc: Instruction.i32ShrSInAcc)
+                inAcc: Instruction.i32ShrSInAcc,
+                fromAccToAcc: Instruction.i32ShrSFromAccToAcc)
         case (.i32, .shrU):
             return AccBinaryForms(
                 toAcc: Instruction.i32ShrUToAcc,
                 fromAcc: Instruction.i32ShrUFromAcc,
-                inAcc: Instruction.i32ShrUInAcc)
+                inAcc: Instruction.i32ShrUInAcc,
+                fromAccToAcc: Instruction.i32ShrUFromAccToAcc)
         case (.i32, .rotl):
             return AccBinaryForms(
                 toAcc: Instruction.i32RotlToAcc,
                 fromAcc: Instruction.i32RotlFromAcc,
-                inAcc: Instruction.i32RotlInAcc)
+                inAcc: Instruction.i32RotlInAcc,
+                fromAccToAcc: Instruction.i32RotlFromAccToAcc)
         case (.i32, .rotr):
             return AccBinaryForms(
                 toAcc: Instruction.i32RotrToAcc,
                 fromAcc: Instruction.i32RotrFromAcc,
-                inAcc: Instruction.i32RotrInAcc)
+                inAcc: Instruction.i32RotrInAcc,
+                fromAccToAcc: Instruction.i32RotrFromAccToAcc)
         case (.i64, .add):
             return AccBinaryForms(
                 toAcc: Instruction.i64AddToAcc,
                 fromAcc: Instruction.i64AddFromAcc,
-                inAcc: Instruction.i64AddInAcc)
+                inAcc: Instruction.i64AddInAcc,
+                fromAccToAcc: Instruction.i64AddFromAccToAcc)
         case (.i64, .sub):
             return AccBinaryForms(
                 toAcc: Instruction.i64SubToAcc,
                 fromAcc: Instruction.i64SubFromAcc,
-                inAcc: Instruction.i64SubInAcc)
+                inAcc: Instruction.i64SubInAcc,
+                fromAccToAcc: Instruction.i64SubFromAccToAcc)
         case (.i64, .mul):
             return AccBinaryForms(
                 toAcc: Instruction.i64MulToAcc,
                 fromAcc: Instruction.i64MulFromAcc,
-                inAcc: Instruction.i64MulInAcc)
+                inAcc: Instruction.i64MulInAcc,
+                fromAccToAcc: Instruction.i64MulFromAccToAcc)
         case (.i64, .and):
             return AccBinaryForms(
                 toAcc: Instruction.i64AndToAcc,
                 fromAcc: Instruction.i64AndFromAcc,
-                inAcc: Instruction.i64AndInAcc)
+                inAcc: Instruction.i64AndInAcc,
+                fromAccToAcc: Instruction.i64AndFromAccToAcc)
         case (.i64, .or):
             return AccBinaryForms(
                 toAcc: Instruction.i64OrToAcc,
                 fromAcc: Instruction.i64OrFromAcc,
-                inAcc: Instruction.i64OrInAcc)
+                inAcc: Instruction.i64OrInAcc,
+                fromAccToAcc: Instruction.i64OrFromAccToAcc)
         case (.i64, .xor):
             return AccBinaryForms(
                 toAcc: Instruction.i64XorToAcc,
                 fromAcc: Instruction.i64XorFromAcc,
-                inAcc: Instruction.i64XorInAcc)
+                inAcc: Instruction.i64XorInAcc,
+                fromAccToAcc: Instruction.i64XorFromAccToAcc)
         case (.i64, .shl):
             return AccBinaryForms(
                 toAcc: Instruction.i64ShlToAcc,
                 fromAcc: Instruction.i64ShlFromAcc,
-                inAcc: Instruction.i64ShlInAcc)
+                inAcc: Instruction.i64ShlInAcc,
+                fromAccToAcc: Instruction.i64ShlFromAccToAcc)
         case (.i64, .shrS):
             return AccBinaryForms(
                 toAcc: Instruction.i64ShrSToAcc,
                 fromAcc: Instruction.i64ShrSFromAcc,
-                inAcc: Instruction.i64ShrSInAcc)
+                inAcc: Instruction.i64ShrSInAcc,
+                fromAccToAcc: Instruction.i64ShrSFromAccToAcc)
         case (.i64, .shrU):
             return AccBinaryForms(
                 toAcc: Instruction.i64ShrUToAcc,
                 fromAcc: Instruction.i64ShrUFromAcc,
-                inAcc: Instruction.i64ShrUInAcc)
+                inAcc: Instruction.i64ShrUInAcc,
+                fromAccToAcc: Instruction.i64ShrUFromAccToAcc)
         case (.i64, .rotl):
             return AccBinaryForms(
                 toAcc: Instruction.i64RotlToAcc,
                 fromAcc: Instruction.i64RotlFromAcc,
-                inAcc: Instruction.i64RotlInAcc)
+                inAcc: Instruction.i64RotlInAcc,
+                fromAccToAcc: Instruction.i64RotlFromAccToAcc)
         case (.i64, .rotr):
             return AccBinaryForms(
                 toAcc: Instruction.i64RotrToAcc,
                 fromAcc: Instruction.i64RotrFromAcc,
-                inAcc: Instruction.i64RotrInAcc)
+                inAcc: Instruction.i64RotrInAcc,
+                fromAccToAcc: Instruction.i64RotrFromAccToAcc)
         default: return nil
         }
     }
@@ -1178,6 +1260,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// ``position``: when the extra rewind is refused, the plain fusion
         /// still applies. See ``ISeqBuilder/AccCompare``.
         let accCompare: ISeqBuilder.AccCompare?
+        /// An instruction that must be re-emitted at ``position`` before the
+        /// fused branch that replaces this emission.
+        ///
+        /// Set when this emission reads its left operand out of the
+        /// accumulator, so ``position`` points at the *producer* and rewinding
+        /// there removes both. Re-emitting the producer in its plain,
+        /// slot-writing form puts the operand back where the fused branch
+        /// expects it, so a fused branch always wins over an accumulator
+        /// hand-off -- it removes the same round trip *and* a dispatch. The
+        /// same mechanism as ``BinaryEmission/prefix``.
+        let prefix: (() -> Instruction)?
     }
 
     fileprivate struct ISeqBuilder: ~Copyable {
@@ -1242,6 +1335,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// instruction already computed (`<cmp>` + `i32.eqz`), in which
             /// case both instructions are replaced by the fused branch.
             let fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter)?
+            /// The producer to put back in its slot-writing form when the
+            /// ``fusable`` condition is folded into a branch. See
+            /// ``FusableEmission/prefix``.
+            let fusablePrefix: (position: MetaProgramCounter, make: () -> Instruction)?
             /// Set when the emission is a `copyStack`, for the inverse-copy
             /// peephole in ``Translator/emitCopyStack(from:to:)``.
             let copy: (source: VReg, dest: VReg)?
@@ -1329,6 +1426,16 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         private var unpinnedLabels: Set<LabelRef> = []
         private var instructions: [UInt64] = []
         private var lastEmission: LastEmission?
+        /// The frame slot whose value the integer accumulator holds right now,
+        /// when the translator put it there for a loop back edge (issue 012
+        /// stage 1b).
+        ///
+        /// Unlike ``accProducer`` this is not a rewind candidate: the value is
+        /// *already* in the register, and a consumer simply reads it. Cleared by
+        /// every emission that does not itself leave a value there and by every
+        /// label pin -- control arriving at a label from somewhere else would
+        /// not have run the instruction that filled `ireg`.
+        private var accHeldSlot: VReg?
         /// The highest offset any label has been pinned at.
         ///
         /// Rewinding the instruction buffer past a pinned label would silently
@@ -1337,6 +1444,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         fileprivate var insertingPC: MetaProgramCounter {
             MetaProgramCounter(offsetFromHead: instructions.count)
         }
+        /// See ``accHeldSlot``.
+        fileprivate var accHeld: VReg? { accHeldSlot }
         let engineConfiguration: EngineConfiguration
 
         init(engineConfiguration: EngineConfiguration) {
@@ -1379,6 +1488,22 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             lastEmission = nil
         }
 
+        /// The position of the last emitted instruction, when it is still the
+        /// last thing in the buffer.
+        fileprivate var lastEmissionPosition: MetaProgramCounter? {
+            guard let lastEmission,
+                lastEmission.end.offsetFromHead == insertingPC.offsetFromHead
+            else { return nil }
+            return lastEmission.position
+        }
+
+        /// Replaces an already-emitted instruction with another of the same
+        /// encoded size, in place. See
+        /// ``InstructionTranslator/revertAccParameter(relativeDepth:)``.
+        fileprivate mutating func patch(at position: MetaProgramCounter, _ instruction: Instruction) {
+            assign(at: position.offsetFromHead, instruction)
+        }
+
         /// Drop the last emission only when it is the producer of `result`.
         ///
         /// Popping a value the last emission did not produce leaves that
@@ -1415,11 +1540,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         fileprivate var fusableEmission: FusableEmission? {
             guard let lastEmission, let fusable = lastEmission.fusable else { return nil }
             return FusableEmission(
-                position: fusable.start,
+                position: lastEmission.fusablePrefix?.position ?? fusable.start,
                 end: lastEmission.end,
                 result: fusable.result,
                 condition: fusable.condition,
-                accCompare: lastEmission.accCompare
+                accCompare: lastEmission.accCompare,
+                prefix: lastEmission.fusablePrefix?.make
             )
         }
 
@@ -1547,6 +1673,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             else { return false }
             let newInstruction = resultRelink(newResult)
             assign(at: lastEmission.position.offsetFromHead, newInstruction)
+            // The instruction is the same one, writing a different slot: if it
+            // also left its value in `ireg`, that is still true, of the new slot.
+            if accHeldSlot == oldResult { accHeldSlot = newResult }
             resetLastEmission()
             return true
         }
@@ -1640,6 +1769,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             resultRelink: ResultRelink? = nil,
             result: VReg? = nil,
             fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
+            fusablePrefix: (position: MetaProgramCounter, make: () -> Instruction)? = nil,
             copy: (source: VReg, dest: VReg)? = nil,
             binary:
                 (
@@ -1649,9 +1779,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil,
             accProducer:
                 (type: ValueType, reemit: () -> Instruction, reemitPlain: () -> Instruction)? = nil,
-            accCompare: AccCompare? = nil
+            accCompare: AccCompare? = nil,
+            accHolds: VReg? = nil
         ) {
             let position = insertingPC
+            self.accHeldSlot = accHolds
             trace("emitInstruction: \(instruction)")
             emitSlot(instruction.headSlot(threadingModel: engineConfiguration.threadingModel))
             var slots: [CodeSlot] = []
@@ -1661,12 +1793,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 position: position, end: insertingPC,
                 resultRelink: resultRelink, result: result,
                 fusable: fusable.map { ($0.condition, $0.result, $0.start ?? position) },
+                fusablePrefix: fusablePrefix,
                 copy: copy, globalSet: globalSet, binary: binary, accProducer: accProducer,
                 accCompare: accCompare
             )
         }
 
         mutating func putLabel() -> LabelRef {
+            self.accHeldSlot = nil
             let ref = labels.count
             self.labels.append(.pinned(insertingPC))
             self.highestPinnedLabelOffset = max(self.highestPinnedLabelOffset, insertingPC.offsetFromHead)
@@ -1689,6 +1823,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         fileprivate mutating func pinLabel(_ ref: LabelRef, pc: MetaProgramCounter) throws(WasmKitError) {
+            self.accHeldSlot = nil
             switch self.labels[ref] {
             case .pinned(let oldPC):
                 throw WasmKitError("Internal consistency error: Label \(ref) is already pinned at \(oldPC), but tried to pin at \(pc) again")
@@ -2009,6 +2144,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         resultRelink: ISeqBuilder.ResultRelink? = nil,
         result: VReg? = nil,
         fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
+        fusablePrefix: (position: MetaProgramCounter, make: () -> Instruction)? = nil,
         binary:
             (
                 type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg,
@@ -2017,12 +2153,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil,
         accProducer:
             (type: ValueType, reemit: () -> Instruction, reemitPlain: () -> Instruction)? = nil,
-        accCompare: ISeqBuilder.AccCompare? = nil
+        accCompare: ISeqBuilder.AccCompare? = nil,
+        accHolds: VReg? = nil
     ) {
         let oldPC = iseqBuilder.insertingPC
         iseqBuilder.emit(
             instruction, resultRelink: resultRelink, result: result, fusable: fusable,
-            binary: binary, globalSet: globalSet, accProducer: accProducer, accCompare: accCompare)
+            fusablePrefix: fusablePrefix,
+            binary: binary, globalSet: globalSet, accProducer: accProducer, accCompare: accCompare,
+            accHolds: accHolds)
         self.updateInstructionMapping(from: oldPC)
     }
 
@@ -2044,9 +2183,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return false
         }
         let oldPC = iseqBuilder.insertingPC
+        // A `copyStack` handler is a leaf: it hands the accumulator on
+        // untouched, so a copy emitted between an accumulator producer and the
+        // back edge that reads `ireg` does not invalidate it. It does when it
+        // overwrites the slot the accumulator is standing in for.
+        let accStillHeld = iseqBuilder.accHeld.flatMap { $0 == dest ? nil : $0 }
         iseqBuilder.emit(
             .copyStack(Instruction.CopyStackOperand(source: LVReg(source), dest: LVReg(dest))),
-            copy: (source: source, dest: dest)
+            copy: (source: source, dest: dest),
+            accHolds: accStillHeld
         )
         self.updateInstructionMapping(from: oldPC)
         return true
@@ -2487,20 +2632,111 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // touch an instruction from outside the body -- which is exactly the
         // hazard the reset existed for: the body runs many times, the producer
         // once.
-        let headLabel = iseqBuilder.putLabel()
         let stackHeight = (valueHeight: self.valueStack.valueHeight, slotHeight: self.valueStack.slotHeight)
+        // Issue 012 stage 1b: seed `ireg` with the loop's last block parameter
+        // *before* the header label, so that every path into the body -- the
+        // entry edge here and every back edge -- delivers it in the register.
+        // The seed costs one dispatch per loop entry and is wasted when the
+        // body's first instruction turns out not to read the parameter, which
+        // is why only a `loop` that actually has a scalar integer parameter
+        // gets one. See `ControlFrame.accParameter`.
+        let accParameter = self.accLoopParameter(blockType, slotHeight: stackHeight.slotHeight)
+        if let accParameter {
+            emit(
+                .slotToAcc(Instruction.AccOperand(operand: accParameter.slot)),
+                accHolds: accParameter.slot)
+        }
+        let headLabel = iseqBuilder.putLabel()
         for param in blockType.parameters {
             _ = valueStack.push(param)
         }
-        controlStack.pushFrame(
-            ControlStack.ControlFrame(
-                blockType: blockType,
-                valueStackHeight: stackHeight.valueHeight,
-                slotStackHeight: stackHeight.slotHeight,
-                continuation: headLabel,
-                kind: .loop
-            )
+        var frame = ControlStack.ControlFrame(
+            blockType: blockType,
+            valueStackHeight: stackHeight.valueHeight,
+            slotStackHeight: stackHeight.slotHeight,
+            continuation: headLabel,
+            kind: .loop
         )
+        frame.accParameter = accParameter
+        frame.bodyStart = iseqBuilder.insertingPC
+        controlStack.pushFrame(frame)
+    }
+
+    /// The slot and type of the block parameter a `loop` may carry round its
+    /// back edge in the integer accumulator, or `nil` when it may not.
+    ///
+    /// Only the *last* parameter qualifies: it is the top of the operand stack
+    /// at the header, so it is the one the body's first instruction pops.
+    private func accLoopParameter(
+        _ blockType: FunctionType, slotHeight: Int
+    ) -> (slot: VReg, type: ValueType)? {
+        guard usesAccumulator, let last = blockType.parameters.last else { return nil }
+        // In unreachable code the parameters were never really popped, so the
+        // slot computed below would sit above the frame. Nothing would execute
+        // it, but there is no reason to emit it.
+        guard (try? controlStack.currentFrame())?.reachable == true else { return nil }
+        guard last == .i32 || last == .i64 else { return nil }
+        let slotCount = blockType.parameters.reduce(into: 0) { $0 += $1.stackSlotCount }
+        let base = valueStack.stackRegBase + VReg(slotIndex: slotHeight)
+        return (base + VReg(slotIndex: slotCount - last.stackSlotCount), last)
+    }
+
+    /// The `VReg` a value stack entry lives in, without materializing anything.
+    private func vreg(of source: ValueSource) -> VReg {
+        switch source {
+        case .vreg(let register): return register
+        case .local(let index): return stackLayout.localReg(index)
+        case .const(let index, _): return stackLayout.constReg(index)
+        }
+    }
+
+    /// The slot of the enclosing loop's accumulator parameter, when the
+    /// instruction about to be emitted is the *first* of the loop body and may
+    /// therefore read it out of `ireg`.
+    ///
+    /// Being first is what makes the value's live range one dispatch long on
+    /// every path into the header -- the entry edge's `slotToAcc` and every
+    /// back edge end immediately before it -- which is the property the ABI's
+    /// "the accumulator is dead everywhere else" rule needs.
+    private func accLoopParameterToTake(_ type: ValueType) -> VReg? {
+        guard usesAccumulator, let frame = try? controlStack.currentFrame() else { return nil }
+        guard case .loop = frame.kind, !frame.accParameterTaken else { return nil }
+        guard let accParameter = frame.accParameter, accParameter.type == type else { return nil }
+        guard frame.bodyStart?.offsetFromHead == iseqBuilder.insertingPC.offsetFromHead else {
+            return nil
+        }
+        return accParameter.slot
+    }
+
+    /// Whether a branch to `frame` already has the loop's accumulator parameter
+    /// in `ireg`, so that neither the copy into its slot nor a refill is needed.
+    private func accBackEdgeIsSatisfied(targetFrame frame: ControlStack.ControlFrame) -> Bool {
+        guard frame.accParameterTaken, frame.accParameter != nil else { return false }
+        guard let held = iseqBuilder.accHeld else { return false }
+        guard valueStack.valueHeight > frame.valueStackHeight else { return false }
+        return held == vreg(of: valueStack.peek(depth: 0))
+    }
+
+    /// Undoes the loop-carried accumulator of the branch target: the body's
+    /// first instruction goes back to reading the parameter's frame slot.
+    ///
+    /// Called from a back edge that cannot leave the value in `ireg` -- a body
+    /// that called out or pinned a label, a `br_table` (whose handler hands on
+    /// an indeterminate accumulator), an unwind between the two. Refilling
+    /// instead would cost a dispatch *and* put back the store-to-load hop the
+    /// fold removed, and would keep issue 016's landing pad alive.
+    ///
+    /// Sound because the parameter's frame slot is still written on every edge:
+    /// nothing about the copies changed when the fold was taken. The only thing
+    /// to undo is the header instruction, and its accumulator form encodes in
+    /// exactly the same number of code slots as its slot form, so the patch is
+    /// in place -- the same trick ``ISeqBuilder/relinkLastInstructionResult``
+    /// uses. The `slotToAcc` seed on the entry edge is left where it is; it
+    /// writes a register nothing reads.
+    private mutating func revertAccParameter(relativeDepth: UInt32) {
+        guard let revert = controlStack.takeAccParameterRevert(relativeDepth: relativeDepth)
+        else { return }
+        iseqBuilder.patch(at: revert.position, revert.makePlain(revert.result))
     }
 
     mutating func visitIf(blockType: WasmParser.BlockType) throws(WasmKitError) -> Output {
@@ -2766,6 +3002,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let factory = Self.fusedBranchFactory(for: candidate.condition)
         iseqBuilder.rewind(to: candidate.position)
         self.rewindInstructionMapping(to: candidate.position)
+        // The candidate was reading its left operand out of the accumulator, so
+        // the rewind removed its producer too; put the producer back in its
+        // plain form, which writes the operand to the slot the fused branch
+        // reads. See `FusableEmission.prefix`.
+        if let prefix = candidate.prefix {
+            emit(prefix())
+        }
         return factory
     }
 
@@ -2939,8 +3182,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // copy [1] +-->[  i32 ]
         //          +---[  i32 ]<--+ copy [2]
         //              [  i64 ]---+
+        // Issue 012 stage 1b: a back edge to a loop that reads its parameter
+        // out of `ireg` must leave the value there. Usually it already is --
+        // the body's last accumulator instruction put it there -- and then the
+        // copy into the parameter slot goes away with it.
+        let accSkip = accBackEdgeIsSatisfied(targetFrame: frame)
+        let handlersToUnwind = controlStack.catchHandlersToUnwind(relativeDepth: relativeDepth)
         try copyOnBranch(targetFrame: frame)
         emitCatchHandlersUnwind(relativeDepth: relativeDepth)
+        // `catchHandlersEnd` hands the next handler an indeterminate
+        // accumulator, so an edge behind an unwind can never deliver it either.
+        if frame.accParameterTaken, !accSkip || handlersToUnwind > 0 {
+            revertAccParameter(relativeDepth: relativeDepth)
+        }
         if let copy = takeCopyToFuseIntoBranch() {
             let oldPC = iseqBuilder.insertingPC
             emitBrCopy(copy, to: frame.continuation)
@@ -3039,6 +3293,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.updateInstructionMapping(from: oldPC)
             return
         }
+        // Issue 012 stage 1b: read before `preserveOnStack`, which turns the
+        // value stack top into a plain slot reference and would hide which
+        // slot's value `ireg` is holding.
+        let accSkip = accBackEdgeIsSatisfied(targetFrame: frame)
         preserveOnStack(depth: valueStack.valueHeight - frame.valueStackHeight)
 
         if let condition {
@@ -3106,6 +3364,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.updateInstructionMapping(from: conditionCheckPC)
             let landingPadPC = iseqBuilder.insertingPC
             try copyOnBranch(targetFrame: frame)
+            // See `visitBr`: a back edge that cannot hand the value on in
+            // `ireg` undoes the fold rather than paying for a refill.
+            if frame.accParameterTaken, !accSkip || handlersToUnwind > 0 {
+                revertAccParameter(relativeDepth: relativeDepth)
+            }
 
             // The landing pad only exists to run the copies (and the handler
             // unwind) on the taken path. `frame.copySlotCount != 0` does *not*
@@ -3258,6 +3521,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     offset: Int32(relativeOffset)
                 )
             }
+            // `brTable`'s handler contains a real call and therefore hands on
+            // an indeterminate accumulator, so a `br_table` edge can never
+            // deliver a loop-carried one: undo the fold in its target.
+            revertAccParameter(relativeDepth: labelIndex)
             let emittedCopy = try copyOnBranch(targetFrame: frame)
             if emittedCopy || handlersToUnwind > 0 {
                 if handlersToUnwind > 0 {
@@ -3676,7 +3943,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // and they carry no `resultRelink`). That is load-bearing rather than
         // accidental: those copies read the local's *old* value, and relinking
         // would move the write of its new value before them.
+        let relinkedPosition = iseqBuilder.lastEmissionPosition
         if iseqBuilder.relinkLastInstructionResult(from: value, to: result) {
+            // The loop-header instruction's revert has to name the slot the
+            // instruction now writes (issue 012 stage 1b).
+            if let relinkedPosition {
+                controlStack.updateAccHeaderResult(at: relinkedPosition, to: result)
+            }
             // Good news, copyStack is optimized out :)
             return
         }
@@ -3906,7 +4179,92 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// under token threading cost ~7% on the execute geomean and ~10% on CoreMark, while
     /// under direct threading (which has no such switch) it gains ~4% and ~1%.
     private var emitsNarrowMemoryAccess: Bool {
-        engineConfiguration.threadingModel == .direct
+        engineConfiguration.emitsNarrowMemoryAccess
+            ?? (engineConfiguration.threadingModel == .direct)
+    }
+
+    /// The three accumulator forms of a narrow load (issue 012 stage 3).
+    ///
+    /// | form | meaning |
+    /// |---|---|
+    /// | `toAcc` | `ireg = load(sp[pointer] + offset)` -- the head of a chain |
+    /// | `fromAcc` | `sp[result] = load(ireg + offset)` -- the address arrives in `ireg` |
+    /// | `inAcc` | `ireg = load(ireg + offset)` -- a pointer-chase link |
+    fileprivate struct AccLoadForms {
+        let toAcc: (Instruction.AccMemoryPointerOperand) -> Instruction
+        let fromAcc: (Instruction.AccMemoryResultOperand) -> Instruction
+        let inAcc: (Instruction.AccMemoryOffsetOperand) -> Instruction
+    }
+
+    /// The two accumulator forms of a narrow store (issue 012 stage 3):
+    /// `store(sp[pointer] + offset) = ireg` and `store(ireg + offset) = sp[value]`.
+    fileprivate struct AccStoreForms {
+        let fromAcc: (Instruction.AccMemoryPointerOperand) -> Instruction
+        let addrFromAcc: (Instruction.AccMemoryValueOperand) -> Instruction
+    }
+
+    /// The accumulator forms of `load`, or `nil` for the SIMD and atomic loads,
+    /// which have none.
+    fileprivate static func accLoadForms(_ load: WasmParser.Instruction.Load) -> AccLoadForms? {
+        switch load {
+        case .i32Load:
+            return AccLoadForms(toAcc: Instruction.i32LoadToAcc, fromAcc: Instruction.i32LoadFromAcc, inAcc: Instruction.i32LoadInAcc)
+        case .i64Load:
+            return AccLoadForms(toAcc: Instruction.i64LoadToAcc, fromAcc: Instruction.i64LoadFromAcc, inAcc: Instruction.i64LoadInAcc)
+        case .f32Load:
+            return AccLoadForms(toAcc: Instruction.f32LoadToAcc, fromAcc: Instruction.f32LoadFromAcc, inAcc: Instruction.f32LoadInAcc)
+        case .f64Load:
+            return AccLoadForms(toAcc: Instruction.f64LoadToAcc, fromAcc: Instruction.f64LoadFromAcc, inAcc: Instruction.f64LoadInAcc)
+        case .i32Load8S:
+            return AccLoadForms(toAcc: Instruction.i32Load8SToAcc, fromAcc: Instruction.i32Load8SFromAcc, inAcc: Instruction.i32Load8SInAcc)
+        case .i32Load8U:
+            return AccLoadForms(toAcc: Instruction.i32Load8UToAcc, fromAcc: Instruction.i32Load8UFromAcc, inAcc: Instruction.i32Load8UInAcc)
+        case .i32Load16S:
+            return AccLoadForms(toAcc: Instruction.i32Load16SToAcc, fromAcc: Instruction.i32Load16SFromAcc, inAcc: Instruction.i32Load16SInAcc)
+        case .i32Load16U:
+            return AccLoadForms(toAcc: Instruction.i32Load16UToAcc, fromAcc: Instruction.i32Load16UFromAcc, inAcc: Instruction.i32Load16UInAcc)
+        case .i64Load8S:
+            return AccLoadForms(toAcc: Instruction.i64Load8SToAcc, fromAcc: Instruction.i64Load8SFromAcc, inAcc: Instruction.i64Load8SInAcc)
+        case .i64Load8U:
+            return AccLoadForms(toAcc: Instruction.i64Load8UToAcc, fromAcc: Instruction.i64Load8UFromAcc, inAcc: Instruction.i64Load8UInAcc)
+        case .i64Load16S:
+            return AccLoadForms(toAcc: Instruction.i64Load16SToAcc, fromAcc: Instruction.i64Load16SFromAcc, inAcc: Instruction.i64Load16SInAcc)
+        case .i64Load16U:
+            return AccLoadForms(toAcc: Instruction.i64Load16UToAcc, fromAcc: Instruction.i64Load16UFromAcc, inAcc: Instruction.i64Load16UInAcc)
+        case .i64Load32S:
+            return AccLoadForms(toAcc: Instruction.i64Load32SToAcc, fromAcc: Instruction.i64Load32SFromAcc, inAcc: Instruction.i64Load32SInAcc)
+        case .i64Load32U:
+            return AccLoadForms(toAcc: Instruction.i64Load32UToAcc, fromAcc: Instruction.i64Load32UFromAcc, inAcc: Instruction.i64Load32UInAcc)
+        default:
+            return nil
+        }
+    }
+
+    /// The accumulator forms of `store`, or `nil` for the SIMD and atomic
+    /// stores, which have none.
+    fileprivate static func accStoreForms(_ store: WasmParser.Instruction.Store) -> AccStoreForms? {
+        switch store {
+        case .i32Store:
+            return AccStoreForms(fromAcc: Instruction.i32StoreFromAcc, addrFromAcc: Instruction.i32StoreAddrFromAcc)
+        case .i64Store:
+            return AccStoreForms(fromAcc: Instruction.i64StoreFromAcc, addrFromAcc: Instruction.i64StoreAddrFromAcc)
+        case .f32Store:
+            return AccStoreForms(fromAcc: Instruction.f32StoreFromAcc, addrFromAcc: Instruction.f32StoreAddrFromAcc)
+        case .f64Store:
+            return AccStoreForms(fromAcc: Instruction.f64StoreFromAcc, addrFromAcc: Instruction.f64StoreAddrFromAcc)
+        case .i32Store8:
+            return AccStoreForms(fromAcc: Instruction.i32Store8FromAcc, addrFromAcc: Instruction.i32Store8AddrFromAcc)
+        case .i32Store16:
+            return AccStoreForms(fromAcc: Instruction.i32Store16FromAcc, addrFromAcc: Instruction.i32Store16AddrFromAcc)
+        case .i64Store8:
+            return AccStoreForms(fromAcc: Instruction.i64Store8FromAcc, addrFromAcc: Instruction.i64Store8AddrFromAcc)
+        case .i64Store16:
+            return AccStoreForms(fromAcc: Instruction.i64Store16FromAcc, addrFromAcc: Instruction.i64Store16AddrFromAcc)
+        case .i64Store32:
+            return AccStoreForms(fromAcc: Instruction.i64Store32FromAcc, addrFromAcc: Instruction.i64Store32AddrFromAcc)
+        default:
+            return nil
+        }
     }
 
     private mutating func visitLoad(
@@ -3914,18 +4272,65 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ type: ValueType,
         _ naturalAlignment: Int,
         _ instruction: @escaping (Instruction.LoadOperand) -> Instruction,
-        narrow narrowInstruction: ((Instruction.LoadOperandNarrow) -> Instruction)? = nil
+        narrow narrowInstruction: ((Instruction.LoadOperandNarrow) -> Instruction)? = nil,
+        acc accForms: AccLoadForms? = nil
     ) throws(WasmKitError) {
         let isMemory64 = try module.isMemory64(memoryIndex: 0)
         try validator.validateMemArg(memarg, naturalAlignment: naturalAlignment)
         // Two code slots instead of three whenever the offset fits beside the registers,
         // which is every load a 32-bit-memory guest emits. See `emitsNarrowMemoryAccess`.
         if emitsNarrowMemoryAccess, !isMemory64, let narrowInstruction, let offset = UInt32(exactly: memarg.offset) {
-            try popPushEmit(.address(isMemory64: false), type) { value, result in
-                narrowInstruction(
-                    Instruction.LoadOperandNarrow(pointer: value, result: result, offset: offset)
+            let acc = usesAccumulator ? accForms : nil
+            // Captured before `popVRegOperand`, which resets the last emission.
+            let accCandidate = acc != nil ? iseqBuilder.accProducer : nil
+            let pointer = try popVRegOperand(.address(isMemory64: false))
+            let result = valueStack.push(type)
+            guard let pointer else { return }
+            // The guest index was computed by the instruction immediately before
+            // this one: take it out of `ireg` instead of its frame slot. The
+            // address then needs no load at all and stays a plain two-register
+            // `add` available in the handler's first cycle (`AGENTS.md`,
+            // issues 015/020).
+            if let acc, let accCandidate, accCandidate.type == .i32,
+                accCandidate.result == pointer, iseqBuilder.canRewind(to: accCandidate)
+            {
+                rewindProducerIntoAccumulator(accCandidate)
+                let accForm = acc.fromAcc(
+                    Instruction.AccMemoryResultOperand(result: result, offset: offset))
+                emit(
+                    accForm,
+                    resultRelink: { newResult in
+                        acc.fromAcc(Instruction.AccMemoryResultOperand(result: newResult, offset: offset))
+                    },
+                    result: result,
+                    // A load whose address came from `ireg` and whose result is
+                    // popped by the very next instruction becomes the chaining
+                    // form, which touches no frame slot at all.
+                    accProducer: (
+                        type,
+                        { acc.inAcc(Instruction.AccMemoryOffsetOperand(offset: offset)) },
+                        { accForm }
+                    )
                 )
+                return
             }
+            let plainForm = narrowInstruction(
+                Instruction.LoadOperandNarrow(pointer: pointer, result: result, offset: offset))
+            emit(
+                plainForm,
+                resultRelink: { newResult in
+                    narrowInstruction(
+                        Instruction.LoadOperandNarrow(pointer: pointer, result: newResult, offset: offset))
+                },
+                result: result,
+                accProducer: acc.map { acc in
+                    (
+                        type,
+                        { acc.toAcc(Instruction.AccMemoryPointerOperand(pointer: pointer, offset: offset)) },
+                        { plainForm }
+                    )
+                }
+            )
             return
         }
         try popPushEmit(.address(isMemory64: isMemory64), type) { value, result in
@@ -3942,15 +4347,44 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ type: ValueType,
         _ naturalAlignment: Int,
         _ instruction: (Instruction.StoreOperand) -> Instruction,
-        narrow narrowInstruction: ((Instruction.StoreOperandNarrow) -> Instruction)? = nil
+        narrow narrowInstruction: ((Instruction.StoreOperandNarrow) -> Instruction)? = nil,
+        acc accForms: AccStoreForms? = nil
     ) throws(WasmKitError) {
         let isMemory64 = try module.isMemory64(memoryIndex: 0)
         try validator.validateMemArg(memarg, naturalAlignment: naturalAlignment)
+        // See `visitLoad`: the narrow encoding, and with it the accumulator
+        // forms, applies to a 32-bit memory whose static offset fits in `UInt32`.
+        let narrowOffset: UInt32? =
+            emitsNarrowMemoryAccess && !isMemory64 && narrowInstruction != nil
+            ? UInt32(exactly: memarg.offset) : nil
+        let acc = (usesAccumulator && narrowOffset != nil) ? accForms : nil
+        // Captured before `popVRegOperand`, which resets the last emission.
+        let accCandidate = acc != nil ? iseqBuilder.accProducer : nil
         let value = try popVRegOperand(type)
         let pointer = try popVRegOperand(.address(isMemory64: isMemory64))
         if let value = value, let pointer = pointer {
-            // See `visitLoad`.
-            if emitsNarrowMemoryAccess, !isMemory64, let narrowInstruction, let offset = UInt32(exactly: memarg.offset) {
+            if let narrowInstruction, let offset = narrowOffset {
+                if let acc, let accCandidate, iseqBuilder.canRewind(to: accCandidate) {
+                    // The stored value was produced by the instruction right
+                    // before this one -- the commonest shape in the corpus,
+                    // since a store's value is pushed last.
+                    if accCandidate.result == value, value != pointer, accCandidate.type == type {
+                        rewindProducerIntoAccumulator(accCandidate)
+                        emit(
+                            acc.fromAcc(
+                                Instruction.AccMemoryPointerOperand(pointer: pointer, offset: offset)))
+                        return
+                    }
+                    // ... or the guest address was, which happens when the value
+                    // itself is a local or a constant and needs no instruction.
+                    if accCandidate.result == pointer, pointer != value, accCandidate.type == .i32 {
+                        rewindProducerIntoAccumulator(accCandidate)
+                        emit(
+                            acc.addrFromAcc(
+                                Instruction.AccMemoryValueOperand(value: value, offset: offset)))
+                        return
+                    }
+                }
                 emit(
                     narrowInstruction(
                         Instruction.StoreOperandNarrow(pointer: pointer, value: value, offset: offset)
@@ -4042,7 +4476,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .i64AtomicLoad32U: instruction = Instruction.i64AtomicLoad32U
 
         }
-        try visitLoad(memarg, load.type, load.naturalAlignment, instruction, narrow: narrowInstruction)
+        try visitLoad(
+            memarg, load.type, load.naturalAlignment, instruction, narrow: narrowInstruction,
+            acc: Self.accLoadForms(load))
     }
 
     mutating func visitStore(_ store: WasmParser.Instruction.Store, memarg: MemArg) throws(WasmKitError) {
@@ -4106,7 +4542,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .i64AtomicStore16: instruction = Instruction.i64AtomicStore16
         case .i64AtomicStore32: instruction = Instruction.i64AtomicStore32
         }
-        try visitStore(memarg, store.type, store.naturalAlignment, instruction, narrow: narrowInstruction)
+        try visitStore(
+            memarg, store.type, store.naturalAlignment, instruction, narrow: narrowInstruction,
+            acc: Self.accStoreForms(store))
     }
 
     mutating func visitV128Const(value: V128) throws(WasmKitError) {
@@ -4603,6 +5041,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                             Instruction.AccUnaryOperand(result: LVReg(newResult), operand: operand))
                     },
                     result: result,
+                    // Still a fused-branch candidate, for the same reason it is
+                    // still a superinstruction candidate: a fused branch removes
+                    // the round trip *and* a dispatch, so it must keep winning.
+                    // Taking it undoes this fold via the prefix.
+                    fusable: makeCondition.map { (($0(accResult, operand)), result, producerPosition) },
+                    fusablePrefix: (position: producerPosition, make: reemitProducerPlain),
                     // Still a superinstruction candidate. A superinstruction
                     // removes the same round trip *and* a dispatch, so it must
                     // keep winning over the accumulator; taking it means undoing
@@ -4619,6 +5063,46 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                         { forms.inAcc(Instruction.AccOperand(operand: operand)) },
                         { accForm }
                     )
+                )
+                return
+            }
+        }
+
+        // Issue 012 stage 1b: the very first instruction of a `loop` body may
+        // read the loop's last block parameter straight out of `ireg`, where
+        // the entry edge's `slotToAcc` and every back edge leave it. Its result
+        // stays in `ireg` as well as going to its slot, so the loop-carried
+        // dependency becomes register-to-register and the parameter's frame
+        // slot stops being written at all.
+        if usesAccumulator, let forms = Self.accBinaryForms(type, op),
+            let loopParameter = accLoopParameterToTake(type)
+        {
+            var operand: VReg?
+            if loopParameter == lhs, loopParameter != rhs {
+                operand = rhs
+            } else if loopParameter == rhs, loopParameter != lhs, op.isCommutative {
+                operand = lhs
+            }
+            if let operand {
+                let position = iseqBuilder.insertingPC
+                controlStack.markAccParameterTaken(
+                    revert: (
+                        position: position, result: result,
+                        makePlain: { plainResult in
+                            instruction(
+                                Instruction.BinaryOperand(
+                                    result: LVReg(plainResult), lhs: lhs, rhs: rhs))
+                        }
+                    ))
+                emit(
+                    forms.fromAccToAcc(
+                        Instruction.AccUnaryOperand(result: LVReg(result), operand: operand)),
+                    resultRelink: { newResult in
+                        forms.fromAccToAcc(
+                            Instruction.AccUnaryOperand(result: LVReg(newResult), operand: operand))
+                    },
+                    result: result,
+                    accHolds: result
                 )
                 return
             }
@@ -4731,8 +5215,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // follows: the `i32.eqz` below is still emitted and still materializes
         // the boolean.
         let fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)
+        // The chained condition inherits the candidate's `prefix` as well: if
+        // the candidate read its own left operand out of the accumulator, the
+        // rewind that folds this pair into a branch removes that producer too,
+        // and it has to come back in its slot-writing form. See
+        // ``FusableEmission/prefix``.
+        var fusablePrefix: (position: MetaProgramCounter, make: () -> Instruction)? = nil
         if let candidate, candidate.result == value, iseqBuilder.canRewind(to: candidate) {
             fusable = (.negated(candidate.condition), result, candidate.position)
+            fusablePrefix = candidate.prefix.map { (position: candidate.position, make: $0) }
         } else {
             fusable = (.i32Eqz(input: value), result, nil)
         }
@@ -4742,7 +5233,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 .i32Eqz(Instruction.UnaryOperand(result: LVReg(newResult), input: LVReg(value)))
             },
             result: result,
-            fusable: fusable
+            fusable: fusable,
+            fusablePrefix: fusablePrefix
         )
     }
     mutating func visitCmp(_ cmp: WasmParser.Instruction.Cmp) throws(WasmKitError) {
@@ -4902,8 +5394,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // (`i64.and; i64.eqz; br_if` -> `brIfNotI64And`); everything else a
         // `FusableCondition` can describe produces an `i32`.
         let fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)
+        // The chained condition inherits the candidate's `prefix` as well: if
+        // the candidate read its own left operand out of the accumulator, the
+        // rewind that folds this pair into a branch removes that producer too,
+        // and it has to come back in its slot-writing form. See
+        // ``FusableEmission/prefix``.
+        var fusablePrefix: (position: MetaProgramCounter, make: () -> Instruction)? = nil
         if let candidate, candidate.result == value, iseqBuilder.canRewind(to: candidate) {
             fusable = (.negated(candidate.condition), result, candidate.position)
+            fusablePrefix = candidate.prefix.map { (position: candidate.position, make: $0) }
         } else {
             fusable = (.i64Eqz(input: value), result, nil)
         }
@@ -4913,7 +5412,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 .i64Eqz(Instruction.UnaryOperand(result: LVReg(newResult), input: LVReg(value)))
             },
             result: result,
-            fusable: fusable
+            fusable: fusable,
+            fusablePrefix: fusablePrefix
         )
     }
     mutating func visitUnary(_ unary: WasmParser.Instruction.Unary) throws(WasmKitError) {

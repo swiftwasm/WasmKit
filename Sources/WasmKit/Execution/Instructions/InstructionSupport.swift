@@ -550,8 +550,33 @@ extension Instruction {
             func accInAcc(_ name: String, _ op: Instruction.AccOperand) {
                 target.write("acc = \(name) acc, \(reg(op.operand))")
             }
+            /// `result = acc = <name> acc, y`: the chaining form that also
+            /// writes a frame slot (the loop-carried accumulator).
+            func accFromAccToAcc(_ name: String, _ op: Instruction.AccUnaryOperand) {
+                target.write("\(reg(op.result)) = acc = \(name) acc, \(reg(op.operand))")
+            }
             func brIfAccCmp(_ name: String, _ op: Instruction.BrIfAccCmpOperand) {
                 target.write("br_if.\(name) acc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            }
+            /// `acc = <name> reg, offset`: a load whose result stays in the accumulator.
+            func loadToAcc(_ name: String, _ op: Instruction.AccMemoryPointerOperand) {
+                target.write("acc = \(name) \(reg(op.pointer)), \(offset(UInt64(op.offset)))")
+            }
+            /// `result = <name> acc, offset`: a load whose guest address is the accumulator.
+            func loadFromAcc(_ name: String, _ op: Instruction.AccMemoryResultOperand) {
+                target.write("\(reg(op.result)) = \(name) acc, \(offset(UInt64(op.offset)))")
+            }
+            /// `acc = <name> acc, offset`: a pointer-chase link.
+            func loadInAcc(_ name: String, _ op: Instruction.AccMemoryOffsetOperand) {
+                target.write("acc = \(name) acc, \(offset(UInt64(op.offset)))")
+            }
+            /// `<name> reg + offset, acc`: a store whose value is the accumulator.
+            func storeFromAcc(_ name: String, _ op: Instruction.AccMemoryPointerOperand) {
+                target.write("\(name) \(reg(op.pointer)) + \(offset(UInt64(op.offset))), acc")
+            }
+            /// `<name> acc + offset, reg`: a store whose guest address is the accumulator.
+            func storeAddrFromAcc(_ name: String, _ op: Instruction.AccMemoryValueOperand) {
+                target.write("\(name) acc + \(offset(UInt64(op.offset))), \(reg(op.value))")
             }
             switch instruction {
             case .unreachable:
@@ -834,6 +859,90 @@ extension Instruction {
                 target.write("br_if_not acc, \(branchTarget(instructionOffset, Int(op.offset)))")
             case .globalGetToAcc(let op):
                 target.write("acc = global.get \(global(op.global))")
+            case .i32AddFromAccToAcc(let op): accFromAccToAcc("i32.add", op)
+            case .i32SubFromAccToAcc(let op): accFromAccToAcc("i32.sub", op)
+            case .i32MulFromAccToAcc(let op): accFromAccToAcc("i32.mul", op)
+            case .i32AndFromAccToAcc(let op): accFromAccToAcc("i32.and", op)
+            case .i32OrFromAccToAcc(let op): accFromAccToAcc("i32.or", op)
+            case .i32XorFromAccToAcc(let op): accFromAccToAcc("i32.xor", op)
+            case .i32ShlFromAccToAcc(let op): accFromAccToAcc("i32.shl", op)
+            case .i32ShrSFromAccToAcc(let op): accFromAccToAcc("i32.shr_s", op)
+            case .i32ShrUFromAccToAcc(let op): accFromAccToAcc("i32.shr_u", op)
+            case .i32RotlFromAccToAcc(let op): accFromAccToAcc("i32.rotl", op)
+            case .i32RotrFromAccToAcc(let op): accFromAccToAcc("i32.rotr", op)
+            case .i64AddFromAccToAcc(let op): accFromAccToAcc("i64.add", op)
+            case .i64SubFromAccToAcc(let op): accFromAccToAcc("i64.sub", op)
+            case .i64MulFromAccToAcc(let op): accFromAccToAcc("i64.mul", op)
+            case .i64AndFromAccToAcc(let op): accFromAccToAcc("i64.and", op)
+            case .i64OrFromAccToAcc(let op): accFromAccToAcc("i64.or", op)
+            case .i64XorFromAccToAcc(let op): accFromAccToAcc("i64.xor", op)
+            case .i64ShlFromAccToAcc(let op): accFromAccToAcc("i64.shl", op)
+            case .i64ShrSFromAccToAcc(let op): accFromAccToAcc("i64.shr_s", op)
+            case .i64ShrUFromAccToAcc(let op): accFromAccToAcc("i64.shr_u", op)
+            case .i64RotlFromAccToAcc(let op): accFromAccToAcc("i64.rotl", op)
+            case .i64RotrFromAccToAcc(let op): accFromAccToAcc("i64.rotr", op)
+            case .slotToAcc(let op):
+                target.write("acc = copy \(reg(op.operand))")
+            case .i32LoadToAcc(let op): loadToAcc("i32.load", op)
+            case .i64LoadToAcc(let op): loadToAcc("i64.load", op)
+            case .f32LoadToAcc(let op): loadToAcc("f32.load", op)
+            case .f64LoadToAcc(let op): loadToAcc("f64.load", op)
+            case .i32Load8SToAcc(let op): loadToAcc("i32.load8_s", op)
+            case .i32Load8UToAcc(let op): loadToAcc("i32.load8_u", op)
+            case .i32Load16SToAcc(let op): loadToAcc("i32.load16_s", op)
+            case .i32Load16UToAcc(let op): loadToAcc("i32.load16_u", op)
+            case .i64Load8SToAcc(let op): loadToAcc("i64.load8_s", op)
+            case .i64Load8UToAcc(let op): loadToAcc("i64.load8_u", op)
+            case .i64Load16SToAcc(let op): loadToAcc("i64.load16_s", op)
+            case .i64Load16UToAcc(let op): loadToAcc("i64.load16_u", op)
+            case .i64Load32SToAcc(let op): loadToAcc("i64.load32_s", op)
+            case .i64Load32UToAcc(let op): loadToAcc("i64.load32_u", op)
+            case .i32LoadFromAcc(let op): loadFromAcc("i32.load", op)
+            case .i64LoadFromAcc(let op): loadFromAcc("i64.load", op)
+            case .f32LoadFromAcc(let op): loadFromAcc("f32.load", op)
+            case .f64LoadFromAcc(let op): loadFromAcc("f64.load", op)
+            case .i32Load8SFromAcc(let op): loadFromAcc("i32.load8_s", op)
+            case .i32Load8UFromAcc(let op): loadFromAcc("i32.load8_u", op)
+            case .i32Load16SFromAcc(let op): loadFromAcc("i32.load16_s", op)
+            case .i32Load16UFromAcc(let op): loadFromAcc("i32.load16_u", op)
+            case .i64Load8SFromAcc(let op): loadFromAcc("i64.load8_s", op)
+            case .i64Load8UFromAcc(let op): loadFromAcc("i64.load8_u", op)
+            case .i64Load16SFromAcc(let op): loadFromAcc("i64.load16_s", op)
+            case .i64Load16UFromAcc(let op): loadFromAcc("i64.load16_u", op)
+            case .i64Load32SFromAcc(let op): loadFromAcc("i64.load32_s", op)
+            case .i64Load32UFromAcc(let op): loadFromAcc("i64.load32_u", op)
+            case .i32LoadInAcc(let op): loadInAcc("i32.load", op)
+            case .i64LoadInAcc(let op): loadInAcc("i64.load", op)
+            case .f32LoadInAcc(let op): loadInAcc("f32.load", op)
+            case .f64LoadInAcc(let op): loadInAcc("f64.load", op)
+            case .i32Load8SInAcc(let op): loadInAcc("i32.load8_s", op)
+            case .i32Load8UInAcc(let op): loadInAcc("i32.load8_u", op)
+            case .i32Load16SInAcc(let op): loadInAcc("i32.load16_s", op)
+            case .i32Load16UInAcc(let op): loadInAcc("i32.load16_u", op)
+            case .i64Load8SInAcc(let op): loadInAcc("i64.load8_s", op)
+            case .i64Load8UInAcc(let op): loadInAcc("i64.load8_u", op)
+            case .i64Load16SInAcc(let op): loadInAcc("i64.load16_s", op)
+            case .i64Load16UInAcc(let op): loadInAcc("i64.load16_u", op)
+            case .i64Load32SInAcc(let op): loadInAcc("i64.load32_s", op)
+            case .i64Load32UInAcc(let op): loadInAcc("i64.load32_u", op)
+            case .i32StoreFromAcc(let op): storeFromAcc("i32.store", op)
+            case .i64StoreFromAcc(let op): storeFromAcc("i64.store", op)
+            case .f32StoreFromAcc(let op): storeFromAcc("f32.store", op)
+            case .f64StoreFromAcc(let op): storeFromAcc("f64.store", op)
+            case .i32Store8FromAcc(let op): storeFromAcc("i32.store8", op)
+            case .i32Store16FromAcc(let op): storeFromAcc("i32.store16", op)
+            case .i64Store8FromAcc(let op): storeFromAcc("i64.store8", op)
+            case .i64Store16FromAcc(let op): storeFromAcc("i64.store16", op)
+            case .i64Store32FromAcc(let op): storeFromAcc("i64.store32", op)
+            case .i32StoreAddrFromAcc(let op): storeAddrFromAcc("i32.store", op)
+            case .i64StoreAddrFromAcc(let op): storeAddrFromAcc("i64.store", op)
+            case .f32StoreAddrFromAcc(let op): storeAddrFromAcc("f32.store", op)
+            case .f64StoreAddrFromAcc(let op): storeAddrFromAcc("f64.store", op)
+            case .i32Store8AddrFromAcc(let op): storeAddrFromAcc("i32.store8", op)
+            case .i32Store16AddrFromAcc(let op): storeAddrFromAcc("i32.store16", op)
+            case .i64Store8AddrFromAcc(let op): storeAddrFromAcc("i64.store8", op)
+            case .i64Store16AddrFromAcc(let op): storeAddrFromAcc("i64.store16", op)
+            case .i64Store32AddrFromAcc(let op): storeAddrFromAcc("i64.store32", op)
             case ._return:
                 target.write("return")
             default:

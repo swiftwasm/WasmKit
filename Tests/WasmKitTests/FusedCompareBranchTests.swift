@@ -96,6 +96,10 @@ struct FusedCompareBranchTests {
         configuration.foldsIntegerOperationPairs = true
         // Likewise for the accumulator forms (issue 012).
         configuration.usesAccumulator = true
+        // The accumulator forms of the loads and stores exist only for the
+        // two-code-slot encoding (issue 015), which is likewise emitted under
+        // direct threading only.
+        configuration.emitsNarrowMemoryAccess = true
         let store = Store(engine: Engine(configuration: configuration))
         let instance = try module.instantiate(store: store)
         var out = ""

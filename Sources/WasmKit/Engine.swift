@@ -180,6 +180,20 @@ public struct EngineConfiguration: Sendable {
     @_spi(OnlyForCLI)
     public var usesAccumulator: Bool? = nil
 
+    /// Overrides whether the translator emits the two-code-slot ("narrow")
+    /// encoding of a load/store on a 32-bit memory. `nil` (the default) leaves
+    /// the decision to the threading model.
+    ///
+    /// Same escape hatch as ``usesAccumulator``, and needed for the same
+    /// reason: the narrow encoding is emitted under direct threading only (see
+    /// `InstructionTranslator.emitsNarrowMemoryAccess`), the accumulator forms
+    /// of the loads and stores exist *only* for that encoding, and the
+    /// disassembler can only decode a token-threaded sequence -- so
+    /// `wasmkit-cli explore` and the translator tests turn it on to see the
+    /// code the default engine actually runs.
+    @_spi(OnlyForCLI)
+    public var emitsNarrowMemoryAccess: Bool? = nil
+
     /// Initializes a new instance of `EngineConfiguration`.
     ///
     /// - Parameter threadingModel: The threading model to use for the virtual

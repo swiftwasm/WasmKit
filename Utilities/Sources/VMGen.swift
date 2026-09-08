@@ -178,7 +178,18 @@ enum VMGen {
             inlineImpls[op.inAccName] = """
                 ireg.pointee = \(store("\(load).\(method)(sp.pointee[\(op.type): immediate.operand])"))
                 """
+            // Stage 1b: the result goes to the slot *and* stays in the
+            // accumulator, so a loop-carried chain never reads memory.
+            inlineImpls[op.fromAccToAccName] = """
+                let result = \(load).\(method)(sp.pointee[\(op.type): immediate.operand])
+                        sp.pointee[\(op.type): immediate.result] = result
+                        ireg.pointee = \(store("result"))
+                """
         }
+
+        inlineImpls["slotToAcc"] = """
+            ireg.pointee = sp.pointee[immediate.operand].storage
+            """
 
         inlineImpls["globalGetToAcc"] = """
             ireg.pointee = immediate.global.withValue { $0.rawStorage.lo }
@@ -209,6 +220,27 @@ enum VMGen {
         for op in memoryStoreOps {
             inlineImpls[op.narrowInstruction.name] = """
             if let trap = memoryStoreNarrow(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { \(op.castFromValue) }) { %TRAP% }
+            """
+        }
+
+        // Issue 012 stage 3: the accumulator forms of the narrow loads and stores.
+        for op in memoryLoadOps {
+            inlineImpls[op.toAccInstruction.name] = """
+            if let trap = memoryLoadToAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, ireg: &ireg.pointee, loadOperand: immediate, loadAs: \(op.loadAs).self, castToValue: { \(op.castToValue) }) { %TRAP% }
+            """
+            inlineImpls[op.fromAccInstruction.name] = """
+            if let trap = memoryLoadFromAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, ireg: ireg.pointee, loadOperand: immediate, loadAs: \(op.loadAs).self, castToValue: { \(op.castToValue) }) { %TRAP% }
+            """
+            inlineImpls[op.inAccInstruction.name] = """
+            if let trap = memoryLoadInAcc(md: md.pointee, ms: ms.pointee, ireg: &ireg.pointee, loadOperand: immediate, loadAs: \(op.loadAs).self, castToValue: { \(op.castToValue) }) { %TRAP% }
+            """
+        }
+        for op in memoryStoreOps {
+            inlineImpls[op.fromAccInstruction.name] = """
+            if let trap = memoryStoreFromAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, ireg: ireg.pointee, storeOperand: immediate, castFromValue: { \(op.castFromValue) }) { %TRAP% }
+            """
+            inlineImpls[op.addrFromAccInstruction.name] = """
+            if let trap = memoryStoreAddrFromAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, ireg: ireg.pointee, storeOperand: immediate, castFromValue: { \(op.castFromValue) }) { %TRAP% }
             """
         }
 

@@ -169,6 +169,111 @@ extension Execution {
         return nil
     }
 
+    // MARK: - Accumulator forms (issue 012 stage 3)
+    //
+    // Each of these is `memoryLoadNarrow`/`memoryStoreNarrow` with one operand
+    // taken from, or handed to, the integer accumulator `ireg` instead of a
+    // frame slot. Bounds checking and widening are identical; only the operand
+    // that travels in a register moves.
+    //
+    // Where the *address* comes from `ireg` the guest address is
+    // `ireg &+ offset`, a plain two-register `add` that is ready in the first
+    // cycle of the handler -- the addressing rule in `AGENTS.md`. `ireg` holds
+    // the slot representation of the value that produced it, and the translator
+    // only folds an `i32` producer into an address position, so it is a
+    // zero-extended 32-bit guest index exactly as `sp[pointer]` would have been.
+    // Were that invariant ever broken the access would still be memory-safe, by
+    // the same argument as ``memoryLoadNarrow(sp:md:ms:loadOperand:loadAs:castToValue:)``:
+    // the bounds check is on the address actually used.
+
+    /// `ireg = [type].load[bitWidth](sp[pointer] + offset)`.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryLoadToAcc<T: FixedWidthInteger>(
+        sp: Sp, md: Md, ms: Ms, ireg: inout UInt64, loadOperand: Instruction.AccMemoryPointerOperand,
+        loadAs _: T.Type = T.self, castToValue: (T) -> UntypedValue
+    ) -> MemoryAccessTrap? {
+        let length = UInt64(T.bitWidth) / 8
+        let address = sp[loadOperand.pointer].asAddressOffset() &+ UInt64(loadOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let loaded = md.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Execution.checkedByteOffset(address), as: T.self)
+        ireg = castToValue(loaded).storage
+        return nil
+    }
+
+    /// `sp[result] = [type].load[bitWidth](ireg + offset)`.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryLoadFromAcc<T: FixedWidthInteger>(
+        sp: Sp, md: Md, ms: Ms, ireg: UInt64, loadOperand: Instruction.AccMemoryResultOperand,
+        loadAs _: T.Type = T.self, castToValue: (T) -> UntypedValue
+    ) -> MemoryAccessTrap? {
+        let length = UInt64(T.bitWidth) / 8
+        let address = ireg &+ UInt64(loadOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let loaded = md.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Execution.checkedByteOffset(address), as: T.self)
+        sp[loadOperand.result] = castToValue(loaded)
+        return nil
+    }
+
+    /// `ireg = [type].load[bitWidth](ireg + offset)`: the pointer-chase link.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryLoadInAcc<T: FixedWidthInteger>(
+        md: Md, ms: Ms, ireg: inout UInt64, loadOperand: Instruction.AccMemoryOffsetOperand,
+        loadAs _: T.Type = T.self, castToValue: (T) -> UntypedValue
+    ) -> MemoryAccessTrap? {
+        let length = UInt64(T.bitWidth) / 8
+        let address = ireg &+ UInt64(loadOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let loaded = md.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Execution.checkedByteOffset(address), as: T.self)
+        ireg = castToValue(loaded).storage
+        return nil
+    }
+
+    /// `[type].store[bitWidth](sp[pointer] + offset) = ireg`.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryStoreFromAcc<T: FixedWidthInteger>(
+        sp: Sp, md: Md, ms: Ms, ireg: UInt64, storeOperand: Instruction.AccMemoryPointerOperand,
+        castFromValue: (UntypedValue) -> T
+    ) -> MemoryAccessTrap? {
+        let length = UInt64(T.bitWidth) / 8
+        let address = sp[storeOperand.pointer].asAddressOffset() &+ UInt64(storeOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let toStore = castFromValue(UntypedValue(storage: ireg))
+        md.unsafelyUnwrapped.advanced(by: Execution.checkedByteOffset(address))
+            .bindMemory(to: T.self, capacity: 1).pointee = toStore.littleEndian
+        return nil
+    }
+
+    /// `[type].store[bitWidth](ireg + offset) = sp[value]`.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryStoreAddrFromAcc<T: FixedWidthInteger>(
+        sp: Sp, md: Md, ms: Ms, ireg: UInt64, storeOperand: Instruction.AccMemoryValueOperand,
+        castFromValue: (UntypedValue) -> T
+    ) -> MemoryAccessTrap? {
+        let value = sp[storeOperand.value]
+        let length = UInt64(T.bitWidth) / 8
+        let address = ireg &+ UInt64(storeOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let toStore = castFromValue(value)
+        md.unsafelyUnwrapped.advanced(by: Execution.checkedByteOffset(address))
+            .bindMemory(to: T.self, capacity: 1).pointee = toStore.littleEndian
+        return nil
+    }
+
     /// `[type].store[bitWidth]`
     ///
     /// Returns `nil` on success, or the trap to raise when the access is out of bounds.

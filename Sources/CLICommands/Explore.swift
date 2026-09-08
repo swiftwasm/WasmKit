@@ -32,6 +32,9 @@ package struct Explore: ParsableCommand {
         // what the default engine compiles a module to, so ask for them anyway.
         configuration.foldsIntegerOperationPairs = true
         configuration.usesAccumulator = true
+        // The accumulator forms of the loads and stores exist only for the
+        // two-code-slot encoding, which is likewise direct-threading-only.
+        configuration.emitsNarrowMemoryAccess = true
         let engine = Engine(configuration: configuration)
         let store = Store(engine: engine)
 

@@ -125,11 +125,17 @@ struct LocalTeeRelinkingTests {
             )
             """
         let text = try Self.dump(wat)
-        // Two copies remain in the whole function: the loop-parameter
-        // materialization on entry and the one inside the body. The `local.tee`
-        // copy and the result copy of the old lowering are gone.
-        #expect(Self.copyCount(text) == 3, "unexpected copy count: \(text)")
-        #expect(text.contains("i32.sub reg:"), "sub disappeared: \(text)")
+        // Three `copy` lines remain in the whole function: the loop-parameter
+        // materialization on entry, the `slotToAcc` that seeds the loop-carried
+        // accumulator (issue 012 stage 1b, printed as `acc = copy`), and the
+        // one inside the body. The `local.tee` copy and the result copy of the
+        // old lowering are gone.
+        #expect(Self.copyCount(text) == 4, "unexpected copy count: \(text)")
+        // The subtraction reads its left operand out of the accumulator and
+        // leaves the result there as well as in the local's slot, so the
+        // loop-carried dependency never goes through memory.
+        #expect(text.contains("acc = copy reg:"), "no accumulator seed: \(text)")
+        #expect(text.contains("= acc = i32.sub acc,"), "sub disappeared: \(text)")
 
         try Self.withInstances(wat) { instance in
             let run = try #require(instance.exports[function: "run"])

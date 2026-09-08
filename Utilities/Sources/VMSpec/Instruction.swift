@@ -599,6 +599,59 @@ extension VMGen {
             inst.handlerIdentity = "loadNarrow(\(identitySuffix))"
             return inst
         }
+        private func accDocumentation(_ shape: String) -> String {
+            """
+            `\(shape)`, on a 32-bit memory with a 32-bit offset
+
+            An accumulator form of `\(type).\(VMGen.snakeCase(pascalCase: op))`
+            (issue 012 stage 3): `ireg` is the integer accumulator, a value
+            handed straight from the handler that produces it to the handler
+            that consumes it instead of through a frame slot. Bounds checking,
+            widening and trap behaviour are exactly those of the plain
+            instruction; only the operand that travels in `ireg` moves.
+
+            Only the two-code-slot ("narrow") encoding of issue 015 has these
+            forms. Both the accumulator and the narrow encoding are emitted
+            under direct threading only, so a 32-bit memory always takes this
+            path and a 64-bit memory keeps the slot forms.
+            """
+        }
+
+        /// `ireg = load(sp[pointer] + offset)`: the load at the *head* of a
+        /// chain, whose result never reaches a frame slot.
+        var toAccInstruction: Instruction {
+            var inst = Instruction(
+                name: "\(type)\(op)ToAcc", documentation: accDocumentation("ireg = load(sp[pointer] + offset)"),
+                mayThrow: false, useCurrentMemory: .read, immediateLayout: .accMemoryPointer
+            ).usingIreg(.write)
+            inst.mayDispatchToTrap = true
+            inst.handlerIdentity = "loadToAcc(\(identitySuffix))"
+            return inst
+        }
+
+        /// `sp[result] = load(ireg + offset)`: the load at the *tail* of an
+        /// address chain, which loads no pointer slot.
+        var fromAccInstruction: Instruction {
+            var inst = Instruction(
+                name: "\(type)\(op)FromAcc", documentation: accDocumentation("sp[result] = load(ireg + offset)"),
+                mayThrow: false, useCurrentMemory: .read, immediateLayout: .accMemoryResult
+            ).usingIreg(.read)
+            inst.mayDispatchToTrap = true
+            inst.handlerIdentity = "loadFromAcc(\(identitySuffix))"
+            return inst
+        }
+
+        /// `ireg = load(ireg + offset)`: a pointer-chase link, which touches no
+        /// frame slot at all.
+        var inAccInstruction: Instruction {
+            var inst = Instruction(
+                name: "\(type)\(op)InAcc", documentation: accDocumentation("ireg = load(ireg + offset)"),
+                mayThrow: false, useCurrentMemory: .read, immediateLayout: .accMemoryOffset
+            ).usingIreg(.write)
+            inst.mayDispatchToTrap = true
+            inst.handlerIdentity = "loadInAcc(\(identitySuffix))"
+            return inst
+        }
     }
 
     static let memoryLoadOps: [LoadOpInfo] = [
@@ -656,6 +709,38 @@ extension VMGen {
             inst.handlerIdentity = "storeNarrow(\(storeWidth))"
             return inst
         }
+        private func accDocumentation(_ shape: String) -> String {
+            """
+            `\(shape)`, on a 32-bit memory with a 32-bit offset
+
+            An accumulator form of `\(type).\(VMGen.snakeCase(pascalCase: op))`
+            (issue 012 stage 3). See the load forms for the shared rationale.
+            """
+        }
+
+        /// `store(sp[pointer] + offset) = ireg`: the *value* arrives in the
+        /// accumulator, so the handler loads no value slot.
+        var fromAccInstruction: Instruction {
+            var inst = Instruction(
+                name: "\(type)\(op)FromAcc", documentation: accDocumentation("store(sp[pointer] + offset) = ireg"),
+                mayThrow: false, useCurrentMemory: .read, immediateLayout: .accMemoryPointer
+            ).usingIreg(.read)
+            inst.mayDispatchToTrap = true
+            inst.handlerIdentity = "storeFromAcc(\(storeWidth))"
+            return inst
+        }
+
+        /// `store(ireg + offset) = sp[value]`: the *address* arrives in the
+        /// accumulator, so the handler loads no pointer slot.
+        var addrFromAccInstruction: Instruction {
+            var inst = Instruction(
+                name: "\(type)\(op)AddrFromAcc", documentation: accDocumentation("store(ireg + offset) = sp[value]"),
+                mayThrow: false, useCurrentMemory: .read, immediateLayout: .accMemoryValue
+            ).usingIreg(.read)
+            inst.mayDispatchToTrap = true
+            inst.handlerIdentity = "storeAddrFromAcc(\(storeWidth))"
+            return inst
+        }
     }
     static let memoryStoreOps: [StoreOpInfo] = [
         ("i32", "Store", "$0.i32", false),
@@ -675,6 +760,14 @@ extension VMGen {
     /// The two-code-slot forms of the loads and stores, for a 32-bit memory with a
     /// `UInt32` offset. The translator picks between these and the wide forms.
     static let memoryLoadStoreNarrowInsts: [Instruction] = memoryLoadOps.map(\.narrowInstruction) + memoryStoreOps.map(\.narrowInstruction)
+    /// The accumulator forms of the narrow loads and stores (issue 012 stage 3),
+    /// grouped so that each family is a contiguous run of opcode IDs.
+    static let memoryAccInsts: [Instruction] =
+        memoryLoadOps.map(\.toAccInstruction)
+        + memoryLoadOps.map(\.fromAccInstruction)
+        + memoryLoadOps.map(\.inAccInstruction)
+        + memoryStoreOps.map(\.fromAccInstruction)
+        + memoryStoreOps.map(\.addrFromAccInstruction)
     static let memoryAtomicInsts: [Instruction] = memoryAtomicLoadOps.map(\.atomicInstruction) + memoryAtomicStoreOps.map(\.atomicInstruction)
 
     // MARK: - Atomic RMW Operations
@@ -1338,6 +1431,24 @@ extension VMGen {
                 immediateLayout: .acc
             ).usingIreg(.write)
         }
+        /// `sp[result] = ireg = ireg <op> sp[operand]`: the chain link that
+        /// *also* writes a frame slot (issue 012 stage 1b).
+        ///
+        /// This is the one place WasmKit needs wasmi's "result to both the
+        /// accumulator and a slot" form. A loop whose last block parameter is
+        /// carried round the back edge in `ireg` still has to leave the value
+        /// in its slot whenever anything else reads it -- a `local.tee`, the
+        /// loop's own result on the fall-through path -- and the store is free
+        /// next to the round trip it removes: the loop-carried dependency
+        /// becomes register-to-register.
+        var fromAccToAccName: String { "\(type)\(op)FromAccToAcc" }
+        var fromAccToAcc: Instruction {
+            Instruction(
+                name: fromAccToAccName,
+                documentation: documentation("result = ireg = ireg \(VMGen.snakeCase(pascalCase: op)) y"),
+                immediateLayout: .accUnary
+            ).usingIreg(.write)
+        }
     }
 
     /// The 11 non-trapping integer binary operations, for both widths.
@@ -1671,6 +1782,30 @@ extension VMGen {
                     """,
                 immediateLayout: .globalOperand
             ).usingIreg(.write),
+        ]
+        // The accumulator forms of the memory loads and stores, issue 012 stage 3.
+        //
+        // NOTE: Appended last, for the same reason the stage 1 forms are: every
+        // pre-existing opcode ID keeps its value, so the existing
+        // direct-threaded handlers do not move in the linked binary and
+        // before/after handler-assembly diffs stay meaningful.
+        instructions += memoryAccInsts
+        // The loop-carried accumulator, issue 012 stage 1b. Appended last, as
+        // every family before it was, so no pre-existing opcode ID moves.
+        instructions += intAccBinOps.map(\.fromAccToAcc)
+        instructions += [
+            Instruction(
+                name: "slotToAcc",
+                documentation: """
+                    Fill the integer accumulator from a frame slot
+
+                    The seed of a loop-carried accumulator (issue 012 stage 1b): the
+                    entry edge of a `loop` whose last block parameter travels in `ireg`
+                    puts the value there, and a back edge that could not leave it there
+                    refills it. Copies the raw 64-bit slot, so it is type-agnostic.
+                    """,
+                immediateLayout: .acc
+            ).usingIreg(.write)
         ]
         return instructions
     }

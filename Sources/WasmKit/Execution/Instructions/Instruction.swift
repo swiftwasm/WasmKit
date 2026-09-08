@@ -1921,6 +1921,867 @@ enum Instruction: Equatable {
     /// slot, so it is one code slot instead of two and the instruction that
     /// pops the value loads nothing.
     case globalGetToAcc(Instruction.GlobalOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32LoadToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64LoadToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f32.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case f32LoadToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f64.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case f64LoadToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load8_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load8SToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load8_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load8UToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load16_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load16SToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load16_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load16UToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load8_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load8SToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load8_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load8UToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load16_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load16SToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load16_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load16UToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load32_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load32SToAcc(Instruction.AccMemoryPointerOperand)
+    /// `ireg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load32_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load32UToAcc(Instruction.AccMemoryPointerOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32LoadFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64LoadFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f32.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case f32LoadFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f64.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case f64LoadFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load8_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load8SFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load8_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load8UFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load16_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load16SFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load16_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load16UFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load8_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load8SFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load8_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load8UFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load16_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load16SFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load16_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load16UFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load32_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load32SFromAcc(Instruction.AccMemoryResultOperand)
+    /// `sp[result] = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load32_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load32UFromAcc(Instruction.AccMemoryResultOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32LoadInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64LoadInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f32.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case f32LoadInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f64.load`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case f64LoadInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load8_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load8SInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load8_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load8UInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load16_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load16SInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.load16_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i32Load16UInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load8_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load8SInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load8_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load8UInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load16_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load16SInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load16_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load16UInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load32_s`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load32SInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `ireg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.load32_u`
+    /// (issue 012 stage 3): `ireg` is the integer accumulator, a value
+    /// handed straight from the handler that produces it to the handler
+    /// that consumes it instead of through a frame slot. Bounds checking,
+    /// widening and trap behaviour are exactly those of the plain
+    /// instruction; only the operand that travels in `ireg` moves.
+    ///
+    /// Only the two-code-slot ("narrow") encoding of issue 015 has these
+    /// forms. Both the accumulator and the narrow encoding are emitted
+    /// under direct threading only, so a 32-bit memory always takes this
+    /// path and a 64-bit memory keeps the slot forms.
+    case i64Load32UInAcc(Instruction.AccMemoryOffsetOperand)
+    /// `store(sp[pointer] + offset) = ireg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.store`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i32StoreFromAcc(Instruction.AccMemoryPointerOperand)
+    /// `store(sp[pointer] + offset) = ireg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.store`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i64StoreFromAcc(Instruction.AccMemoryPointerOperand)
+    /// `store(sp[pointer] + offset) = ireg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f32.store`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case f32StoreFromAcc(Instruction.AccMemoryPointerOperand)
+    /// `store(sp[pointer] + offset) = ireg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f64.store`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case f64StoreFromAcc(Instruction.AccMemoryPointerOperand)
+    /// `store(sp[pointer] + offset) = ireg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.store8`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i32Store8FromAcc(Instruction.AccMemoryPointerOperand)
+    /// `store(sp[pointer] + offset) = ireg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.store16`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i32Store16FromAcc(Instruction.AccMemoryPointerOperand)
+    /// `store(sp[pointer] + offset) = ireg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.store8`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i64Store8FromAcc(Instruction.AccMemoryPointerOperand)
+    /// `store(sp[pointer] + offset) = ireg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.store16`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i64Store16FromAcc(Instruction.AccMemoryPointerOperand)
+    /// `store(sp[pointer] + offset) = ireg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.store32`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i64Store32FromAcc(Instruction.AccMemoryPointerOperand)
+    /// `store(ireg + offset) = sp[value]`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.store`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i32StoreAddrFromAcc(Instruction.AccMemoryValueOperand)
+    /// `store(ireg + offset) = sp[value]`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.store`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i64StoreAddrFromAcc(Instruction.AccMemoryValueOperand)
+    /// `store(ireg + offset) = sp[value]`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f32.store`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case f32StoreAddrFromAcc(Instruction.AccMemoryValueOperand)
+    /// `store(ireg + offset) = sp[value]`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f64.store`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case f64StoreAddrFromAcc(Instruction.AccMemoryValueOperand)
+    /// `store(ireg + offset) = sp[value]`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.store8`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i32Store8AddrFromAcc(Instruction.AccMemoryValueOperand)
+    /// `store(ireg + offset) = sp[value]`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i32.store16`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i32Store16AddrFromAcc(Instruction.AccMemoryValueOperand)
+    /// `store(ireg + offset) = sp[value]`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.store8`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i64Store8AddrFromAcc(Instruction.AccMemoryValueOperand)
+    /// `store(ireg + offset) = sp[value]`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.store16`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i64Store16AddrFromAcc(Instruction.AccMemoryValueOperand)
+    /// `store(ireg + offset) = sp[value]`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `i64.store32`
+    /// (issue 012 stage 3). See the load forms for the shared rationale.
+    case i64Store32AddrFromAcc(Instruction.AccMemoryValueOperand)
+    /// `result = ireg = ireg add y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.add`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32AddFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg sub y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.sub`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32SubFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg mul y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.mul`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32MulFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg and y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.and`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32AndFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg or y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.or`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32OrFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg xor y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.xor`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32XorFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg shl y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.shl`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32ShlFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg shr_s y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.shr_s`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32ShrSFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg shr_u y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.shr_u`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32ShrUFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg rotl y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.rotl`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32RotlFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg rotr y`, on `i32` operands
+    ///
+    /// An accumulator form of `i32.rotr`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i32RotrFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg add y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.add`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64AddFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg sub y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.sub`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64SubFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg mul y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.mul`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64MulFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg and y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.and`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64AndFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg or y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.or`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64OrFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg xor y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.xor`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64XorFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg shl y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.shl`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64ShlFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg shr_s y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.shr_s`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64ShrSFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg shr_u y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.shr_u`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64ShrUFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg rotl y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.rotl`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64RotlFromAccToAcc(Instruction.AccUnaryOperand)
+    /// `result = ireg = ireg rotr y`, on `i64` operands
+    ///
+    /// An accumulator form of `i64.rotr`
+    /// (issue 012): `ireg` is the integer accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Wrapping and
+    /// shift-amount masking are exactly those of the plain instruction.
+    case i64RotrFromAccToAcc(Instruction.AccUnaryOperand)
+    /// Fill the integer accumulator from a frame slot
+    ///
+    /// The seed of a loop-carried accumulator (issue 012 stage 1b): the
+    /// entry edge of a `loop` whose last block parameter travels in `ireg`
+    /// puts the value there, and a back edge that could not leave it there
+    /// refills it. Copies the raw 64-bit slot, so it is type-agnostic.
+    case slotToAcc(Instruction.AccOperand)
 }
 
 extension Instruction {
@@ -3366,6 +4227,92 @@ extension Instruction {
             emitSlot { $0.rawGlobal }
         }
     }
+
+    struct AccMemoryPointerOperand: Equatable, InstructionImmediate {
+        var pointer: VReg
+        var offset: UInt32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (pointer, offset) = pc.read((VReg, UInt32).self)
+            return Self(pointer: pointer, offset: offset)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let offset = UInt32(truncatingIfNeeded: word0 >> 32)
+            return Self(pointer: pointer, offset: offset)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.pointer, $0.offset) as (VReg, UInt32), to: CodeSlot.self) }
+        }
+    }
+
+    struct AccMemoryResultOperand: Equatable, InstructionImmediate {
+        var result: VReg
+        var offset: UInt32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (result, offset) = pc.read((VReg, UInt32).self)
+            return Self(result: result, offset: offset)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let offset = UInt32(truncatingIfNeeded: word0 >> 32)
+            return Self(result: result, offset: offset)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.result, $0.offset) as (VReg, UInt32), to: CodeSlot.self) }
+        }
+    }
+
+    struct AccMemoryOffsetOperand: Equatable, InstructionImmediate {
+        var offset: UInt32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (offset, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(offset: offset)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let offset = UInt32(truncatingIfNeeded: word0)
+            return Self(offset: offset)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (UInt32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
+    struct AccMemoryValueOperand: Equatable, InstructionImmediate {
+        var value: VReg
+        var offset: UInt32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (value, offset) = pc.read((VReg, UInt32).self)
+            return Self(value: value, offset: offset)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let value = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let offset = UInt32(truncatingIfNeeded: word0 >> 32)
+            return Self(value: value, offset: offset)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.value, $0.offset) as (VReg, UInt32), to: CodeSlot.self) }
+        }
+    }
 }
 
 extension Instruction {
@@ -3847,6 +4794,89 @@ extension Instruction {
         case .brIfAcc(let immediate): return immediate
         case .brIfNotAcc(let immediate): return immediate
         case .globalGetToAcc(let immediate): return immediate
+        case .i32LoadToAcc(let immediate): return immediate
+        case .i64LoadToAcc(let immediate): return immediate
+        case .f32LoadToAcc(let immediate): return immediate
+        case .f64LoadToAcc(let immediate): return immediate
+        case .i32Load8SToAcc(let immediate): return immediate
+        case .i32Load8UToAcc(let immediate): return immediate
+        case .i32Load16SToAcc(let immediate): return immediate
+        case .i32Load16UToAcc(let immediate): return immediate
+        case .i64Load8SToAcc(let immediate): return immediate
+        case .i64Load8UToAcc(let immediate): return immediate
+        case .i64Load16SToAcc(let immediate): return immediate
+        case .i64Load16UToAcc(let immediate): return immediate
+        case .i64Load32SToAcc(let immediate): return immediate
+        case .i64Load32UToAcc(let immediate): return immediate
+        case .i32LoadFromAcc(let immediate): return immediate
+        case .i64LoadFromAcc(let immediate): return immediate
+        case .f32LoadFromAcc(let immediate): return immediate
+        case .f64LoadFromAcc(let immediate): return immediate
+        case .i32Load8SFromAcc(let immediate): return immediate
+        case .i32Load8UFromAcc(let immediate): return immediate
+        case .i32Load16SFromAcc(let immediate): return immediate
+        case .i32Load16UFromAcc(let immediate): return immediate
+        case .i64Load8SFromAcc(let immediate): return immediate
+        case .i64Load8UFromAcc(let immediate): return immediate
+        case .i64Load16SFromAcc(let immediate): return immediate
+        case .i64Load16UFromAcc(let immediate): return immediate
+        case .i64Load32SFromAcc(let immediate): return immediate
+        case .i64Load32UFromAcc(let immediate): return immediate
+        case .i32LoadInAcc(let immediate): return immediate
+        case .i64LoadInAcc(let immediate): return immediate
+        case .f32LoadInAcc(let immediate): return immediate
+        case .f64LoadInAcc(let immediate): return immediate
+        case .i32Load8SInAcc(let immediate): return immediate
+        case .i32Load8UInAcc(let immediate): return immediate
+        case .i32Load16SInAcc(let immediate): return immediate
+        case .i32Load16UInAcc(let immediate): return immediate
+        case .i64Load8SInAcc(let immediate): return immediate
+        case .i64Load8UInAcc(let immediate): return immediate
+        case .i64Load16SInAcc(let immediate): return immediate
+        case .i64Load16UInAcc(let immediate): return immediate
+        case .i64Load32SInAcc(let immediate): return immediate
+        case .i64Load32UInAcc(let immediate): return immediate
+        case .i32StoreFromAcc(let immediate): return immediate
+        case .i64StoreFromAcc(let immediate): return immediate
+        case .f32StoreFromAcc(let immediate): return immediate
+        case .f64StoreFromAcc(let immediate): return immediate
+        case .i32Store8FromAcc(let immediate): return immediate
+        case .i32Store16FromAcc(let immediate): return immediate
+        case .i64Store8FromAcc(let immediate): return immediate
+        case .i64Store16FromAcc(let immediate): return immediate
+        case .i64Store32FromAcc(let immediate): return immediate
+        case .i32StoreAddrFromAcc(let immediate): return immediate
+        case .i64StoreAddrFromAcc(let immediate): return immediate
+        case .f32StoreAddrFromAcc(let immediate): return immediate
+        case .f64StoreAddrFromAcc(let immediate): return immediate
+        case .i32Store8AddrFromAcc(let immediate): return immediate
+        case .i32Store16AddrFromAcc(let immediate): return immediate
+        case .i64Store8AddrFromAcc(let immediate): return immediate
+        case .i64Store16AddrFromAcc(let immediate): return immediate
+        case .i64Store32AddrFromAcc(let immediate): return immediate
+        case .i32AddFromAccToAcc(let immediate): return immediate
+        case .i32SubFromAccToAcc(let immediate): return immediate
+        case .i32MulFromAccToAcc(let immediate): return immediate
+        case .i32AndFromAccToAcc(let immediate): return immediate
+        case .i32OrFromAccToAcc(let immediate): return immediate
+        case .i32XorFromAccToAcc(let immediate): return immediate
+        case .i32ShlFromAccToAcc(let immediate): return immediate
+        case .i32ShrSFromAccToAcc(let immediate): return immediate
+        case .i32ShrUFromAccToAcc(let immediate): return immediate
+        case .i32RotlFromAccToAcc(let immediate): return immediate
+        case .i32RotrFromAccToAcc(let immediate): return immediate
+        case .i64AddFromAccToAcc(let immediate): return immediate
+        case .i64SubFromAccToAcc(let immediate): return immediate
+        case .i64MulFromAccToAcc(let immediate): return immediate
+        case .i64AndFromAccToAcc(let immediate): return immediate
+        case .i64OrFromAccToAcc(let immediate): return immediate
+        case .i64XorFromAccToAcc(let immediate): return immediate
+        case .i64ShlFromAccToAcc(let immediate): return immediate
+        case .i64ShrSFromAccToAcc(let immediate): return immediate
+        case .i64ShrUFromAccToAcc(let immediate): return immediate
+        case .i64RotlFromAccToAcc(let immediate): return immediate
+        case .i64RotrFromAccToAcc(let immediate): return immediate
+        case .slotToAcc(let immediate): return immediate
         default: return nil
         }
     }
@@ -4332,6 +5362,89 @@ extension Instruction {
         case .brIfAcc(let immediate): immediate.emit(to: emit)
         case .brIfNotAcc(let immediate): immediate.emit(to: emit)
         case .globalGetToAcc(let immediate): immediate.emit(to: emit)
+        case .i32LoadToAcc(let immediate): immediate.emit(to: emit)
+        case .i64LoadToAcc(let immediate): immediate.emit(to: emit)
+        case .f32LoadToAcc(let immediate): immediate.emit(to: emit)
+        case .f64LoadToAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load8SToAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load8UToAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load16SToAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load16UToAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load8SToAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load8UToAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load16SToAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load16UToAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load32SToAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load32UToAcc(let immediate): immediate.emit(to: emit)
+        case .i32LoadFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64LoadFromAcc(let immediate): immediate.emit(to: emit)
+        case .f32LoadFromAcc(let immediate): immediate.emit(to: emit)
+        case .f64LoadFromAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load8SFromAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load8UFromAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load16SFromAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load16UFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load8SFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load8UFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load16SFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load16UFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load32SFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load32UFromAcc(let immediate): immediate.emit(to: emit)
+        case .i32LoadInAcc(let immediate): immediate.emit(to: emit)
+        case .i64LoadInAcc(let immediate): immediate.emit(to: emit)
+        case .f32LoadInAcc(let immediate): immediate.emit(to: emit)
+        case .f64LoadInAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load8SInAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load8UInAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load16SInAcc(let immediate): immediate.emit(to: emit)
+        case .i32Load16UInAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load8SInAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load8UInAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load16SInAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load16UInAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load32SInAcc(let immediate): immediate.emit(to: emit)
+        case .i64Load32UInAcc(let immediate): immediate.emit(to: emit)
+        case .i32StoreFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64StoreFromAcc(let immediate): immediate.emit(to: emit)
+        case .f32StoreFromAcc(let immediate): immediate.emit(to: emit)
+        case .f64StoreFromAcc(let immediate): immediate.emit(to: emit)
+        case .i32Store8FromAcc(let immediate): immediate.emit(to: emit)
+        case .i32Store16FromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Store8FromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Store16FromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Store32FromAcc(let immediate): immediate.emit(to: emit)
+        case .i32StoreAddrFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64StoreAddrFromAcc(let immediate): immediate.emit(to: emit)
+        case .f32StoreAddrFromAcc(let immediate): immediate.emit(to: emit)
+        case .f64StoreAddrFromAcc(let immediate): immediate.emit(to: emit)
+        case .i32Store8AddrFromAcc(let immediate): immediate.emit(to: emit)
+        case .i32Store16AddrFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Store8AddrFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Store16AddrFromAcc(let immediate): immediate.emit(to: emit)
+        case .i64Store32AddrFromAcc(let immediate): immediate.emit(to: emit)
+        case .i32AddFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32SubFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32MulFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32AndFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32OrFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32XorFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32ShlFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32ShrSFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32ShrUFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32RotlFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i32RotrFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64AddFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64SubFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64MulFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64AndFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64OrFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64XorFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64ShlFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64ShrSFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64ShrUFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64RotlFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .i64RotrFromAccToAcc(let immediate): immediate.emit(to: emit)
+        case .slotToAcc(let immediate): immediate.emit(to: emit)
         default: return
         }
     }
@@ -4826,6 +5939,89 @@ extension Instruction {
         case .brIfAcc: return 481
         case .brIfNotAcc: return 482
         case .globalGetToAcc: return 483
+        case .i32LoadToAcc: return 484
+        case .i64LoadToAcc: return 485
+        case .f32LoadToAcc: return 486
+        case .f64LoadToAcc: return 487
+        case .i32Load8SToAcc: return 488
+        case .i32Load8UToAcc: return 489
+        case .i32Load16SToAcc: return 490
+        case .i32Load16UToAcc: return 491
+        case .i64Load8SToAcc: return 492
+        case .i64Load8UToAcc: return 493
+        case .i64Load16SToAcc: return 494
+        case .i64Load16UToAcc: return 495
+        case .i64Load32SToAcc: return 496
+        case .i64Load32UToAcc: return 497
+        case .i32LoadFromAcc: return 498
+        case .i64LoadFromAcc: return 499
+        case .f32LoadFromAcc: return 500
+        case .f64LoadFromAcc: return 501
+        case .i32Load8SFromAcc: return 502
+        case .i32Load8UFromAcc: return 503
+        case .i32Load16SFromAcc: return 504
+        case .i32Load16UFromAcc: return 505
+        case .i64Load8SFromAcc: return 506
+        case .i64Load8UFromAcc: return 507
+        case .i64Load16SFromAcc: return 508
+        case .i64Load16UFromAcc: return 509
+        case .i64Load32SFromAcc: return 510
+        case .i64Load32UFromAcc: return 511
+        case .i32LoadInAcc: return 512
+        case .i64LoadInAcc: return 513
+        case .f32LoadInAcc: return 514
+        case .f64LoadInAcc: return 515
+        case .i32Load8SInAcc: return 516
+        case .i32Load8UInAcc: return 517
+        case .i32Load16SInAcc: return 518
+        case .i32Load16UInAcc: return 519
+        case .i64Load8SInAcc: return 520
+        case .i64Load8UInAcc: return 521
+        case .i64Load16SInAcc: return 522
+        case .i64Load16UInAcc: return 523
+        case .i64Load32SInAcc: return 524
+        case .i64Load32UInAcc: return 525
+        case .i32StoreFromAcc: return 526
+        case .i64StoreFromAcc: return 527
+        case .f32StoreFromAcc: return 528
+        case .f64StoreFromAcc: return 529
+        case .i32Store8FromAcc: return 530
+        case .i32Store16FromAcc: return 531
+        case .i64Store8FromAcc: return 532
+        case .i64Store16FromAcc: return 533
+        case .i64Store32FromAcc: return 534
+        case .i32StoreAddrFromAcc: return 535
+        case .i64StoreAddrFromAcc: return 536
+        case .f32StoreAddrFromAcc: return 537
+        case .f64StoreAddrFromAcc: return 538
+        case .i32Store8AddrFromAcc: return 539
+        case .i32Store16AddrFromAcc: return 540
+        case .i64Store8AddrFromAcc: return 541
+        case .i64Store16AddrFromAcc: return 542
+        case .i64Store32AddrFromAcc: return 543
+        case .i32AddFromAccToAcc: return 544
+        case .i32SubFromAccToAcc: return 545
+        case .i32MulFromAccToAcc: return 546
+        case .i32AndFromAccToAcc: return 547
+        case .i32OrFromAccToAcc: return 548
+        case .i32XorFromAccToAcc: return 549
+        case .i32ShlFromAccToAcc: return 550
+        case .i32ShrSFromAccToAcc: return 551
+        case .i32ShrUFromAccToAcc: return 552
+        case .i32RotlFromAccToAcc: return 553
+        case .i32RotrFromAccToAcc: return 554
+        case .i64AddFromAccToAcc: return 555
+        case .i64SubFromAccToAcc: return 556
+        case .i64MulFromAccToAcc: return 557
+        case .i64AndFromAccToAcc: return 558
+        case .i64OrFromAccToAcc: return 559
+        case .i64XorFromAccToAcc: return 560
+        case .i64ShlFromAccToAcc: return 561
+        case .i64ShrSFromAccToAcc: return 562
+        case .i64ShrUFromAccToAcc: return 563
+        case .i64RotlFromAccToAcc: return 564
+        case .i64RotrFromAccToAcc: return 565
+        case .slotToAcc: return 566
         }
     }
 }
@@ -5321,6 +6517,89 @@ extension Instruction {
         case 481: return .brIfAcc(Instruction.BrIfAccOperand.load(from: &pc))
         case 482: return .brIfNotAcc(Instruction.BrIfAccOperand.load(from: &pc))
         case 483: return .globalGetToAcc(Instruction.GlobalOperand.load(from: &pc))
+        case 484: return .i32LoadToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 485: return .i64LoadToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 486: return .f32LoadToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 487: return .f64LoadToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 488: return .i32Load8SToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 489: return .i32Load8UToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 490: return .i32Load16SToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 491: return .i32Load16UToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 492: return .i64Load8SToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 493: return .i64Load8UToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 494: return .i64Load16SToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 495: return .i64Load16UToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 496: return .i64Load32SToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 497: return .i64Load32UToAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 498: return .i32LoadFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 499: return .i64LoadFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 500: return .f32LoadFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 501: return .f64LoadFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 502: return .i32Load8SFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 503: return .i32Load8UFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 504: return .i32Load16SFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 505: return .i32Load16UFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 506: return .i64Load8SFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 507: return .i64Load8UFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 508: return .i64Load16SFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 509: return .i64Load16UFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 510: return .i64Load32SFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 511: return .i64Load32UFromAcc(Instruction.AccMemoryResultOperand.load(from: &pc))
+        case 512: return .i32LoadInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 513: return .i64LoadInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 514: return .f32LoadInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 515: return .f64LoadInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 516: return .i32Load8SInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 517: return .i32Load8UInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 518: return .i32Load16SInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 519: return .i32Load16UInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 520: return .i64Load8SInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 521: return .i64Load8UInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 522: return .i64Load16SInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 523: return .i64Load16UInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 524: return .i64Load32SInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 525: return .i64Load32UInAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 526: return .i32StoreFromAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 527: return .i64StoreFromAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 528: return .f32StoreFromAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 529: return .f64StoreFromAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 530: return .i32Store8FromAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 531: return .i32Store16FromAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 532: return .i64Store8FromAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 533: return .i64Store16FromAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 534: return .i64Store32FromAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 535: return .i32StoreAddrFromAcc(Instruction.AccMemoryValueOperand.load(from: &pc))
+        case 536: return .i64StoreAddrFromAcc(Instruction.AccMemoryValueOperand.load(from: &pc))
+        case 537: return .f32StoreAddrFromAcc(Instruction.AccMemoryValueOperand.load(from: &pc))
+        case 538: return .f64StoreAddrFromAcc(Instruction.AccMemoryValueOperand.load(from: &pc))
+        case 539: return .i32Store8AddrFromAcc(Instruction.AccMemoryValueOperand.load(from: &pc))
+        case 540: return .i32Store16AddrFromAcc(Instruction.AccMemoryValueOperand.load(from: &pc))
+        case 541: return .i64Store8AddrFromAcc(Instruction.AccMemoryValueOperand.load(from: &pc))
+        case 542: return .i64Store16AddrFromAcc(Instruction.AccMemoryValueOperand.load(from: &pc))
+        case 543: return .i64Store32AddrFromAcc(Instruction.AccMemoryValueOperand.load(from: &pc))
+        case 544: return .i32AddFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 545: return .i32SubFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 546: return .i32MulFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 547: return .i32AndFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 548: return .i32OrFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 549: return .i32XorFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 550: return .i32ShlFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 551: return .i32ShrSFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 552: return .i32ShrUFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 553: return .i32RotlFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 554: return .i32RotrFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 555: return .i64AddFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 556: return .i64SubFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 557: return .i64MulFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 558: return .i64AndFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 559: return .i64OrFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 560: return .i64XorFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 561: return .i64ShlFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 562: return .i64ShrSFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 563: return .i64ShrUFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 564: return .i64RotlFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 565: return .i64RotrFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 566: return .slotToAcc(Instruction.AccOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -5819,6 +7098,89 @@ extension Instruction {
         case 481: return "brIfAcc"
         case 482: return "brIfNotAcc"
         case 483: return "globalGetToAcc"
+        case 484: return "i32LoadToAcc"
+        case 485: return "i64LoadToAcc"
+        case 486: return "f32LoadToAcc"
+        case 487: return "f64LoadToAcc"
+        case 488: return "i32Load8SToAcc"
+        case 489: return "i32Load8UToAcc"
+        case 490: return "i32Load16SToAcc"
+        case 491: return "i32Load16UToAcc"
+        case 492: return "i64Load8SToAcc"
+        case 493: return "i64Load8UToAcc"
+        case 494: return "i64Load16SToAcc"
+        case 495: return "i64Load16UToAcc"
+        case 496: return "i64Load32SToAcc"
+        case 497: return "i64Load32UToAcc"
+        case 498: return "i32LoadFromAcc"
+        case 499: return "i64LoadFromAcc"
+        case 500: return "f32LoadFromAcc"
+        case 501: return "f64LoadFromAcc"
+        case 502: return "i32Load8SFromAcc"
+        case 503: return "i32Load8UFromAcc"
+        case 504: return "i32Load16SFromAcc"
+        case 505: return "i32Load16UFromAcc"
+        case 506: return "i64Load8SFromAcc"
+        case 507: return "i64Load8UFromAcc"
+        case 508: return "i64Load16SFromAcc"
+        case 509: return "i64Load16UFromAcc"
+        case 510: return "i64Load32SFromAcc"
+        case 511: return "i64Load32UFromAcc"
+        case 512: return "i32LoadInAcc"
+        case 513: return "i64LoadInAcc"
+        case 514: return "f32LoadInAcc"
+        case 515: return "f64LoadInAcc"
+        case 516: return "i32Load8SInAcc"
+        case 517: return "i32Load8UInAcc"
+        case 518: return "i32Load16SInAcc"
+        case 519: return "i32Load16UInAcc"
+        case 520: return "i64Load8SInAcc"
+        case 521: return "i64Load8UInAcc"
+        case 522: return "i64Load16SInAcc"
+        case 523: return "i64Load16UInAcc"
+        case 524: return "i64Load32SInAcc"
+        case 525: return "i64Load32UInAcc"
+        case 526: return "i32StoreFromAcc"
+        case 527: return "i64StoreFromAcc"
+        case 528: return "f32StoreFromAcc"
+        case 529: return "f64StoreFromAcc"
+        case 530: return "i32Store8FromAcc"
+        case 531: return "i32Store16FromAcc"
+        case 532: return "i64Store8FromAcc"
+        case 533: return "i64Store16FromAcc"
+        case 534: return "i64Store32FromAcc"
+        case 535: return "i32StoreAddrFromAcc"
+        case 536: return "i64StoreAddrFromAcc"
+        case 537: return "f32StoreAddrFromAcc"
+        case 538: return "f64StoreAddrFromAcc"
+        case 539: return "i32Store8AddrFromAcc"
+        case 540: return "i32Store16AddrFromAcc"
+        case 541: return "i64Store8AddrFromAcc"
+        case 542: return "i64Store16AddrFromAcc"
+        case 543: return "i64Store32AddrFromAcc"
+        case 544: return "i32AddFromAccToAcc"
+        case 545: return "i32SubFromAccToAcc"
+        case 546: return "i32MulFromAccToAcc"
+        case 547: return "i32AndFromAccToAcc"
+        case 548: return "i32OrFromAccToAcc"
+        case 549: return "i32XorFromAccToAcc"
+        case 550: return "i32ShlFromAccToAcc"
+        case 551: return "i32ShrSFromAccToAcc"
+        case 552: return "i32ShrUFromAccToAcc"
+        case 553: return "i32RotlFromAccToAcc"
+        case 554: return "i32RotrFromAccToAcc"
+        case 555: return "i64AddFromAccToAcc"
+        case 556: return "i64SubFromAccToAcc"
+        case 557: return "i64MulFromAccToAcc"
+        case 558: return "i64AndFromAccToAcc"
+        case 559: return "i64OrFromAccToAcc"
+        case 560: return "i64XorFromAccToAcc"
+        case 561: return "i64ShlFromAccToAcc"
+        case 562: return "i64ShrSFromAccToAcc"
+        case 563: return "i64ShrUFromAccToAcc"
+        case 564: return "i64RotlFromAccToAcc"
+        case 565: return "i64RotrFromAccToAcc"
+        case 566: return "slotToAcc"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

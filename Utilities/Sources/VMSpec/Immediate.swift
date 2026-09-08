@@ -446,6 +446,49 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "rawGlobal", type: .UInt64)
     }
 
+    // MARK: - Accumulator (`ireg`) memory immediate layouts
+    //
+    // Issue 012 stage 3. Each one is issue 015's two-code-slot ("narrow")
+    // load/store encoding minus the operand the accumulator carries, so each
+    // fits in a *single* code slot: a 32-bit memory's static offset is a
+    // `UInt32` and the one remaining register is a two-byte `VReg`.
+    //
+    // The register field stays a `VReg` rather than a pre-shifted `LVReg` on
+    // purpose. A signed four-byte field at byte offset 0 is extracted for free
+    // by folding its sign extension into the access address
+    // (`str x8, [x0, w9, sxtw]`), and an extended-register address measurably
+    // lengthens the store-to-load chain between two handlers -- see
+    // ``ImmediateLayout/pack(_:)`` and issue 020. `VReg` + `lsl #3` keeps every
+    // address a plain `[base, index]`.
+
+    /// `ireg = load(sp[pointer] + offset)` (`*LoadToAcc`), and
+    /// `store(sp[pointer] + offset) = ireg` (`*StoreFromAcc`): the guest
+    /// address still comes from a frame slot, the *value* travels in `ireg`.
+    static let accMemoryPointer = Self(name: "AccMemoryPointerOperand") {
+        $0.field(name: "pointer", type: .VReg)
+        $0.field(name: "offset", type: .UInt32)
+    }
+
+    /// `sp[result] = load(ireg + offset)` (`*LoadFromAcc`): the guest *address*
+    /// arrives in `ireg`, so the handler loads no pointer slot and the address
+    /// is a plain `add ireg, offset` available in the first cycle.
+    static let accMemoryResult = Self(name: "AccMemoryResultOperand") {
+        $0.field(name: "result", type: .VReg)
+        $0.field(name: "offset", type: .UInt32)
+    }
+
+    /// `store(ireg + offset) = sp[value]` (`*StoreAddrFromAcc`).
+    static let accMemoryValue = Self(name: "AccMemoryValueOperand") {
+        $0.field(name: "value", type: .VReg)
+        $0.field(name: "offset", type: .UInt32)
+    }
+
+    /// `ireg = load(ireg + offset)` (`*LoadInAcc`): the pointer-chase link,
+    /// which touches no frame slot at all.
+    static let accMemoryOffset = Self(name: "AccMemoryOffsetOperand") {
+        $0.field(name: "offset", type: .UInt32)
+    }
+
     static let call = Self(name: "CallOperand") {
         $0.field(name: "rawCallee", type: .UInt64)
         $0.field(name: "spAddend", type: .VReg)
