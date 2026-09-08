@@ -332,6 +332,23 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "offset", type: .UInt32)
     }
 
+    /// Immediate layout of a narrow load that also performs the `copyStack`
+    /// that preceded it (issue 049).
+    ///
+    /// The first code slot is bit-for-bit ``loadNarrow``, so the load half of
+    /// the handler compiles to exactly the code the plain narrow load does; the
+    /// second carries the copy's destination. The copy's *source* needs no field
+    /// of its own: the translator only fuses when the copy's destination is the
+    /// load's pointer operand, which it then rewrites to the copy's source, so
+    /// the value to store is the one the handler has already loaded to form the
+    /// guest address.
+    static let loadNarrowWithCopy = Self(name: "LoadOperandNarrowWithCopy") {
+        $0.field(name: "pointer", type: .VReg)
+        $0.field(name: "result", type: .VReg)
+        $0.field(name: "offset", type: .UInt32)
+        $0.field(name: "copyDest", type: .VReg)
+    }
+
     /// Immediate layout of a store on a 32-bit memory. See ``loadNarrow``.
     static let storeNarrow = Self(name: "StoreOperandNarrow") {
         $0.field(name: "pointer", type: .VReg)
@@ -584,6 +601,45 @@ extension VMGen.ImmediateLayout {
         // `onTrue` at byte offset 0, for the reason spelled out on
         // `VMGen.Instruction`'s `select` definition (issue 040).
         $0.pack("onTrue", "result", "onFalse")
+    }
+
+    /// `sp[result] = (sp[lhs] <cmp> sp[rhs]) ? sp[onTrue] : sp[onFalse]`:
+    /// `select` whose condition is a comparison of two frame slots (issue 049).
+    ///
+    /// Five pre-shifted ``VReg``s are ten bytes, so this is the one `select`
+    /// immediate that spends two code slots -- still one fewer than the three
+    /// the comparison and the slot-form `select` take between them, and one
+    /// dispatch instead of two.
+    ///
+    /// `onTrue` sits at byte offset 0 of the first slot and `onFalse` at byte
+    /// offset 0 of the second, for the reason spelled out on
+    /// ``VMGen/Instruction``'s `select` definition (issue 040): the handler
+    /// `csel`s a *register index* and loads once, and neither candidate needs a
+    /// shift to come out of its word, so InstCombine's `foldSelectOpOp` has
+    /// nothing to hoist out of the select.
+    static let selectCmp = Self(name: "SelectCmpOperand") {
+        $0.field(name: "result", type: .VReg)
+        $0.field(name: "lhs", type: .VReg)
+        $0.field(name: "rhs", type: .VReg)
+        $0.field(name: "onTrue", type: .VReg)
+        $0.field(name: "onFalse", type: .VReg)
+        $0.pack("onTrue", "lhs", "rhs", "result", "onFalse")
+    }
+
+    /// `sp[result] = (sp[lhs] <cmp> imm) ? sp[onTrue] : sp[onFalse]`: the same
+    /// fusion with the comparison's right operand baked into the instruction
+    /// (issue 049).
+    ///
+    /// Twelve bytes, so two code slots again, and neither operand of the
+    /// comparison beyond `lhs` is read from a frame slot. See
+    /// ``brIfCmpImmOperand`` for the `Int32` width and the `i64` sign extension.
+    static let selectCmpImm = Self(name: "SelectCmpImmOperand") {
+        $0.field(name: "result", type: .VReg)
+        $0.field(name: "lhs", type: .VReg)
+        $0.field(name: "imm", type: .Int32)
+        $0.field(name: "onTrue", type: .VReg)
+        $0.field(name: "onFalse", type: .VReg)
+        $0.pack("onTrue", "lhs", "imm", "onFalse", "result")
     }
 
     /// A global read straight into the accumulator: no result slot, so the

@@ -4408,6 +4408,276 @@ enum Instruction: Equatable {
     case invalidConversionTrap
     /// Raise `Trap(.integerOverflow)`. Dispatched to by the `trunc` handlers; never emitted.
     case integerOverflowTrap
+    /// `sp[copyDest] = sp[pointer]`, then `i32.load`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i32LoadNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i64.load`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i64LoadNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `f32.load`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case f32LoadNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `f64.load`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case f64LoadNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i32.load8_s`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i32Load8SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i32.load8_u`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i32Load8UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i32.load16_s`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i32Load16SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i32.load16_u`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i32Load16UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i64.load8_s`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i64Load8SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i64.load8_u`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i64Load8UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i64.load16_s`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i64Load16SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i64.load16_u`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i64Load16UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i64.load32_s`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i64Load32SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `sp[copyDest] = sp[pointer]`, then `i64.load32_u`, on a 32-bit memory
+    ///
+    /// A `copyStack` folded into the load that consumes its result
+    /// (issue 049). The translator emits this only when the copy is
+    /// still the last instruction in the buffer, no label lets
+    /// control reach the load without having run it, and the load's
+    /// pointer operand is the copy's destination -- so reading the
+    /// copy's *source* instead is the same value, and the copy is
+    /// performed here. Bounds checking, widening and trap behaviour
+    /// are the plain instruction's; the copy happens before the
+    /// check, exactly as it did when it was its own instruction.
+    case i64Load32UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy)
+    /// `select` whose condition is `i32.eq` of two frame slots
+    ///
+    /// Fused form of `i32.eq` followed by a
+    /// `select` on its result (issue 049). The comparison's boolean never
+    /// reaches a frame slot: the handler compares, `csel`s the *register* of
+    /// the chosen candidate and loads it once, exactly as `select` does.
+    case selectI32Eq(Instruction.SelectCmpOperand)
+    /// `select` whose condition is `i32.lt_s` of two frame slots
+    ///
+    /// Fused form of `i32.lt_s` followed by a
+    /// `select` on its result (issue 049). The comparison's boolean never
+    /// reaches a frame slot: the handler compares, `csel`s the *register* of
+    /// the chosen candidate and loads it once, exactly as `select` does.
+    case selectI32LtS(Instruction.SelectCmpOperand)
+    /// `select` whose condition is `i32.lt_u` of two frame slots
+    ///
+    /// Fused form of `i32.lt_u` followed by a
+    /// `select` on its result (issue 049). The comparison's boolean never
+    /// reaches a frame slot: the handler compares, `csel`s the *register* of
+    /// the chosen candidate and loads it once, exactly as `select` does.
+    case selectI32LtU(Instruction.SelectCmpOperand)
+    /// `select` whose condition is `i64.eq` of two frame slots
+    ///
+    /// Fused form of `i64.eq` followed by a
+    /// `select` on its result (issue 049). The comparison's boolean never
+    /// reaches a frame slot: the handler compares, `csel`s the *register* of
+    /// the chosen candidate and loads it once, exactly as `select` does.
+    case selectI64Eq(Instruction.SelectCmpOperand)
+    /// `select` whose condition is `i64.lt_s` of two frame slots
+    ///
+    /// Fused form of `i64.lt_s` followed by a
+    /// `select` on its result (issue 049). The comparison's boolean never
+    /// reaches a frame slot: the handler compares, `csel`s the *register* of
+    /// the chosen candidate and loads it once, exactly as `select` does.
+    case selectI64LtS(Instruction.SelectCmpOperand)
+    /// `select` whose condition is `i64.lt_u` of two frame slots
+    ///
+    /// Fused form of `i64.lt_u` followed by a
+    /// `select` on its result (issue 049). The comparison's boolean never
+    /// reaches a frame slot: the handler compares, `csel`s the *register* of
+    /// the chosen candidate and loads it once, exactly as `select` does.
+    case selectI64LtU(Instruction.SelectCmpOperand)
+    /// `select` whose condition is `i32.eq` against a constant
+    ///
+    /// Fused form of `i32EqImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI32EqImm(Instruction.SelectCmpImmOperand)
+    /// `select` whose condition is `i32.lt_s` against a constant
+    ///
+    /// Fused form of `i32LtSImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI32LtSImm(Instruction.SelectCmpImmOperand)
+    /// `select` whose condition is `i32.lt_u` against a constant
+    ///
+    /// Fused form of `i32LtUImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI32LtUImm(Instruction.SelectCmpImmOperand)
+    /// `select` whose condition is `i32.gt_s` against a constant
+    ///
+    /// Fused form of `i32GtSImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI32GtSImm(Instruction.SelectCmpImmOperand)
+    /// `select` whose condition is `i32.gt_u` against a constant
+    ///
+    /// Fused form of `i32GtUImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI32GtUImm(Instruction.SelectCmpImmOperand)
+    /// `select` whose condition is `i64.eq` against a constant
+    ///
+    /// Fused form of `i64EqImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI64EqImm(Instruction.SelectCmpImmOperand)
+    /// `select` whose condition is `i64.lt_s` against a constant
+    ///
+    /// Fused form of `i64LtSImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI64LtSImm(Instruction.SelectCmpImmOperand)
+    /// `select` whose condition is `i64.lt_u` against a constant
+    ///
+    /// Fused form of `i64LtUImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI64LtUImm(Instruction.SelectCmpImmOperand)
+    /// `select` whose condition is `i64.gt_s` against a constant
+    ///
+    /// Fused form of `i64GtSImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI64GtSImm(Instruction.SelectCmpImmOperand)
+    /// `select` whose condition is `i64.gt_u` against a constant
+    ///
+    /// Fused form of `i64GtUImm` followed by a `select` on its result
+    /// (issue 049). Neither the comparison's right operand nor its boolean
+    /// touches a frame slot.
+    case selectI64GtUImm(Instruction.SelectCmpImmOperand)
 }
 
 extension Instruction {
@@ -6472,6 +6742,112 @@ extension Instruction {
             emitSlot { unsafeBitCast(($0.source0, $0.dest0, $0.source1, $0.dest1) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
         }
     }
+
+    struct LoadOperandNarrowWithCopy: Equatable, InstructionImmediate {
+        var pointer: VReg
+        var result: VReg
+        var offset: UInt32
+        var copyDest: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (pointer, result, offset) = pc.read((VReg, VReg, UInt32).self)
+            let (copyDest, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(pointer: pointer, result: result, offset: offset, copyDest: copyDest)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let pointer = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let offset = UInt32(truncatingIfNeeded: word0 >> 32)
+            let word1 = pc.read(UInt64.self)
+            let copyDest = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            return Self(pointer: pointer, result: result, offset: offset, copyDest: copyDest)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.pointer, $0.result, $0.offset) as (VReg, VReg, UInt32), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.copyDest, 0, 0, 0, 0, 0, 0) as (VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
+    struct SelectCmpOperand: Equatable, InstructionImmediate {
+        var result: VReg
+        var lhs: VReg
+        var rhs: VReg
+        var onTrue: VReg
+        var onFalse: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (onTrue, lhs, rhs, result) = pc.read((VReg, VReg, VReg, VReg).self)
+            let (onFalse, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(result: result, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let onTrue = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let rhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 48))
+            let word1 = pc.read(UInt64.self)
+            let onFalse = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            return Self(result: result, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.onTrue, $0.lhs, $0.rhs, $0.result) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.onFalse, 0, 0, 0, 0, 0, 0) as (VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
+    struct SelectCmpImmOperand: Equatable, InstructionImmediate {
+        var result: VReg
+        var lhs: VReg
+        var imm: Int32
+        var onTrue: VReg
+        var onFalse: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (onTrue, lhs, imm) = pc.read((VReg, VReg, Int32).self)
+            let (onFalse, result, _, _, _, _) = pc.read((VReg, VReg, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let onTrue = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let imm = Int32(truncatingIfNeeded: word0 >> 32)
+            let word1 = pc.read(UInt64.self)
+            let onFalse = VReg(byteOffset: Int16(truncatingIfNeeded: word1))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
+            return Self(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.onTrue, $0.lhs, $0.imm) as (VReg, VReg, Int32), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.onFalse, $0.result, 0, 0, 0, 0) as (VReg, VReg, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
 }
 
 extension Instruction {
@@ -7246,6 +7622,36 @@ extension Instruction {
         case .accToSlot(let immediate): return immediate
         case .selectAcc(let immediate): return immediate
         case .copyStack2(let immediate): return immediate
+        case .i32LoadNarrowWithCopy(let immediate): return immediate
+        case .i64LoadNarrowWithCopy(let immediate): return immediate
+        case .f32LoadNarrowWithCopy(let immediate): return immediate
+        case .f64LoadNarrowWithCopy(let immediate): return immediate
+        case .i32Load8SNarrowWithCopy(let immediate): return immediate
+        case .i32Load8UNarrowWithCopy(let immediate): return immediate
+        case .i32Load16SNarrowWithCopy(let immediate): return immediate
+        case .i32Load16UNarrowWithCopy(let immediate): return immediate
+        case .i64Load8SNarrowWithCopy(let immediate): return immediate
+        case .i64Load8UNarrowWithCopy(let immediate): return immediate
+        case .i64Load16SNarrowWithCopy(let immediate): return immediate
+        case .i64Load16UNarrowWithCopy(let immediate): return immediate
+        case .i64Load32SNarrowWithCopy(let immediate): return immediate
+        case .i64Load32UNarrowWithCopy(let immediate): return immediate
+        case .selectI32Eq(let immediate): return immediate
+        case .selectI32LtS(let immediate): return immediate
+        case .selectI32LtU(let immediate): return immediate
+        case .selectI64Eq(let immediate): return immediate
+        case .selectI64LtS(let immediate): return immediate
+        case .selectI64LtU(let immediate): return immediate
+        case .selectI32EqImm(let immediate): return immediate
+        case .selectI32LtSImm(let immediate): return immediate
+        case .selectI32LtUImm(let immediate): return immediate
+        case .selectI32GtSImm(let immediate): return immediate
+        case .selectI32GtUImm(let immediate): return immediate
+        case .selectI64EqImm(let immediate): return immediate
+        case .selectI64LtSImm(let immediate): return immediate
+        case .selectI64LtUImm(let immediate): return immediate
+        case .selectI64GtSImm(let immediate): return immediate
+        case .selectI64GtUImm(let immediate): return immediate
         default: return nil
         }
     }
@@ -8024,6 +8430,36 @@ extension Instruction {
         case .accToSlot(let immediate): immediate.emit(to: emit)
         case .selectAcc(let immediate): immediate.emit(to: emit)
         case .copyStack2(let immediate): immediate.emit(to: emit)
+        case .i32LoadNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i64LoadNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .f32LoadNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .f64LoadNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i32Load8SNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i32Load8UNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i32Load16SNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i32Load16UNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i64Load8SNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i64Load8UNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i64Load16SNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i64Load16UNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i64Load32SNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .i64Load32UNarrowWithCopy(let immediate): immediate.emit(to: emit)
+        case .selectI32Eq(let immediate): immediate.emit(to: emit)
+        case .selectI32LtS(let immediate): immediate.emit(to: emit)
+        case .selectI32LtU(let immediate): immediate.emit(to: emit)
+        case .selectI64Eq(let immediate): immediate.emit(to: emit)
+        case .selectI64LtS(let immediate): immediate.emit(to: emit)
+        case .selectI64LtU(let immediate): immediate.emit(to: emit)
+        case .selectI32EqImm(let immediate): immediate.emit(to: emit)
+        case .selectI32LtSImm(let immediate): immediate.emit(to: emit)
+        case .selectI32LtUImm(let immediate): immediate.emit(to: emit)
+        case .selectI32GtSImm(let immediate): immediate.emit(to: emit)
+        case .selectI32GtUImm(let immediate): immediate.emit(to: emit)
+        case .selectI64EqImm(let immediate): immediate.emit(to: emit)
+        case .selectI64LtSImm(let immediate): immediate.emit(to: emit)
+        case .selectI64LtUImm(let immediate): immediate.emit(to: emit)
+        case .selectI64GtSImm(let immediate): immediate.emit(to: emit)
+        case .selectI64GtUImm(let immediate): immediate.emit(to: emit)
         default: return
         }
     }
@@ -8812,7 +9248,37 @@ extension Instruction {
         case .selectAcc: return 775
         case .copyStack2: return 776
         case .invalidConversionTrap: return 777
-        default: return 778  // .integerOverflowTrap
+        case .integerOverflowTrap: return 778
+        case .i32LoadNarrowWithCopy: return 779
+        case .i64LoadNarrowWithCopy: return 780
+        case .f32LoadNarrowWithCopy: return 781
+        case .f64LoadNarrowWithCopy: return 782
+        case .i32Load8SNarrowWithCopy: return 783
+        case .i32Load8UNarrowWithCopy: return 784
+        case .i32Load16SNarrowWithCopy: return 785
+        case .i32Load16UNarrowWithCopy: return 786
+        case .i64Load8SNarrowWithCopy: return 787
+        case .i64Load8UNarrowWithCopy: return 788
+        case .i64Load16SNarrowWithCopy: return 789
+        case .i64Load16UNarrowWithCopy: return 790
+        case .i64Load32SNarrowWithCopy: return 791
+        case .i64Load32UNarrowWithCopy: return 792
+        case .selectI32Eq: return 793
+        case .selectI32LtS: return 794
+        case .selectI32LtU: return 795
+        case .selectI64Eq: return 796
+        case .selectI64LtS: return 797
+        case .selectI64LtU: return 798
+        case .selectI32EqImm: return 799
+        case .selectI32LtSImm: return 800
+        case .selectI32LtUImm: return 801
+        case .selectI32GtSImm: return 802
+        case .selectI32GtUImm: return 803
+        case .selectI64EqImm: return 804
+        case .selectI64LtSImm: return 805
+        case .selectI64LtUImm: return 806
+        case .selectI64GtSImm: return 807
+        default: return 808  // .selectI64GtUImm
         }
     }
 }
@@ -9603,6 +10069,36 @@ extension Instruction {
         case 776: return .copyStack2(Instruction.CopyStack2Operand.load(from: &pc))
         case 777: return .invalidConversionTrap
         case 778: return .integerOverflowTrap
+        case 779: return .i32LoadNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 780: return .i64LoadNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 781: return .f32LoadNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 782: return .f64LoadNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 783: return .i32Load8SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 784: return .i32Load8UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 785: return .i32Load16SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 786: return .i32Load16UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 787: return .i64Load8SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 788: return .i64Load8UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 789: return .i64Load16SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 790: return .i64Load16UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 791: return .i64Load32SNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 792: return .i64Load32UNarrowWithCopy(Instruction.LoadOperandNarrowWithCopy.load(from: &pc))
+        case 793: return .selectI32Eq(Instruction.SelectCmpOperand.load(from: &pc))
+        case 794: return .selectI32LtS(Instruction.SelectCmpOperand.load(from: &pc))
+        case 795: return .selectI32LtU(Instruction.SelectCmpOperand.load(from: &pc))
+        case 796: return .selectI64Eq(Instruction.SelectCmpOperand.load(from: &pc))
+        case 797: return .selectI64LtS(Instruction.SelectCmpOperand.load(from: &pc))
+        case 798: return .selectI64LtU(Instruction.SelectCmpOperand.load(from: &pc))
+        case 799: return .selectI32EqImm(Instruction.SelectCmpImmOperand.load(from: &pc))
+        case 800: return .selectI32LtSImm(Instruction.SelectCmpImmOperand.load(from: &pc))
+        case 801: return .selectI32LtUImm(Instruction.SelectCmpImmOperand.load(from: &pc))
+        case 802: return .selectI32GtSImm(Instruction.SelectCmpImmOperand.load(from: &pc))
+        case 803: return .selectI32GtUImm(Instruction.SelectCmpImmOperand.load(from: &pc))
+        case 804: return .selectI64EqImm(Instruction.SelectCmpImmOperand.load(from: &pc))
+        case 805: return .selectI64LtSImm(Instruction.SelectCmpImmOperand.load(from: &pc))
+        case 806: return .selectI64LtUImm(Instruction.SelectCmpImmOperand.load(from: &pc))
+        case 807: return .selectI64GtSImm(Instruction.SelectCmpImmOperand.load(from: &pc))
+        case 808: return .selectI64GtUImm(Instruction.SelectCmpImmOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -10396,6 +10892,36 @@ extension Instruction {
         case 776: return "copyStack2"
         case 777: return "invalidConversionTrap"
         case 778: return "integerOverflowTrap"
+        case 779: return "i32LoadNarrowWithCopy"
+        case 780: return "i64LoadNarrowWithCopy"
+        case 781: return "f32LoadNarrowWithCopy"
+        case 782: return "f64LoadNarrowWithCopy"
+        case 783: return "i32Load8SNarrowWithCopy"
+        case 784: return "i32Load8UNarrowWithCopy"
+        case 785: return "i32Load16SNarrowWithCopy"
+        case 786: return "i32Load16UNarrowWithCopy"
+        case 787: return "i64Load8SNarrowWithCopy"
+        case 788: return "i64Load8UNarrowWithCopy"
+        case 789: return "i64Load16SNarrowWithCopy"
+        case 790: return "i64Load16UNarrowWithCopy"
+        case 791: return "i64Load32SNarrowWithCopy"
+        case 792: return "i64Load32UNarrowWithCopy"
+        case 793: return "selectI32Eq"
+        case 794: return "selectI32LtS"
+        case 795: return "selectI32LtU"
+        case 796: return "selectI64Eq"
+        case 797: return "selectI64LtS"
+        case 798: return "selectI64LtU"
+        case 799: return "selectI32EqImm"
+        case 800: return "selectI32LtSImm"
+        case 801: return "selectI32LtUImm"
+        case 802: return "selectI32GtSImm"
+        case 803: return "selectI32GtUImm"
+        case 804: return "selectI64EqImm"
+        case 805: return "selectI64LtSImm"
+        case 806: return "selectI64LtUImm"
+        case 807: return "selectI64GtSImm"
+        case 808: return "selectI64GtUImm"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

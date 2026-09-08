@@ -194,10 +194,15 @@ struct BrTableSelectCopyPairTests {
         }
     }
 
-    /// The condition comes from a *comparison*, which has no accumulator form,
-    /// so the plain four-register `select` stays -- and still gets its relink.
+    /// The condition comes from a *comparison*, which has no accumulator form.
+    ///
+    /// Issue 029 left this case on the slot form and recorded it as its open
+    /// follow-up; issue 049 closed it with the `select{I32,I64}<cmp>` family, so
+    /// what this now pins is that the comparison is folded into the `select`
+    /// **and** that the result is still relinked into the local (the relink is
+    /// what issue 029 added, and it has to survive the new opcode).
     @Test
-    func selectWithAComparisonConditionKeepsTheSlotForm() throws {
+    func selectWithAComparisonConditionIsFused() throws {
         let wat = """
             (module
                 (global $g (mut i32) (i32.const 0))
@@ -212,7 +217,8 @@ struct BrTableSelectCopyPairTests {
             """
         let text = try Self.dump(wat)
         let run = Self.body(text, 0)
-        #expect(run.contains("= select reg:"), "expected the slot form: \(text)")
+        #expect(run.contains("= select.i32.lt_s "), "the comparison was not fused: \(text)")
+        #expect(!run.contains("= i32.gt_s "), "the comparison survived: \(text)")
         #expect(!run.contains("= copy "), "select result was copied: \(text)")
 
         try Self.withInstances(wat) { instance in

@@ -350,6 +350,35 @@ enum VMGen {
             """
         }
 
+        // Issue 049: the narrow load with the `copyStack` that fed it folded in.
+        // The copied value is the pointer slot the load reads anyway, so the
+        // body is the plain narrow load's plus one store.
+        for op in memoryLoadOps {
+            inlineImpls[op.withCopyInstruction.name] = """
+            if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: \(op.loadAs).self, castToValue: { \(op.castToValue) }) { %TRAP% }
+            """
+        }
+
+        // Issue 049: `select` whose condition is a comparison. The *register* of
+        // the chosen candidate is selected and loaded once, exactly as `select`
+        // does (issue 040); the comparison's boolean never exists as a value.
+        for type in intValueTypes {
+            for op in selectCmpOps {
+                inlineImpls["select\(type.uppercased())\(op)"] = """
+                    let reg = sp.pointee[\(type): immediate.lhs].\(camelCase(pascalCase: op))(sp.pointee[\(type): immediate.rhs]) != 0 ? immediate.onTrue : immediate.onFalse
+                            sp.pointee[immediate.result] = sp.pointee[reg]
+                    """
+            }
+            for op in selectCmpImmOps {
+                // `immediate.i32` / `immediate.i64` widen the 4-byte immediate to
+                // the operand type (sign-extending for `i64`).
+                inlineImpls["select\(type.uppercased())\(op)Imm"] = """
+                    let reg = sp.pointee[\(type): immediate.lhs].\(camelCase(pascalCase: op))(immediate.\(type)) != 0 ? immediate.onTrue : immediate.onFalse
+                            sp.pointee[immediate.result] = sp.pointee[reg]
+                    """
+            }
+        }
+
         for op in memoryAtomicLoadOps {
             inlineImpls[op.atomicInstruction.name] = """
             if let trap = atomicLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: \(op.loadAs).self, castToValue: { \(op.castToValue) }) { %TRAP% }

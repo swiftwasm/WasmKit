@@ -919,6 +919,121 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
+        /// The fused `select` whose condition is this comparison of two frame
+        /// slots, as a factory over the result register (issue 049).
+        ///
+        /// Only `Eq`, `LtS` and `LtU` have an opcode of their own per type. A
+        /// fused `select` carries *both* candidates in its immediate, so the
+        /// other seven predicates are reached by exchanging the candidates (the
+        /// ``complement``) and/or the comparison's operands (the
+        /// ``swappedOperands``) rather than by seven more opcodes:
+        ///
+        /// - `a != b` is `a == b` with the candidates exchanged;
+        /// - `a > b` is `b < a`;
+        /// - `a >= b` is `a < b` with the candidates exchanged;
+        /// - `a <= b` is `b < a` with the candidates exchanged.
+        ///
+        /// Both rewrites are exact for integers, where the boolean is 0 or 1 and
+        /// the complement of a comparison is another comparison; float
+        /// comparisons have no such family, for the NaN reason ``brIfCmpOps``
+        /// records.
+        func makeSelect(lhs: VReg, rhs: VReg, onTrue: VReg, onFalse: VReg) -> (VReg) -> Instruction {
+            switch self {
+            case .i32Eq:
+                return { .selectI32Eq(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32LtS:
+                return { .selectI32LtS(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32LtU:
+                return { .selectI32LtU(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
+            case .i64Eq:
+                return { .selectI64Eq(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
+            case .i64LtS:
+                return { .selectI64LtS(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
+            case .i64LtU:
+                return { .selectI64LtU(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32Ne:
+                return Self.i32Eq.makeSelect(lhs: lhs, rhs: rhs, onTrue: onFalse, onFalse: onTrue)
+            case .i64Ne:
+                return Self.i64Eq.makeSelect(lhs: lhs, rhs: rhs, onTrue: onFalse, onFalse: onTrue)
+            case .i32GtS:
+                return Self.i32LtS.makeSelect(lhs: rhs, rhs: lhs, onTrue: onTrue, onFalse: onFalse)
+            case .i32GtU:
+                return Self.i32LtU.makeSelect(lhs: rhs, rhs: lhs, onTrue: onTrue, onFalse: onFalse)
+            case .i64GtS:
+                return Self.i64LtS.makeSelect(lhs: rhs, rhs: lhs, onTrue: onTrue, onFalse: onFalse)
+            case .i64GtU:
+                return Self.i64LtU.makeSelect(lhs: rhs, rhs: lhs, onTrue: onTrue, onFalse: onFalse)
+            case .i32GeS:
+                return Self.i32LtS.makeSelect(lhs: lhs, rhs: rhs, onTrue: onFalse, onFalse: onTrue)
+            case .i32GeU:
+                return Self.i32LtU.makeSelect(lhs: lhs, rhs: rhs, onTrue: onFalse, onFalse: onTrue)
+            case .i64GeS:
+                return Self.i64LtS.makeSelect(lhs: lhs, rhs: rhs, onTrue: onFalse, onFalse: onTrue)
+            case .i64GeU:
+                return Self.i64LtU.makeSelect(lhs: lhs, rhs: rhs, onTrue: onFalse, onFalse: onTrue)
+            case .i32LeS:
+                return Self.i32LtS.makeSelect(lhs: rhs, rhs: lhs, onTrue: onFalse, onFalse: onTrue)
+            case .i32LeU:
+                return Self.i32LtU.makeSelect(lhs: rhs, rhs: lhs, onTrue: onFalse, onFalse: onTrue)
+            case .i64LeS:
+                return Self.i64LtS.makeSelect(lhs: rhs, rhs: lhs, onTrue: onFalse, onFalse: onTrue)
+            case .i64LeU:
+                return Self.i64LtU.makeSelect(lhs: rhs, rhs: lhs, onTrue: onFalse, onFalse: onTrue)
+            }
+        }
+
+        /// The fused `select` whose condition is this comparison against a
+        /// constant (issue 049).
+        ///
+        /// Five predicates per type here rather than ``makeSelect``'s three: the
+        /// constant is baked in as the *right* operand, so the operand exchange
+        /// is unavailable and each direction of an ordering needs its own
+        /// opcode. Only the candidate exchange applies.
+        func makeSelectImm(lhs: VReg, imm: Int32, onTrue: VReg, onFalse: VReg) -> (VReg) -> Instruction {
+            switch self {
+            case .i32Eq:
+                return { .selectI32EqImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32LtS:
+                return { .selectI32LtSImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32LtU:
+                return { .selectI32LtUImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32GtS:
+                return { .selectI32GtSImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32GtU:
+                return { .selectI32GtUImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i64Eq:
+                return { .selectI64EqImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i64LtS:
+                return { .selectI64LtSImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i64LtU:
+                return { .selectI64LtUImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i64GtS:
+                return { .selectI64GtSImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i64GtU:
+                return { .selectI64GtUImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32Ne:
+                return Self.i32Eq.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            case .i64Ne:
+                return Self.i64Eq.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            case .i32GeS:
+                return Self.i32LtS.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            case .i32GeU:
+                return Self.i32LtU.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            case .i64GeS:
+                return Self.i64LtS.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            case .i64GeU:
+                return Self.i64LtU.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            case .i32LeS:
+                return Self.i32GtS.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            case .i32LeU:
+                return Self.i32GtU.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            case .i64LeS:
+                return Self.i64GtS.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            case .i64LeU:
+                return Self.i64GtU.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+            }
+        }
+
         /// The comparison that holds exactly when this one does with its
         /// operands exchanged (`a < b` becomes `b > a`).
         ///
@@ -2961,6 +3076,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.updateInstructionMapping(from: oldPC)
             return true
         }
+        // A *sequential* move (`copy a <- b ; copy c <- a`) reads what the first
+        // copy wrote, which `copyStack2` cannot express -- but `a` and `b` hold
+        // the same value once the first copy has run, so reading `b` instead is
+        // the same rewrite the copy-into-load superinstruction does, and the
+        // pair becomes legal (issue 049). 41 static sites in the corpus.
+        var source = source
+        if let previous = iseqBuilder.lastCopy, previous.dest == source {
+            source = previous.source
+        }
         if let previous = iseqBuilder.lastCopy, previous.dest != source,
             let taken = iseqBuilder.takeFusableCopy()
         {
@@ -3907,6 +4031,83 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         return factory
     }
 
+    /// Folds the comparison immediately preceding the insertion point into the
+    /// `select` about to be emitted there (issue 049).
+    ///
+    /// The same shape as ``fuseCompareIntoBranch(_:condition:)`` and with the
+    /// same soundness argument: the comparison's boolean is a temporary the
+    /// `select` pops, and ``ISeqBuilder/canRewind(to:)`` refuses when anything
+    /// (a `preserveOnStack` copy, a constant materialization from
+    /// `ensureOnVReg`) has been emitted since or when a label is pinned between
+    /// the two.
+    ///
+    /// Unlike a branch, a `select` reads *both* of its candidates from frame
+    /// slots either way, so the accumulator variant of the fusion
+    /// (``ISeqBuilder/AccCompare``) is deliberately not taken here: there is no
+    /// operand for `ireg` to save. The comparison is simply replaced.
+    ///
+    /// Returns a factory over the result register (so the emission can carry a
+    /// `resultRelink`), or `nil` -- having changed nothing -- when the condition
+    /// is not a fusable integer comparison.
+    private mutating func fuseCompareIntoSelect(
+        _ candidate: FusableEmission?,
+        condition: VReg,
+        onTrue: VReg,
+        onFalse: VReg
+    ) -> ((VReg) -> Instruction)? {
+        guard let candidate, candidate.result == condition else { return nil }
+        guard iseqBuilder.canRewind(to: candidate) else { return nil }
+        guard
+            let factory = Self.selectCmpFactory(
+                for: candidate.condition, onTrue: onTrue, onFalse: onFalse)
+        else { return nil }
+        iseqBuilder.rewind(to: candidate.position)
+        self.rewindInstructionMapping(to: candidate.position)
+        // The comparison was reading its left operand out of the accumulator, so
+        // the rewind removed its producer too; put the producer back in its
+        // plain form. See `FusableEmission.prefix`.
+        if let prefix = candidate.prefix {
+            emit(prefix())
+        }
+        return factory
+    }
+
+    /// The fused `select` for a condition, as a factory over the result
+    /// register, or `nil` when the condition has no fused `select` form.
+    ///
+    /// The bit tests (``FusableCondition/and``) are deliberately absent: their
+    /// producer is an `i32.and`/`i64.and`, which *does* have an
+    /// accumulator-producing form, so `emitSelect` reaches them through
+    /// `selectAcc` (issue 029) for one code slot instead of two. Float
+    /// comparisons have no family here at all, for the NaN reason
+    /// `brIfCmpOps` records.
+    private static func selectCmpFactory(
+        for condition: FusableCondition, onTrue: VReg, onFalse: VReg
+    ) -> ((VReg) -> Instruction)? {
+        switch condition {
+        case .compare(let kind, let lhs, let rhs):
+            return kind.makeSelect(lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)
+        case .compareImm(let kind, let lhs, let imm):
+            return kind.makeSelectImm(lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)
+        case .i32Eqz(let input):
+            // `x == 0` with the constant in the instruction, which is exactly
+            // what `i32.eqz` computes and what `selectI32EqImm` tests.
+            return FusedCmpKind.i32Eq.makeSelectImm(
+                lhs: input, imm: 0, onTrue: onTrue, onFalse: onFalse)
+        case .i64Eqz(let input):
+            return FusedCmpKind.i64Eq.makeSelectImm(
+                lhs: input, imm: 0, onTrue: onTrue, onFalse: onFalse)
+        case .negated(let inner):
+            // `i32.eqz` of a condition: the same comparison with the two
+            // candidates exchanged. The boolean the comparison produced is 0 or
+            // 1 and `eqz` inverts it exactly, so this is not a NaN-unsafe
+            // predicate complement.
+            return selectCmpFactory(for: inner, onTrue: onFalse, onFalse: onTrue)
+        case .and, .andImm, .floatCompare:
+            return nil
+        }
+    }
+
     /// The fused branch that tests `condition`, as a function of the branch
     /// polarity and the pc-relative offset.
     private static func fusedBranchFactory(for condition: FusableCondition) -> FusedBranchFactory {
@@ -4752,6 +4953,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
     mutating func visitSelect() throws(WasmKitError) -> Output {
         // Captured before `popVRegOperand`, which resets the last emission.
+        let fusable = iseqBuilder.fusableEmission
         let accCandidate = iseqBuilder.accProducer
         let condition = try popVRegOperand(.i32)
         let (value1Type, value1) = try popAnyOperand()
@@ -4772,11 +4974,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let onFalse = ensureOnVReg(value1)
             emitSelect(
                 result: result, condition: condition, onTrue: onTrue, onFalse: onFalse,
-                isV128: value1Type.concreteType == .v128, accCandidate: accCandidate)
+                isV128: value1Type.concreteType == .v128, fusable: fusable,
+                accCandidate: accCandidate)
         }
     }
     mutating func visitTypedSelect(type: WasmTypes.ValueType) throws(WasmKitError) -> Output {
         // Captured before `popVRegOperand`, which resets the last emission.
+        let fusable = iseqBuilder.fusableEmission
         let accCandidate = iseqBuilder.accProducer
         let condition = try popVRegOperand(.i32)
         let (value1Type, value1) = try popAnyOperand()
@@ -4794,7 +4998,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let onFalse = ensureOnVReg(value1)
             emitSelect(
                 result: result, condition: condition, onTrue: onTrue, onFalse: onFalse,
-                isV128: type == .v128, accCandidate: accCandidate)
+                isV128: type == .v128, fusable: fusable, accCandidate: accCandidate)
         }
     }
 
@@ -4818,11 +5022,25 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// needed.
     private mutating func emitSelect(
         result: VReg, condition: VReg, onTrue: VReg, onFalse: VReg,
-        isV128: Bool, accCandidate: ISeqBuilder.AccProducer?
+        isV128: Bool, fusable: FusableEmission?, accCandidate: ISeqBuilder.AccProducer?
     ) {
         if isV128 {
             emit(.select(.init(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)))
             emit(.select(.init(result: result.nextSlot, condition: condition, onTrue: onTrue.nextSlot, onFalse: onFalse.nextSlot)))
+            return
+        }
+        // Issue 049: the condition is a comparison, which has no
+        // accumulator-producing form and would otherwise pay for a frame slot.
+        // Tried first, per issue 022's priority order (superinstruction >
+        // accumulator): a comparison never offers an `accProducer`, so the two
+        // routes never compete for the same emission.
+        if let makeFused = fuseCompareIntoSelect(
+            fusable, condition: condition, onTrue: onTrue, onFalse: onFalse)
+        {
+            emit(
+                makeFused(result),
+                resultRelink: { newResult in makeFused(newResult) },
+                result: result)
             return
         }
         if let acc = accConditionProducer(accCandidate, condition: condition) {
@@ -5163,6 +5381,30 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         var fromFAcc: ((Instruction.AccMemoryPointerOperand) -> Instruction)? = nil
     }
 
+    /// The form of `load` that also performs the `copyStack` that fed it
+    /// (issue 049), or `nil` for the SIMD and atomic loads, which have none.
+    fileprivate static func withCopyLoadForm(
+        _ load: WasmParser.Instruction.Load
+    ) -> ((Instruction.LoadOperandNarrowWithCopy) -> Instruction)? {
+        switch load {
+        case .i32Load: return Instruction.i32LoadNarrowWithCopy
+        case .i64Load: return Instruction.i64LoadNarrowWithCopy
+        case .f32Load: return Instruction.f32LoadNarrowWithCopy
+        case .f64Load: return Instruction.f64LoadNarrowWithCopy
+        case .i32Load8S: return Instruction.i32Load8SNarrowWithCopy
+        case .i32Load8U: return Instruction.i32Load8UNarrowWithCopy
+        case .i32Load16S: return Instruction.i32Load16SNarrowWithCopy
+        case .i32Load16U: return Instruction.i32Load16UNarrowWithCopy
+        case .i64Load8S: return Instruction.i64Load8SNarrowWithCopy
+        case .i64Load8U: return Instruction.i64Load8UNarrowWithCopy
+        case .i64Load16S: return Instruction.i64Load16SNarrowWithCopy
+        case .i64Load16U: return Instruction.i64Load16UNarrowWithCopy
+        case .i64Load32S: return Instruction.i64Load32SNarrowWithCopy
+        case .i64Load32U: return Instruction.i64Load32UNarrowWithCopy
+        default: return nil
+        }
+    }
+
     /// The accumulator forms of `load`, or `nil` for the SIMD and atomic loads,
     /// which have none.
     fileprivate static func accLoadForms(_ load: WasmParser.Instruction.Load) -> AccLoadForms? {
@@ -5253,6 +5495,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ naturalAlignment: Int,
         _ instruction: @escaping (Instruction.LoadOperand) -> Instruction,
         narrow narrowInstruction: ((Instruction.LoadOperandNarrow) -> Instruction)? = nil,
+        withCopy withCopyInstruction: ((Instruction.LoadOperandNarrowWithCopy) -> Instruction)? = nil,
         acc accForms: AccLoadForms? = nil
     ) throws(WasmKitError) {
         let isMemory64 = try module.isMemory64(memoryIndex: 0)
@@ -5299,6 +5542,41 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                         { accForm }
                     )
                 )
+                return
+            }
+            // Issue 049: the guest address came out of a `copyStack` that is
+            // still the last instruction in the buffer, so the load can read the
+            // copy's *source* -- the same value -- and perform the copy itself.
+            // `copy dest <- src ; result = load(dest + off)` is 74.1 M dispatches
+            // in CoreMark, 98% of the whole copy-into-consumer census: it is
+            // `core_list_reverse`'s loop, which goes from four dispatches per
+            // list node to three.
+            //
+            // Tried after the accumulator address fold above and before the
+            // plain form, per issue 022's priority order. The two cannot
+            // compete: a `copyStack` records no `accProducer`, so `accCandidate`
+            // is `nil` whenever this fires.
+            if let withCopyInstruction, let copy = iseqBuilder.lastCopy, copy.dest == pointer,
+                let taken = iseqBuilder.takeFusableCopy()
+            {
+                let makeFused = { (r: VReg) in
+                    withCopyInstruction(
+                        Instruction.LoadOperandNarrowWithCopy(
+                            pointer: taken.source, result: r, offset: offset,
+                            copyDest: taken.dest))
+                }
+                // No `accHolds`: a load is not the leaf a `copyStack` is, and the
+                // plain narrow load below does not claim to carry the
+                // accumulator either.
+                iseqBuilder.emit(
+                    makeFused(result),
+                    resultRelink: { newResult in makeFused(newResult) },
+                    result: result
+                )
+                // The debug mapping is deliberately not rewound, for the reason
+                // `takeCopyToFuseIntoBranch` records: the replacement starts at
+                // the same slot and begins with the same copy.
+                self.updateInstructionMapping(from: taken.position)
                 return
             }
             let plainForm = narrowInstruction(
@@ -5505,7 +5783,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         try visitLoad(
             memarg, load.type, load.naturalAlignment, instruction, narrow: narrowInstruction,
-            acc: Self.accLoadForms(load))
+            withCopy: Self.withCopyLoadForm(load), acc: Self.accLoadForms(load))
     }
 
     mutating func visitStore(_ store: WasmParser.Instruction.Store, memarg: MemArg) throws(WasmKitError) {

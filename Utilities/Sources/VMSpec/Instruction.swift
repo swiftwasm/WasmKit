@@ -766,6 +766,39 @@ extension VMGen {
             return inst
         }
 
+        /// `sp[copyDest] = sp[pointer] ; sp[result] = load(sp[pointer] + offset)`
+        /// (issue 049): the narrow load with the `copyStack` that preceded it
+        /// folded in.
+        ///
+        /// `copy dest <- src ; result = load(dest + off)` is 74.1 M dispatches
+        /// in CoreMark -- 2.22% of all of them, and 98% of the whole
+        /// copy-into-consumer census -- because it is `core_list_reverse`'s
+        /// loop. The fused handler is the plain narrow load plus one `ldrsh` and
+        /// one `str`: the value the copy moves is the very slot the load already
+        /// read to build its guest address.
+        var withCopyInstruction: Instruction {
+            var inst = Instruction(
+                name: "\(type)\(op)NarrowWithCopy",
+                documentation: """
+                    `sp[copyDest] = sp[pointer]`, then `\(type).\(VMGen.snakeCase(pascalCase: op))`, on a 32-bit memory
+
+                    A `copyStack` folded into the load that consumes its result
+                    (issue 049). The translator emits this only when the copy is
+                    still the last instruction in the buffer, no label lets
+                    control reach the load without having run it, and the load's
+                    pointer operand is the copy's destination -- so reading the
+                    copy's *source* instead is the same value, and the copy is
+                    performed here. Bounds checking, widening and trap behaviour
+                    are the plain instruction's; the copy happens before the
+                    check, exactly as it did when it was its own instruction.
+                    """,
+                mayThrow: false, useCurrentMemory: .read, immediateLayout: .loadNarrowWithCopy
+            )
+            inst.mayDispatchToTrap = true
+            inst.handlerIdentity = "loadNarrowWithCopy(\(identitySuffix))"
+            return inst
+        }
+
         /// `ireg = load(ireg + offset)`: a pointer-chase link, which touches no
         /// frame slot at all.
         var inAccInstruction: Instruction {
@@ -1522,6 +1555,74 @@ extension VMGen {
     }
 
     static let brIfCmpImmInsts: [Instruction] = buildBrIfCmpImmInsts()
+
+    // MARK: - `select` with a comparison condition (issue 049)
+
+    /// The comparison predicates that get a fused `select` opcode with
+    /// *register* operands.
+    ///
+    /// Deliberately three of the ten in ``brIfCmpOps``, not ten. A fused
+    /// `select` has both candidates in its immediate, so the translator can
+    /// exchange them (`FusedCmpKind.complement`) *and* exchange the comparison's
+    /// operands (`FusedCmpKind.swapped`) to reach the other seven exactly:
+    /// `Ne(a,b)` is `Eq(a,b)` with the candidates exchanged, `GtS(a,b)` is
+    /// `LtS(b,a)`, `GeS(a,b)` is `LtS(a,b)` with the candidates exchanged, and
+    /// `LeS(a,b)` is `LtS(b,a)` with the candidates exchanged. Both rewrites are
+    /// exact for integers (unlike floats, where NaN breaks the complement),
+    /// which is why the float comparisons are left out of this family
+    /// altogether.
+    static let selectCmpOps = ["Eq", "LtS", "LtU"]
+
+    /// The comparison predicates that get a fused `select` opcode with a
+    /// *constant* right operand.
+    ///
+    /// Five rather than three: the constant is baked in as the right operand, so
+    /// the operand-exchange rewrite is unavailable and each direction of an
+    /// ordering needs its own opcode. Only the candidate exchange applies:
+    /// `Ne` -> `Eq`, `Ge*` -> `Lt*`, `Le*` -> `Gt*`.
+    static let selectCmpImmOps = ["Eq", "LtS", "LtU", "GtS", "GtU"]
+
+    static func buildSelectCmpInsts() -> [Instruction] {
+        var results: [Instruction] = []
+        for type in intValueTypes {
+            for op in selectCmpOps {
+                results.append(
+                    Instruction(
+                        name: "select\(type.uppercased())\(op)",
+                        documentation: """
+                            `select` whose condition is `\(type).\(VMGen.snakeCase(pascalCase: op))` of two frame slots
+
+                            Fused form of `\(type).\(VMGen.snakeCase(pascalCase: op))` followed by a
+                            `select` on its result (issue 049). The comparison's boolean never
+                            reaches a frame slot: the handler compares, `csel`s the *register* of
+                            the chosen candidate and loads it once, exactly as `select` does.
+                            """,
+                        immediateLayout: .selectCmp
+                    )
+                )
+            }
+        }
+        for type in intValueTypes {
+            for op in selectCmpImmOps {
+                results.append(
+                    Instruction(
+                        name: "select\(type.uppercased())\(op)Imm",
+                        documentation: """
+                            `select` whose condition is `\(type).\(VMGen.snakeCase(pascalCase: op))` against a constant
+
+                            Fused form of `\(type)\(op)Imm` followed by a `select` on its result
+                            (issue 049). Neither the comparison's right operand nor its boolean
+                            touches a frame slot.
+                            """,
+                        immediateLayout: .selectCmpImm
+                    )
+                )
+            }
+        }
+        return results
+    }
+
+    static let selectCmpInsts: [Instruction] = buildSelectCmpInsts()
 
     // MARK: - Two-operation float superinstructions
 
@@ -2591,6 +2692,13 @@ extension VMGen {
         // Issue 043. Appended last, like every family before them, so that no
         // pre-existing opcode ID moves.
         instructions += conversionTrapInsts
+        // Issue 049: the `copyStack` folded into the load that reads what it
+        // copied, and `select` whose condition is a comparison. Appended after
+        // every family that landed before them, so that every pre-existing
+        // opcode ID keeps its value and no existing direct-threaded handler
+        // moves in the linked binary.
+        instructions += memoryLoadOps.map(\.withCopyInstruction)
+        instructions += selectCmpInsts
         return instructions
     }
 

@@ -788,6 +788,21 @@ extension Instruction {
             func brIfAccCmpImm(_ name: String, _ op: Instruction.BrIfAccCmpImmOperand) {
                 target.write("br_if.\(name) acc, imm:\(op.imm), \(branchTarget(headOffset, op.offset))")
             }
+            func loadWithCopy(_ name: String, _ op: Instruction.LoadOperandNarrowWithCopy) {
+                target.write(
+                    "\(reg(op.copyDest)) = copy \(reg(op.pointer)) ; \(reg(op.result)) = \(name) \(reg(op.pointer)), \(offset(UInt64(op.offset)))"
+                )
+            }
+            func selectCmp(_ name: String, _ op: Instruction.SelectCmpOperand) {
+                target.write(
+                    "\(reg(op.result)) = select.\(name) \(reg(op.lhs)), \(reg(op.rhs)) ? \(reg(op.onTrue)) : \(reg(op.onFalse))"
+                )
+            }
+            func selectCmpImm(_ name: String, _ op: Instruction.SelectCmpImmOperand) {
+                target.write(
+                    "\(reg(op.result)) = select.\(name) \(reg(op.lhs)), imm:\(op.imm) ? \(reg(op.onTrue)) : \(reg(op.onFalse))"
+                )
+            }
             switch instruction {
             case .unreachable:
                 target.write("unreachable")
@@ -1372,6 +1387,37 @@ extension Instruction {
             case .selectAcc(let op):
                 target.write(
                     "\(reg(op.result)) = select acc ? \(reg(op.onTrue)) : \(reg(op.onFalse))")
+            // Issue 049.
+            case .i32LoadNarrowWithCopy(let op): loadWithCopy("i32.load", op)
+            case .i64LoadNarrowWithCopy(let op): loadWithCopy("i64.load", op)
+            case .f32LoadNarrowWithCopy(let op): loadWithCopy("f32.load", op)
+            case .f64LoadNarrowWithCopy(let op): loadWithCopy("f64.load", op)
+            case .i32Load8SNarrowWithCopy(let op): loadWithCopy("i32.load8_s", op)
+            case .i32Load8UNarrowWithCopy(let op): loadWithCopy("i32.load8_u", op)
+            case .i32Load16SNarrowWithCopy(let op): loadWithCopy("i32.load16_s", op)
+            case .i32Load16UNarrowWithCopy(let op): loadWithCopy("i32.load16_u", op)
+            case .i64Load8SNarrowWithCopy(let op): loadWithCopy("i64.load8_s", op)
+            case .i64Load8UNarrowWithCopy(let op): loadWithCopy("i64.load8_u", op)
+            case .i64Load16SNarrowWithCopy(let op): loadWithCopy("i64.load16_s", op)
+            case .i64Load16UNarrowWithCopy(let op): loadWithCopy("i64.load16_u", op)
+            case .i64Load32SNarrowWithCopy(let op): loadWithCopy("i64.load32_s", op)
+            case .i64Load32UNarrowWithCopy(let op): loadWithCopy("i64.load32_u", op)
+            case .selectI32Eq(let op): selectCmp("i32.eq", op)
+            case .selectI32LtS(let op): selectCmp("i32.lt_s", op)
+            case .selectI32LtU(let op): selectCmp("i32.lt_u", op)
+            case .selectI64Eq(let op): selectCmp("i64.eq", op)
+            case .selectI64LtS(let op): selectCmp("i64.lt_s", op)
+            case .selectI64LtU(let op): selectCmp("i64.lt_u", op)
+            case .selectI32EqImm(let op): selectCmpImm("i32.eq", op)
+            case .selectI32LtSImm(let op): selectCmpImm("i32.lt_s", op)
+            case .selectI32LtUImm(let op): selectCmpImm("i32.lt_u", op)
+            case .selectI32GtSImm(let op): selectCmpImm("i32.gt_s", op)
+            case .selectI32GtUImm(let op): selectCmpImm("i32.gt_u", op)
+            case .selectI64EqImm(let op): selectCmpImm("i64.eq", op)
+            case .selectI64LtSImm(let op): selectCmpImm("i64.lt_s", op)
+            case .selectI64LtUImm(let op): selectCmpImm("i64.lt_u", op)
+            case .selectI64GtSImm(let op): selectCmpImm("i64.gt_s", op)
+            case .selectI64GtUImm(let op): selectCmpImm("i64.gt_u", op)
             case ._return:
                 target.write("return")
             default:

@@ -39,6 +39,16 @@ extension Instruction.BrIfCmpImmOperand {
     var i64: UInt64 { UInt64(bitPattern: Int64(imm)) }
 }
 
+extension Instruction.SelectCmpImmOperand {
+    /// The immediate as an `i32` operand: the raw 32-bit pattern.
+    @inline(__always)
+    var i32: UInt32 { UInt32(bitPattern: imm) }
+
+    /// The immediate as an `i64` operand: sign-extended to 64 bits.
+    @inline(__always)
+    var i64: UInt64 { UInt64(bitPattern: Int64(imm)) }
+}
+
 extension Instruction.BrIfAccCmpImmOperand {
     /// The immediate as an `i32` operand: the raw 32-bit pattern.
     @inline(__always)

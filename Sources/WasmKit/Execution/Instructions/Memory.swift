@@ -164,6 +164,39 @@ extension Execution {
         return nil
     }
 
+    /// `sp[copyDest] = sp[pointer]`, then `[type].load[bitWidth]` on a 32-bit memory
+    /// (issue 049).
+    ///
+    /// The `copyStack` that preceded the load moved the value the load then used as its
+    /// guest address, so the translator rewrote the load's pointer operand to the copy's
+    /// *source* and folded the copy in here: the value to store is the one this handler
+    /// has already read to compute the address, and the whole fusion costs one `ldrsh`
+    /// (the extra register field) and one `str` over
+    /// ``memoryLoadNarrow(sp:md:ms:loadOperand:loadAs:castToValue:)``.
+    ///
+    /// The copy is performed *before* the bounds check, which is what the pair it
+    /// replaces did: the copy was its own instruction and had already run when the load
+    /// trapped. `copyDest` is never the pointer slot (`emitCopyStack` drops `copy A <- A`)
+    /// and never the result slot (the translator refuses that fusion), so the two stores
+    /// are to distinct slots and neither can disturb the address.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryLoadNarrowWithCopy<T: FixedWidthInteger>(
+        sp: Sp, md: Md, ms: Ms, loadOperand: Instruction.LoadOperandNarrowWithCopy,
+        loadAs _: T.Type = T.self, castToValue: (T) -> UntypedValue
+    ) -> MemoryAccessTrap? {
+        let pointer = sp[loadOperand.pointer]
+        sp[loadOperand.copyDest] = pointer
+        let length = UInt64(T.bitWidth) / 8
+        let address = pointer.asAddressOffset() &+ UInt64(loadOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let loaded = md.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Execution.checkedByteOffset(address), as: T.self)
+        sp[loadOperand.result] = castToValue(loaded)
+        return nil
+    }
+
     /// `[type].store[bitWidth]` on a 32-bit memory whose static offset fits in `UInt32`.
     /// See ``memoryLoadNarrow(sp:md:ms:loadOperand:loadAs:castToValue:)``.
     ///

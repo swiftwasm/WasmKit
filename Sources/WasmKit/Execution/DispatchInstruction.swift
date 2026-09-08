@@ -872,6 +872,41 @@ extension Execution {
         case 776: return self.execute_copyStack2(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 777: return try self.execute_invalidConversionTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 778: return try self.execute_integerOverflowTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 779: return try self.executeToken_i32LoadNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 780: return try self.executeToken_i64LoadNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // f32LoadNarrowWithCopy shares i32LoadNarrowWithCopy's handler body; see Instruction.handlerIdentity
+        case 781: return try self.executeToken_i32LoadNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // f64LoadNarrowWithCopy shares i64LoadNarrowWithCopy's handler body; see Instruction.handlerIdentity
+        case 782: return try self.executeToken_i64LoadNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 783: return try self.executeToken_i32Load8SNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 784: return try self.executeToken_i32Load8UNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 785: return try self.executeToken_i32Load16SNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 786: return try self.executeToken_i32Load16UNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 787: return try self.executeToken_i64Load8SNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // i64Load8UNarrowWithCopy shares i32Load8UNarrowWithCopy's handler body; see Instruction.handlerIdentity
+        case 788: return try self.executeToken_i32Load8UNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 789: return try self.executeToken_i64Load16SNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // i64Load16UNarrowWithCopy shares i32Load16UNarrowWithCopy's handler body; see Instruction.handlerIdentity
+        case 790: return try self.executeToken_i32Load16UNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 791: return try self.executeToken_i64Load32SNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // i64Load32UNarrowWithCopy shares i32LoadNarrowWithCopy's handler body; see Instruction.handlerIdentity
+        case 792: return try self.executeToken_i32LoadNarrowWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 793: return self.execute_selectI32Eq(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 794: return self.execute_selectI32LtS(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 795: return self.execute_selectI32LtU(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 796: return self.execute_selectI64Eq(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 797: return self.execute_selectI64LtS(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 798: return self.execute_selectI64LtU(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 799: return self.execute_selectI32EqImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 800: return self.execute_selectI32LtSImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 801: return self.execute_selectI32LtUImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 802: return self.execute_selectI32GtSImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 803: return self.execute_selectI32GtUImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 804: return self.execute_selectI64EqImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 805: return self.execute_selectI64LtSImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 806: return self.execute_selectI64LtUImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 807: return self.execute_selectI64GtSImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 808: return self.execute_selectI64GtUImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -2426,6 +2461,118 @@ extension Execution {
     mutating func executeToken_i64Load32UToAccAndSlot(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) throws -> CodeSlot {
         let immediate = Instruction.LoadOperandNarrow.load(from: &pc.pointee)
         if let trap = memoryLoadToAccAndSlot(sp: sp.pointee, md: md.pointee, ms: ms.pointee, ireg: &ireg.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i64(UInt64($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i32LoadNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64LoadNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_f32LoadNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .rawF32($0) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_f64LoadNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .rawF64($0) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i32Load8SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int8.self, castToValue: { .init(signed: Int32($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i32Load8UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i32Load16SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int16.self, castToValue: { .init(signed: Int32($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i32Load16UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64Load8SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int8.self, castToValue: { .init(signed: Int64($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64Load8UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i64(UInt64($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64Load16SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int16.self, castToValue: { .init(signed: Int64($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64Load16UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i64(UInt64($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64Load32SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int32.self, castToValue: { .init(signed: Int64($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64Load32UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i64(UInt64($0)) }) { try trap.raise() }
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         return next
@@ -8827,6 +8974,262 @@ extension Execution {
         try self.integerOverflowTrap(sp: sp.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i32LoadNarrowWithCopy") @inline(__always)
+    mutating func execute_i32LoadNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64LoadNarrowWithCopy") @inline(__always)
+    mutating func execute_i64LoadNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f32LoadNarrowWithCopy") @inline(__always)
+    mutating func execute_f32LoadNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .rawF32($0) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64LoadNarrowWithCopy") @inline(__always)
+    mutating func execute_f64LoadNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .rawF64($0) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i32Load8SNarrowWithCopy") @inline(__always)
+    mutating func execute_i32Load8SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int8.self, castToValue: { .init(signed: Int32($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i32Load8UNarrowWithCopy") @inline(__always)
+    mutating func execute_i32Load8UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i32Load16SNarrowWithCopy") @inline(__always)
+    mutating func execute_i32Load16SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int16.self, castToValue: { .init(signed: Int32($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i32Load16UNarrowWithCopy") @inline(__always)
+    mutating func execute_i32Load16UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64Load8SNarrowWithCopy") @inline(__always)
+    mutating func execute_i64Load8SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int8.self, castToValue: { .init(signed: Int64($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64Load8UNarrowWithCopy") @inline(__always)
+    mutating func execute_i64Load8UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64Load16SNarrowWithCopy") @inline(__always)
+    mutating func execute_i64Load16SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int16.self, castToValue: { .init(signed: Int64($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64Load16UNarrowWithCopy") @inline(__always)
+    mutating func execute_i64Load16UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64Load32SNarrowWithCopy") @inline(__always)
+    mutating func execute_i64Load32SNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: Int32.self, castToValue: { .init(signed: Int64($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64Load32UNarrowWithCopy") @inline(__always)
+    mutating func execute_i64Load32UNarrowWithCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.LoadOperandNarrowWithCopy.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadNarrowWithCopy(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i64(UInt64($0)) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI32Eq") @inline(__always)
+    mutating func execute_selectI32Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i32: immediate.lhs].eq(sp.pointee[i32: immediate.rhs]) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI32LtS") @inline(__always)
+    mutating func execute_selectI32LtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs]) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI32LtU") @inline(__always)
+    mutating func execute_selectI32LtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i32: immediate.lhs].ltU(sp.pointee[i32: immediate.rhs]) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI64Eq") @inline(__always)
+    mutating func execute_selectI64Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i64: immediate.lhs].eq(sp.pointee[i64: immediate.rhs]) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI64LtS") @inline(__always)
+    mutating func execute_selectI64LtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i64: immediate.lhs].ltS(sp.pointee[i64: immediate.rhs]) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI64LtU") @inline(__always)
+    mutating func execute_selectI64LtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i64: immediate.lhs].ltU(sp.pointee[i64: immediate.rhs]) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI32EqImm") @inline(__always)
+    mutating func execute_selectI32EqImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i32: immediate.lhs].eq(immediate.i32) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI32LtSImm") @inline(__always)
+    mutating func execute_selectI32LtSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i32: immediate.lhs].ltS(immediate.i32) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI32LtUImm") @inline(__always)
+    mutating func execute_selectI32LtUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i32: immediate.lhs].ltU(immediate.i32) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI32GtSImm") @inline(__always)
+    mutating func execute_selectI32GtSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i32: immediate.lhs].gtS(immediate.i32) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI32GtUImm") @inline(__always)
+    mutating func execute_selectI32GtUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i32: immediate.lhs].gtU(immediate.i32) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI64EqImm") @inline(__always)
+    mutating func execute_selectI64EqImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i64: immediate.lhs].eq(immediate.i64) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI64LtSImm") @inline(__always)
+    mutating func execute_selectI64LtSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i64: immediate.lhs].ltS(immediate.i64) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI64LtUImm") @inline(__always)
+    mutating func execute_selectI64LtUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i64: immediate.lhs].ltU(immediate.i64) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI64GtSImm") @inline(__always)
+    mutating func execute_selectI64GtSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i64: immediate.lhs].gtS(immediate.i64) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectI64GtUImm") @inline(__always)
+    mutating func execute_selectI64GtUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.SelectCmpImmOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let reg = sp.pointee[i64: immediate.lhs].gtU(immediate.i64) != 0 ? immediate.onTrue : immediate.onFalse
+        sp.pointee[immediate.result] = sp.pointee[reg]
         return next
     }
 }
