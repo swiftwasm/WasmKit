@@ -129,8 +129,11 @@ enum VMGen {
     static func generateBasicInstImplementations() -> [String: String] {
         var inlineImpls: [String: String] = [:]
         for op in intBinOps + floatBinOps {
+            // `lhsSlot`/`resultSlot` are the value types except where an `f32`
+            // operation reads and writes its slots through the two-lane accessor; see
+            // `VMSpec.f32LaneSafeBinOps`.
             inlineImpls[op.instruction.name] = """
-            sp.pointee[\(op.resultType): immediate.result] = \(op.mayThrow ? "try " : "")sp.pointee[\(op.lhsType): immediate.lhs].\(camelCase(pascalCase: op.op))(sp.pointee[\(op.rhsType): immediate.rhs])
+            sp.pointee[\(op.resultSlot): immediate.result] = \(op.mayThrow ? "try " : "")sp.pointee[\(op.lhsSlot): immediate.lhs].\(camelCase(pascalCase: op.op))(sp.pointee[\(op.rhsSlot): immediate.rhs])
             """
         }
         for op in intBinImmInsts + intCmpImmInsts {
@@ -165,8 +168,8 @@ enum VMGen {
             // forbids contracting this into an `fmadd`. Verified in the handler
             // assembly (`fmul` + `fadd`, never `fmadd`/`fmla`).
             inlineImpls[op.instruction.name] = """
-                let intermediate = sp.pointee[\(op.type): immediate.x].\(camelCase(pascalCase: op.op1))(sp.pointee[\(op.type): immediate.y])
-                        sp.pointee[\(op.type): immediate.result] = intermediate.\(camelCase(pascalCase: op.op2))(sp.pointee[\(op.type): immediate.z])
+                let intermediate = sp.pointee[\(op.slot): immediate.x].\(camelCase(pascalCase: op.op1))(sp.pointee[\(op.slot): immediate.y])
+                        sp.pointee[\(op.slot): immediate.result] = intermediate.\(camelCase(pascalCase: op.op2))(sp.pointee[\(op.slot): immediate.z])
                 """
         }
         for op in intBinBinOps {
@@ -285,8 +288,17 @@ enum VMGen {
             """
 
         for op in intUnaryInsts + floatUnaryOps {
+            if op.mayDispatchToTrap {
+                // The trapping `trunc` family. The conversion writes the result slot
+                // itself and returns the trap to dispatch to, so the handler has two
+                // exits and no `throw`; see `ConversionTrap`.
+                inlineImpls[op.instruction.name] = """
+                if let trap = sp.pointee[\(op.inputSlot): immediate.input].\(camelCase(pascalCase: op.op))({ sp.pointee[\(op.resultSlot): immediate.result] = $0 }) { %TRAP% }
+                """
+                continue
+            }
             inlineImpls[op.instruction.name] = """
-            sp.pointee[\(op.resultType): immediate.result] = \(op.mayThrow ? "try " : "")sp.pointee[\(op.inputType): immediate.input].\(camelCase(pascalCase: op.op))
+            sp.pointee[\(op.resultSlot): immediate.result] = \(op.mayThrow ? "try " : "")sp.pointee[\(op.inputSlot): immediate.input].\(camelCase(pascalCase: op.op))
             """
         }
 

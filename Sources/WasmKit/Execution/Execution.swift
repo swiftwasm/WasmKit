@@ -382,6 +382,43 @@ extension Sp {
         nonmutating set { write(shifted: index, .f64(newValue)) }
     }
 
+    /// An `f32` slot seen as the two-lane vector it already is: the value in lane 0 and
+    /// the slot's zero high half in lane 1.
+    ///
+    /// Reading and writing the whole slot keeps an `f32` computation inside the FP
+    /// register file (`ldr d` / `str d`) instead of moving the 32-bit result to a GPR
+    /// just to zero-extend it into the 8-byte slot (`fmov wN, sN`, 3-4 cycles on 2 of a
+    /// P core's 4 FP units). Only operations that map `+0.0` back to `+0.0` may use it,
+    /// so that lane 1 stays zero and the `UntypedValue` invariant holds; see the
+    /// `SIMD2<Float32>` extension in `Value.swift` and `.track/issues/043`.
+    subscript<R: ShiftedVReg>(f32x2 index: R) -> SIMD2<Float32> {
+        get { return unsafeBitCast(read(shifted: index) as UInt64, to: SIMD2<Float32>.self) }
+        nonmutating set {
+            write(shifted: index, UntypedValue(storage: unsafeBitCast(newValue, to: UInt64.self)))
+        }
+    }
+
+    /// An `i32` slot seen as two lanes, for the `i32 -> f32` converts. Read only: the
+    /// converts write their result through ``subscript(f32x2:)``.
+    subscript<R: ShiftedVReg>(i32x2 index: R) -> SIMD2<UInt32> {
+        get { return unsafeBitCast(read(shifted: index) as UInt64, to: SIMD2<UInt32>.self) }
+    }
+
+    /// An `f32` whose slot write goes through the FP register file.
+    ///
+    /// For the handful of `f32`-producing operations that cannot run two-lane -- `div`
+    /// (`+0.0 / +0.0` is a NaN), `demote` and the `i64 -> f32` converts (their source is
+    /// a single 64-bit value) -- the result is combined with an explicit zero high half
+    /// (`mov vN.s[1], wzr`) instead of crossing to a GPR. Same instruction count as the
+    /// `fmov`, without the FP-to-GPR crossing.
+    subscript<R: ShiftedVReg>(f32v index: R) -> Float32 {
+        get { return Float32(bitPattern: read(shifted: index)) }
+        nonmutating set {
+            let pair = SIMD2<UInt32>(newValue.bitPattern, 0)
+            write(shifted: index, UntypedValue(storage: unsafeBitCast(pair, to: UInt64.self)))
+        }
+    }
+
     subscript<R: FixedWidthInteger>(i32 index: R) -> UInt32 {
         get { return read(index) }
         nonmutating set { write(index, .i32(newValue)) }

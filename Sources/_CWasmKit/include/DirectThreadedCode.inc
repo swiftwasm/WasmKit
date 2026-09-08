@@ -703,129 +703,97 @@ SWIFT_CC(swiftasync) static inline void wasmkit_tc_i32TruncF32S(Sp sp, Pc pc, Md
     SWIFT_CC(swift) uint64_t wasmkit_execute_i32TruncF32S(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i32TruncF32S(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i32TruncF32U(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i32TruncF32U(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i32TruncF32U(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i32TruncSatF32S(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i32TruncSatF32S(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i32TruncSatF32S(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i32TruncSatF32U(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i32TruncSatF32U(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i32TruncSatF32U(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i32TruncF64S(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i32TruncF64S(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i32TruncF64S(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i32TruncF64U(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i32TruncF64U(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i32TruncF64U(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i32TruncSatF64S(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i32TruncSatF64S(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i32TruncSatF64S(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i32TruncSatF64U(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i32TruncSatF64U(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i32TruncSatF64U(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i64TruncF32S(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i64TruncF32S(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i64TruncF32S(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i64TruncF32U(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i64TruncF32U(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i64TruncF32U(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i64TruncSatF32S(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i64TruncSatF32S(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i64TruncSatF32S(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i64TruncSatF32U(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i64TruncSatF32U(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i64TruncSatF32U(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i64TruncF64S(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i64TruncF64S(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i64TruncF64S(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i64TruncF64U(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i64TruncF64U(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i64TruncF64U(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i64TruncSatF64S(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i64TruncSatF64S(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i64TruncSatF64S(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_i64TruncSatF64U(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_i64TruncSatF64U(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_i64TruncSatF64U(&sp, &pc, &md, &ms, state, &error);
-    if (error) return wasmkit_execution_state_set_error(error, sp, state);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_f32ConvertI32S(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_f32ConvertI32S(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
@@ -933,29 +901,25 @@ SWIFT_CC(swiftasync) static inline void wasmkit_tc_f32Min(Sp sp, Pc pc, Md md, M
     SWIFT_CC(swift) uint64_t wasmkit_execute_f32Min(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_f32Min(&sp, &pc, &md, &ms, state, &error);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64Min(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_f64Min(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_f64Min(&sp, &pc, &md, &ms, state, &error);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_f32Max(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_f32Max(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_f32Max(&sp, &pc, &md, &ms, state, &error);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64Max(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_f64Max(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_f64Max(&sp, &pc, &md, &ms, state, &error);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc_f32CopySign(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_f32CopySign(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
@@ -4293,6 +4257,20 @@ SWIFT_CC(swiftasync) static inline void wasmkit_tc_copyStack2(Sp sp, Pc pc, Md m
     INLINE_CALL next = wasmkit_execute_copyStack2(&sp, &pc, &md, &ms, state, &error);
     return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_invalidConversionTrap(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_invalidConversionTrap(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_invalidConversionTrap(&sp, &pc, &md, &ms, state, &error);
+    if (error) return wasmkit_execution_state_set_error(error, sp, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_integerOverflowTrap(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_integerOverflowTrap(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_integerOverflowTrap(&sp, &pc, &md, &ms, state, &error);
+    if (error) return wasmkit_execution_state_set_error(error, sp, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
 // Indexed by opcode ID. Opcodes whose handlers are bit-identical (see
 // `Instruction.handlerIdentity` in VMSpec) share a single entry point here,
 // so that dispatch never goes through a compiler-generated merge thunk.
@@ -5074,4 +5052,6 @@ static const uintptr_t wasmkit_tc_exec_handlers[] = {
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_accToSlot),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_selectAcc),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_copyStack2),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_invalidConversionTrap),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_integerOverflowTrap),
 };

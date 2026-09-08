@@ -4404,6 +4404,10 @@ enum Instruction: Equatable {
     /// only pairs them when the second's source is not the first's
     /// destination.
     case copyStack2(Instruction.CopyStack2Operand)
+    /// Raise `Trap(.invalidConversionToInteger)`. Dispatched to by the `trunc` handlers; never emitted.
+    case invalidConversionTrap
+    /// Raise `Trap(.integerOverflow)`. Dispatched to by the `trunc` handlers; never emitted.
+    case integerOverflowTrap
 }
 
 extension Instruction {
@@ -8461,7 +8465,9 @@ extension Instruction {
         case .brIfNotI64AndAccImm: return 773
         case .accToSlot: return 774
         case .selectAcc: return 775
-        default: return 776  // .copyStack2
+        case .copyStack2: return 776
+        case .invalidConversionTrap: return 777
+        default: return 778  // .integerOverflowTrap
         }
     }
 }
@@ -9250,6 +9256,8 @@ extension Instruction {
         case 774: return .accToSlot(Instruction.AccStoreOperand.load(from: &pc))
         case 775: return .selectAcc(Instruction.AccSelectOperand.load(from: &pc))
         case 776: return .copyStack2(Instruction.CopyStack2Operand.load(from: &pc))
+        case 777: return .invalidConversionTrap
+        case 778: return .integerOverflowTrap
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -10041,6 +10049,8 @@ extension Instruction {
         case 774: return "accToSlot"
         case 775: return "selectAcc"
         case 776: return "copyStack2"
+        case 777: return "invalidConversionTrap"
+        case 778: return "integerOverflowTrap"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

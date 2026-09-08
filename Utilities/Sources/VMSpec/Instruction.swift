@@ -163,11 +163,8 @@ extension VMGen {
         /// regenerate it, set it to `[]`, rebuild, and take the names that grew.
         private static let spillsAccumulatorOnForward: Set<String> = [
             "call", "callIndirectSlow", "catchHandlers", "catchHandlersEnd",
-            "compilingCall", "endOfExecution", "f32Max", "f32Min", "f64Max", "f64Min",
-            "i32DivS", "i32TruncF32S", "i32TruncF32U", "i32TruncF64S", "i32TruncF64U",
-            "i32TruncSatF32S", "i32TruncSatF32U", "i32TruncSatF64S", "i32TruncSatF64U",
-            "i64TruncF32S", "i64TruncF32U", "i64TruncF64S", "i64TruncF64U",
-            "i64TruncSatF32S", "i64TruncSatF32U", "i64TruncSatF64S", "i64TruncSatF64U",
+            "compilingCall", "endOfExecution",
+            "i32DivS",
             "i8x16Shuffle", "internalCall", "memoryAtomicNotify", "memoryAtomicWait32",
             "memoryAtomicWait64", "memoryCopy", "memoryDataDrop", "memoryFill",
             "memoryGrow", "memoryInit", "memorySize", "onEnter", "onExit", "refFunc",
@@ -185,15 +182,15 @@ extension VMGen {
         /// (see ``readsNextHandlerUpFront``): the loaded value would be live across
         /// the call and get spilled to the native stack, costing a `str`/`ldr` pair
         /// and, for the smaller ones, a larger frame. Every one of these is cold
-        /// (table/memory/reference metadata, profiling hooks, shuffle) except the
-        /// float `min`/`max` family, which calls `Swift.min`/`Swift.max`.
+        /// (table/memory/reference metadata, profiling hooks, shuffle). The float
+        /// `min`/`max` family used to be here, calling `Swift.min`/`Swift.max`; issue
+        /// 043 made each of them a single `FMIN`/`FMAX`.
         ///
         /// This list is not derivable from the spec, so it is maintained by hand. It
         /// is not a correctness property: getting it wrong only costs a couple of
         /// instructions in the affected handler, which the per-handler
         /// instruction-count diff in `AGENTS.md` catches.
         private static let nonLeafBodies: Set<String> = [
-            "f32Min", "f32Max", "f64Min", "f64Max",
             "memorySize", "memoryDataDrop",
             "tableSize", "tableElementDrop",
             "refFunc", "refNull",
@@ -386,11 +383,24 @@ extension VMGen {
         let rhsType: String
         let resultType: String
         var mayThrow: Bool = false
+        /// The `Sp` subscript label the generated body reads and writes the slots
+        /// through, when it is not the value type's own; see `floatBinOps`.
+        var accessor: String? = nil
+
+        var lhsSlot: String { accessor ?? lhsType }
+        var rhsSlot: String { accessor ?? rhsType }
+        var resultSlot: String { accessor ?? resultType }
 
         /// The instruction definition of this binary operation.
         var instruction: Instruction {
             Instruction(name: name, documentation: "WebAssembly Core Instruction `\(lhsType).\(VMGen.snakeCase(pascalCase: op))`",
                         mayThrow: mayThrow, immediateLayout: .binary)
+        }
+
+        func using(accessor: String) -> Self {
+            var copy = self
+            copy.accessor = accessor
+            return copy
         }
     }
 
@@ -401,17 +411,37 @@ extension VMGen {
         var inputType: String
         var resultType: String
         var mayThrow: Bool = false
+        /// Whether the body returns a ``ConversionTrap`` instead of throwing, and the
+        /// handler reaches the trap by dispatching to a pseudo-instruction. Only the
+        /// eight trapping `trunc` opcodes use it.
+        var mayDispatchToTrap: Bool = false
         /// See `Instruction.handlerIdentity`.
         var handlerIdentity: String? = nil
+        /// The `Sp` subscript labels the generated body reads the operand and writes the
+        /// result through, when they are not the value types' own; see `floatBinOps`.
+        var inputAccessor: String? = nil
+        var resultAccessor: String? = nil
+
+        var inputSlot: String { inputAccessor ?? inputType }
+        var resultSlot: String { resultAccessor ?? resultType }
 
         /// The instruction definition of this unary operation.
         var instruction: Instruction {
             var inst = Instruction(name: name, documentation: "WebAssembly Core Instruction `\(inputType).\(VMGen.snakeCase(pascalCase: op))`",
                         mayThrow: mayThrow, immediateLayout: .unary)
             inst.handlerIdentity = handlerIdentity
+            inst.mayDispatchToTrap = mayDispatchToTrap
             return inst
         }
+
+        func using(input: String? = nil, result: String? = nil) -> Self {
+            var copy = self
+            copy.inputAccessor = input ?? copy.inputAccessor
+            copy.resultAccessor = result ?? copy.resultAccessor
+            return copy
+        }
     }
+
 
     static let intValueTypes = ["i32", "i64"]
     static let floatValueTypes = ["f32", "f64"]
@@ -474,22 +504,34 @@ extension VMGen {
             ("f32", "i32"), ("f64", "i32"), ("f32", "i64"), ("f64", "i64")
         ]
         results += truncInOut.flatMap { source, result in
+            // The trapping forms reach their two traps by dispatching to a
+            // pseudo-instruction rather than throwing, so the handler keeps no native
+            // frame (the same shape issue 015 gave the memory handlers). The saturating
+            // forms cannot trap at all -- they were only marked `mayThrow` because their
+            // Swift accessor was spelled `get throws` -- and are plain leaves now.
             [
-                UnOpInfo(op: "TruncTo\(result.uppercased())S", name: "\(result)Trunc\(source.uppercased())S", inputType: source, resultType: result, mayThrow: true),
-                UnOpInfo(op: "TruncTo\(result.uppercased())U", name: "\(result)Trunc\(source.uppercased())U", inputType: source, resultType: result, mayThrow: true),
-                UnOpInfo(op: "TruncSatTo\(result.uppercased())S", name: "\(result)TruncSat\(source.uppercased())S", inputType: source, resultType: result, mayThrow: true),
-                UnOpInfo(op: "TruncSatTo\(result.uppercased())U", name: "\(result)TruncSat\(source.uppercased())U", inputType: source, resultType: result, mayThrow: true)
+                UnOpInfo(op: "TruncTo\(result.uppercased())S", name: "\(result)Trunc\(source.uppercased())S", inputType: source, resultType: result, mayDispatchToTrap: true),
+                UnOpInfo(op: "TruncTo\(result.uppercased())U", name: "\(result)Trunc\(source.uppercased())U", inputType: source, resultType: result, mayDispatchToTrap: true),
+                UnOpInfo(op: "TruncSatTo\(result.uppercased())S", name: "\(result)TruncSat\(source.uppercased())S", inputType: source, resultType: result),
+                UnOpInfo(op: "TruncSatTo\(result.uppercased())U", name: "\(result)TruncSat\(source.uppercased())U", inputType: source, resultType: result)
             ]
         }
         // Conversion
         let convInOut: [(source: String, result: String)] = [
             ("i32", "f32"), ("i64", "f32"), ("i32", "f64"), ("i64", "f64")
         ]
-        results += convInOut.flatMap { source, result in
+        results += convInOut.flatMap { source, result -> [UnOpInfo] in
             [
                 UnOpInfo(op: "ConvertTo\(result.uppercased())S", name: "\(result)Convert\(source.uppercased())S", inputType: source, resultType: result),
                 UnOpInfo(op: "ConvertTo\(result.uppercased())U", name: "\(result)Convert\(source.uppercased())U", inputType: source, resultType: result),
-            ]
+            ].map { info in
+                guard result == "f32" else { return info }
+                // `i32 -> f32` converts the whole slot: the source's high half is zero,
+                // so lane 1 converts `0` to `+0.0` and the result slot is valid.
+                // `i64 -> f32` has to read a full 64-bit integer, so only the result
+                // write avoids the GPR crossing.
+                return source == "i32" ? info.using(input: "i32x2", result: "f32x2") : info.using(result: "f32v")
+            }
         }
         // Reinterpret
         let reinterpretInOut: [(source: String, result: String)] = [
@@ -509,6 +551,30 @@ extension VMGen {
 
     // MARK: - Float instructions
 
+    /// The `f32` operations whose whole 64-bit slot can be computed at once.
+    ///
+    /// An `f32` slot is the value in the low 32 bits and a zero high half, i.e. the pair
+    /// `(value, +0.0)`. Each of these maps `+0.0` (or `(+0.0, +0.0)`) back to `+0.0`, so
+    /// running it on the pair leaves lane 1 zero and the slot invariant holds -- and the
+    /// whole handler stays in the FP register file instead of crossing to a GPR
+    /// (`fmov wN, sN`) just to zero-extend the result into the slot. `div` is excluded
+    /// because `+0.0 / +0.0` is a NaN, and it -- like `demote` and the `i64 -> f32`
+    /// converts, whose source is a single 64-bit value -- uses the `f32v` accessor
+    /// instead, which combines the scalar result with an explicit zero high half without
+    /// leaving the FP register file. `abs`/`neg`/`copysign` are integer bit twiddles
+    /// already, never touch an FP register, and are untouched (`neg` could not run
+    /// two-lane anyway: `-(+0.0)` is `-0.0`). See `.track/issues/043`.
+    static let f32LaneSafeBinOps: Set<String> = ["Add", "Sub", "Mul", "Min", "Max"]
+    static let f32LaneSafeUnaryOps: Set<String> = ["Sqrt", "Ceil", "Floor", "Trunc", "Nearest"]
+
+    /// The `f32` slot accessor for an operation of the given name, or `nil` to use the
+    /// plain `f32` one.
+    static func f32Accessor(op: String, laneSafe: Set<String>) -> String? {
+        if laneSafe.contains(op) { return "f32x2" }
+        if op == "Div" { return "f32v" }
+        return nil
+    }
+
     static func buildFloatBinOps() -> [BinOpInfo] {
         var results: [BinOpInfo] = []
         // (T, T) -> T for all T in float types
@@ -516,7 +582,11 @@ extension VMGen {
             "Add", "Sub", "Mul", "Div",
             "Min", "Max", "CopySign",
         ].flatMap { op -> [BinOpInfo] in
-            floatValueTypes.map { BinOpInfo(op: op, name: "\($0)\(op)", lhsType: $0, rhsType: $0, resultType: $0) }
+            floatValueTypes.map { type -> BinOpInfo in
+                let info = BinOpInfo(op: op, name: "\(type)\(op)", lhsType: type, rhsType: type, resultType: type)
+                guard type == "f32", let accessor = f32Accessor(op: op, laneSafe: f32LaneSafeBinOps) else { return info }
+                return info.using(accessor: accessor)
+            }
         }
         // (T, T) -> i32 for all T in float types
         results += [
@@ -532,7 +602,11 @@ extension VMGen {
         var results: [UnOpInfo] = []
         // (T) -> T for all T in float types
         results += ["Abs", "Neg", "Ceil", "Floor", "Trunc", "Nearest", "Sqrt"].flatMap { op -> [UnOpInfo] in
-            floatValueTypes.map { UnOpInfo(op: op, name: "\($0)\(op)", inputType: $0, resultType: $0) }
+            floatValueTypes.map { type -> UnOpInfo in
+                let info = UnOpInfo(op: op, name: "\(type)\(op)", inputType: type, resultType: type)
+                guard type == "f32", let accessor = f32Accessor(op: op, laneSafe: f32LaneSafeUnaryOps) else { return info }
+                return info.using(input: accessor, result: accessor)
+            }
         }
         // (f32) -> f64
         results += ["PromoteF32"].map { op -> UnOpInfo in
@@ -540,7 +614,9 @@ extension VMGen {
         }
         // (f64) -> f32
         results += ["DemoteF64"].map { op -> UnOpInfo in
-            UnOpInfo(op: op, name: "f32\(op)", inputType: "f64", resultType: "f32")
+            // The source is a single 64-bit value, so this cannot run two-lane; the
+            // result still has to reach the slot without crossing to a GPR.
+            UnOpInfo(op: op, name: "f32\(op)", inputType: "f64", resultType: "f32").using(result: "f32v")
         }
         return results
     }
@@ -914,6 +990,18 @@ extension VMGen {
     static let memoryTrapInsts: [Instruction] = [
         Instruction(name: "memoryOutOfBoundsTrap", documentation: "Raise `Trap(.memoryOutOfBounds)`. Dispatched to by the memory handlers; never emitted.", mayThrow: true),
         Instruction(name: "unalignedAtomicTrap", documentation: "Raise `Trap(.unalignedAtomic)`. Dispatched to by the atomic handlers; never emitted.", mayThrow: true),
+    ].map {
+        var inst = $0
+        inst.isTrapPseudoInstruction = true
+        return inst
+    }
+
+    /// Pseudo-instructions that raise a float-to-integer conversion trap, for the same
+    /// reason as ``memoryTrapInsts``: a `throw` out of a `trunc` handler is a `bl`, and
+    /// the frame it forces cost those handlers 33 instructions each.
+    static let conversionTrapInsts: [Instruction] = [
+        Instruction(name: "invalidConversionTrap", documentation: "Raise `Trap(.invalidConversionToInteger)`. Dispatched to by the `trunc` handlers; never emitted.", mayThrow: true),
+        Instruction(name: "integerOverflowTrap", documentation: "Raise `Trap(.integerOverflow)`. Dispatched to by the `trunc` handlers; never emitted.", mayThrow: true),
     ].map {
         var inst = $0
         inst.isTrapPseudoInstruction = true
@@ -1433,6 +1521,11 @@ extension VMGen {
         let op2: String
 
         var name: String { "\(type)\(op1)\(op2)" }
+
+        /// The `Sp` subscript label for every operand and the result. All nine
+        /// combinations are over `{add, sub, mul}`, which are lane-safe, so the `f32`
+        /// forms compute the whole slot at once; see `f32LaneSafeBinOps`.
+        var slot: String { type == "f32" ? "f32x2" : type }
 
         var instruction: Instruction {
             Instruction(
@@ -2466,6 +2559,9 @@ extension VMGen {
                 immediateLayout: .copyStack2
             ),
         ]
+        // Issue 043. Appended last, like every family before them, so that no
+        // pre-existing opcode ID moves.
+        instructions += conversionTrapInsts
         return instructions
     }
 
