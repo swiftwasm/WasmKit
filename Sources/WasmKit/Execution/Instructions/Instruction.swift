@@ -4388,6 +4388,22 @@ enum Instruction: Equatable {
     /// `sp[result] = ireg`. Copies the raw 64-bit slot, so it is
     /// type-agnostic -- the inverse of `slotToAcc`.
     case accToSlot(Instruction.AccStoreOperand)
+    /// `select` whose condition arrives in the integer accumulator
+    ///
+    /// The accumulator form of `select` (issues 012 and 029): the
+    /// instruction that computed the condition wrote `ireg` instead of a
+    /// frame slot, so this handler loads only the two candidate values.
+    /// Only the low 32 bits of `ireg` are tested, exactly as `select`
+    /// tests only `sp[i32:]` of its condition slot.
+    case selectAcc(Instruction.AccSelectOperand)
+    /// Two register copies in one dispatch
+    ///
+    /// Emitted by a peephole over two adjacent `copyStack`s (issue 034).
+    /// Both sources are read before either destination is written, which is
+    /// equivalent to running the two copies in order because the translator
+    /// only pairs them when the second's source is not the first's
+    /// destination.
+    case copyStack2(Instruction.CopyStack2Operand)
 }
 
 extension Instruction {
@@ -4592,28 +4608,28 @@ extension Instruction {
     }
 
     struct BrTableOperand: Equatable, InstructionImmediate {
-        var rawBaseAddress: UInt64
-        var count: UInt16
         var index: VReg
+        var lastIndex: UInt16
+        var rawBaseAddress: UInt64
         @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (index, lastIndex, _, _, _, _) = pc.read((VReg, UInt16, UInt8, UInt8, UInt8, UInt8).self)
             let (rawBaseAddress) = pc.read((UInt64).self)
-            let (count, index, _, _, _, _) = pc.read((UInt16, VReg, UInt8, UInt8, UInt8, UInt8).self)
-            return Self(rawBaseAddress: rawBaseAddress, count: count, index: index)
+            return Self(index: index, lastIndex: lastIndex, rawBaseAddress: rawBaseAddress)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
             #if !_endian(little)
             return load(from: &pc)
             #else
+            let word0 = pc.read(UInt64.self)
+            let index = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let lastIndex = UInt16(truncatingIfNeeded: word0 >> 16)
             let rawBaseAddress = pc.read(UInt64.self)
-            let word1 = pc.read(UInt64.self)
-            let count = UInt16(truncatingIfNeeded: word1)
-            let index = VReg(byteOffset: Int16(truncatingIfNeeded: word1 >> 16))
-            return Self(rawBaseAddress: rawBaseAddress, count: count, index: index)
+            return Self(index: index, lastIndex: lastIndex, rawBaseAddress: rawBaseAddress)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.index, $0.lastIndex, 0, 0, 0, 0) as (VReg, UInt16, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
             emitSlot { $0.rawBaseAddress }
-            emitSlot { unsafeBitCast(($0.count, $0.index, 0, 0, 0, 0) as (UInt16, VReg, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
 
@@ -6057,6 +6073,56 @@ extension Instruction {
             emitSlot { unsafeBitCast(($0.result) as (LLVReg), to: CodeSlot.self) }
         }
     }
+
+    struct AccSelectOperand: Equatable, InstructionImmediate {
+        var result: VReg
+        var onTrue: VReg
+        var onFalse: VReg
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (result, onTrue, onFalse, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
+            return Self(result: result, onTrue: onTrue, onFalse: onFalse)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let onTrue = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let onFalse = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            return Self(result: result, onTrue: onTrue, onFalse: onFalse)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.result, $0.onTrue, $0.onFalse, 0, 0) as (VReg, VReg, VReg, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
+    struct CopyStack2Operand: Equatable, InstructionImmediate {
+        var source0: VReg
+        var dest0: VReg
+        var source1: VReg
+        var dest1: VReg
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (source0, dest0, source1, dest1) = pc.read((VReg, VReg, VReg, VReg).self)
+            return Self(source0: source0, dest0: dest0, source1: source1, dest1: dest1)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let source0 = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let dest0 = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let source1 = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            let dest1 = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 48))
+            return Self(source0: source0, dest0: dest0, source1: source1, dest1: dest1)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.source0, $0.dest0, $0.source1, $0.dest1) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
+        }
+    }
 }
 
 extension Instruction {
@@ -6829,6 +6895,8 @@ extension Instruction {
         case .brIfI64AndAccImm(let immediate): return immediate
         case .brIfNotI64AndAccImm(let immediate): return immediate
         case .accToSlot(let immediate): return immediate
+        case .selectAcc(let immediate): return immediate
+        case .copyStack2(let immediate): return immediate
         default: return nil
         }
     }
@@ -7605,6 +7673,8 @@ extension Instruction {
         case .brIfI64AndAccImm(let immediate): immediate.emit(to: emit)
         case .brIfNotI64AndAccImm(let immediate): immediate.emit(to: emit)
         case .accToSlot(let immediate): immediate.emit(to: emit)
+        case .selectAcc(let immediate): immediate.emit(to: emit)
+        case .copyStack2(let immediate): immediate.emit(to: emit)
         default: return
         }
     }
@@ -8389,7 +8459,9 @@ extension Instruction {
         case .brIfNotI32AndAccImm: return 771
         case .brIfI64AndAccImm: return 772
         case .brIfNotI64AndAccImm: return 773
-        default: return 774  // .accToSlot
+        case .accToSlot: return 774
+        case .selectAcc: return 775
+        default: return 776  // .copyStack2
         }
     }
 }
@@ -9176,6 +9248,8 @@ extension Instruction {
         case 772: return .brIfI64AndAccImm(Instruction.BrIfAccCmpImmOperand.load(from: &pc))
         case 773: return .brIfNotI64AndAccImm(Instruction.BrIfAccCmpImmOperand.load(from: &pc))
         case 774: return .accToSlot(Instruction.AccStoreOperand.load(from: &pc))
+        case 775: return .selectAcc(Instruction.AccSelectOperand.load(from: &pc))
+        case 776: return .copyStack2(Instruction.CopyStack2Operand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -9965,6 +10039,8 @@ extension Instruction {
         case 772: return "brIfI64AndAccImm"
         case 773: return "brIfNotI64AndAccImm"
         case 774: return "accToSlot"
+        case 775: return "selectAcc"
+        case 776: return "copyStack2"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }
@@ -10330,7 +10406,7 @@ extension Instruction {
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brTable(.init(rawBaseAddress: UInt64(0), count: UInt16(0), index: VReg.zero))
+                let inst = Instruction.brTable(.init(index: VReg.zero, lastIndex: UInt16(0), rawBaseAddress: UInt64(0)))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {

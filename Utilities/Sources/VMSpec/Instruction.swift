@@ -162,7 +162,7 @@ extension VMGen {
         /// in the per-handler instruction-count diff described in `AGENTS.md`. To
         /// regenerate it, set it to `[]`, rebuild, and take the names that grew.
         private static let spillsAccumulatorOnForward: Set<String> = [
-            "brTable", "call", "callIndirectSlow", "catchHandlers", "catchHandlersEnd",
+            "call", "callIndirectSlow", "catchHandlers", "catchHandlersEnd",
             "compilingCall", "endOfExecution", "f32Max", "f32Min", "f64Max", "f64Min",
             "i32DivS", "i32TruncF32S", "i32TruncF32U", "i32TruncF64S", "i32TruncF64U",
             "i32TruncSatF32S", "i32TruncSatF32U", "i32TruncSatF64S", "i32TruncSatF64U",
@@ -2154,11 +2154,18 @@ extension VMGen {
             Instruction(
                 name: "brIfNot", documentation: "Conditional pc-relative branch if the condition is false",
                 isControl: true, mayUpdateFrame: false, immediateLayout: .brIfOperand),
+            // `index` is placed at byte offset 0 of its slot and `lastIndex`
+            // (the entry count minus one, so the clamp is a bare `cmp`/`csel`)
+            // right after it: a two-byte `VReg` at offset 0 costs one `sxth`
+            // and keeps the frame access a plain `[base, index]` address, while
+            // any other placement adds a shift. The pointer slot sits second so
+            // that the two loads and the `pc` bump fold into one
+            // `ldp x2, x3, [x1], #0x10`.
             Instruction(name: "brTable", documentation: "WebAssembly Core Instruction `br_table`",
                         isControl: true, mayUpdateFrame: false) {
-                $0.field(name: "rawBaseAddress", type: .UInt64)
-                $0.field(name: "count", type: .UInt16)
                 $0.field(name: "index", type: .VReg)
+                $0.field(name: "lastIndex", type: .UInt16)
+                $0.field(name: "rawBaseAddress", type: .UInt64)
             },
             Instruction(name: "_return", documentation: "Return from a function",
                         isControl: true, mayUpdateFrame: true, useCurrentMemory: .write,
@@ -2419,6 +2426,37 @@ extension VMGen {
         instructions += brIfAndAccInsts
         instructions += brIfAndAccImmInsts
         instructions += [accToSlotInstruction]
+        // Issue 029. Appended after every family that landed before it, so no
+        // pre-existing opcode ID moves.
+        instructions += [
+            Instruction(
+                name: "selectAcc",
+                documentation: """
+                    `select` whose condition arrives in the integer accumulator
+
+                    The accumulator form of `select` (issues 012 and 029): the
+                    instruction that computed the condition wrote `ireg` instead of a
+                    frame slot, so this handler loads only the two candidate values.
+                    Only the low 32 bits of `ireg` are tested, exactly as `select`
+                    tests only `sp[i32:]` of its condition slot.
+                    """,
+                immediateLayout: .accSelect
+            ).usingIreg(.read),
+            // Issue 034.
+            Instruction(
+                name: "copyStack2",
+                documentation: """
+                    Two register copies in one dispatch
+
+                    Emitted by a peephole over two adjacent `copyStack`s (issue 034).
+                    Both sources are read before either destination is written, which is
+                    equivalent to running the two copies in order because the translator
+                    only pairs them when the second's source is not the first's
+                    destination.
+                    """,
+                immediateLayout: .copyStack2
+            ),
+        ]
         return instructions
     }
 

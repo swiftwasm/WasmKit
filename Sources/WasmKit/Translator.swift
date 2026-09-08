@@ -1824,6 +1824,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// Set when the emission is a `copyStack`, for the inverse-copy
             /// peephole in ``Translator/emitCopyStack(from:to:)``.
             let copy: (source: VReg, dest: VReg)?
+            /// Set when the emission is a `copyStack2` (issue 034): the two
+            /// copies it performs, in order.
+            ///
+            /// Only ``takeFusableCopy()`` reads it, and only to *undo* the pair
+            /// when a branch is emitted right after it -- `copy ; brIfCopy` is
+            /// one instruction shorter than `copyStack2 ; brIf`, because the
+            /// fused branch performs its copy for free. It is deliberately not
+            /// visible through ``lastCopy``, so a third adjacent copy cannot
+            /// re-pair with the second one and leave three instructions where
+            /// two would do.
+            let copyPair: (first: (source: VReg, dest: VReg), second: (source: VReg, dest: VReg))?
             /// Set when the emission is a `global.set`, for the redundant
             /// `global.get` elision in
             /// ``InstructionTranslator/visitGlobalGet(globalIndex:)``.
@@ -2338,12 +2349,30 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// rewind the debug mapping to it first); leaving the buffer short
         /// would drop the copy.
         fileprivate mutating func takeFusableCopy() -> (source: VReg, dest: VReg, position: MetaProgramCounter)? {
-            guard let lastEmission, let copy = lastEmission.copy else { return nil }
+            guard let lastEmission else { return nil }
             guard lastEmission.end.offsetFromHead == insertingPC.offsetFromHead else { return nil }
             let position = lastEmission.position
             guard canRewind(to: position) else { return nil }
-            rewind(to: position)
-            return (copy.source, copy.dest, position)
+            if let copy = lastEmission.copy {
+                rewind(to: position)
+                return (copy.source, copy.dest, position)
+            }
+            // A `copyStack2` (issue 034) is split back apart: the branch absorbs
+            // the second copy and the first goes back as a plain `copyStack`.
+            // That is one instruction shorter than leaving the pair alone and
+            // emitting an unfused branch, and it keeps the lowering of
+            // `copy ; copy ; br` exactly what it was before issue 034.
+            if let pair = lastEmission.copyPair {
+                rewind(to: position)
+                emit(
+                    .copyStack(
+                        Instruction.CopyStackOperand(
+                            source: LVReg(pair.first.source), dest: LVReg(pair.first.dest))),
+                    copy: pair.first
+                )
+                return (pair.second.source, pair.second.dest, insertingPC)
+            }
+            return nil
         }
 
         /// The last emission when it is a `global.set` whose stored value a
@@ -2391,6 +2420,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
             fusablePrefix: (position: MetaProgramCounter, make: () -> Instruction)? = nil,
             copy: (source: VReg, dest: VReg)? = nil,
+            copyPair: (first: (source: VReg, dest: VReg), second: (source: VReg, dest: VReg))? = nil,
             binary:
                 (
                     type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg,
@@ -2423,7 +2453,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 resultRelink: resultRelink, result: result,
                 fusable: fusable.map { ($0.condition, $0.result, $0.start ?? position) },
                 fusablePrefix: fusablePrefix,
-                copy: copy, globalSet: globalSet, binary: binary, accProducer: accProducer,
+                copy: copy, copyPair: copyPair, globalSet: globalSet, binary: binary,
+                accProducer: accProducer,
                 accCompare: accCompare
             )
             self.accProducerBeforeCopy = carriedAcc
@@ -2848,7 +2879,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         self.updateInstructionMapping(from: oldPC)
     }
 
-    /// Emit `dest = copy source`, unless the copy is provably a no-op.
+    /// Emit `dest = copy source`, unless the copy is provably a no-op or can be
+    /// folded into the copy that precedes it.
     ///
     /// Two shapes are dropped here:
     /// - `copy A <- A`, which never does anything;
@@ -2857,6 +2889,22 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     ///   it. `ISeqBuilder.lastCopy` only reports the previous copy when it is
     ///   still the last thing in the buffer *and* no label is pinned between
     ///   the two, i.e. when the first copy is guaranteed to have run.
+    ///
+    /// And one is folded: two adjacent copies become a single `copyStack2`
+    /// (issue 034). CoreMark executes 78.6 M adjacent copy pairs, 2.3% of all
+    /// its dispatches. The fold is a peephole under exactly ``lastCopy``'s
+    /// conditions -- the previous copy is still the last thing in the buffer and
+    /// no label lets control reach this point without having run it -- plus one
+    /// data condition: the pair must not be a *sequential* move, i.e. this
+    /// copy's source must not be the previous copy's destination, because
+    /// `copyStack2` reads both sources before writing either. A real swap
+    /// (`copy B <- A ; copy A <- B`) never reaches that test: it is dropped by
+    /// the inverse-copy rule above.
+    ///
+    /// The fused instruction is deliberately *not* itself a ``lastCopy``
+    /// candidate, so three adjacent copies lower to `copyStack2 ; copyStack`
+    /// rather than trying to grow further, and the copy-into-branch fusion of
+    /// issue 025 sees no candidate in front of a branch that follows a pair.
     ///
     /// - Returns: whether an instruction was emitted.
     @discardableResult
@@ -2882,6 +2930,32 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let oldPC = iseqBuilder.insertingPC
             iseqBuilder.emit(.accToSlot(Instruction.AccStoreOperand(result: LLVReg(dest))))
             self.updateInstructionMapping(from: oldPC)
+            return true
+        }
+        if let previous = iseqBuilder.lastCopy, previous.dest != source,
+            let taken = iseqBuilder.takeFusableCopy()
+        {
+            // The accumulator survives a pair of copies exactly as it survives
+            // one: `copyStack2`'s handler is a leaf and hands `ireg` on, unless
+            // one of the two destinations is the slot it stands in for.
+            let accStillHeld = iseqBuilder.accHeld.flatMap {
+                ($0 == taken.dest || $0 == dest) ? nil : $0
+            }
+            iseqBuilder.emit(
+                .copyStack2(
+                    Instruction.CopyStack2Operand(
+                        source0: taken.source, dest0: taken.dest,
+                        source1: source, dest1: dest)),
+                copyPair: (
+                    first: (source: taken.source, dest: taken.dest),
+                    second: (source: source, dest: dest)
+                ),
+                accHolds: accStillHeld
+            )
+            // The debug mapping is deliberately not rewound, for the reason
+            // given in `takeCopyToFuseIntoBranch`: the replacement starts at the
+            // same slot and begins with the same copy.
+            self.updateInstructionMapping(from: taken.position)
             return true
         }
         let oldPC = iseqBuilder.insertingPC
@@ -4630,6 +4704,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ = try popAnyOperand()
     }
     mutating func visitSelect() throws(WasmKitError) -> Output {
+        // Captured before `popVRegOperand`, which resets the last emission.
+        let accCandidate = iseqBuilder.accProducer
         let condition = try popVRegOperand(.i32)
         let (value1Type, value1) = try popAnyOperand()
         let (value2Type, value2) = try popAnyOperand()
@@ -4647,15 +4723,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         if let condition = condition, let value1 = value1, let value2 = value2 {
             let onTrue = ensureOnVReg(value2)
             let onFalse = ensureOnVReg(value1)
-            if value1Type.concreteType == .v128 {
-                emit(.select(.init(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)))
-                emit(.select(.init(result: result.nextSlot, condition: condition, onTrue: onTrue.nextSlot, onFalse: onFalse.nextSlot)))
-            } else {
-                emit(.select(.init(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)))
-            }
+            emitSelect(
+                result: result, condition: condition, onTrue: onTrue, onFalse: onFalse,
+                isV128: value1Type.concreteType == .v128, accCandidate: accCandidate)
         }
     }
     mutating func visitTypedSelect(type: WasmTypes.ValueType) throws(WasmKitError) -> Output {
+        // Captured before `popVRegOperand`, which resets the last emission.
+        let accCandidate = iseqBuilder.accProducer
         let condition = try popVRegOperand(.i32)
         let (value1Type, value1) = try popAnyOperand()
         let (_, value2) = try popAnyOperand()
@@ -4670,13 +4745,55 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         if let condition = condition, let value1 = value1, let value2 = value2 {
             let onTrue = ensureOnVReg(value2)
             let onFalse = ensureOnVReg(value1)
-            if type == .v128 {
-                emit(.select(.init(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)))
-                emit(.select(.init(result: result.nextSlot, condition: condition, onTrue: onTrue.nextSlot, onFalse: onFalse.nextSlot)))
-            } else {
-                emit(.select(.init(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)))
-            }
+            emitSelect(
+                result: result, condition: condition, onTrue: onTrue, onFalse: onFalse,
+                isV128: type == .v128, accCandidate: accCandidate)
         }
+    }
+
+    /// Emits `select`, giving it a `resultRelink` and folding its condition into
+    /// the accumulator when the instruction that produced it can write `ireg`
+    /// (issue 029).
+    ///
+    /// The `resultRelink` is what stops a `local.set` after a `select` from
+    /// copying the result away: `select` was the one producer in the translator
+    /// that did not pass one, which cost CoreMark 73.4 M `copyStack` dispatches
+    /// (81% of all its `select`s were immediately followed by a copy of their
+    /// own result). It is withheld from the `v128` case, which is *two*
+    /// instructions writing two slots and so has no single relinkable result.
+    ///
+    /// The accumulator fold is the same rewind `br_if` uses: if the condition is
+    /// exactly the value the immediately preceding instruction produced, and
+    /// that instruction has an accumulator-producing form, rewind it into that
+    /// form and read the condition out of `ireg`. `canRewind` refuses when
+    /// anything (a `preserveOnStack` copy, a constant materialization from
+    /// `ensureOnVReg`) has been emitted since, so no dataflow analysis is
+    /// needed.
+    private mutating func emitSelect(
+        result: VReg, condition: VReg, onTrue: VReg, onFalse: VReg,
+        isV128: Bool, accCandidate: ISeqBuilder.AccProducer?
+    ) {
+        if isV128 {
+            emit(.select(.init(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)))
+            emit(.select(.init(result: result.nextSlot, condition: condition, onTrue: onTrue.nextSlot, onFalse: onFalse.nextSlot)))
+            return
+        }
+        if let acc = accConditionProducer(accCandidate, condition: condition) {
+            rewindProducerIntoAccumulator(acc.producer, acc.reemit)
+            emit(
+                .selectAcc(.init(result: result, onTrue: onTrue, onFalse: onFalse)),
+                resultRelink: { newResult in
+                    .selectAcc(.init(result: newResult, onTrue: onTrue, onFalse: onFalse))
+                },
+                result: result)
+            return
+        }
+        emit(
+            .select(.init(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)),
+            resultRelink: { newResult in
+                .select(.init(result: newResult, condition: condition, onTrue: onTrue, onFalse: onFalse))
+            },
+            result: result)
     }
     mutating func visitLocalGet(localIndex: UInt32) throws(WasmKitError) -> Output {
         // Audit (issue 008): the reset that used to be here guarded against a

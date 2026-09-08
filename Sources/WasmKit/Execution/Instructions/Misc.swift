@@ -32,6 +32,21 @@ extension Execution {
     mutating func copyStack(sp: Sp, immediate: Instruction.CopyStackOperand) {
         sp[immediate.dest] = sp[immediate.source]
     }
+
+    /// Two register copies in one dispatch (issue 034).
+    ///
+    /// Both sources are read before either destination is written. That is the
+    /// same result as running the copies in order because the translator refuses
+    /// to pair them when the second reads what the first writes
+    /// (`emitCopyStack`), and writing it this way lets the two load/store pairs
+    /// overlap instead of being ordered by a compiler-visible dependency.
+    @inline(__always)
+    mutating func copyStack2(sp: Sp, immediate: Instruction.CopyStack2Operand) {
+        let value0 = sp[immediate.source0]
+        let value1 = sp[immediate.source1]
+        sp[immediate.dest0] = value0
+        sp[immediate.dest1] = value1
+    }
 }
 
 /// > Note:
@@ -82,10 +97,38 @@ extension Execution {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/exec/instructions.html#parametric-instructions>
 extension Execution {
+    /// `sp[result] = sp[condition] != 0 ? sp[onTrue] : sp[onFalse]`.
+    ///
+    /// Both candidates are loaded and the *value* is selected, rather than
+    /// selecting the register index and loading once. Choosing the index made
+    /// LLVM `csel` a **shift amount** to extract one of two `VReg` fields out of
+    /// the immediate word (`mov w9,#0x20; mov w10,#0x30; csel; lsr; sxth`, six
+    /// instructions to name one register, issue 029); selecting the value costs
+    /// one extra load instead, and the two loads are independent so the `csel`
+    /// sits at the end of the chain rather than in front of a dependent load.
+    ///
+    /// A `csel` is right here where it is wrong in `brIf`: this is a data move,
+    /// not a control-flow decision, so there is no branch to predict (AGENTS.md,
+    /// Guide 5.4.5).
+    @inline(__always)
     mutating func select(sp: Sp, immediate: Instruction.SelectOperand) {
         let flag = sp[i32: immediate.condition]
-        let selected = flag != 0 ? immediate.onTrue : immediate.onFalse
-        let value = sp[selected]
-        sp[immediate.result] = value
+        let onTrue = sp[immediate.onTrue]
+        let onFalse = sp[immediate.onFalse]
+        sp[immediate.result] = flag != 0 ? onTrue : onFalse
+    }
+
+    /// `select` with the condition handed over in the accumulator.
+    ///
+    /// 83% of CoreMark's `select`s test a value the immediately preceding
+    /// instruction produced (issue 029). When that producer has an accumulator
+    /// form the translator rewinds it into that form and emits this instead, so
+    /// the condition never reaches a frame slot: the producer loses its store
+    /// and its result register, and this handler loses the condition load.
+    @inline(__always)
+    mutating func selectAcc(sp: Sp, ireg: UInt64, immediate: Instruction.AccSelectOperand) {
+        let onTrue = sp[immediate.onTrue]
+        let onFalse = sp[immediate.onFalse]
+        sp[immediate.result] = UInt32(truncatingIfNeeded: ireg) != 0 ? onTrue : onFalse
     }
 }

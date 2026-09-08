@@ -868,6 +868,8 @@ extension Execution {
         case 772: return self.execute_brIfI64AndAccImm(sp: &sp, pc: &pc, md: &md, ms: &ms, ireg: &ireg)
         case 773: return self.execute_brIfNotI64AndAccImm(sp: &sp, pc: &pc, md: &md, ms: &ms, ireg: &ireg)
         case 774: return self.execute_accToSlot(sp: &sp, pc: &pc, md: &md, ms: &ms, ireg: &ireg)
+        case 775: return self.execute_selectAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, ireg: &ireg)
+        case 776: return self.execute_copyStack2(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -8600,6 +8602,22 @@ extension Execution {
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         sp.pointee[immediate.result] = UntypedValue(storage: ireg.pointee)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_selectAcc") @inline(__always)
+    mutating func execute_selectAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let immediate = Instruction.AccSelectOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        self.selectAcc(sp: sp.pointee, ireg: ireg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_copyStack2") @inline(__always)
+    mutating func execute_copyStack2(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.CopyStack2Operand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        self.copyStack2(sp: sp.pointee, immediate: immediate)
         return next
     }
 }

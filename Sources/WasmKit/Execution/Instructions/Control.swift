@@ -37,9 +37,23 @@ extension Execution {
         }
         return pc.advanced(by: Int(immediate.offset)).next()
     }
+    /// `br_table`: clamp the index to the last entry, read that entry's `pc`
+    /// offset and dispatch.
+    ///
+    /// `@inline(__always)` is load-bearing. Without it the optimizer left this
+    /// as an out-of-line `Execution.brTable(sp:pc:immediate:)`, and the
+    /// trampoline around it grew a stack frame, a `bl`/`ret` pair and nine
+    /// register moves to shuttle `sp`/`md`/`ms` across the call -- 32 executed
+    /// instructions against the 10 of the inlined form (issue 028). Everything
+    /// here is a data select, so unlike `brIf` there is no branch to protect:
+    /// the clamp is a `cmp`/`csel` on purpose.
+    @inline(__always)
     mutating func brTable(sp: Sp, pc: Pc, immediate: Instruction.BrTableOperand) -> (Pc, CodeSlot) {
         let index = sp[i32: immediate.index]
-        let normalizedOffset = min(Int(index), Int(immediate.count - 1))
+        // `lastIndex` is `count - 1` baked in by the translator, so the clamp
+        // needs no arithmetic at all -- and no overflow check, which a
+        // `count - 1` on a `UInt16` would carry into the hot path.
+        let normalizedOffset = min(Int(index), Int(immediate.lastIndex))
         let entry = immediate.baseAddress[normalizedOffset]
         return pc.advanced(by: Int(entry.offset)).next()
     }

@@ -530,6 +530,33 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "result", type: .LLVReg)
     }
 
+    /// Two `copyStack`s in one instruction (issue 034).
+    ///
+    /// Four pre-shifted two-byte ``VReg``s fill one code slot exactly, so the
+    /// pair costs one code slot instead of two and one dispatch instead of two,
+    /// and its two load/store pairs are independent -- the machine can overlap
+    /// them, where two handler bodies are serialised by the dispatch between
+    /// them. The registers are ``VReg`` rather than ``LVReg`` only because four
+    /// of them have to fit; the translator already rejects a frame that does not
+    /// fit the `Int16` range (`checkFrameFitsVRegRange`).
+    static let copyStack2 = Self(name: "CopyStack2Operand") {
+        $0.field(name: "source0", type: .VReg)
+        $0.field(name: "dest0", type: .VReg)
+        $0.field(name: "source1", type: .VReg)
+        $0.field(name: "dest1", type: .VReg)
+    }
+
+    /// `sp[result] = ireg != 0 ? sp[onTrue] : sp[onFalse]`: `select` whose
+    /// condition arrives in the accumulator instead of a frame slot (issue
+    /// 029). Three pre-shifted ``VReg``s fit in one code slot, the same size as
+    /// the four-register slot form -- what is saved is the producing compare's
+    /// store and this handler's load of the condition.
+    static let accSelect = Self(name: "AccSelectOperand") {
+        $0.field(name: "result", type: .VReg)
+        $0.field(name: "onTrue", type: .VReg)
+        $0.field(name: "onFalse", type: .VReg)
+    }
+
     /// A global read straight into the accumulator: no result slot, so the
     /// instruction is one code slot where ``globalAndVRegOperand`` is two.
     static let globalOperand = Self(name: "GlobalOperand") {

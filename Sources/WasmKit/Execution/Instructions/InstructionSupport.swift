@@ -249,8 +249,13 @@ extension Instruction.BrTableOperand {
     }
 
     init(baseAddress: UnsafePointer<Entry>, count: UInt16, index: VReg) {
-        self.init(rawBaseAddress: UInt64(UInt(bitPattern: baseAddress)), count: count, index: index)
+        precondition(count > 0, "a br_table always has at least its default target")
+        self.init(index: index, lastIndex: count &- 1, rawBaseAddress: UInt64(UInt(bitPattern: baseAddress)))
     }
+
+    /// The number of entries in the table. Stored as ``lastIndex`` so that the
+    /// handler's clamp is a bare `cmp`/`csel`; see ``Execution/brTable``.
+    var count: UInt16 { lastIndex &+ 1 }
 
     var baseAddress: UnsafePointer<Entry> {
         UnsafePointer(bitPattern: UInt(rawBaseAddress)).unsafelyUnwrapped
@@ -1195,6 +1200,15 @@ extension Instruction {
             case .brIfI64AndAccImm(let op): brIfAccCmpImm("i64.and", op)
             case .brIfNotI64AndAccImm(let op): brIfAccCmpImm("not.i64.and", op)
             case .accToSlot(let op): target.write("\(reg(op.result)) = copy acc")
+            case .copyStack2(let op):
+                target.write(
+                    "\(reg(op.dest0)) = copy2 \(reg(op.source0)) ; \(reg(op.dest1)) = copy \(reg(op.source1))")
+            case .select(let op):
+                target.write(
+                    "\(reg(op.result)) = select \(reg(op.condition)) ? \(reg(op.onTrue)) : \(reg(op.onFalse))")
+            case .selectAcc(let op):
+                target.write(
+                    "\(reg(op.result)) = select acc ? \(reg(op.onTrue)) : \(reg(op.onFalse))")
             case ._return:
                 target.write("return")
             default:

@@ -121,8 +121,7 @@ SWIFT_CC(swiftasync) static inline void wasmkit_tc_brTable(Sp sp, Pc pc, Md md, 
     SWIFT_CC(swift) uint64_t wasmkit_execute_brTable(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_brTable(&sp, &pc, &md, &ms, state, &error);
-    WASMKIT_DEAD_ACCUMULATORS(dead_ireg, dead_freg);
-    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
 SWIFT_CC(swiftasync) static inline void wasmkit_tc__return(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute__return(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
@@ -4282,6 +4281,18 @@ SWIFT_CC(swiftasync) static inline void wasmkit_tc_accToSlot(Sp sp, Pc pc, Md md
     INLINE_CALL next = wasmkit_execute_accToSlot(&sp, &pc, &md, &ms, &ireg, state, &error);
     return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_selectAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_selectAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, uint64_t *ireg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_selectAcc(&sp, &pc, &md, &ms, &ireg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_copyStack2(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_copyStack2(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_copyStack2(&sp, &pc, &md, &ms, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
 // Indexed by opcode ID. Opcodes whose handlers are bit-identical (see
 // `Instruction.handlerIdentity` in VMSpec) share a single entry point here,
 // so that dispatch never goes through a compiler-generated merge thunk.
@@ -5061,4 +5072,6 @@ static const uintptr_t wasmkit_tc_exec_handlers[] = {
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfI64AndAccImm),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfNotI64AndAccImm),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_accToSlot),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_selectAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_copyStack2),
 };
