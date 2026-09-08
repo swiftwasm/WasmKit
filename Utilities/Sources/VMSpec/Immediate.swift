@@ -111,6 +111,7 @@ extension VMGen {
             let shifted = field.bitOffset == 0 ? word : "\(word) >> \(field.bitOffset)"
             switch field.type.name {
             case "VReg": return "VReg(byteOffset: Int16(truncatingIfNeeded: \(shifted)))"
+            case "BrOffset": return "BrOffset(storage: Int32(truncatingIfNeeded: \(shifted)))"
             case "LVReg": return "LVReg(storage: Int32(truncatingIfNeeded: \(shifted)))"
             case "LLVReg": return "LLVReg(storage: Int64(truncatingIfNeeded: \(shifted)))"
             case "UntypedValue": return "UntypedValue(storage: \(shifted))"
@@ -123,9 +124,16 @@ extension VMGen {
             let fieldDeclarations = fields.map { field in
                 "    var \(field.name): \(field.type.name)"
             }.joined(separator: "\n")
+            let slotCount = self.slots().count
             var output = """
             struct \(name): Equatable, InstructionImmediate {
             \(fieldDeclarations)
+
+                /// The number of code slots this immediate occupies. A
+                /// compile-time constant so that a branch handler can recover
+                /// the address of its own first immediate slot from the `pc` it
+                /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+                @inline(__always) static var slotCount: Int { \(slotCount) }
 
             """
 
@@ -363,9 +371,27 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "crossInstanceHandler", type: .UInt64)
     }
 
+    /// Immediate layout of `br_if`/`br_if_not` (and the fused `i64.eqz`/`i64.nez`
+    /// forms, which have the same shape).
+    ///
+    /// The branch offset is placed *first*, at byte offset 0, and the condition
+    /// register second. That is the opposite of what ``pack(_:)`` usually asks
+    /// for, and it is deliberate: with the condition at offset 0 LLVM reads it
+    /// with a post-indexed `ldrsw x9, [x1], #0x8` -- which bumps `pc` to the
+    /// fall-through slot as a side effect, and therefore needs a `mov x8, x1`
+    /// to keep the anchor the taken arm resolves against (the Apple-guide audit
+    /// flags exactly this under 2.8.1). Reading the condition from `[x1, #0x4]`
+    /// instead leaves `pc` alone, and the one `add` each arm needs lands in that
+    /// arm: 7 instructions on the taken path where the packed-the-other-way form
+    /// spends 8, at the cost of one on the fall-through.
+    ///
+    /// That trade is the right way round for the shape these opcodes appear in:
+    /// a `br_if` at the bottom of a loop takes its branch on every iteration but
+    /// the last.
     static let brIfOperand = Self(name: "BrIfOperand") {
         $0.field(name: "condition", type: .LVReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .BrOffset)
+        $0.pack("offset", "condition")
     }
 
     /// Immediate layout of the fused `copyStack` + conditional branch
@@ -380,14 +406,14 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "source", type: .LVReg)
         $0.field(name: "dest", type: .LVReg)
         $0.field(name: "condition", type: .LVReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .BrOffset)
     }
 
     /// Immediate layout of the fused `copyStack` + `br` instruction (`brCopy`).
     static let brCopyOperand = Self(name: "BrCopyOperand") {
         $0.field(name: "source", type: .LVReg)
         $0.field(name: "dest", type: .LVReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .BrOffset)
     }
 
     /// Immediate layout of the fused integer compare + branch instructions
@@ -395,7 +421,7 @@ extension VMGen.ImmediateLayout {
     static let brIfCmpOperand = Self(name: "BrIfCmpOperand") {
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "rhs", type: .VReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .BrOffset)
     }
 
     /// Immediate layout of the fused "compare against a constant, then branch"
@@ -413,7 +439,7 @@ extension VMGen.ImmediateLayout {
     static let brIfCmpImmOperand = Self(name: "BrIfCmpImmOperand") {
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "imm", type: .Int32)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .BrOffset)
     }
 
     /// Immediate layout of the two-operation superinstructions (`f64MulAdd`,
@@ -495,12 +521,12 @@ extension VMGen.ImmediateLayout {
     /// operand is the accumulator.
     static let brIfAccCmpOperand = Self(name: "BrIfAccCmpOperand") {
         $0.field(name: "rhs", type: .VReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .BrOffset)
     }
 
     /// `if ireg != 0 then branch`, and the `brIfNotAcc` complement.
     static let brIfAccOperand = Self(name: "BrIfAccOperand") {
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .BrOffset)
     }
 
     /// `if ireg <cmp> imm then branch`: a fused compare+branch whose left
@@ -515,7 +541,7 @@ extension VMGen.ImmediateLayout {
     /// travels in `ireg` and the bound is a literal.
     static let brIfAccCmpImmOperand = Self(name: "BrIfAccCmpImmOperand") {
         $0.field(name: "imm", type: .Int32)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .BrOffset)
     }
 
     /// `sp[result] = ireg`: the accumulator spill (issue 012 §2.4, built for
@@ -678,7 +704,7 @@ extension VMGen.PrimitiveType {
         switch name {
         // Register types are wrappers around a pre-shifted byte offset and take
         // no integer literal.
-        case "VReg", "LVReg", "LLVReg": return "\(name).zero"
+        case "VReg", "LVReg", "LLVReg", "BrOffset": return "\(name).zero"
         default: return "\(name)(0)"
         }
     }
@@ -687,6 +713,8 @@ extension VMGen.PrimitiveType {
     static let LVReg = Self(name: "LVReg", size: 4)
     static let LLVReg = Self(name: "LLVReg", size: 8)
     static let Int32 = Self(name: "Int32", size: 4)
+    /// A pc-relative branch target, pre-scaled to bytes (issue 026).
+    static let BrOffset = Self(name: "BrOffset", size: 4)
     static let UInt8 = Self(name: "UInt8", size: 1)
     static let UInt16 = Self(name: "UInt16", size: 2)
     static let UInt32 = Self(name: "UInt32", size: 4)

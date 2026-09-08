@@ -8,7 +8,7 @@ extension Execution {
     }
 
     mutating func br(sp: Sp, pc: Pc, immediate: Instruction.BrOperand) -> (Pc, CodeSlot) {
-        return pc.advanced(by: Int(immediate)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     mutating func brIf(sp: Sp, pc: Pc, immediate: Instruction.BrIfOperand) -> (Pc, CodeSlot) {
         // NOTE: Marked as `_fastPath` to teach the compiler not to use conditional
@@ -25,17 +25,33 @@ extension Execution {
         //
         // We prefer branch instructions over conditional instructions to provide
         // the best performance when guest code is highly predictable.
+        //
+        // `_fastPath` alone is not enough to get that (issue 026). Both arms of
+        // this handler are a couple of cheap pointer additions, and SimplifyCFG
+        // folds a two-entry phi over those into a `select` regardless of the
+        // 2000:1 branch weights `_fastPath` produces -- it simply carries the
+        // metadata onto the `select`. What keeps the branch is the barrier
+        // inside `branch(from:)`; see `wasmkit_opaque_pointer`.
+        //
+        // Shape, since it is the whole family's: the fall-through arm is
+        // literally `pc`, because once the immediate is consumed `pc` already
+        // addresses the next instruction's head slot, and the *caller* -- the
+        // generated wrapper -- does the dispatch load and the `pc` advance for
+        // both arms (`VMGen.Instruction.dispatchesToBranchTarget`). So there is
+        // one `ldr x5, [x1], #0x8; br x5`, no duplicated tail, and no
+        // `.Lfall: add; b .Ljoin` for the guest's fall-through path to walk
+        // through (Apple guide 5.4.4).
         guard _fastPath(sp[i32: immediate.condition] != 0) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     mutating func brIfNot(sp: Sp, pc: Pc, immediate: Instruction.BrIfOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for the rationale.
         guard _fastPath(sp[i32: immediate.condition] == 0) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// `br_table`: clamp the index to the last entry, read that entry's `pc`
     /// offset and dispatch.
@@ -55,7 +71,10 @@ extension Execution {
         // `count - 1` on a `UInt16` would carry into the hot path.
         let normalizedOffset = min(Int(index), Int(immediate.lastIndex))
         let entry = immediate.baseAddress[normalizedOffset]
-        return pc.advanced(by: Int(entry.offset)).next()
+        // The entry's offset is anchored at this instruction's own first
+        // immediate slot, exactly like every other branch's (issue 026), so the
+        // dispatch is the same single `add`.
+        return Instruction.BrTableOperand.branchTarget(entry.offset, from: pc).dispatch()
     }
 
     /// Returns to the caller.
@@ -410,179 +429,179 @@ extension Execution {
     mutating func brIfI32Eq(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs] == sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.ne` + `br_if`.
     @inline(__always)
     mutating func brIfI32Ne(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs] != sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.lt_s` + `br_if`.
     @inline(__always)
     mutating func brIfI32LtS(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs].signed < sp[i32: immediate.rhs].signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.lt_u` + `br_if`.
     @inline(__always)
     mutating func brIfI32LtU(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs] < sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.gt_s` + `br_if`.
     @inline(__always)
     mutating func brIfI32GtS(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs].signed > sp[i32: immediate.rhs].signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.gt_u` + `br_if`.
     @inline(__always)
     mutating func brIfI32GtU(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs] > sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.le_s` + `br_if`.
     @inline(__always)
     mutating func brIfI32LeS(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs].signed <= sp[i32: immediate.rhs].signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.le_u` + `br_if`.
     @inline(__always)
     mutating func brIfI32LeU(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs] <= sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.ge_s` + `br_if`.
     @inline(__always)
     mutating func brIfI32GeS(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs].signed >= sp[i32: immediate.rhs].signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.ge_u` + `br_if`.
     @inline(__always)
     mutating func brIfI32GeU(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i32: immediate.lhs] >= sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.eq` + `br_if`.
     @inline(__always)
     mutating func brIfI64Eq(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs] == sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.ne` + `br_if`.
     @inline(__always)
     mutating func brIfI64Ne(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs] != sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.lt_s` + `br_if`.
     @inline(__always)
     mutating func brIfI64LtS(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs].signed < sp[i64: immediate.rhs].signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.lt_u` + `br_if`.
     @inline(__always)
     mutating func brIfI64LtU(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs] < sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.gt_s` + `br_if`.
     @inline(__always)
     mutating func brIfI64GtS(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs].signed > sp[i64: immediate.rhs].signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.gt_u` + `br_if`.
     @inline(__always)
     mutating func brIfI64GtU(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs] > sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.le_s` + `br_if`.
     @inline(__always)
     mutating func brIfI64LeS(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs].signed <= sp[i64: immediate.rhs].signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.le_u` + `br_if`.
     @inline(__always)
     mutating func brIfI64LeU(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs] <= sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.ge_s` + `br_if`.
     @inline(__always)
     mutating func brIfI64GeS(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs].signed >= sp[i64: immediate.rhs].signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.ge_u` + `br_if`.
     @inline(__always)
     mutating func brIfI64GeU(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[i64: immediate.lhs] >= sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 }

@@ -1,4 +1,5 @@
 import WasmParser
+import _CWasmKit
 
 /// A register value that is pre-shifted to avoid runtime shift operation.
 protocol ShiftedVReg {
@@ -133,10 +134,86 @@ struct LLVReg: Equatable, ShiftedVReg, CustomStringConvertible {
     }
 }
 
+/// The target of a pc-relative branch, stored as a **byte** delta.
+///
+/// The anchor is the branching instruction's *first immediate slot*, i.e. the
+/// value `pc` has on entry to the handler, before the immediate is consumed.
+/// Two things follow from that choice, and together they are issue 026:
+///
+/// 1. The delta is already scaled by ``MemoryLayout/size`` of a ``CodeSlot``,
+///    so the handler adds it straight to `pc` (`add x1, x1, x9`) instead of
+///    `add x8, x8, x9, lsl #3`. Per the Apple guide's A.1 an `add` with a
+///    shifted register operand occupies the ALU for two cycles (depipelined),
+///    and it sat on the interpreter's most latency-critical chain -- the
+///    `ldrsw` -> `add` -> `ldr` -> `br` that dispatches every taken branch.
+/// 2. The anchor being the value `pc` already holds means the target is one
+///    `add` away and the new `pc` folds into the dispatch load's write-back
+///    (`ldr x4, [x1], #0x8`). Anchoring at the *end* of the immediate instead
+///    costs one extra instruction, because the constant immediate size can
+///    then no longer be folded into both the load and the `pc` update.
+///
+/// Range: an `Int32` *byte* delta reaches +-2 GiB of instruction sequence, i.e.
+/// +-268 M code slots, where the slot-counting encoding it replaces reached
+/// +-2 G slots. Nothing comes close -- the largest function in the benchmark
+/// suite is a few thousand slots -- but the conversion wraps rather than traps,
+/// so ``InstructionTranslator`` rejects a function whose sequence exceeds
+/// ``maxIseqSlotCount``, the same way it rejects a frame that does not fit
+/// ``VReg``.
+struct BrOffset: Equatable, CustomStringConvertible {
+    /// The pre-scaled byte delta from the branching instruction's first
+    /// immediate slot. Always a multiple of `MemoryLayout<CodeSlot>.size`.
+    let value: Int32
+
+    /// The size, in bytes, of a single code slot.
+    @inline(__always)
+    static var slotSize: Int32 { Int32(MemoryLayout<CodeSlot>.size) }
+
+    /// The largest number of code slots one instruction sequence may hold and
+    /// still be addressable by every branch inside it.
+    static var maxIseqSlotCount: Int { Int(Int32.max) / Int(slotSize) }
+
+    /// Creates an offset from an already pre-scaled byte delta.
+    @inline(__always)
+    init(storage: Int32) {
+        self.value = storage
+    }
+
+    /// Creates an offset from a slot delta, i.e. `target - immediateStart`
+    /// counted in code slots.
+    ///
+    /// - Note: Out-of-range deltas wrap rather than trap, exactly like
+    ///   ``VReg/init(slotIndex:)``: the translator validates the whole sequence
+    ///   length once (``InstructionTranslator/checkIseqFitsBrOffsetRange``), so a
+    ///   function that cannot be encoded is rejected as a whole rather than
+    ///   crashing part-way through translation.
+    @inline(__always)
+    init(slotDelta: Int) {
+        self.value = Int32(truncatingIfNeeded: slotDelta) &* Self.slotSize
+    }
+
+    /// The slot delta this offset encodes, for display and for the debugger's
+    /// iseq mapping.
+    @inline(__always)
+    var slotDelta: Int32 { value / Self.slotSize }
+
+    static let zero = BrOffset(storage: 0)
+
+    var description: String { "\(slotDelta)" }
+}
+
 // MARK: - Immediate load/emit support
 
 /// A protocol that represents an immediate associated with an instruction.
 protocol InstructionImmediate {
+    /// The number of code slots this immediate occupies.
+    ///
+    /// A compile-time constant, so that a handler can recover the address of
+    /// its own first immediate slot from the `pc` the dispatch trampoline hands
+    /// it (which is already past the immediate) without any runtime arithmetic
+    /// surviving: `pc - slotCount` folds back into the entry `pc`. See
+    /// ``BranchImmediate/branch(from:)``.
+    static var slotCount: Int { get }
+
     /// Loads an immediate from the instruction sequence.
     ///
     /// - Parameter pc: The program counter to read from.
@@ -175,7 +252,65 @@ extension InstructionImmediate {
     }
 }
 
+/// An immediate that carries exactly one pc-relative branch target.
+///
+/// Everything the branch family shares lives here: the offset's anchor, and the
+/// single `add` that resolves it.
+protocol BranchImmediate: InstructionImmediate {
+    var offset: BrOffset { get }
+}
+
+extension InstructionImmediate {
+    /// Resolves a pre-scaled branch offset belonging to *this* immediate
+    /// against `pc`, giving the head slot of the instruction to run next.
+    ///
+    /// `pc` is what the dispatch trampoline hands the handler, i.e. already
+    /// advanced past this immediate; subtracting the constant ``slotCount``
+    /// recovers the anchor ``BrOffset`` was measured from, which is the
+    /// register the handler was entered with, so nothing is actually computed
+    /// and the whole resolution is one `add`.
+    ///
+    /// A *head slot* is returned rather than a `(pc, handler)` pair on purpose;
+    /// see `VMGen.Instruction.dispatchesToBranchTarget` for what that buys.
+    @inline(__always)
+    static func branchTarget(_ offset: BrOffset, from pc: Pc) -> Pc {
+        let anchor = UnsafeMutableRawPointer(pc.advanced(by: -Self.slotCount))
+        let target = anchor.advanced(by: Int(offset.value))
+        // The barrier costs nothing and buys the conditional branch: without it
+        // both arms of a `br_if*` are cheap pointer arithmetic and LLVM
+        // if-converts them into a `select`, leaving a data-dependent indirect
+        // dispatch. See `wasmkit_opaque_pointer`.
+        return wasmkit_opaque_pointer(target).assumingMemoryBound(to: CodeSlot.self)
+    }
+}
+
+extension BranchImmediate {
+    /// The head slot this branch goes to. See ``InstructionImmediate/branchTarget(_:from:)``.
+    @inline(__always)
+    func branch(from pc: Pc) -> Pc {
+        Self.branchTarget(self.offset, from: pc)
+    }
+}
+
+/// `br`'s whole immediate is its offset.
+extension BrOffset: InstructionImmediate, BranchImmediate {
+    static var slotCount: Int { 1 }
+
+    var offset: BrOffset { self }
+
+    static func load(from pc: inout Pc) -> Self {
+        // NOTE: See `Int32.load` for why the field is read at its own width
+        // rather than as a 64-bit slot narrowed afterwards.
+        Self(storage: Int32.load(from: &pc))
+    }
+    static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+        emitSlot { CodeSlot(UInt32(bitPattern: $0.value)) }
+    }
+}
+
 extension UInt32: InstructionImmediate {
+    static var slotCount: Int { 1 }
+
     static func load(from pc: inout Pc) -> Self {
         // NOTE: `truncatingIfNeeded`, not the trapping `UInt32(_:)`. `emit`
         // below writes the slot from a zero-extended `UInt32`, so the upper
@@ -190,6 +325,8 @@ extension UInt32: InstructionImmediate {
 }
 
 extension Int32: InstructionImmediate {
+    static var slotCount: Int { 1 }
+
     static func load(from pc: inout Pc) -> Self {
         // NOTE: See `UInt32.load` for why this must not be the trapping
         // initialiser. On a little-endian host the value is read straight out
@@ -243,9 +380,24 @@ extension Instruction.GlobalOperand {
     }
 }
 
+// The generated branch immediates all carry exactly one `offset` field, so the
+// conformance is empty; what it buys is `branch(from:)`, the single place the
+// whole family resolves a target (issue 026).
+extension Instruction.BrIfOperand: BranchImmediate {}
+extension Instruction.BrIfCmpOperand: BranchImmediate {}
+extension Instruction.BrIfCmpImmOperand: BranchImmediate {}
+extension Instruction.BrIfAccOperand: BranchImmediate {}
+extension Instruction.BrIfAccCmpOperand: BranchImmediate {}
+extension Instruction.BrIfAccCmpImmOperand: BranchImmediate {}
+extension Instruction.BrIfCopyOperand: BranchImmediate {}
+extension Instruction.BrCopyOperand: BranchImmediate {}
+
 extension Instruction.BrTableOperand {
+    /// One `br_table` target: the same pre-scaled byte delta every other
+    /// branch stores (issue 026), anchored at ``brTable``'s own first immediate
+    /// slot so the handler resolves it with the same single `add`.
     struct Entry {
-        var offset: Int32
+        var offset: BrOffset
     }
 
     init(baseAddress: UnsafePointer<Entry>, count: UInt16, index: VReg) {
@@ -387,7 +539,7 @@ extension Instruction.ReturnCallIndirectOperand {
 }
 
 extension Instruction {
-    typealias BrOperand = Int32
+    typealias BrOperand = BrOffset
     typealias OnEnterOperand = FunctionIndex
     typealias OnExitOperand = FunctionIndex
 }
@@ -458,7 +610,7 @@ extension Instruction {
                 let instruction = Instruction.load(from: &cursor)
                 context.print(
                     instruction: instruction,
-                    instructionOffset: cursor - cursorStart,
+                    headOffset: index,
                     to: &target
                 )
                 target.write("\n")
@@ -486,9 +638,18 @@ extension Instruction {
             "offset: \(offset)"
         }
 
-        func branchTarget(_ instructionOffset: Int, _ offset: Int) -> String {
-            let iseqOffset = instructionOffset + offset
-            return "\(offset > 0 ? "+" : "")\(offset) ; 0x\(String(iseqOffset, radix: 16))"
+        /// Renders a branch target in *slots*, the unit the reader of a dump
+        /// thinks in, out of the pre-scaled byte delta the instruction stores
+        /// (issue 026).
+        ///
+        /// `headOffset` is the sequence offset of the branching instruction's
+        /// own head slot -- the one this line is labelled with -- so the printed
+        /// delta is relative to the instruction, while ``BrOffset`` is stored
+        /// relative to the slot after it.
+        func branchTarget(_ headOffset: Int, _ offset: BrOffset) -> String {
+            let iseqOffset = headOffset + 1 + Int(offset.slotDelta)
+            let slots = iseqOffset - headOffset
+            return "\(slots > 0 ? "+" : "")\(slots) ; 0x\(String(iseqOffset, radix: 16))"
         }
 
         mutating func callee(_ callee: InternalFunction) -> String {
@@ -508,9 +669,11 @@ extension Instruction {
             "untyped:\(hex(value.storage))"
         }
 
+        /// - Parameter headOffset: The sequence offset, in code slots, of the
+        ///   instruction's own head slot.
         mutating func print<Target>(
             instruction: Instruction,
-            instructionOffset: Int,
+            headOffset: Int,
             to target: inout Target
         ) where Target: TextOutputStream {
             func binop(_ name: String, _ op: Instruction.BinaryOperand) {
@@ -541,7 +704,7 @@ extension Instruction {
                 target.write("\(reg(op.result)) = \(name) \(reg(op.z)), (\(reg(op.x)), \(reg(op.y)))")
             }
             func brIfCmp(_ name: String, _ op: Instruction.BrIfCmpOperand) {
-                target.write("br_if.\(name) \(reg(op.lhs)), \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if.\(name) \(reg(op.lhs)), \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
             }
             /// `acc = <name> x, y`: the accumulator-producing form.
             func accToAccImm(_ name: String, _ op: Instruction.AccBinaryImmOperand) {
@@ -564,7 +727,7 @@ extension Instruction {
                 target.write("\(reg(op.result)) = acc = \(name) acc, \(reg(op.operand))")
             }
             func brIfAccCmp(_ name: String, _ op: Instruction.BrIfAccCmpOperand) {
-                target.write("br_if.\(name) acc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if.\(name) acc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
             }
             /// `acc = <name> reg, offset`: a load whose result stays in the accumulator.
             func loadToAcc(_ name: String, _ op: Instruction.AccMemoryPointerOperand) {
@@ -609,7 +772,7 @@ extension Instruction {
                 target.write("\(reg(op.result)) = \(name) \(reg(op.lhs)), imm:\(op.imm)")
             }
             func brIfCmpImm(_ name: String, _ op: Instruction.BrIfCmpImmOperand) {
-                target.write("br_if.\(name) \(reg(op.lhs)), imm:\(op.imm), \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if.\(name) \(reg(op.lhs)), imm:\(op.imm), \(branchTarget(headOffset, op.offset))")
             }
             // Issue 031: the "slot and accumulator" results, and the
             // consumers that read `ireg` against an immediate.
@@ -623,7 +786,7 @@ extension Instruction {
                 target.write("\(reg(op.result)) = acc = \(name) \(reg(op.pointer)), \(offset(UInt64(op.offset)))")
             }
             func brIfAccCmpImm(_ name: String, _ op: Instruction.BrIfAccCmpImmOperand) {
-                target.write("br_if.\(name) acc, imm:\(op.imm), \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if.\(name) acc, imm:\(op.imm), \(branchTarget(headOffset, op.offset))")
             }
             switch instruction {
             case .unreachable:
@@ -705,9 +868,9 @@ extension Instruction {
             case .i32StoreNarrow(let op): storeNarrow("i32.store", op)
             case .i64StoreNarrow(let op): storeNarrow("i64.store", op)
             case .brIfNot(let op):
-                target.write("br_if_not \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if_not \(reg(op.condition)), \(branchTarget(headOffset, op.offset))")
             case .brIf(let op):
-                target.write("br_if \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if \(reg(op.condition)), \(branchTarget(headOffset, op.offset))")
             case .brIfI32Eq(let op): brIfCmp("i32.eq", op)
             case .brIfI32Ne(let op): brIfCmp("i32.ne", op)
             case .brIfI32LtS(let op): brIfCmp("i32.lt_s", op)
@@ -796,17 +959,17 @@ extension Instruction {
             case .i64XorShrU(let op): binBin("i64.xor.shr_u", op)
             case .i32MulSubRev(let op): binBinRev("i32.sub.mul", op)
             case .brIfI64Eqz(let op):
-                target.write("br_if.i64.eqz \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if.i64.eqz \(reg(op.condition)), \(branchTarget(headOffset, op.offset))")
             case .brIfI64Nez(let op):
-                target.write("br_if.i64.nez \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if.i64.nez \(reg(op.condition)), \(branchTarget(headOffset, op.offset))")
             case .brIfCopy(let op):
                 target.write(
-                    "\(reg(op.dest)) = copy \(reg(op.source)) ; br_if \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
+                    "\(reg(op.dest)) = copy \(reg(op.source)) ; br_if \(reg(op.condition)), \(branchTarget(headOffset, op.offset))")
             case .brIfNotCopy(let op):
                 target.write(
-                    "\(reg(op.dest)) = copy \(reg(op.source)) ; br_if_not \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
+                    "\(reg(op.dest)) = copy \(reg(op.source)) ; br_if_not \(reg(op.condition)), \(branchTarget(headOffset, op.offset))")
             case .brCopy(let op):
-                target.write("\(reg(op.dest)) = copy \(reg(op.source)) ; br \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("\(reg(op.dest)) = copy \(reg(op.source)) ; br \(branchTarget(headOffset, op.offset))")
             case .i32AddImm(let op): binopImm("i32.add", op)
             case .i32MulImm(let op): binopImm("i32.mul", op)
             case .i32AndImm(let op): binopImm("i32.and", op)
@@ -892,11 +1055,11 @@ extension Instruction {
             case .i64RotlImmToAcc(let op): accToAccImm("i64.rotl", op)
             case .i64RotrImmToAcc(let op): accToAccImm("i64.rotr", op)
             case .br(let offset):
-                target.write("br \(branchTarget(instructionOffset, Int(offset)))")
+                target.write("br \(branchTarget(headOffset, offset))")
             case .brTable(let table):
                 target.write("br_table \(reg(table.index)), \(table.count) cases")
                 for i in 0..<table.count {
-                    target.write("\n  \(i): \(branchTarget(instructionOffset, Int(table.baseAddress[Int(i)].offset)) )")
+                    target.write("\n  \(i): \(branchTarget(headOffset, table.baseAddress[Int(i)].offset) )")
                 }
             case .i32AddToAcc(let op): accToAcc("i32.add", op)
             case .i32SubToAcc(let op): accToAcc("i32.sub", op)
@@ -985,9 +1148,9 @@ extension Instruction {
             case .brIfI64GeSAcc(let op): brIfAccCmp("i64.ge_s", op)
             case .brIfI64GeUAcc(let op): brIfAccCmp("i64.ge_u", op)
             case .brIfAcc(let op):
-                target.write("br_if acc, \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if acc, \(branchTarget(headOffset, op.offset))")
             case .brIfNotAcc(let op):
-                target.write("br_if_not acc, \(branchTarget(instructionOffset, Int(op.offset)))")
+                target.write("br_if_not acc, \(branchTarget(headOffset, op.offset))")
             case .globalGetToAcc(let op):
                 target.write("acc = global.get \(global(op.global))")
             case .i32AddFromAccToAcc(let op): accFromAccToAcc("i32.add", op)
@@ -1101,16 +1264,16 @@ extension Instruction {
             case .f64MulAddToAcc(let op): accBinBin("f64.mul.add", op)
             case .f64MulSubToAcc(let op): accBinBin("f64.mul.sub", op)
             case .f64MulMulToAcc(let op): accBinBin("f64.mul.mul", op)
-            case .brIfF64EqAcc(let op): target.write("br_if.f64.eq facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
-            case .brIfF64NeAcc(let op): target.write("br_if.f64.ne facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
-            case .brIfF64LtAcc(let op): target.write("br_if.f64.lt facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
-            case .brIfF64LeAcc(let op): target.write("br_if.f64.le facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
-            case .brIfF64GtAcc(let op): target.write("br_if.f64.gt facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
-            case .brIfF64GeAcc(let op): target.write("br_if.f64.ge facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
-            case .brIfNotF64LtAcc(let op): target.write("br_if.not.f64.lt facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
-            case .brIfNotF64LeAcc(let op): target.write("br_if.not.f64.le facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
-            case .brIfNotF64GtAcc(let op): target.write("br_if.not.f64.gt facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
-            case .brIfNotF64GeAcc(let op): target.write("br_if.not.f64.ge facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfF64EqAcc(let op): target.write("br_if.f64.eq facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
+            case .brIfF64NeAcc(let op): target.write("br_if.f64.ne facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
+            case .brIfF64LtAcc(let op): target.write("br_if.f64.lt facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
+            case .brIfF64LeAcc(let op): target.write("br_if.f64.le facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
+            case .brIfF64GtAcc(let op): target.write("br_if.f64.gt facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
+            case .brIfF64GeAcc(let op): target.write("br_if.f64.ge facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
+            case .brIfNotF64LtAcc(let op): target.write("br_if.not.f64.lt facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
+            case .brIfNotF64LeAcc(let op): target.write("br_if.not.f64.le facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
+            case .brIfNotF64GtAcc(let op): target.write("br_if.not.f64.gt facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
+            case .brIfNotF64GeAcc(let op): target.write("br_if.not.f64.ge facc, \(reg(op.rhs)), \(branchTarget(headOffset, op.offset))")
             case .f64SqrtToAcc(let op): accUnaryToAcc("f64.sqrt", op)
             case .f64LoadToFAcc(let op): target.write("facc = f64.load \(reg(op.pointer)), \(offset(UInt64(op.offset)))")
             case .f64LoadFromAccToFAcc(let op): target.write("facc = f64.load acc, \(offset(UInt64(op.offset)))")

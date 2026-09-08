@@ -18,180 +18,180 @@ extension Execution {
     mutating func brIfI32EqAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(UInt32(truncatingIfNeeded: ireg) == sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.ne` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI32NeAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(UInt32(truncatingIfNeeded: ireg) != sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.ltS` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI32LtSAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath((UInt32(truncatingIfNeeded: ireg)).signed < (sp[i32: immediate.rhs]).signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.ltU` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI32LtUAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(UInt32(truncatingIfNeeded: ireg) < sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.gtS` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI32GtSAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath((UInt32(truncatingIfNeeded: ireg)).signed > (sp[i32: immediate.rhs]).signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.gtU` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI32GtUAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(UInt32(truncatingIfNeeded: ireg) > sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.leS` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI32LeSAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath((UInt32(truncatingIfNeeded: ireg)).signed <= (sp[i32: immediate.rhs]).signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.leU` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI32LeUAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(UInt32(truncatingIfNeeded: ireg) <= sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.geS` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI32GeSAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath((UInt32(truncatingIfNeeded: ireg)).signed >= (sp[i32: immediate.rhs]).signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i32.geU` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI32GeUAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(UInt32(truncatingIfNeeded: ireg) >= sp[i32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.eq` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64EqAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(ireg == sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.ne` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64NeAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(ireg != sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.ltS` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64LtSAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath((ireg).signed < (sp[i64: immediate.rhs]).signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.ltU` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64LtUAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(ireg < sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.gtS` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64GtSAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath((ireg).signed > (sp[i64: immediate.rhs]).signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.gtU` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64GtUAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(ireg > sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.leS` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64LeSAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath((ireg).signed <= (sp[i64: immediate.rhs]).signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.leU` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64LeUAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(ireg <= sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.geS` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64GeSAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath((ireg).signed >= (sp[i64: immediate.rhs]).signed) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `i64.geU` + `br_if` reading the accumulator as its left operand.
     @inline(__always)
     mutating func brIfI64GeUAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(ireg >= sp[i64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 
     /// `br_if` on a condition that arrives in the accumulator.
@@ -203,17 +203,17 @@ extension Execution {
     mutating func brIfAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(UInt32(truncatingIfNeeded: ireg) != 0) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// `br_if_not` on a condition that arrives in the accumulator. See `brIfAcc`.
     @inline(__always)
     mutating func brIfNotAcc(sp: Sp, pc: Pc, ireg: UInt64, immediate: Instruction.BrIfAccOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(UInt32(truncatingIfNeeded: ireg) == 0) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 }

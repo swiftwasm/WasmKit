@@ -626,17 +626,27 @@
     }
 
     extension Debugger: NextInstructionPredictor {
+        /// Where a branch carrying `offset` goes.
+        ///
+        /// Issue 026 stores branch offsets as byte deltas anchored at the
+        /// branching instruction's first immediate slot -- which is exactly the
+        /// `operandPc` every predictor below is handed, so the target does not
+        /// depend on how many slots the immediate occupies.
+        private func branchTarget(_ operandPc: Pc, _ offset: BrOffset) -> Pc {
+            operandPc.advanced(by: Int(offset.slotDelta))
+        }
+
         mutating func predictNext_br(operandPc: Pc, sp: Sp) -> [Pc] {
             var pc = operandPc
             let offset = Instruction.BrOperand.load(from: &pc)
-            return [pc.advanced(by: Int(offset))]
+            return [branchTarget(operandPc, offset)]
         }
 
         mutating func predictNext_brIf(operandPc: Pc, sp: Sp) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrIfOperand.load(from: &pc)
             // Both fall-through (pc after operand) and branch target are possible
-            return [pc, pc.advanced(by: Int(op.offset))]
+            return [pc, branchTarget(operandPc, op.offset)]
         }
 
         mutating func predictNext_brIfNot(operandPc: Pc, sp: Sp) -> [Pc] {
@@ -656,7 +666,7 @@
         mutating func predictNext_brCopy(operandPc: Pc, sp: Sp) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrCopyOperand.load(from: &pc)
-            return [pc.advanced(by: Int(op.offset))]
+            return [branchTarget(operandPc, op.offset)]
         }
 
         /// Fused `copyStack` + conditional branch: like `brIf`, both
@@ -664,7 +674,7 @@
         mutating func predictNext_brIfCopy(operandPc: Pc, sp: Sp) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrIfCopyOperand.load(from: &pc)
-            return [pc, pc.advanced(by: Int(op.offset))]
+            return [pc, branchTarget(operandPc, op.offset)]
         }
 
         mutating func predictNext_brIfNotCopy(operandPc: Pc, sp: Sp) -> [Pc] {
@@ -676,7 +686,7 @@
         private mutating func predictNext_brIfCmp(operandPc: Pc) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrIfCmpOperand.load(from: &pc)
-            return [pc, pc.advanced(by: Int(op.offset))]
+            return [pc, branchTarget(operandPc, op.offset)]
         }
         mutating func predictNext_brIfI32Eq(operandPc: Pc, sp: Sp) -> [Pc] {
             predictNext_brIfCmp(operandPc: operandPc)
@@ -800,7 +810,7 @@
         private mutating func predictNext_brIfAccCmp(operandPc: Pc) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrIfAccCmpOperand.load(from: &pc)
-            return [pc, pc.advanced(by: Int(op.offset))]
+            return [pc, branchTarget(operandPc, op.offset)]
         }
         mutating func predictNext_brIfI32EqAcc(operandPc: Pc, sp: Sp) -> [Pc] {
             predictNext_brIfAccCmp(operandPc: operandPc)
@@ -901,7 +911,7 @@
         mutating func predictNext_brIfAcc(operandPc: Pc, sp: Sp) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrIfAccOperand.load(from: &pc)
-            return [pc, pc.advanced(by: Int(op.offset))]
+            return [pc, branchTarget(operandPc, op.offset)]
         }
         mutating func predictNext_brIfNotAcc(operandPc: Pc, sp: Sp) -> [Pc] {
             predictNext_brIfAcc(operandPc: operandPc, sp: sp)
@@ -913,7 +923,7 @@
         private mutating func predictNext_brIfCmpImm(operandPc: Pc) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrIfCmpImmOperand.load(from: &pc)
-            return [pc, pc.advanced(by: Int(op.offset))]
+            return [pc, branchTarget(operandPc, op.offset)]
         }
         mutating func predictNext_brIfI32EqImm(operandPc: Pc, sp: Sp) -> [Pc] {
             predictNext_brIfCmpImm(operandPc: operandPc)
@@ -997,7 +1007,7 @@
         private mutating func predictNext_brIfAccCmpImm(operandPc: Pc) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrIfAccCmpImmOperand.load(from: &pc)
-            return [pc, pc.advanced(by: Int(op.offset))]
+            return [pc, branchTarget(operandPc, op.offset)]
         }
         mutating func predictNext_brIfI32EqAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
             predictNext_brIfAccCmpImm(operandPc: operandPc)
@@ -1089,7 +1099,7 @@
         mutating func predictNext_brTable(operandPc: Pc, sp: Sp) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrTableOperand.load(from: &pc)
-            return (0..<Int(op.count)).map { pc.advanced(by: Int(op.baseAddress[$0].offset)) }
+            return (0..<Int(op.count)).map { branchTarget(operandPc, op.baseAddress[$0].offset) }
         }
 
         /// Resolves the entry PC of a call target, compiling it if needed.

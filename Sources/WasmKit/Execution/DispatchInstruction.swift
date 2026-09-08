@@ -2540,31 +2540,35 @@ extension Execution {
     @_silgen_name("wasmkit_execute_br") @inline(__always)
     mutating func execute_br(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.br(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.br(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIf") @inline(__always)
     mutating func execute_brIf(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIf(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIf(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNot") @inline(__always)
     mutating func execute_brIfNot(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNot(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNot(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brTable") @inline(__always)
     mutating func execute_brTable(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrTableOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brTable(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brTable(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute__return") @inline(__always)
     mutating func execute__return(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.ReturnOperand.load(from: &pc.pointee)
@@ -4623,143 +4627,163 @@ extension Execution {
     @_silgen_name("wasmkit_execute_brIfI32Eq") @inline(__always)
     mutating func execute_brIfI32Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32Eq(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32Eq(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32Ne") @inline(__always)
     mutating func execute_brIfI32Ne(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32Ne(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32Ne(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LtS") @inline(__always)
     mutating func execute_brIfI32LtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LtS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LtS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LtU") @inline(__always)
     mutating func execute_brIfI32LtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LtU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LtU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GtS") @inline(__always)
     mutating func execute_brIfI32GtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GtS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GtS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GtU") @inline(__always)
     mutating func execute_brIfI32GtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GtU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GtU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LeS") @inline(__always)
     mutating func execute_brIfI32LeS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LeS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LeS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LeU") @inline(__always)
     mutating func execute_brIfI32LeU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LeU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LeU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GeS") @inline(__always)
     mutating func execute_brIfI32GeS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GeS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GeS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GeU") @inline(__always)
     mutating func execute_brIfI32GeU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GeU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GeU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64Eq") @inline(__always)
     mutating func execute_brIfI64Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64Eq(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64Eq(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64Ne") @inline(__always)
     mutating func execute_brIfI64Ne(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64Ne(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64Ne(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LtS") @inline(__always)
     mutating func execute_brIfI64LtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LtS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LtS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LtU") @inline(__always)
     mutating func execute_brIfI64LtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LtU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LtU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GtS") @inline(__always)
     mutating func execute_brIfI64GtS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GtS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GtS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GtU") @inline(__always)
     mutating func execute_brIfI64GtU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GtU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GtU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LeS") @inline(__always)
     mutating func execute_brIfI64LeS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LeS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LeS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LeU") @inline(__always)
     mutating func execute_brIfI64LeU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LeU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LeU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GeS") @inline(__always)
     mutating func execute_brIfI64GeS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GeS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GeS(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GeU") @inline(__always)
     mutating func execute_brIfI64GeU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GeU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GeU(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_returnCrossInstance") @inline(__always)
     mutating func execute_returnCrossInstance(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let next: CodeSlot
@@ -4769,17 +4793,19 @@ extension Execution {
     @_silgen_name("wasmkit_execute_brIfI64Eqz") @inline(__always)
     mutating func execute_brIfI64Eqz(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64Eqz(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64Eqz(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64Nez") @inline(__always)
     mutating func execute_brIfI64Nez(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64Nez(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64Nez(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_memoryOutOfBoundsTrap") @inline(__always)
     mutating func execute_memoryOutOfBoundsTrap(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
         try self.memoryOutOfBoundsTrap(sp: sp.pointee)
@@ -4988,87 +5014,99 @@ extension Execution {
     @_silgen_name("wasmkit_execute_brIfF32Eq") @inline(__always)
     mutating func execute_brIfF32Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF32Eq(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfF32Eq(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF32Ne") @inline(__always)
     mutating func execute_brIfF32Ne(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF32Ne(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfF32Ne(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF32Lt") @inline(__always)
     mutating func execute_brIfF32Lt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF32Lt(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfF32Lt(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF32Le") @inline(__always)
     mutating func execute_brIfF32Le(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF32Le(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfF32Le(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotF32Lt") @inline(__always)
     mutating func execute_brIfNotF32Lt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotF32Lt(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotF32Lt(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotF32Le") @inline(__always)
     mutating func execute_brIfNotF32Le(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotF32Le(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotF32Le(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF64Eq") @inline(__always)
     mutating func execute_brIfF64Eq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64Eq(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64Eq(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF64Ne") @inline(__always)
     mutating func execute_brIfF64Ne(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64Ne(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64Ne(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF64Lt") @inline(__always)
     mutating func execute_brIfF64Lt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64Lt(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64Lt(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF64Le") @inline(__always)
     mutating func execute_brIfF64Le(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64Le(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64Le(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotF64Lt") @inline(__always)
     mutating func execute_brIfNotF64Lt(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotF64Lt(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotF64Lt(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotF64Le") @inline(__always)
     mutating func execute_brIfNotF64Le(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotF64Le(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotF64Le(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_f32AddAdd") @inline(__always)
     mutating func execute_f32AddAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BinBinOperand.loadWords(from: &pc.pointee)
@@ -5234,52 +5272,59 @@ extension Execution {
     @_silgen_name("wasmkit_execute_brIfI32And") @inline(__always)
     mutating func execute_brIfI32And(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32And(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32And(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotI32And") @inline(__always)
     mutating func execute_brIfNotI32And(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotI32And(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotI32And(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64And") @inline(__always)
     mutating func execute_brIfI64And(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64And(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64And(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotI64And") @inline(__always)
     mutating func execute_brIfNotI64And(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotI64And(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotI64And(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfCopy") @inline(__always)
     mutating func execute_brIfCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCopyOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfCopy(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfCopy(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotCopy") @inline(__always)
     mutating func execute_brIfNotCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCopyOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotCopy(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotCopy(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brCopy") @inline(__always)
     mutating func execute_brCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrCopyOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brCopy(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brCopy(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_i32ShlAdd") @inline(__always)
     mutating func execute_i32ShlAdd(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BinBinOperand.loadWords(from: &pc.pointee)
@@ -6108,157 +6153,179 @@ extension Execution {
     @_silgen_name("wasmkit_execute_brIfI32EqAcc") @inline(__always)
     mutating func execute_brIfI32EqAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32EqAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32EqAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32NeAcc") @inline(__always)
     mutating func execute_brIfI32NeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32NeAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32NeAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LtSAcc") @inline(__always)
     mutating func execute_brIfI32LtSAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LtSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LtSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LtUAcc") @inline(__always)
     mutating func execute_brIfI32LtUAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LtUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LtUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GtSAcc") @inline(__always)
     mutating func execute_brIfI32GtSAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GtSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GtSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GtUAcc") @inline(__always)
     mutating func execute_brIfI32GtUAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GtUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GtUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LeSAcc") @inline(__always)
     mutating func execute_brIfI32LeSAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LeSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LeSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LeUAcc") @inline(__always)
     mutating func execute_brIfI32LeUAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LeUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LeUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GeSAcc") @inline(__always)
     mutating func execute_brIfI32GeSAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GeSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GeSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GeUAcc") @inline(__always)
     mutating func execute_brIfI32GeUAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GeUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GeUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64EqAcc") @inline(__always)
     mutating func execute_brIfI64EqAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64EqAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64EqAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64NeAcc") @inline(__always)
     mutating func execute_brIfI64NeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64NeAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64NeAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LtSAcc") @inline(__always)
     mutating func execute_brIfI64LtSAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LtSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LtSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LtUAcc") @inline(__always)
     mutating func execute_brIfI64LtUAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LtUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LtUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GtSAcc") @inline(__always)
     mutating func execute_brIfI64GtSAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GtSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GtSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GtUAcc") @inline(__always)
     mutating func execute_brIfI64GtUAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GtUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GtUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LeSAcc") @inline(__always)
     mutating func execute_brIfI64LeSAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LeSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LeSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LeUAcc") @inline(__always)
     mutating func execute_brIfI64LeUAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LeUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LeUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GeSAcc") @inline(__always)
     mutating func execute_brIfI64GeSAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GeSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GeSAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GeUAcc") @inline(__always)
     mutating func execute_brIfI64GeUAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GeUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GeUAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfAcc") @inline(__always)
     mutating func execute_brIfAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotAcc") @inline(__always)
     mutating func execute_brIfNotAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_globalGetToAcc") @inline(__always)
     mutating func execute_globalGetToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.GlobalOperand.loadWords(from: &pc.pointee)
@@ -7187,73 +7254,83 @@ extension Execution {
     @_silgen_name("wasmkit_execute_brIfF64EqAcc") @inline(__always)
     mutating func execute_brIfF64EqAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64EqAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64EqAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF64NeAcc") @inline(__always)
     mutating func execute_brIfF64NeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64NeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64NeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF64LtAcc") @inline(__always)
     mutating func execute_brIfF64LtAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64LtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64LtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF64LeAcc") @inline(__always)
     mutating func execute_brIfF64LeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64LeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64LeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF64GtAcc") @inline(__always)
     mutating func execute_brIfF64GtAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64GtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64GtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfF64GeAcc") @inline(__always)
     mutating func execute_brIfF64GeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfF64GeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfF64GeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotF64LtAcc") @inline(__always)
     mutating func execute_brIfNotF64LtAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotF64LtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotF64LtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotF64LeAcc") @inline(__always)
     mutating func execute_brIfNotF64LeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotF64LeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotF64LeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotF64GtAcc") @inline(__always)
     mutating func execute_brIfNotF64GtAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotF64GtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotF64GtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotF64GeAcc") @inline(__always)
     mutating func execute_brIfNotF64GeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotF64GeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotF64GeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_f64SqrtToAcc") @inline(__always)
     mutating func execute_f64SqrtToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.AccOperand.loadWords(from: &pc.pointee)
@@ -7609,171 +7686,195 @@ extension Execution {
     @_silgen_name("wasmkit_execute_brIfI32EqImm") @inline(__always)
     mutating func execute_brIfI32EqImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32EqImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32EqImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32NeImm") @inline(__always)
     mutating func execute_brIfI32NeImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32NeImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32NeImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LtSImm") @inline(__always)
     mutating func execute_brIfI32LtSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LtSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LtSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LtUImm") @inline(__always)
     mutating func execute_brIfI32LtUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LtUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LtUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GtSImm") @inline(__always)
     mutating func execute_brIfI32GtSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GtSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GtSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GtUImm") @inline(__always)
     mutating func execute_brIfI32GtUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GtUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GtUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LeSImm") @inline(__always)
     mutating func execute_brIfI32LeSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LeSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LeSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LeUImm") @inline(__always)
     mutating func execute_brIfI32LeUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LeUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LeUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GeSImm") @inline(__always)
     mutating func execute_brIfI32GeSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GeSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GeSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GeUImm") @inline(__always)
     mutating func execute_brIfI32GeUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GeUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GeUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64EqImm") @inline(__always)
     mutating func execute_brIfI64EqImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64EqImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64EqImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64NeImm") @inline(__always)
     mutating func execute_brIfI64NeImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64NeImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64NeImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LtSImm") @inline(__always)
     mutating func execute_brIfI64LtSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LtSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LtSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LtUImm") @inline(__always)
     mutating func execute_brIfI64LtUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LtUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LtUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GtSImm") @inline(__always)
     mutating func execute_brIfI64GtSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GtSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GtSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GtUImm") @inline(__always)
     mutating func execute_brIfI64GtUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GtUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GtUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LeSImm") @inline(__always)
     mutating func execute_brIfI64LeSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LeSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LeSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LeUImm") @inline(__always)
     mutating func execute_brIfI64LeUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LeUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LeUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GeSImm") @inline(__always)
     mutating func execute_brIfI64GeSImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GeSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GeSImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GeUImm") @inline(__always)
     mutating func execute_brIfI64GeUImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GeUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GeUImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32AndImm") @inline(__always)
     mutating func execute_brIfI32AndImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32AndImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32AndImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotI32AndImm") @inline(__always)
     mutating func execute_brIfNotI32AndImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotI32AndImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotI32AndImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64AndImm") @inline(__always)
     mutating func execute_brIfI64AndImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64AndImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64AndImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotI64AndImm") @inline(__always)
     mutating func execute_brIfNotI64AndImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.BrIfCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotI64AndImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotI64AndImm(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_i32AddImmToAcc") @inline(__always)
     mutating func execute_i32AddImmToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.AccBinaryImmOperand.loadWords(from: &pc.pointee)
@@ -8469,199 +8570,227 @@ extension Execution {
     @_silgen_name("wasmkit_execute_brIfI32EqAccImm") @inline(__always)
     mutating func execute_brIfI32EqAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32EqAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32EqAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32NeAccImm") @inline(__always)
     mutating func execute_brIfI32NeAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32NeAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32NeAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LtSAccImm") @inline(__always)
     mutating func execute_brIfI32LtSAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LtSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LtSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LtUAccImm") @inline(__always)
     mutating func execute_brIfI32LtUAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LtUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LtUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GtSAccImm") @inline(__always)
     mutating func execute_brIfI32GtSAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GtSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GtSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GtUAccImm") @inline(__always)
     mutating func execute_brIfI32GtUAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GtUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GtUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LeSAccImm") @inline(__always)
     mutating func execute_brIfI32LeSAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LeSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LeSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32LeUAccImm") @inline(__always)
     mutating func execute_brIfI32LeUAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32LeUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32LeUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GeSAccImm") @inline(__always)
     mutating func execute_brIfI32GeSAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GeSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GeSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32GeUAccImm") @inline(__always)
     mutating func execute_brIfI32GeUAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32GeUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32GeUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64EqAccImm") @inline(__always)
     mutating func execute_brIfI64EqAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64EqAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64EqAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64NeAccImm") @inline(__always)
     mutating func execute_brIfI64NeAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64NeAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64NeAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LtSAccImm") @inline(__always)
     mutating func execute_brIfI64LtSAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LtSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LtSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LtUAccImm") @inline(__always)
     mutating func execute_brIfI64LtUAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LtUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LtUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GtSAccImm") @inline(__always)
     mutating func execute_brIfI64GtSAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GtSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GtSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GtUAccImm") @inline(__always)
     mutating func execute_brIfI64GtUAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GtUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GtUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LeSAccImm") @inline(__always)
     mutating func execute_brIfI64LeSAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LeSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LeSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64LeUAccImm") @inline(__always)
     mutating func execute_brIfI64LeUAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64LeUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64LeUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GeSAccImm") @inline(__always)
     mutating func execute_brIfI64GeSAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GeSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GeSAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64GeUAccImm") @inline(__always)
     mutating func execute_brIfI64GeUAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64GeUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64GeUAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32AndAcc") @inline(__always)
     mutating func execute_brIfI32AndAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32AndAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32AndAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotI32AndAcc") @inline(__always)
     mutating func execute_brIfNotI32AndAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotI32AndAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotI32AndAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64AndAcc") @inline(__always)
     mutating func execute_brIfI64AndAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64AndAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64AndAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotI64AndAcc") @inline(__always)
     mutating func execute_brIfNotI64AndAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotI64AndAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotI64AndAcc(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI32AndAccImm") @inline(__always)
     mutating func execute_brIfI32AndAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI32AndAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI32AndAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotI32AndAccImm") @inline(__always)
     mutating func execute_brIfNotI32AndAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotI32AndAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotI32AndAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfI64AndAccImm") @inline(__always)
     mutating func execute_brIfI64AndAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfI64AndAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfI64AndAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_brIfNotI64AndAccImm") @inline(__always)
     mutating func execute_brIfNotI64AndAccImm(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.BrIfAccCmpImmOperand.load(from: &pc.pointee)
-        let next: CodeSlot
-        (pc.pointee, next) = self.brIfNotI64AndAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        let (target, next) = self.brIfNotI64AndAccImm(sp: sp.pointee, pc: pc.pointee, ireg: ireg.pointee, immediate: immediate)
+        pc.pointee = target.advanced(by: 1)
         return next
     }
+
     @_silgen_name("wasmkit_execute_accToSlot") @inline(__always)
     mutating func execute_accToSlot(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
         let immediate = Instruction.AccStoreOperand.loadWords(from: &pc.pointee)

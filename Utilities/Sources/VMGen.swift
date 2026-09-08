@@ -434,7 +434,14 @@ enum VMGen {
 
     static func instMethodDecl(_ inst: Instruction) -> String {
         let throwsKwd = inst.mayThrow ? " throws" : ""
-        let returnClause = inst.mayUpdatePc ? " -> (Pc, CodeSlot)" : ""
+        let returnClause: String
+        if inst.dispatchesToBranchTarget {
+            returnClause = " -> (Pc, CodeSlot)"
+        } else if inst.mayUpdatePc {
+            returnClause = " -> (Pc, CodeSlot)"
+        } else {
+            returnClause = ""
+        }
         let args = inst.parameters
         return "func \(inst.name)(\(args.map { "\($0.label): \($0.isInout ? "inout " : "")\($0.type)" }.joined(separator: ", ")))\(throwsKwd)\(returnClause)"
     }
@@ -708,8 +715,10 @@ enum VMGen {
                 }.joined(separator: ", ")
                 dummyExpr = ".\(inst.name)(.init(\(fields)))"
             } else if let immediate = inst.immediate {
-                // Simple immediate type (e.g. BrOperand = Int32)
-                dummyExpr = ".\(inst.name)(\(immediate.type)(0))"
+                // Simple immediate type (e.g. `BrOperand`, `OnEnterOperand`).
+                // `.zero` rather than `(0)`: the wrapper types (`BrOffset`) take
+                // no integer literal, and the plain integers have it too.
+                dummyExpr = ".\(inst.name)(\(immediate.type).zero)"
             } else {
                 dummyExpr = ".\(inst.name)"
             }
@@ -788,6 +797,20 @@ enum VMGen {
                 """
             }
             let call = "\(tryKwd)self.\(inst.name)(\(args))"
+            if inst.dispatchesToBranchTarget {
+                // The body hands back the head slot of the instruction to run
+                // next -- for a conditional branch that is `pc` itself on the
+                // fall-through arm -- and the single dispatch load lives here,
+                // out of the branch. See `Instruction.dispatchesToBranchTarget`.
+                output += """
+                        let (target, next) = \(call)
+                        pc.pointee = target.advanced(by: 1)
+                        return next
+                    }
+
+                """
+                continue
+            }
             if inst.mayUpdatePc {
                 output += """
                         let next: CodeSlot

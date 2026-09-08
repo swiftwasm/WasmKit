@@ -15,9 +15,9 @@ extension Execution {
         // NOTE: See `brIf` in Control.swift for why this must stay a real
         // branch and not be if-converted into a `csel`.
         guard _fastPath(sp[i64: immediate.condition] == 0) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 
     /// `i64.eqz x` followed by `br_if_not`: branch when `x != 0`.
@@ -25,8 +25,8 @@ extension Execution {
     mutating func brIfI64Nez(sp: Sp, pc: Pc, immediate: Instruction.BrIfOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` in Control.swift for the rationale.
         guard _fastPath(sp[i64: immediate.condition] != 0) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 }

@@ -54,9 +54,9 @@ extension Execution {
     mutating func brIfF64EqAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(freg == sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.ne` + `br_if` reading the accumulator as its left operand,
     /// and the `br_if_not` form of `f64.eq`. Taken when either operand is NaN.
@@ -64,9 +64,9 @@ extension Execution {
     mutating func brIfF64NeAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(freg != sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.lt` + `br_if` reading the accumulator as its left operand.
     /// Not taken when either operand is NaN.
@@ -74,9 +74,9 @@ extension Execution {
     mutating func brIfF64LtAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(freg < sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.le` + `br_if` reading the accumulator as its left operand.
     /// Not taken when either operand is NaN.
@@ -84,9 +84,9 @@ extension Execution {
     mutating func brIfF64LeAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(freg <= sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.gt` + `br_if` reading the accumulator as its left operand.
     /// Not taken when either operand is NaN.
@@ -94,9 +94,9 @@ extension Execution {
     mutating func brIfF64GtAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(freg > sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.ge` + `br_if` reading the accumulator as its left operand.
     /// Not taken when either operand is NaN.
@@ -104,9 +104,9 @@ extension Execution {
     mutating func brIfF64GeAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(freg >= sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.lt` + `br_if_not` reading the accumulator as its left
     /// operand. **Taken** when either operand is NaN -- this is `!(a < b)`,
@@ -115,9 +115,9 @@ extension Execution {
     mutating func brIfNotF64LtAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(!(freg < sp[f64: immediate.rhs])) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.le` + `br_if_not` reading the accumulator as its left
     /// operand. **Taken** when either operand is NaN.
@@ -125,9 +125,9 @@ extension Execution {
     mutating func brIfNotF64LeAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(!(freg <= sp[f64: immediate.rhs])) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.gt` + `br_if_not` reading the accumulator as its left
     /// operand. **Taken** when either operand is NaN.
@@ -135,9 +135,9 @@ extension Execution {
     mutating func brIfNotF64GtAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(!(freg > sp[f64: immediate.rhs])) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.ge` + `br_if_not` reading the accumulator as its left
     /// operand. **Taken** when either operand is NaN.
@@ -145,8 +145,8 @@ extension Execution {
     mutating func brIfNotF64GeAcc(sp: Sp, pc: Pc, freg: Double, immediate: Instruction.BrIfAccCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(!(freg >= sp[f64: immediate.rhs])) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 }

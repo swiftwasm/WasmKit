@@ -519,6 +519,25 @@ extension Pc {
     func next() -> (Pc, CodeSlot) {
         return (self.advanced(by: 1), pointee)
     }
+
+    /// The dispatch pair a branch handler hands back: *this* slot, which holds
+    /// the next handler's pointer, together with that pointer.
+    ///
+    /// Unlike ``next()`` the `Pc` returned is the head slot itself, not the slot
+    /// after it; the generated wrapper adds the one slot (see
+    /// `VMGen.Instruction.dispatchesToBranchTarget`). Both arms of a conditional
+    /// branch then end in the *same* two operations differing in one operand, so
+    /// LLVM sinks the load into a single dispatch site and the `+ 1` with it --
+    /// which is the whole shape: `add x1, x1, x8; ldr x5, [x1], #0x8; br x5`,
+    /// reached by falling through on the guest-taken path. Computing the `+ 1`
+    /// per arm instead (what ``next()`` in each arm produces) leaves two
+    /// operands differing, so only the load sinks and each arm pays its own
+    /// `add` plus, for the fall-through, a `b` into the shared tail -- the
+    /// `.Lfall: add; b .Ljoin` of issue 026.
+    @inline(__always)
+    func dispatch() -> (Pc, CodeSlot) {
+        return (self, pointee)
+    }
 }
 
 /// Executes a WebAssembly function.

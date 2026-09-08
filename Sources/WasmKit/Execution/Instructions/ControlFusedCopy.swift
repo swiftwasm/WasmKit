@@ -33,10 +33,10 @@ extension Execution {
     mutating func brIfCopy(sp: Sp, pc: Pc, immediate: Instruction.BrIfCopyOperand) -> (Pc, CodeSlot) {
         guard _fastPath(sp[i32: immediate.condition] != 0) else {
             sp[immediate.dest] = sp[immediate.source]
-            return pc.next()
+            return pc.dispatch()
         }
         sp[immediate.dest] = sp[immediate.source]
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 
     /// `copyStack` followed by `br_if_not`. See ``brIfCopy(sp:pc:immediate:)``.
@@ -44,16 +44,16 @@ extension Execution {
     mutating func brIfNotCopy(sp: Sp, pc: Pc, immediate: Instruction.BrIfCopyOperand) -> (Pc, CodeSlot) {
         guard _fastPath(sp[i32: immediate.condition] == 0) else {
             sp[immediate.dest] = sp[immediate.source]
-            return pc.next()
+            return pc.dispatch()
         }
         sp[immediate.dest] = sp[immediate.source]
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 
     /// `copyStack` followed by `br`.
     @inline(__always)
     mutating func brCopy(sp: Sp, pc: Pc, immediate: Instruction.BrCopyOperand) -> (Pc, CodeSlot) {
         sp[immediate.dest] = sp[immediate.source]
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 }

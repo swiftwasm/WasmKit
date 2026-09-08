@@ -62,9 +62,9 @@ extension Execution {
     mutating func brIfF32Eq(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[f32: immediate.lhs] == sp[f32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f32.ne` + `br_if`, and the `br_if_not` form of `f32.eq`.
     /// Taken when either operand is NaN.
@@ -72,27 +72,27 @@ extension Execution {
     mutating func brIfF32Ne(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[f32: immediate.lhs] != sp[f32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f32.lt` + `br_if`. Not taken when either operand is NaN.
     @inline(__always)
     mutating func brIfF32Lt(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[f32: immediate.lhs] < sp[f32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f32.le` + `br_if`. Not taken when either operand is NaN.
     @inline(__always)
     mutating func brIfF32Le(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[f32: immediate.lhs] <= sp[f32: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f32.lt` + `br_if_not`. **Taken** when either operand is NaN --
     /// this is `!(a < b)`, which is *not* `a >= b`.
@@ -100,18 +100,18 @@ extension Execution {
     mutating func brIfNotF32Lt(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(!(sp[f32: immediate.lhs] < sp[f32: immediate.rhs])) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f32.le` + `br_if_not`. **Taken** when either operand is NaN.
     @inline(__always)
     mutating func brIfNotF32Le(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(!(sp[f32: immediate.lhs] <= sp[f32: immediate.rhs])) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 
     // MARK: f64
@@ -121,9 +121,9 @@ extension Execution {
     mutating func brIfF64Eq(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[f64: immediate.lhs] == sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.ne` + `br_if`, and the `br_if_not` form of `f64.eq`.
     /// Taken when either operand is NaN.
@@ -131,27 +131,27 @@ extension Execution {
     mutating func brIfF64Ne(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[f64: immediate.lhs] != sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.lt` + `br_if`. Not taken when either operand is NaN.
     @inline(__always)
     mutating func brIfF64Lt(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[f64: immediate.lhs] < sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.le` + `br_if`. Not taken when either operand is NaN.
     @inline(__always)
     mutating func brIfF64Le(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(sp[f64: immediate.lhs] <= sp[f64: immediate.rhs]) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.lt` + `br_if_not`. **Taken** when either operand is NaN --
     /// this is `!(a < b)`, which is *not* `a >= b`.
@@ -159,17 +159,17 @@ extension Execution {
     mutating func brIfNotF64Lt(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(!(sp[f64: immediate.lhs] < sp[f64: immediate.rhs])) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
     /// Fused `f64.le` + `br_if_not`. **Taken** when either operand is NaN.
     @inline(__always)
     mutating func brIfNotF64Le(sp: Sp, pc: Pc, immediate: Instruction.BrIfCmpOperand) -> (Pc, CodeSlot) {
         // NOTE: See `brIf` for why this must stay a real branch (not a `csel`).
         guard _fastPath(!(sp[f64: immediate.lhs] <= sp[f64: immediate.rhs])) else {
-            return pc.next()
+            return pc.dispatch()
         }
-        return pc.advanced(by: Int(immediate.offset)).next()
+        return immediate.branch(from: pc).dispatch()
     }
 }

@@ -132,6 +132,35 @@ extension VMGen {
             self.isControl
         }
 
+        /// Whether the handler body's only job is to pick a *code slot to
+        /// dispatch to*, so that it can return a bare `Pc` -- the address of the
+        /// chosen instruction's head slot -- and let the generated wrapper do
+        /// the load and the `pc` advance.
+        ///
+        /// This is the whole `br`/`br_if`/`br_table` family and nothing else.
+        /// It matters because the alternative -- returning `(Pc, CodeSlot)`, as
+        /// every other control instruction does -- makes each arm of a
+        /// conditional branch end in "load a handler pointer, hand back the slot
+        /// after it". SimplifyCFG sinks those two operations into a shared tail
+        /// behind a phi, and the result is the `.Lfall: add; b .Ljoin` shape the
+        /// Apple guide's 5.4.4 warns about: the guest's *fall-through* path,
+        /// which should be straight-line, executed three taken branches in eight
+        /// instructions on 18.3% of CoreMark's dispatches (issue 026).
+        ///
+        /// Returning the target instead leaves exactly one dispatch site, and
+        /// the fall-through arm becomes literally `return pc` -- no instructions
+        /// at all, since `pc` already points at the next instruction's head slot
+        /// once the immediate is consumed. What comes out is `cmp; b.cc .Lx;
+        /// <resolve>; .Lx: ldr x5, [x1], #0x8; br x5`: zero taken branches on
+        /// the guest-taken path, one on the fall-through, and no duplicated
+        /// tail to pay for either.
+        ///
+        /// `breakpoint` is excluded by `mayThrow`, `_return` and the call family
+        /// by `mayUpdateFrame`, and `catchHandlers` by the name prefix.
+        var dispatchesToBranchTarget: Bool {
+            isControl && !mayThrow && !mayUpdateFrame && name.hasPrefix("br")
+        }
+
         /// Whether the direct-threaded trampoline hands the incoming accumulators to
         /// the next handler, or hands it indeterminate values instead.
         ///

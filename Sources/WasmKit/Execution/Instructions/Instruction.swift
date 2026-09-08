@@ -4416,6 +4416,11 @@ extension Instruction {
     struct CopyStackOperand: Equatable, InstructionImmediate {
         var source: LVReg
         var dest: LVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (source, dest) = pc.read((LVReg, LVReg).self)
             return Self(source: source, dest: dest)
@@ -4438,6 +4443,11 @@ extension Instruction {
     struct GlobalAndVRegOperand: Equatable, InstructionImmediate {
         var reg: LLVReg
         var rawGlobal: UInt64
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (reg) = pc.read((LLVReg).self)
             let (rawGlobal) = pc.read((UInt64).self)
@@ -4461,6 +4471,11 @@ extension Instruction {
     struct CallOperand: Equatable, InstructionImmediate {
         var rawCallee: UInt64
         var spAddend: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (rawCallee) = pc.read((UInt64).self)
             let (spAddend, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
@@ -4489,6 +4504,11 @@ extension Instruction {
         var index: VReg
         var spAddend: VReg
         var rawSlowHandler: UInt64
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 4 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (rawTable) = pc.read((UInt64).self)
             let (rawCallerInstance) = pc.read((UInt64).self)
@@ -4521,6 +4541,11 @@ extension Instruction {
     struct ResizeFrameHeaderOperand: Equatable, InstructionImmediate {
         var delta: VReg
         var sizeToCopy: UInt16
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (delta, sizeToCopy, _, _, _, _) = pc.read((VReg, UInt16, UInt8, UInt8, UInt8, UInt8).self)
             return Self(delta: delta, sizeToCopy: sizeToCopy)
@@ -4542,6 +4567,11 @@ extension Instruction {
 
     struct ReturnCallOperand: Equatable, InstructionImmediate {
         var rawCallee: UInt64
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (rawCallee) = pc.read((UInt64).self)
             return Self(rawCallee: rawCallee)
@@ -4564,6 +4594,11 @@ extension Instruction {
         var rawCallerInstance: UInt64
         var rawType: UInt32
         var index: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 3 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (rawTable) = pc.read((UInt64).self)
             let (rawCallerInstance) = pc.read((UInt64).self)
@@ -4591,9 +4626,14 @@ extension Instruction {
 
     struct BrIfOperand: Equatable, InstructionImmediate {
         var condition: LVReg
-        var offset: Int32
+        var offset: BrOffset
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
-            let (condition, offset) = pc.read((LVReg, Int32).self)
+            let (offset, condition) = pc.read((BrOffset, LVReg).self)
             return Self(condition: condition, offset: offset)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -4601,13 +4641,13 @@ extension Instruction {
             return load(from: &pc)
             #else
             let word0 = pc.read(UInt64.self)
-            let condition = LVReg(storage: Int32(truncatingIfNeeded: word0))
-            let offset = Int32(truncatingIfNeeded: word0 >> 32)
+            let offset = BrOffset(storage: Int32(truncatingIfNeeded: word0))
+            let condition = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
             return Self(condition: condition, offset: offset)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
-            emitSlot { unsafeBitCast(($0.condition, $0.offset) as (LVReg, Int32), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.offset, $0.condition) as (BrOffset, LVReg), to: CodeSlot.self) }
         }
     }
 
@@ -4615,6 +4655,11 @@ extension Instruction {
         var index: VReg
         var lastIndex: UInt16
         var rawBaseAddress: UInt64
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (index, lastIndex, _, _, _, _) = pc.read((VReg, UInt16, UInt8, UInt8, UInt8, UInt8).self)
             let (rawBaseAddress) = pc.read((UInt64).self)
@@ -4639,6 +4684,11 @@ extension Instruction {
 
     struct ReturnOperand: Equatable, InstructionImmediate {
         var crossInstanceHandler: UInt64
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (crossInstanceHandler) = pc.read((UInt64).self)
             return Self(crossInstanceHandler: crossInstanceHandler)
@@ -4660,6 +4710,11 @@ extension Instruction {
         var offset: UInt64
         var pointer: VReg
         var result: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (offset) = pc.read((UInt64).self)
             let (pointer, result, _, _, _, _) = pc.read((VReg, VReg, UInt8, UInt8, UInt8, UInt8).self)
@@ -4686,6 +4741,11 @@ extension Instruction {
         var offset: UInt64
         var pointer: VReg
         var value: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (offset) = pc.read((UInt64).self)
             let (pointer, value, _, _, _, _) = pc.read((VReg, VReg, UInt8, UInt8, UInt8, UInt8).self)
@@ -4711,6 +4771,11 @@ extension Instruction {
     struct MemorySizeOperand: Equatable, InstructionImmediate {
         var memoryIndex: UInt32
         var result: LVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (memoryIndex, result) = pc.read((UInt32, LVReg).self)
             return Self(memoryIndex: memoryIndex, result: result)
@@ -4734,6 +4799,11 @@ extension Instruction {
         var result: VReg
         var delta: VReg
         var memory: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, delta, memory) = pc.read((VReg, VReg, UInt32).self)
             return Self(result: result, delta: delta, memory: memory)
@@ -4759,6 +4829,11 @@ extension Instruction {
         var destOffset: VReg
         var sourceOffset: VReg
         var size: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (segmentIndex, destOffset, sourceOffset) = pc.read((UInt32, VReg, VReg).self)
             let (size, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
@@ -4785,6 +4860,11 @@ extension Instruction {
 
     struct MemoryDataDropOperand: Equatable, InstructionImmediate {
         var segmentIndex: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (segmentIndex, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
             return Self(segmentIndex: segmentIndex)
@@ -4807,6 +4887,11 @@ extension Instruction {
         var destOffset: VReg
         var sourceOffset: VReg
         var size: LVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (destOffset, sourceOffset, size) = pc.read((VReg, VReg, LVReg).self)
             return Self(destOffset: destOffset, sourceOffset: sourceOffset, size: size)
@@ -4831,6 +4916,11 @@ extension Instruction {
         var destOffset: VReg
         var value: VReg
         var size: LVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (destOffset, value, size) = pc.read((VReg, VReg, LVReg).self)
             return Self(destOffset: destOffset, value: value, size: size)
@@ -4855,6 +4945,11 @@ extension Instruction {
         var lo: UInt64
         var hi: UInt64
         var result: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 3 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (lo) = pc.read((UInt64).self)
             let (hi) = pc.read((UInt64).self)
@@ -4899,6 +4994,11 @@ extension Instruction {
         var lhs: VReg
         var rhs: VReg
         var result: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 3 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (lane0, lane1, lane2, lane3, lane4, lane5, lane6, lane7) = pc.read((UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             let (lane8, lane9, lane10, lane11, lane12, lane13, lane14, lane15) = pc.read((UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
@@ -4950,6 +5050,11 @@ extension Instruction {
         var input1: VReg
         var input2: VReg
         var result: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 3 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (opcode, lane, reserved, _, _, _, _) = pc.read((UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             let (offset) = pc.read((UInt64).self)
@@ -4983,6 +5088,11 @@ extension Instruction {
     struct Const32Operand: Equatable, InstructionImmediate {
         var value: UInt32
         var result: LVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (value, result) = pc.read((UInt32, LVReg).self)
             return Self(value: value, result: result)
@@ -5005,6 +5115,11 @@ extension Instruction {
     struct Const64Operand: Equatable, InstructionImmediate {
         var value: UntypedValue
         var result: LLVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (value) = pc.read((UntypedValue).self)
             let (result) = pc.read((LLVReg).self)
@@ -5029,6 +5144,11 @@ extension Instruction {
         var result: LVReg
         var lhs: VReg
         var rhs: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (lhs, rhs, result) = pc.read((VReg, VReg, LVReg).self)
             return Self(result: result, lhs: lhs, rhs: rhs)
@@ -5052,6 +5172,11 @@ extension Instruction {
     struct UnaryOperand: Equatable, InstructionImmediate {
         var result: LVReg
         var input: LVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, input) = pc.read((LVReg, LVReg).self)
             return Self(result: result, input: input)
@@ -5076,6 +5201,11 @@ extension Instruction {
         var condition: VReg
         var onTrue: VReg
         var onFalse: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (onTrue, condition, result, onFalse) = pc.read((VReg, VReg, VReg, VReg).self)
             return Self(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)
@@ -5100,6 +5230,11 @@ extension Instruction {
     struct RefNullOperand: Equatable, InstructionImmediate {
         var result: VReg
         var rawType: UInt8
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, rawType, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(result: result, rawType: rawType)
@@ -5122,6 +5257,11 @@ extension Instruction {
     struct RefIsNullOperand: Equatable, InstructionImmediate {
         var value: LVReg
         var result: LVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (value, result) = pc.read((LVReg, LVReg).self)
             return Self(value: value, result: result)
@@ -5144,6 +5284,11 @@ extension Instruction {
     struct RefFuncOperand: Equatable, InstructionImmediate {
         var index: UInt32
         var result: LVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (index, result) = pc.read((UInt32, LVReg).self)
             return Self(index: index, result: result)
@@ -5167,6 +5312,11 @@ extension Instruction {
         var index: VReg
         var result: VReg
         var tableIndex: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (index, result, tableIndex) = pc.read((VReg, VReg, UInt32).self)
             return Self(index: index, result: result, tableIndex: tableIndex)
@@ -5191,6 +5341,11 @@ extension Instruction {
         var index: VReg
         var value: VReg
         var tableIndex: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (index, value, tableIndex) = pc.read((VReg, VReg, UInt32).self)
             return Self(index: index, value: value, tableIndex: tableIndex)
@@ -5214,6 +5369,11 @@ extension Instruction {
     struct TableSizeOperand: Equatable, InstructionImmediate {
         var tableIndex: UInt32
         var result: LVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (tableIndex, result) = pc.read((UInt32, LVReg).self)
             return Self(tableIndex: tableIndex, result: result)
@@ -5238,6 +5398,11 @@ extension Instruction {
         var result: VReg
         var delta: VReg
         var value: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (tableIndex, result, delta) = pc.read((UInt32, VReg, VReg).self)
             let (value, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
@@ -5267,6 +5432,11 @@ extension Instruction {
         var destOffset: VReg
         var value: VReg
         var size: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (tableIndex, destOffset, value) = pc.read((UInt32, VReg, VReg).self)
             let (size, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
@@ -5297,6 +5467,11 @@ extension Instruction {
         var destOffset: VReg
         var sourceOffset: VReg
         var size: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (sourceIndex, destIndex) = pc.read((UInt32, UInt32).self)
             let (destOffset, sourceOffset, size, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
@@ -5328,6 +5503,11 @@ extension Instruction {
         var destOffset: VReg
         var sourceOffset: VReg
         var size: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (tableIndex, segmentIndex) = pc.read((UInt32, UInt32).self)
             let (destOffset, sourceOffset, size, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
@@ -5355,6 +5535,11 @@ extension Instruction {
 
     struct TableElementDropOperand: Equatable, InstructionImmediate {
         var index: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (index, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
             return Self(index: index)
@@ -5378,6 +5563,11 @@ extension Instruction {
         var pointer: VReg
         var value: VReg
         var result: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (offset) = pc.read((UInt64).self)
             let (pointer, value, result, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
@@ -5407,6 +5597,11 @@ extension Instruction {
         var expected: VReg
         var replacement: VReg
         var result: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (offset) = pc.read((UInt64).self)
             let (pointer, expected, replacement, result) = pc.read((VReg, VReg, VReg, VReg).self)
@@ -5437,6 +5632,11 @@ extension Instruction {
         var expected: VReg
         var timeout: VReg
         var result: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (offset) = pc.read((UInt64).self)
             let (pointer, expected, timeout, result) = pc.read((VReg, VReg, VReg, VReg).self)
@@ -5466,6 +5666,11 @@ extension Instruction {
         var pointer: VReg
         var count: VReg
         var result: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (offset) = pc.read((UInt64).self)
             let (pointer, count, result, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
@@ -5492,6 +5697,11 @@ extension Instruction {
     struct ThrowTagOperand: Equatable, InstructionImmediate {
         var tagIndex: UInt32
         var payloadBase: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (tagIndex, payloadBase, _, _) = pc.read((UInt32, VReg, UInt8, UInt8).self)
             return Self(tagIndex: tagIndex, payloadBase: payloadBase)
@@ -5513,6 +5723,11 @@ extension Instruction {
 
     struct ThrowRefOperand: Equatable, InstructionImmediate {
         var exnRef: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (exnRef, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(exnRef: exnRef)
@@ -5534,6 +5749,11 @@ extension Instruction {
     struct CatchHandlersOperand: Equatable, InstructionImmediate {
         var rawBaseAddress: UInt64
         var count: UInt16
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (rawBaseAddress) = pc.read((UInt64).self)
             let (count, _, _, _, _, _, _) = pc.read((UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
@@ -5557,6 +5777,11 @@ extension Instruction {
 
     struct CatchHandlersEndOperand: Equatable, InstructionImmediate {
         var count: UInt16
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (count, _, _, _, _, _, _) = pc.read((UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(count: count)
@@ -5578,9 +5803,14 @@ extension Instruction {
     struct BrIfCmpOperand: Equatable, InstructionImmediate {
         var lhs: VReg
         var rhs: VReg
-        var offset: Int32
+        var offset: BrOffset
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
-            let (lhs, rhs, offset) = pc.read((VReg, VReg, Int32).self)
+            let (lhs, rhs, offset) = pc.read((VReg, VReg, BrOffset).self)
             return Self(lhs: lhs, rhs: rhs, offset: offset)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -5590,12 +5820,12 @@ extension Instruction {
             let word0 = pc.read(UInt64.self)
             let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
             let rhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
-            let offset = Int32(truncatingIfNeeded: word0 >> 32)
+            let offset = BrOffset(storage: Int32(truncatingIfNeeded: word0 >> 32))
             return Self(lhs: lhs, rhs: rhs, offset: offset)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
-            emitSlot { unsafeBitCast(($0.lhs, $0.rhs, $0.offset) as (VReg, VReg, Int32), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.lhs, $0.rhs, $0.offset) as (VReg, VReg, BrOffset), to: CodeSlot.self) }
         }
     }
 
@@ -5603,6 +5833,11 @@ extension Instruction {
         var pointer: VReg
         var result: VReg
         var offset: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (pointer, result, offset) = pc.read((VReg, VReg, UInt32).self)
             return Self(pointer: pointer, result: result, offset: offset)
@@ -5627,6 +5862,11 @@ extension Instruction {
         var pointer: VReg
         var value: VReg
         var offset: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (pointer, value, offset) = pc.read((VReg, VReg, UInt32).self)
             return Self(pointer: pointer, value: value, offset: offset)
@@ -5652,6 +5892,11 @@ extension Instruction {
         var x: VReg
         var y: VReg
         var z: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, x, y, z) = pc.read((VReg, VReg, VReg, VReg).self)
             return Self(result: result, x: x, y: y, z: z)
@@ -5677,10 +5922,15 @@ extension Instruction {
         var source: LVReg
         var dest: LVReg
         var condition: LVReg
-        var offset: Int32
+        var offset: BrOffset
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (source, dest) = pc.read((LVReg, LVReg).self)
-            let (condition, offset) = pc.read((LVReg, Int32).self)
+            let (condition, offset) = pc.read((LVReg, BrOffset).self)
             return Self(source: source, dest: dest, condition: condition, offset: offset)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -5692,23 +5942,28 @@ extension Instruction {
             let dest = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
             let word1 = pc.read(UInt64.self)
             let condition = LVReg(storage: Int32(truncatingIfNeeded: word1))
-            let offset = Int32(truncatingIfNeeded: word1 >> 32)
+            let offset = BrOffset(storage: Int32(truncatingIfNeeded: word1 >> 32))
             return Self(source: source, dest: dest, condition: condition, offset: offset)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.source, $0.dest) as (LVReg, LVReg), to: CodeSlot.self) }
-            emitSlot { unsafeBitCast(($0.condition, $0.offset) as (LVReg, Int32), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.condition, $0.offset) as (LVReg, BrOffset), to: CodeSlot.self) }
         }
     }
 
     struct BrCopyOperand: Equatable, InstructionImmediate {
         var source: LVReg
         var dest: LVReg
-        var offset: Int32
+        var offset: BrOffset
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (source, dest) = pc.read((LVReg, LVReg).self)
-            let (offset, _, _, _, _) = pc.read((Int32, UInt8, UInt8, UInt8, UInt8).self)
+            let (offset, _, _, _, _) = pc.read((BrOffset, UInt8, UInt8, UInt8, UInt8).self)
             return Self(source: source, dest: dest, offset: offset)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -5719,19 +5974,24 @@ extension Instruction {
             let source = LVReg(storage: Int32(truncatingIfNeeded: word0))
             let dest = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
             let word1 = pc.read(UInt64.self)
-            let offset = Int32(truncatingIfNeeded: word1)
+            let offset = BrOffset(storage: Int32(truncatingIfNeeded: word1))
             return Self(source: source, dest: dest, offset: offset)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.source, $0.dest) as (LVReg, LVReg), to: CodeSlot.self) }
-            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (Int32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (BrOffset, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
 
     struct AccBinaryOperand: Equatable, InstructionImmediate {
         var lhs: VReg
         var rhs: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (lhs, rhs, _, _, _, _) = pc.read((VReg, VReg, UInt8, UInt8, UInt8, UInt8).self)
             return Self(lhs: lhs, rhs: rhs)
@@ -5754,6 +6014,11 @@ extension Instruction {
     struct AccUnaryOperand: Equatable, InstructionImmediate {
         var result: LVReg
         var operand: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (operand, result) = pc.read((VReg, LVReg).self)
             return Self(result: result, operand: operand)
@@ -5775,6 +6040,11 @@ extension Instruction {
 
     struct AccOperand: Equatable, InstructionImmediate {
         var operand: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (operand, _, _, _, _, _, _) = pc.read((VReg, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8).self)
             return Self(operand: operand)
@@ -5795,9 +6065,14 @@ extension Instruction {
 
     struct BrIfAccCmpOperand: Equatable, InstructionImmediate {
         var rhs: VReg
-        var offset: Int32
+        var offset: BrOffset
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
-            let (rhs, offset) = pc.read((VReg, Int32).self)
+            let (rhs, offset) = pc.read((VReg, BrOffset).self)
             return Self(rhs: rhs, offset: offset)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -5806,19 +6081,24 @@ extension Instruction {
             #else
             let word0 = pc.read(UInt64.self)
             let rhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
-            let offset = Int32(truncatingIfNeeded: word0 >> 32)
+            let offset = BrOffset(storage: Int32(truncatingIfNeeded: word0 >> 32))
             return Self(rhs: rhs, offset: offset)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
-            emitSlot { unsafeBitCast(($0.rhs, $0.offset) as (VReg, Int32), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.rhs, $0.offset) as (VReg, BrOffset), to: CodeSlot.self) }
         }
     }
 
     struct BrIfAccOperand: Equatable, InstructionImmediate {
-        var offset: Int32
+        var offset: BrOffset
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
-            let (offset, _, _, _, _) = pc.read((Int32, UInt8, UInt8, UInt8, UInt8).self)
+            let (offset, _, _, _, _) = pc.read((BrOffset, UInt8, UInt8, UInt8, UInt8).self)
             return Self(offset: offset)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -5826,17 +6106,22 @@ extension Instruction {
             return load(from: &pc)
             #else
             let word0 = pc.read(UInt64.self)
-            let offset = Int32(truncatingIfNeeded: word0)
+            let offset = BrOffset(storage: Int32(truncatingIfNeeded: word0))
             return Self(offset: offset)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
-            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (Int32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (BrOffset, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
 
     struct GlobalOperand: Equatable, InstructionImmediate {
         var rawGlobal: UInt64
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (rawGlobal) = pc.read((UInt64).self)
             return Self(rawGlobal: rawGlobal)
@@ -5857,6 +6142,11 @@ extension Instruction {
     struct AccMemoryPointerOperand: Equatable, InstructionImmediate {
         var pointer: VReg
         var offset: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (pointer, offset) = pc.read((VReg, UInt32).self)
             return Self(pointer: pointer, offset: offset)
@@ -5879,6 +6169,11 @@ extension Instruction {
     struct AccMemoryResultOperand: Equatable, InstructionImmediate {
         var result: VReg
         var offset: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, offset) = pc.read((VReg, UInt32).self)
             return Self(result: result, offset: offset)
@@ -5900,6 +6195,11 @@ extension Instruction {
 
     struct AccMemoryOffsetOperand: Equatable, InstructionImmediate {
         var offset: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (offset, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
             return Self(offset: offset)
@@ -5921,6 +6221,11 @@ extension Instruction {
     struct AccMemoryValueOperand: Equatable, InstructionImmediate {
         var value: VReg
         var offset: UInt32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (value, offset) = pc.read((VReg, UInt32).self)
             return Self(value: value, offset: offset)
@@ -5944,6 +6249,11 @@ extension Instruction {
         var x: VReg
         var y: VReg
         var z: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (x, y, z, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
             return Self(x: x, y: y, z: z)
@@ -5968,6 +6278,11 @@ extension Instruction {
         var result: VReg
         var lhs: VReg
         var imm: Int32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result, lhs, imm) = pc.read((VReg, VReg, Int32).self)
             return Self(result: result, lhs: lhs, imm: imm)
@@ -5991,10 +6306,15 @@ extension Instruction {
     struct BrIfCmpImmOperand: Equatable, InstructionImmediate {
         var lhs: VReg
         var imm: Int32
-        var offset: Int32
+        var offset: BrOffset
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 2 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (lhs, imm) = pc.read((VReg, Int32).self)
-            let (offset, _, _, _, _) = pc.read((Int32, UInt8, UInt8, UInt8, UInt8).self)
+            let (offset, _, _, _, _) = pc.read((BrOffset, UInt8, UInt8, UInt8, UInt8).self)
             return Self(lhs: lhs, imm: imm, offset: offset)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -6005,19 +6325,24 @@ extension Instruction {
             let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
             let imm = Int32(truncatingIfNeeded: word0 >> 32)
             let word1 = pc.read(UInt64.self)
-            let offset = Int32(truncatingIfNeeded: word1)
+            let offset = BrOffset(storage: Int32(truncatingIfNeeded: word1))
             return Self(lhs: lhs, imm: imm, offset: offset)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.lhs, $0.imm) as (VReg, Int32), to: CodeSlot.self) }
-            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (Int32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (BrOffset, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
 
     struct AccBinaryImmOperand: Equatable, InstructionImmediate {
         var lhs: VReg
         var imm: Int32
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (lhs, imm) = pc.read((VReg, Int32).self)
             return Self(lhs: lhs, imm: imm)
@@ -6039,9 +6364,14 @@ extension Instruction {
 
     struct BrIfAccCmpImmOperand: Equatable, InstructionImmediate {
         var imm: Int32
-        var offset: Int32
+        var offset: BrOffset
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
-            let (imm, offset) = pc.read((Int32, Int32).self)
+            let (imm, offset) = pc.read((Int32, BrOffset).self)
             return Self(imm: imm, offset: offset)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -6050,17 +6380,22 @@ extension Instruction {
             #else
             let word0 = pc.read(UInt64.self)
             let imm = Int32(truncatingIfNeeded: word0)
-            let offset = Int32(truncatingIfNeeded: word0 >> 32)
+            let offset = BrOffset(storage: Int32(truncatingIfNeeded: word0 >> 32))
             return Self(imm: imm, offset: offset)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
-            emitSlot { unsafeBitCast(($0.imm, $0.offset) as (Int32, Int32), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.imm, $0.offset) as (Int32, BrOffset), to: CodeSlot.self) }
         }
     }
 
     struct AccStoreOperand: Equatable, InstructionImmediate {
         var result: LLVReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (result) = pc.read((LLVReg).self)
             return Self(result: result)
@@ -6082,6 +6417,11 @@ extension Instruction {
         var result: VReg
         var onTrue: VReg
         var onFalse: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (onTrue, result, onFalse, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
             return Self(result: result, onTrue: onTrue, onFalse: onFalse)
@@ -6107,6 +6447,11 @@ extension Instruction {
         var dest0: VReg
         var source1: VReg
         var dest1: VReg
+        /// The number of code slots this immediate occupies. A
+        /// compile-time constant so that a branch handler can recover
+        /// the address of its own first immediate slot from the `pc` it
+        /// is handed; see `InstructionImmediate.branchTarget(_:from:)`.
+        @inline(__always) static var slotCount: Int { 1 }
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (source0, dest0, source1, dest1) = pc.read((VReg, VReg, VReg, VReg).self)
             return Self(source0: source0, dest0: dest0, source1: source1, dest1: dest1)
@@ -10404,15 +10749,15 @@ extension Instruction {
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.br(Instruction.BrOperand(0))
+                let inst = Instruction.br(Instruction.BrOperand.zero)
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIf(.init(condition: LVReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIf(.init(condition: LVReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNot(.init(condition: LVReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNot(.init(condition: LVReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
@@ -10444,83 +10789,83 @@ extension Instruction {
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LtS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32LtS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LtU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32LtU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GtS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32GtS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GtU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32GtU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LeS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32LeS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LeU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32LeU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GeS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32GeS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GeU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32GeU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LtS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64LtS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LtU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64LtU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GtS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64GtS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GtU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64GtU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LeS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64LeS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LeU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64LeU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GeS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64GeS(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GeU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64GeU(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
@@ -10528,11 +10873,11 @@ extension Instruction {
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64Eqz(.init(condition: LVReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64Eqz(.init(condition: LVReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64Nez(.init(condition: LVReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64Nez(.init(condition: LVReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
@@ -10540,415 +10885,415 @@ extension Instruction {
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF32Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF32Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF32Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF32Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF32Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF32Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF32Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF32Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotF32Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotF32Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotF32Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotF32Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64Eq(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64Ne(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotF64Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotF64Lt(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotF64Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotF64Le(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32And(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32And(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotI32And(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotI32And(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64And(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64And(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotI64And(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotI64And(.init(lhs: VReg.zero, rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfCopy(.init(source: LVReg.zero, dest: LVReg.zero, condition: LVReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfCopy(.init(source: LVReg.zero, dest: LVReg.zero, condition: LVReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotCopy(.init(source: LVReg.zero, dest: LVReg.zero, condition: LVReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotCopy(.init(source: LVReg.zero, dest: LVReg.zero, condition: LVReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brCopy(.init(source: LVReg.zero, dest: LVReg.zero, offset: Int32(0)))
+                let inst = Instruction.brCopy(.init(source: LVReg.zero, dest: LVReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32EqAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32EqAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32NeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32NeAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LtSAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32LtSAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LtUAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32LtUAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GtSAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32GtSAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GtUAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32GtUAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LeSAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32LeSAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LeUAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32LeUAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GeSAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32GeSAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GeUAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32GeUAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64EqAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64EqAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64NeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64NeAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LtSAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64LtSAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LtUAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64LtUAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GtSAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64GtSAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GtUAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64GtUAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LeSAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64LeSAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LeUAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64LeUAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GeSAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64GeSAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GeUAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64GeUAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfAcc(.init(offset: Int32(0)))
+                let inst = Instruction.brIfAcc(.init(offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotAcc(.init(offset: Int32(0)))
+                let inst = Instruction.brIfNotAcc(.init(offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64EqAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64EqAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64NeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64NeAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64LtAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64LtAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64LeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64LeAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64GtAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64GtAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfF64GeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfF64GeAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotF64LtAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotF64LtAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotF64LeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotF64LeAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotF64GtAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotF64GtAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotF64GeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotF64GeAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32EqImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32EqImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32NeImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32NeImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32LtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32LtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32GtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32GtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32LeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32LeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32GeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32GeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64EqImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64EqImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64NeImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64NeImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64LtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64LtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64GtSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64GtUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64LeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64LeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64GeSImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64GeUImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotI32AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfNotI32AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotI64AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfNotI64AndImm(.init(lhs: VReg.zero, imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32EqAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32EqAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32NeAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32NeAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LtSAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32LtSAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LtUAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32LtUAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GtSAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32GtSAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GtUAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32GtUAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LeSAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32LeSAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32LeUAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32LeUAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GeSAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32GeSAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32GeUAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32GeUAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64EqAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64EqAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64NeAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64NeAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LtSAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64LtSAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LtUAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64LtUAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GtSAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64GtSAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GtUAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64GtUAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LeSAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64LeSAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64LeUAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64LeUAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GeSAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64GeSAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64GeUAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64GeUAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32AndAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI32AndAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotI32AndAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotI32AndAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64AndAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfI64AndAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotI64AndAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                let inst = Instruction.brIfNotI64AndAcc(.init(rhs: VReg.zero, offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI32AndAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI32AndAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotI32AndAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfNotI32AndAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfI64AndAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfI64AndAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
             do {
-                let inst = Instruction.brIfNotI64AndAccImm(.init(imm: Int32(0), offset: Int32(0)))
+                let inst = Instruction.brIfNotI64AndAccImm(.init(imm: Int32(0), offset: BrOffset.zero))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
         return map

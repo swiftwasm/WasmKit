@@ -106,6 +106,23 @@ extension InternalInstance {
 
 private struct MetaProgramCounter {
     let offsetFromHead: Int
+
+    /// The position `count` code slots after this one.
+    func advanced(by count: Int) -> MetaProgramCounter {
+        MetaProgramCounter(offsetFromHead: offsetFromHead + count)
+    }
+}
+
+extension BrOffset {
+    /// The offset a branch instruction whose immediate starts at `anchor` has
+    /// to store in order to reach `target`.
+    ///
+    /// Issue 026: the encoded value is a *byte* delta from the branching
+    /// instruction's first immediate slot, which is the pointer the handler is
+    /// entered with, so taking the branch is one `add` and no shift.
+    fileprivate init(from anchor: MetaProgramCounter, to target: MetaProgramCounter) {
+        self.init(slotDelta: target.offsetFromHead - anchor.offsetFromHead)
+    }
 }
 
 /// The layout of the function stack frame.
@@ -1149,7 +1166,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// - `lt`/`le` at `ifFalse` use the dedicated `brIfNot*` opcodes rather
         ///   than being flipped to `ge`/`gt`, which would differ on NaN.
         func makeBrIf(
-            polarity: FusedBranchPolarity, lhs: VReg, rhs: VReg, offset: Int32
+            polarity: FusedBranchPolarity, lhs: VReg, rhs: VReg, offset: BrOffset
         ) -> Instruction {
             /// `(instruction, swapOperands)` for this (comparison, polarity).
             let make: (Instruction.BrIfCmpOperand) -> Instruction
@@ -1254,7 +1271,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         /// The fused branch for this width at the given branch polarity.
         func makeBrIf(
-            polarity: FusedBranchPolarity, lhs: VReg, rhs: VReg, offset: Int32
+            polarity: FusedBranchPolarity, lhs: VReg, rhs: VReg, offset: BrOffset
         ) -> Instruction {
             let operand = Instruction.BrIfCmpOperand(lhs: lhs, rhs: rhs, offset: offset)
             switch (self, polarity) {
@@ -1267,7 +1284,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         /// The bit test with its left operand in the accumulator (issue 031).
         func makeBrIfAcc(
-            polarity: FusedBranchPolarity, rhs: VReg, offset: Int32
+            polarity: FusedBranchPolarity, rhs: VReg, offset: BrOffset
         ) -> Instruction {
             let operand = Instruction.BrIfAccCmpOperand(rhs: rhs, offset: offset)
             switch (self, polarity) {
@@ -1281,7 +1298,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// The bit test with its left operand in the accumulator and the mask in
         /// the instruction: no frame slot at all (issue 031).
         func makeBrIfAccImm(
-            polarity: FusedBranchPolarity, imm: Int32, offset: Int32
+            polarity: FusedBranchPolarity, imm: Int32, offset: BrOffset
         ) -> Instruction {
             let operand = Instruction.BrIfAccCmpImmOperand(imm: imm, offset: offset)
             switch (self, polarity) {
@@ -1294,7 +1311,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         /// The same, with the mask as an instruction immediate.
         func makeBrIfImm(
-            polarity: FusedBranchPolarity, lhs: VReg, imm: Int32, offset: Int32
+            polarity: FusedBranchPolarity, lhs: VReg, imm: Int32, offset: BrOffset
         ) -> Instruction {
             let operand = Instruction.BrIfCmpImmOperand(lhs: lhs, imm: imm, offset: offset)
             switch (self, polarity) {
@@ -1758,8 +1775,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     fileprivate struct ISeqBuilder: ~Copyable {
         typealias InstructionFactoryWithLabel = (
             borrowing ISeqBuilder,
-            // The position of the next slot of the creating instruction
-            _ source: MetaProgramCounter,
+            // The position of the creating instruction's *first immediate*
+            // slot, which is the anchor a `BrOffset` is measured from
+            // (issue 026).
+            _ anchor: MetaProgramCounter,
             // The position of the resolved label
             _ target: MetaProgramCounter
         ) -> (WasmKit.Instruction)
@@ -1770,7 +1789,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         enum OnPinAction {
             case emitInstruction(
                 insertAt: MetaProgramCounter,
-                source: MetaProgramCounter,
+                anchor: MetaProgramCounter,
                 InstructionFactoryWithLabel
             )
             case fillBrTableEntry(
@@ -1891,7 +1910,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// separate opcode per polarity (NaN makes `!(a < b)` different
             /// from `a >= b`). Either way the accumulated value is the left
             /// operand and the slot operand is captured here.
-            let makeBranch: (FusedBranchPolarity, Int32) -> Instruction
+            let makeBranch: (FusedBranchPolarity, BrOffset) -> Instruction
             /// Where the producer starts; the fusion rewinds here.
             let producerPosition: MetaProgramCounter
             /// Builds the producer's accumulator-producing form.
@@ -2505,8 +2524,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 self.highestPinnedLabelOffset = max(self.highestPinnedLabelOffset, pc.offsetFromHead)
                 for user in users {
                     switch user.action {
-                    case .emitInstruction(let insertAt, let source, let make):
-                        assign(at: insertAt.offsetFromHead, make(self, source, pc))
+                    case .emitInstruction(let insertAt, let anchor, let make):
+                        assign(at: insertAt.offsetFromHead, make(self, anchor, pc))
                     case .fillBrTableEntry(let brTable, let index, let make):
                         brTable[index] = make(self, pc)
                     case .fillCatchTableEntry(let catchTable, let index, let catchHandlersPC):
@@ -2532,8 +2551,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             make:
                 @escaping (
                     borrowing ISeqBuilder,
-                    // The position of the next slot of the creating instruction
-                    _ source: MetaProgramCounter,
+                    // The position of the creating instruction's first
+                    // immediate slot; see `InstructionFactoryWithLabel`.
+                    _ anchor: MetaProgramCounter,
                     // The position of the resolved label
                     _ target: MetaProgramCounter
                 ) -> (Immediate)
@@ -2596,11 +2616,18 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             _ ref: LabelRef, insertAt: MetaProgramCounter,
             line: UInt = #line, make: @escaping InstructionFactoryWithLabel
         ) {
+            // The head slot holds the opcode, so the immediate -- and with it
+            // the anchor every `BrOffset` is measured from -- starts one slot
+            // in. This is deliberately *not* the insertion point past the whole
+            // instruction: anchoring at the first immediate slot is what lets
+            // the handler's single `add` land straight on the target and fold
+            // the `pc` update into the dispatch load (issue 026).
+            let anchor = insertAt.advanced(by: 1)
             switch self.labels[ref] {
             case .pinned(let pc):
-                assign(at: insertAt.offsetFromHead, make(self, insertingPC, pc))
+                assign(at: insertAt.offsetFromHead, make(self, anchor, pc))
             case .unpinned(var users):
-                users.append(LabelUser(action: .emitInstruction(insertAt: insertAt, source: insertingPC, make), sourceLine: line))
+                users.append(LabelUser(action: .emitInstruction(insertAt: insertAt, anchor: anchor, make), sourceLine: line))
                 self.labels[ref] = .unpinned(users: users)
             }
         }
@@ -3348,6 +3375,24 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
+    /// Rejects a function whose instruction sequence is longer than a
+    /// ``BrOffset`` can address.
+    ///
+    /// Branch offsets are pre-scaled byte deltas (issue 026), so an `Int32`
+    /// covers +-2 GiB of sequence, i.e. 268 M code slots -- five orders of
+    /// magnitude more than the largest function in any module in the benchmark
+    /// suite, but the encoding wraps rather than traps, so the sequence length
+    /// is validated once here, exactly like ``checkFrameFitsVRegRange`` does for
+    /// ``VReg``. Any offset inside the sequence is bounded by its length.
+    private static func checkIseqFitsBrOffsetRange(slotCount: Int) throws(WasmKitError) {
+        guard slotCount <= BrOffset.maxIseqSlotCount else {
+            throw WasmKitError(
+                "The instruction sequence of this function is too large for the interpreter: "
+                    + "\(slotCount) code slots, but branches can only address \(BrOffset.maxIseqSlotCount)"
+            )
+        }
+    }
+
     private consuming func finalize() throws(WasmKitError) -> InstructionSequence {
         if controlStack.numberOfFrames > 1 {
             throw WasmKitError(message: .expectedMoreEndInstructions(count: controlStack.numberOfFrames - 1))
@@ -3360,6 +3405,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         iseqBuilder.emit(._return(returnOperand))
         self.updateInstructionMapping(from: oldPC)
         let instructions = iseqBuilder.finalize()
+        try Self.checkIseqFitsBrOffsetRange(slotCount: instructions.count)
         // TODO: Figure out a way to avoid the copy here while keeping the execution performance.
         let buffer = allocator.allocateInstructions(capacity: instructions.count)
         let initializedElementsIndex = buffer.initialize(fromContentsOf: instructions)
@@ -3614,9 +3660,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // `canRewind` refuses and we fall back to the unfused form.
         if let makeFused = fuseCompareIntoBranch(fusable, condition: condition) {
             let oldPC = iseqBuilder.insertingPC
-            iseqBuilder.emitBranchWithLabel(endLabel, immediateSlots: makeFused.immediateSlots) { iseqBuilder, selfPC, endPC in
+            iseqBuilder.emitBranchWithLabel(endLabel, immediateSlots: makeFused.immediateSlots) { iseqBuilder, anchor, endPC in
                 let targetPC = iseqBuilder.resolveLabel(elseLabel) ?? endPC
-                return makeFused.make(.ifFalse, Int32(targetPC.offsetFromHead - selfPC.offsetFromHead))
+                return makeFused.make(.ifFalse, BrOffset(from: anchor, to: targetPC))
             }
             self.updateInstructionMapping(from: oldPC)
             return
@@ -3628,10 +3674,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         if let producer = accConditionProducer(accCandidate, condition: condition) {
             rewindProducerIntoAccumulator(producer.producer, producer.reemit)
             let oldPC = iseqBuilder.insertingPC
-            iseqBuilder.emitWithLabel(Instruction.brIfNotAcc, endLabel) { iseqBuilder, selfPC, endPC in
+            iseqBuilder.emitWithLabel(Instruction.brIfNotAcc, endLabel) { iseqBuilder, anchor, endPC in
                 let targetPC = iseqBuilder.resolveLabel(elseLabel) ?? endPC
                 return Instruction.BrIfAccOperand(
-                    offset: Int32(targetPC.offsetFromHead - selfPC.offsetFromHead))
+                    offset: BrOffset(from: anchor, to: targetPC))
             }
             self.updateInstructionMapping(from: oldPC)
             return
@@ -3648,15 +3694,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return
         }
         let oldPC = iseqBuilder.insertingPC
-        iseqBuilder.emitWithLabel(Instruction.brIfNot, endLabel) { iseqBuilder, selfPC, endPC in
+        iseqBuilder.emitWithLabel(Instruction.brIfNot, endLabel) { iseqBuilder, anchor, endPC in
             let targetPC: MetaProgramCounter
             if let elsePC = iseqBuilder.resolveLabel(elseLabel) {
                 targetPC = elsePC
             } else {
                 targetPC = endPC
             }
-            let elseOrEnd = UInt32(targetPC.offsetFromHead - selfPC.offsetFromHead)
-            return Instruction.BrIfOperand(condition: LVReg(condition), offset: Int32(elseOrEnd))
+            let elseOrEnd = BrOffset(from: anchor, to: targetPC)
+            return Instruction.BrIfOperand(condition: LVReg(condition), offset: elseOrEnd)
         }
         self.updateInstructionMapping(from: oldPC)
     }
@@ -3680,9 +3726,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         if let fusedCopy {
             emitBrCopy(fusedCopy, to: endLabel)
         } else {
-            iseqBuilder.emitWithLabel(Instruction.br, endLabel) { _, selfPC, endPC in
-                let offset = endPC.offsetFromHead - selfPC.offsetFromHead
-                return Int32(offset)
+            iseqBuilder.emitWithLabel(Instruction.br, endLabel) { _, anchor, endPC in
+                BrOffset(from: anchor, to: endPC)
             }
         }
         self.updateInstructionMapping(from: oldPC)
@@ -3806,7 +3851,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// not fit next to a 32-bit offset (see ``BrIfCmpImmOperand``).
     private struct FusedBranchFactory {
         let immediateSlots: Int
-        let make: (_ polarity: FusedBranchPolarity, _ offset: Int32) -> Instruction
+        let make: (_ polarity: FusedBranchPolarity, _ offset: BrOffset) -> Instruction
     }
 
     /// Folds a just-emitted comparison into the conditional branch about to be
@@ -3984,12 +4029,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // hold the same value, and the copy never writes its own source
         // (`emitCopyStack` drops `copy A <- A`).
         let condition = condition == copy.dest ? copy.source : condition
-        iseqBuilder.emitWithLabel(makeInstruction, ref) { builder, selfPC, target in
+        iseqBuilder.emitWithLabel(makeInstruction, ref) { builder, anchor, target in
             let targetPC = resolve(builder, target)
             return Instruction.BrIfCopyOperand(
                 source: LVReg(copy.source), dest: LVReg(copy.dest),
                 condition: LVReg(condition),
-                offset: Int32(targetPC.offsetFromHead - selfPC.offsetFromHead)
+                offset: BrOffset(from: anchor, to: targetPC)
             )
         }
     }
@@ -3997,10 +4042,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// Emit the fused copy + unconditional branch replacing `copy` followed by
     /// a `br`.
     private mutating func emitBrCopy(_ copy: FusedCopy, to ref: LabelRef) {
-        iseqBuilder.emitWithLabel(Instruction.brCopy, ref) { _, selfPC, target in
+        iseqBuilder.emitWithLabel(Instruction.brCopy, ref) { _, anchor, target in
             Instruction.BrCopyOperand(
                 source: LVReg(copy.source), dest: LVReg(copy.dest),
-                offset: Int32(target.offsetFromHead - selfPC.offsetFromHead)
+                offset: BrOffset(from: anchor, to: target)
             )
         }
     }
@@ -4008,7 +4053,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     private mutating func emitBranch<Immediate: InstructionImmediate>(
         _ makeInstruction: @escaping (Immediate) -> Instruction,
         relativeDepth: UInt32,
-        make: @escaping (_ offset: Int32, _ copyCount: UInt32, _ popCount: UInt32) -> Immediate
+        make: @escaping (_ offset: BrOffset, _ copyCount: UInt32, _ popCount: UInt32) -> Immediate
     ) throws(WasmKitError) {
         let frame = try controlStack.branchTarget(relativeDepth: relativeDepth)
         let copyCount = frame.copySlotCount
@@ -4019,9 +4064,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         )
 
         let oldPC = iseqBuilder.insertingPC
-        iseqBuilder.emitWithLabel(makeInstruction, frame.continuation) { _, selfPC, continuation in
-            let relativeOffset = continuation.offsetFromHead - selfPC.offsetFromHead
-            return make(Int32(relativeOffset), UInt32(copyCount), popCount)
+        iseqBuilder.emitWithLabel(makeInstruction, frame.continuation) { _, anchor, continuation in
+            make(BrOffset(from: anchor, to: continuation), UInt32(copyCount), popCount)
         }
         self.updateInstructionMapping(from: oldPC)
     }
@@ -4101,9 +4145,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         rewindProducerIntoAccumulator(producer.producer, producer.reemit)
         let branchPC = iseqBuilder.insertingPC
         let makeInstruction = polarity == .ifTrue ? Instruction.brIfAcc : Instruction.brIfNotAcc
-        iseqBuilder.emitWithLabel(makeInstruction, ref) { _, selfPC, target in
+        iseqBuilder.emitWithLabel(makeInstruction, ref) { _, anchor, target in
             Instruction.BrIfAccOperand(
-                offset: Int32(target.offsetFromHead - selfPC.offsetFromHead))
+                offset: BrOffset(from: anchor, to: target))
         }
         self.updateInstructionMapping(from: branchPC)
     }
@@ -4122,8 +4166,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // and no exception handlers need unwinding.
             if let makeFused = fuseCompareIntoBranch(fusable, condition: condition) {
                 let oldPC = iseqBuilder.insertingPC
-                iseqBuilder.emitBranchWithLabel(frame.continuation, immediateSlots: makeFused.immediateSlots) { _, selfPC, continuation in
-                    makeFused.make(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
+                iseqBuilder.emitBranchWithLabel(frame.continuation, immediateSlots: makeFused.immediateSlots) { _, anchor, continuation in
+                    makeFused.make(.ifTrue, BrOffset(from: anchor, to: continuation))
                 }
                 self.updateInstructionMapping(from: oldPC)
                 return
@@ -4148,10 +4192,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 return
             }
             let oldPC = iseqBuilder.insertingPC
-            iseqBuilder.emitWithLabel(Instruction.brIf, frame.continuation) { _, selfPC, continuation in
-                let relativeOffset = continuation.offsetFromHead - selfPC.offsetFromHead
-                return Instruction.BrIfOperand(
-                    condition: LVReg(condition), offset: Int32(relativeOffset)
+            iseqBuilder.emitWithLabel(Instruction.brIf, frame.continuation) { _, anchor, continuation in
+                Instruction.BrIfOperand(
+                    condition: LVReg(condition), offset: BrOffset(from: anchor, to: continuation)
                 )
             }
             self.updateInstructionMapping(from: oldPC)
@@ -4210,19 +4253,21 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let conditionCheckPC = iseqBuilder.insertingPC
             if let makeFused {
                 iseqBuilder.emitBranchWithLabel(onBranchNotTaken, immediateSlots: makeFused.immediateSlots) { _, conditionCheckAt, continuation in
-                    makeFused.make(.ifFalse, Int32(continuation.offsetFromHead - conditionCheckAt.offsetFromHead))
+                    makeFused.make(.ifFalse, BrOffset(from: conditionCheckAt, to: continuation))
                 }
             } else if accProducer != nil {
                 iseqBuilder.emitWithLabel(Instruction.brIfNotAcc, onBranchNotTaken) { _, conditionCheckAt, continuation in
                     Instruction.BrIfAccOperand(
-                        offset: Int32(continuation.offsetFromHead - conditionCheckAt.offsetFromHead))
+                        offset: BrOffset(from: conditionCheckAt, to: continuation))
                 }
             } else if let fusedCopy {
                 emitBrIfCopy(fusedCopy, condition: condition, polarity: .ifFalse, to: onBranchNotTaken)
             } else {
                 iseqBuilder.emitWithLabel(Instruction.brIfNot, onBranchNotTaken) { _, conditionCheckAt, continuation in
-                    let relativeOffset = continuation.offsetFromHead - conditionCheckAt.offsetFromHead
-                    return Instruction.BrIfOperand(condition: LVReg(condition), offset: Int32(relativeOffset))
+                    return Instruction.BrIfOperand(
+                        condition: LVReg(condition),
+                        offset: BrOffset(from: conditionCheckAt, to: continuation)
+                    )
                 }
             }
             self.updateInstructionMapping(from: conditionCheckPC)
@@ -4263,17 +4308,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 iseqBuilder.rewind(to: conditionCheckPC)
                 self.rewindInstructionMapping(to: conditionCheckPC)
                 if let makeFused {
-                    iseqBuilder.emitBranchWithLabel(frame.continuation, immediateSlots: makeFused.immediateSlots) { _, selfPC, continuation in
-                        makeFused.make(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
+                    iseqBuilder.emitBranchWithLabel(frame.continuation, immediateSlots: makeFused.immediateSlots) { _, anchor, continuation in
+                        makeFused.make(.ifTrue, BrOffset(from: anchor, to: continuation))
                     }
                 } else if accProducer != nil {
                     // The producer's accumulator form was emitted before the
                     // condition check and is *below* `conditionCheckPC`, so the
                     // rewind above left it in place; only the branch is
                     // re-emitted, with the polarity the collapse needs.
-                    iseqBuilder.emitWithLabel(Instruction.brIfAcc, frame.continuation) { _, selfPC, continuation in
+                    iseqBuilder.emitWithLabel(Instruction.brIfAcc, frame.continuation) { _, anchor, continuation in
                         Instruction.BrIfAccOperand(
-                            offset: Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
+                            offset: BrOffset(from: anchor, to: continuation))
                     }
                 } else if let fusedCopy {
                     // The copy folded into the condition check is still owed;
@@ -4281,10 +4326,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     // losing it with the rewound `brIfNotCopy`.
                     emitBrIfCopy(fusedCopy, condition: condition, polarity: .ifTrue, to: frame.continuation)
                 } else {
-                    iseqBuilder.emitWithLabel(Instruction.brIf, frame.continuation) { _, selfPC, continuation in
-                        let relativeOffset = continuation.offsetFromHead - selfPC.offsetFromHead
-                        return Instruction.BrIfOperand(
-                            condition: LVReg(condition), offset: Int32(relativeOffset)
+                    iseqBuilder.emitWithLabel(Instruction.brIf, frame.continuation) { _, anchor, continuation in
+                        Instruction.BrIfOperand(
+                            condition: LVReg(condition), offset: BrOffset(from: anchor, to: continuation)
                         )
                     }
                 }
@@ -4331,7 +4375,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let oldPC = iseqBuilder.insertingPC
         iseqBuilder.emit(.brTable(operand))
         self.updateInstructionMapping(from: oldPC)
-        let brTableAt = iseqBuilder.insertingPC
+        // Every table entry is a `BrOffset`, and a `BrOffset`'s anchor is the
+        // branching instruction's *first immediate* slot -- one past the opcode
+        // `oldPC` addresses -- not the slot after the instruction (issue 026).
+        let brTableAt = oldPC.advanced(by: 1)
 
         //
         // (block $l1 (result i32)
@@ -4380,9 +4427,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let handlersToUnwind = controlStack.catchHandlersToUnwind(relativeDepth: labelIndex)
 
             do {
-                let relativeOffset = iseqBuilder.insertingPC.offsetFromHead - brTableAt.offsetFromHead
                 tableBuffer[entryIndex] = Instruction.BrTableOperand.Entry(
-                    offset: Int32(relativeOffset)
+                    offset: BrOffset(from: brTableAt, to: iseqBuilder.insertingPC)
                 )
             }
             // `brTable`'s handler contains a real call and therefore hands on
@@ -4404,8 +4450,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     emitBrCopy(padCopy, to: frame.continuation)
                 } else {
                     iseqBuilder.emitWithLabel(Instruction.br, frame.continuation) { _, brAt, continuation in
-                        let relativeOffset = continuation.offsetFromHead - brAt.offsetFromHead
-                        return Int32(relativeOffset)
+                        BrOffset(from: brAt, to: continuation)
                     }
                 }
                 self.updateInstructionMapping(from: oldPC)
@@ -4413,7 +4458,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 // Optimization: If no value is copied and no handlers to unwind,
                 // we can directly jump to the target
                 iseqBuilder.fillBrTableEntry(frame.continuation, table: tableBuffer, index: entryIndex) { _, continuation in
-                    return Instruction.BrTableOperand.Entry(offset: Int32(continuation.offsetFromHead - brTableAt.offsetFromHead))
+                    return Instruction.BrTableOperand.Entry(offset: BrOffset(from: brTableAt, to: continuation))
                 }
             }
         }
@@ -6723,7 +6768,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             guard let toIreg = candidate.toIreg, candidate.type == kind.operandType,
                 let (predicate, slot) = swapForRight(kind, kind.swapped)
             else { return nil }
-            let operand = { (offset: Int32) in
+            let operand = { (offset: BrOffset) in
                 Instruction.BrIfAccCmpOperand(rhs: slot, offset: offset)
             }
             return ISeqBuilder.AccCompare(

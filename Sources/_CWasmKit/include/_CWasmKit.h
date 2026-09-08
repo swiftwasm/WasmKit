@@ -69,6 +69,40 @@ typedef uintptr_t Ms;
 
 #include "TrapGuard.h"
 
+/// Returns `p` unchanged, but opaquely: the optimizer has to treat the result
+/// as coming out of an instruction it knows nothing about.
+///
+/// Emits no machine code. The `"+r"` constraint ties the output to the input,
+/// so the register allocator satisfies it with the register the value is
+/// already in and the empty template assembles to nothing.
+///
+/// It exists for one reason: to keep a guest conditional branch a real machine
+/// branch. Every `br_if*` handler chooses between two code slots -- the branch
+/// target and the next instruction -- and both choices are a couple of cheap
+/// pointer additions, so SimplifyCFG if-converts the whole handler into
+/// `csel`/`select` and leaves an indirect dispatch whose target is *data*
+/// (`_fastPath`'s 2000:1 branch weights do not stop it; the fold happens at IR
+/// level and the metadata is simply carried onto the `select`). That is the
+/// shape the wasmi 2.0 post measures a 30-50% regression from, and it is what
+/// the Apple guide's 5.4.5 argues against for a predictable condition. A
+/// `volatile` asm is not speculatable, so putting one on the taken arm's target
+/// makes the arm unhoistable and the branch survives -- see
+/// `InstructionImmediate.branchTarget(_:from:)`.
+static inline void *WASMKIT_NONNULL wasmkit_opaque_pointer(void *WASMKIT_NONNULL p) {
+// Restricted to the register machines the direct-threaded interpreter runs on.
+// Everywhere else (wasm32, and any compiler without GNU-style asm) this is the
+// identity and the branch may be if-converted -- correct either way, and those
+// targets use token threading, whose dispatch is a switch rather than an
+// indirect tail call.
+#if (defined(__GNUC__) || defined(__clang__))                                  \
+    && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__)       \
+        || defined(__arm__))
+    __asm__ volatile("" : "+r"(p));
+#endif
+    return p;
+}
+
+
 #if WASMKIT_USE_DIRECT_THREADED_CODE
 /// The function type for executing a single instruction and transitioning to
 /// the next instruction by tail calling. `swiftasync` calling convention is
