@@ -2445,9 +2445,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.accHeldSlot = accHolds
             trace("emitInstruction: \(instruction)")
             emitSlot(instruction.headSlot(threadingModel: engineConfiguration.threadingModel))
-            var slots: [CodeSlot] = []
-            instruction.emitImmediate(to: { slots.append($0) })
-            for slot in slots { emitSlot(slot) }
+            // Straight into the buffer: routing through a `[CodeSlot]` temporary
+            // cost an array allocation per emitted instruction. Requires the
+            // immediate emit chain to be non-escaping.
+            // See `.track/issues/036-startup-cost.md`.
+            instruction.emitImmediate(to: { self.emitSlot($0) })
             self.lastEmission = LastEmission(
                 position: position, end: insertingPC,
                 resultRelink: resultRelink, result: result,

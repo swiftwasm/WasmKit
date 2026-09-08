@@ -550,7 +550,7 @@ enum VMGen {
             /// Emits the immediate operand of this instruction, if any.
             /// Dispatches without existentials so that Embedded Swift, which cannot
             /// call default protocol methods on existentials, can use it.
-            func emitImmediate(to emit: @escaping (CodeSlot) -> Void) {
+            func emitImmediate(to emit: (CodeSlot) -> Void) {
                 switch self {
 
         """
@@ -1044,18 +1044,46 @@ enum VMGen {
                 + generateDirectThreadedCode(instructions: instructions, inlineImpls: inlineImpls)
                 + """
 
+                #if !(os(WASI) || $Embedded)
+                /// An addressable copy of the direct-threading handler table.
+                ///
+                /// `wasmkit_tc_exec_handlers` is a C `static const` array, which Swift
+                /// imports as a tuple **value**: `withUnsafePointer(to:)` on it has to
+                /// materialise the whole table, and it does so not with a memcpy from a
+                /// constant but with an unrolled `adrp`/`add`/`stp` run that re-creates
+                /// every entry, behind a `___chkstk_darwin` probe once the frame passes
+                /// 4 KB. `Instruction.handler` runs once per *emitted instruction*, so
+                /// paying that per call made it the single most expensive symbol in
+                /// eager translation. Copy the table once per process instead.
+                ///
+                /// The copy has to live on the Swift side. Handing Swift a pointer from
+                /// C -- either a `static inline` accessor or a `static const uintptr_t *`
+                /// next to the table -- also removes the copy, but referencing either one
+                /// from Swift stops the Swift `execute_*` bodies inlining into the
+                /// `wasmkit_tc_*` trampolines of the same header and doubles the cost of
+                /// every dispatch (9609 -> 18578 handler instructions). That is the
+                /// hazard `_CWasmKit.h` records for `wasmkit_tc_start`.
+                /// See `.track/issues/036-startup-cost.md`.
+                nonisolated(unsafe) private let wasmkitExecHandlerTable: UnsafePointer<UInt> = {
+                    let count = MemoryLayout.size(ofValue: wasmkit_tc_exec_handlers) / MemoryLayout<wasmkit_tc_exec>.size
+                    let table = UnsafeMutablePointer<UInt>.allocate(capacity: count)
+                    withUnsafePointer(to: wasmkit_tc_exec_handlers) {
+                        $0.withMemoryRebound(to: UInt.self, capacity: count) {
+                            table.update(from: $0, count: count)
+                        }
+                    }
+                    // Deliberately never deallocated: one table for the process lifetime.
+                    return UnsafePointer(table)
+                }()
+                #endif
+
                 extension Instruction {
                     /// The tail-calling execution handler for the instruction.
                     var handler: UInt {
                         #if os(WASI) || $Embedded
                         fatalError("Direct threading is not supported on this platform")
                         #else
-                        return withUnsafePointer(to: wasmkit_tc_exec_handlers) {
-                            let count = MemoryLayout.size(ofValue: wasmkit_tc_exec_handlers) / MemoryLayout<wasmkit_tc_exec>.size
-                            return $0.withMemoryRebound(to: UInt.self, capacity: count) {
-                                $0[Int(self.opcodeID)]
-                            }
-                        }
+                        return wasmkitExecHandlerTable[Int(self.opcodeID)]
                         #endif
                     }
                 }

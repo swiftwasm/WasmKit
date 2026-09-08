@@ -1,6 +1,6 @@
 import Foundation
 import WAT
-import WasmKit
+@_spi(OnlyForCLI) import WasmKit
 
 /// Replays the [wasmi-benchmarks](https://github.com/wasmi-labs/wasmi-benchmarks)
 /// `execute/*` suite and CoreMark against WasmKit.
@@ -14,6 +14,14 @@ import WasmKit
 ///
 ///     execute/<name>,<mean_ms>,<min_ms>,<iters>
 ///     coremark,<score>
+///
+/// With `--startup` it instead replays the suite's `benches/criterion/startup.rs`
+/// (parse + instantiate, with every import linked as an inert stub, exactly as
+/// that harness does) and prints:
+///
+///     startup/<name>,<mean_ms>,<min_ms>,<iters>
+///
+/// which is the `lazy` configuration; adding `--eager` makes it the `eager` one.
 @main
 struct WasmiBenchmarks {
     static func main() throws {
@@ -34,6 +42,10 @@ struct Options {
     var compilationMode: EngineConfiguration.CompilationMode?
     var threadingModel: EngineConfiguration.ThreadingModel?
     var memoryBoundsChecking: EngineConfiguration.MemoryBoundsChecking?
+    /// Replay `startup/*` (parse + instantiate) instead of `execute/*` and CoreMark.
+    var startup = false
+    /// Print the translated code size of each `startup/*` module instead of timing it.
+    var iseqSize = false
 
     /// `<repo>/Vendor/wasmi-benchmarks`, derived from this source file's location
     /// (`<repo>/Benchmarks/Sources/WasmiBenchmarks/`).
@@ -48,11 +60,16 @@ struct Options {
     }
 
     static let usage = """
-        usage: WasmiBenchmarks [filter] [--root <wasmi-benchmarks>] [--eager] [--token] [--software-bounds]
+        usage: WasmiBenchmarks [filter] [--root <wasmi-benchmarks>] [--startup] [--iseq-size]
+                               [--eager] [--token] [--software-bounds]
 
           filter               Only run cases whose name contains this substring.
           --root <path>        wasmi-benchmarks checkout to replay.
                                (default: <repo>/Vendor/wasmi-benchmarks)
+          --startup            Replay startup/* (parse + instantiate) instead of
+                               execute/* and CoreMark.
+          --iseq-size          With --startup, print the translated code size of
+                               each module (implies --eager) instead of timing.
           --eager              Compile eagerly instead of lazily.
           --token              Use token-threaded dispatch instead of direct threading.
           --software-bounds    Use software memory bounds checking.
@@ -68,6 +85,11 @@ struct Options {
                     throw CommandError("--root requires a path")
                 }
                 options.root = URL(fileURLWithPath: path)
+            case "--startup": options.startup = true
+            case "--iseq-size":
+                options.startup = true
+                options.iseqSize = true
+                options.compilationMode = .eager
             case "--eager": options.compilationMode = .eager
             case "--token": options.threadingModel = .token
             case "--software-bounds": options.memoryBoundsChecking = .software
@@ -132,6 +154,13 @@ private struct RustCase {
     }
 }
 
+/// A case from the suite's `benches/criterion/startup.rs`: a module that is
+/// parsed and instantiated, with every import linked as an inert stub.
+private struct StartupCase {
+    let name: String
+    let path: String
+}
+
 private let alice = "res/rust/res/alice29.txt"
 private let fasta = "res/rust/cases/reverse-complement/input.txt"
 
@@ -147,6 +176,12 @@ final class Runner {
     }
 
     func run() throws {
+        if options.startup {
+            for startupCase in startupCases where shouldRun(startupCase.name) {
+                try run(startupCase)
+            }
+            return
+        }
         if shouldRun("coremark") {
             try runCoreMark()
         }
@@ -174,6 +209,21 @@ final class Runner {
             WatCase(name: "fibonacci-iter", input: i64(2_000_000)),
             WatCase(name: "fibonacci-tail", input: i64(1_000_000)),
             WatCase(name: "bulk-ops", input: i64(5_000)),
+        ]
+    }
+
+    /// The seven modules of `startup.rs`, in its order. Six live in `res/wasm`;
+    /// argon2 is the `RustCompiledWasm` input, i.e. the same module the
+    /// `execute/argon2` case uses.
+    private var startupCases: [StartupCase] {
+        [
+            StartupCase(name: "bz2", path: "res/wasm/bz2.wasm"),
+            StartupCase(name: "pulldown-cmark", path: "res/wasm/pulldown-cmark.wasm"),
+            StartupCase(name: "spidermonkey", path: "res/wasm/spidermonkey.wasm"),
+            StartupCase(name: "ffmpeg", path: "res/wasm/ffmpeg.wasm"),
+            StartupCase(name: "coremark", path: "res/wasm/coremark.wasm"),
+            StartupCase(name: "argon2", path: "res/rust/cases/argon2/out.wasm"),
+            StartupCase(name: "erc20", path: "res/wasm/erc20.wasm"),
         ]
     }
 
@@ -283,6 +333,92 @@ final class Runner {
         _ = try instance.exports[function: "teardown"]!([data])
     }
 
+    /// Replays one `startup/*` case: parse the module and instantiate it, with
+    /// every import satisfied by an inert host stub.
+    ///
+    /// `startup.rs` links its stubs once, outside the timed closure, and times
+    /// only `instantiate(&wasm[..])` -- which takes the raw bytes, so parsing
+    /// and (in eager mode) translating every function body are inside the
+    /// measurement. This does the same: the `Store` and the stub `Function`s
+    /// are built untimed before each iteration, and only `parseWasm` plus
+    /// `instantiate` are timed. The engine's compilation mode selects between
+    /// wasmi's `eager` and `lazy` configurations.
+    private func run(_ startupCase: StartupCase) throws {
+        let bytes = try readFile(startupCase.path)
+        // The import list only depends on the module, so parse once up front to
+        // build it; the timed iterations parse again from the same bytes.
+        let descriptors = try importDescriptors(of: parseWasm(bytes: bytes))
+
+        if options.iseqSize {
+            let store = makeStore()
+            let instance = try parseWasm(bytes: bytes).instantiate(
+                store: store, imports: stubImports(descriptors, store: store))
+            let size = instance.translatedCodeSize
+            emit("iseq/\(startupCase.name),\(size.bytes),\(size.functions)")
+            return
+        }
+
+        var store = makeStore()
+        var imports = stubImports(descriptors, store: store)
+        try measure(
+            startupCase.name, group: "startup",
+            prepare: {
+                // A fresh store per iteration, so instances (and their linear
+                // memories) do not accumulate across a two-second measurement.
+                store = makeStore()
+                imports = stubImports(descriptors, store: store)
+            }
+        ) {
+            _ = try parseWasm(bytes: bytes).instantiate(store: store, imports: imports)
+        }
+    }
+
+    /// The module/name/type of every function this module imports.
+    ///
+    /// Every `startup.rs` module imports functions only; a non-function import
+    /// would need a real entity, so refuse instead of silently mis-measuring.
+    private func importDescriptors(of module: Module) throws -> [(module: String, name: String, type: FunctionType)] {
+        try module.imports.map { entry in
+            guard case .function(let typeIndex) = entry.descriptor else {
+                throw CommandError("unsupported non-function import \(entry.module).\(entry.name)")
+            }
+            return (entry.module, entry.name, module.types[Int(typeIndex)])
+        }
+    }
+
+    /// Inert host functions for every import, mirroring `startup.rs`'s `stub`.
+    ///
+    /// None of these modules calls an imported function from a `start` section,
+    /// so the bodies are never entered; they return zeroes to stay well-formed.
+    private func stubImports(
+        _ descriptors: [(module: String, name: String, type: FunctionType)], store: Store
+    ) -> Imports {
+        var imports = Imports()
+        for descriptor in descriptors {
+            let results = descriptor.type.results.map(Self.zero(of:))
+            imports.define(
+                module: descriptor.module, name: descriptor.name,
+                Function(store: store, type: descriptor.type) { _, _ in results })
+        }
+        return imports
+    }
+
+    private static func zero(of type: ValueType) -> Value {
+        switch type {
+        case .i32: return .i32(0)
+        case .i64: return .i64(0)
+        case .f32: return .f32(0)
+        case .f64: return .f64(0)
+        case .v128: return .v128(V128(bytes: Array(repeating: 0, count: V128.byteCount)))
+        case .ref(let reference):
+            switch reference.heapType {
+            case .externRef: return .ref(.extern(nil))
+            case .exnRef: return .ref(.exception(nil))
+            default: return .ref(.function(nil))
+            }
+        }
+    }
+
     /// CoreMark reports its own score, so it is run exactly once instead of being timed.
     private func runCoreMark() throws {
         let store = makeStore()
@@ -302,32 +438,45 @@ final class Runner {
     private static func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
 
     /// Criterion-like: warm up for ~1 s, then measure for ~2 s and at least 10
-    /// iterations. Reports the mean and the minimum wall time of one `run`.
-    private func measure(_ name: String, _ body: () throws -> Void) rethrows {
+    /// iterations. Reports the mean and the minimum wall time of one `body`.
+    ///
+    /// `prepare` runs before every `body` and is not counted, which is how the
+    /// `startup/*` cases keep store and import setup out of the measurement.
+    private func measure(
+        _ name: String, group: String = "execute", prepare: () throws -> Void = {},
+        _ body: () throws -> Void
+    ) rethrows {
         let warmupNanoseconds: UInt64 = 1_000_000_000
         let measureNanoseconds: UInt64 = 2_000_000_000
         let minimumIterations = 10
 
         var start = Self.now()
-        while Self.now() - start < warmupNanoseconds { try body() }
+        while Self.now() - start < warmupNanoseconds {
+            try prepare()
+            try body()
+        }
 
         var iterations = 0
         var minimum = UInt64.max
+        var total: UInt64 = 0
         var elapsed: UInt64 = 0
         start = Self.now()
         while elapsed < measureNanoseconds || iterations < minimumIterations {
+            try prepare()
             let iterationStart = Self.now()
             try body()
-            minimum = min(minimum, Self.now() - iterationStart)
+            let duration = Self.now() - iterationStart
+            minimum = min(minimum, duration)
+            total += duration
             iterations += 1
             elapsed = Self.now() - start
         }
 
-        let meanMilliseconds = Double(elapsed) / Double(iterations) / 1e6
+        let meanMilliseconds = Double(total) / Double(iterations) / 1e6
         emit(
             String(
-                format: "execute/%@,%.3f,%.3f,%d",
-                name, meanMilliseconds, Double(minimum) / 1e6, iterations))
+                format: "%@/%@,%.3f,%.3f,%d",
+                group, name, meanMilliseconds, Double(minimum) / 1e6, iterations))
     }
 
     private func emit(_ line: String) {

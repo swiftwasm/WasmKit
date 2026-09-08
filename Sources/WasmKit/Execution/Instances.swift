@@ -266,6 +266,27 @@ public struct Instance {
 }
 
 extension Instance {
+    /// The total size, in bytes, of the translated instruction sequences of the
+    /// wasm functions of this instance that have already been compiled, and how
+    /// many functions that is.
+    ///
+    /// Used by the benchmark harness to track how the translator's output size
+    /// moves; combine with ``EngineConfiguration/CompilationMode/eager`` to get
+    /// the whole module.
+    @_spi(OnlyForCLI)
+    public var translatedCodeSize: (bytes: Int, functions: Int) {
+        var bytes = 0
+        var functions = 0
+        for function in handle.functions {
+            guard function.isWasm, let iseq = function.compiledIseq() else { continue }
+            bytes += iseq.instructions.count * MemoryLayout<CodeSlot>.size
+            functions += 1
+        }
+        return (bytes, functions)
+    }
+}
+
+extension Instance {
     @available(*, unavailable, message: "Address-based APIs has been removed; use `Instance/export` to access exported memories")
     public var memoryAddresses: [Never] { [] }
     @available(*, unavailable, message: "Address-based APIs has been removed; use `Instance/export` to access exported globals")

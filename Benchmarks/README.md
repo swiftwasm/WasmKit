@@ -53,12 +53,12 @@ See `./bench.py --help` for more options.
 
 ## wasmi-benchmarks Replay
 
-`WasmiBenchmarks` replays the `execute/*` cases and CoreMark from the
-[wasmi-benchmarks](https://github.com/wasmi-labs/wasmi-benchmarks) suite through the
-WasmKit library, using the same modules, the same inputs and the same result
-assertions as the suite's own `benches/criterion/execute.rs`. That makes its
-numbers directly comparable with a run of wasmi's criterion harness on the same
-machine.
+`WasmiBenchmarks` replays the `execute/*` cases, CoreMark and the `startup/*` cases
+from the [wasmi-benchmarks](https://github.com/wasmi-labs/wasmi-benchmarks) suite
+through the WasmKit library, using the same modules, the same inputs and the same
+result assertions as the suite's own `benches/criterion/execute.rs` and
+`benches/criterion/startup.rs`. That makes its numbers directly comparable with a run
+of wasmi's criterion harness on the same machine.
 
 ### Prerequisites
 
@@ -91,6 +91,8 @@ $ ./.build/release/WasmiBenchmarks coremark
 $ ./.build/release/WasmiBenchmarks --token            # token-threaded dispatch
 $ ./.build/release/WasmiBenchmarks --eager            # eager compilation
 $ ./.build/release/WasmiBenchmarks --software-bounds  # software memory bounds checks
+$ ./.build/release/WasmiBenchmarks --startup          # startup/* instead of execute/*
+$ ./.build/release/WasmiBenchmarks --startup --iseq-size   # translated code size per module
 ```
 
 Pass `--root <path>` to point at a wasmi-benchmarks checkout other than
@@ -108,6 +110,40 @@ The `execute/*` columns are `name,mean_ms,min_ms,iterations`: each case is warme
 up for ~1 s and then measured for ~2 s (at least 10 iterations), which mirrors
 what criterion does. For CoreMark the single column is the score reported by the
 guest, where higher is better.
+
+### Startup
+
+`--startup` replays `benches/criterion/startup.rs` instead: the seven modules
+`bz2`, `pulldown-cmark`, `spidermonkey`, `ffmpeg`, `coremark`, `argon2` and `erc20`
+are parsed and instantiated, with every import linked as an inert host stub, exactly
+as that harness does. Output uses the same columns under a `startup/` prefix:
+
+```
+startup/bz2,0.089,0.082,18510
+startup/spidermonkey,2.740,2.637,691
+startup/coremark,0.016,0.013,86835
+```
+
+The `Store` and the stub functions are rebuilt untimed before every iteration, so
+the measurement covers `parseWasm` plus `instantiate` and nothing else -- the same
+span wasmi times, since its `rt.instantiate(&wasm[..])` also takes the raw bytes and
+its `link_func` calls happen outside `b.iter`. The engine's compilation mode picks
+which wasmi configuration the run corresponds to:
+
+| WasmKit | wasmi |
+|---|---|
+| `--startup` (default lazy) | `wasmi-v2.lazy.checked` |
+| `--startup --eager` | `wasmi-v2.eager.checked` |
+
+`--startup --iseq-size` compiles every function eagerly and prints, per module, the
+total size of the translated instruction sequences instead of a time:
+
+```
+iseq/<name>,<bytes>,<compiled_functions>
+```
+
+That is the number to watch when the instruction set or the translator's peepholes
+change; see `.track/issues/036-startup-cost.md`.
 
 ### Comparing against wasmi, wasm3 and stitch
 
