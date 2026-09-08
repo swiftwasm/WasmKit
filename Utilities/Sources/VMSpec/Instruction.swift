@@ -1260,6 +1260,49 @@ extension VMGen {
         instructions += floatBinBinOps.map(\.instruction)
         // NOTE: Appended last, for the same reason `brIfCmpInsts` is.
         instructions += brIfAndInsts
+        // A `copyStack` folded into the branch that immediately follows it.
+        //
+        // Every block/branch edge that carries values materializes them with
+        // `copyStack`s emitted right before (or, in a landing pad, right
+        // before) the branch, so `copy ; br*` is one of the most frequent
+        // adjacencies in translated code. The copy is unconditional in both
+        // positions -- it is straight-line code preceding the branch, or the
+        // last instruction of a landing pad that only the taken path reaches --
+        // so folding it into the branch is a pure peephole: the fused handler
+        // performs the copy and then branches exactly as the pair did.
+        //
+        // NOTE: Appended last, for the same reason `brIfCmpInsts` is.
+        instructions += [
+            Instruction(
+                name: "brIfCopy",
+                documentation: """
+                    Copy a register value to another register, then branch if the condition is true
+
+                    Fused form of `copyStack` followed by `br_if`. The copy is
+                    unconditional; only the branch is predicated.
+                    """,
+                isControl: true, mayUpdateFrame: false, immediateLayout: .brIfCopyOperand
+            ),
+            Instruction(
+                name: "brIfNotCopy",
+                documentation: """
+                    Copy a register value to another register, then branch if the condition is false
+
+                    Fused form of `copyStack` followed by `br_if_not`. The copy is
+                    unconditional; only the branch is predicated.
+                    """,
+                isControl: true, mayUpdateFrame: false, immediateLayout: .brIfCopyOperand
+            ),
+            Instruction(
+                name: "brCopy",
+                documentation: """
+                    Copy a register value to another register, then branch unconditionally
+
+                    Fused form of `copyStack` followed by `br`.
+                    """,
+                isControl: true, mayUpdateFrame: false, immediateLayout: .brCopyOperand
+            ),
+        ]
         return instructions
     }
 

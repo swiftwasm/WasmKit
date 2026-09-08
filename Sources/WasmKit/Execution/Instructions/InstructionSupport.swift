@@ -664,6 +664,14 @@ extension Instruction {
                 target.write("br_if.i64.eqz \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
             case .brIfI64Nez(let op):
                 target.write("br_if.i64.nez \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfCopy(let op):
+                target.write(
+                    "\(reg(op.dest)) = copy \(reg(op.source)) ; br_if \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfNotCopy(let op):
+                target.write(
+                    "\(reg(op.dest)) = copy \(reg(op.source)) ; br_if_not \(reg(op.condition)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brCopy(let op):
+                target.write("\(reg(op.dest)) = copy \(reg(op.source)) ; br \(branchTarget(instructionOffset, Int(op.offset)))")
             case .br(let offset):
                 target.write("br \(branchTarget(instructionOffset, Int(offset)))")
             case .brTable(let table):

@@ -1063,6 +1063,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// constant slot rather than in a stack temporary; an emission with no
         /// recorded result is dropped in that case, conservatively.
         mutating func resetLastEmission(ifResultIs result: VReg?) {
+            // A `copyStack` emission is exempt. It carries neither a
+            // `resultRelink` nor a `fusable` condition, so the two consumers the
+            // reset exists to protect (`relinkLastInstructionResult(from:to:)`
+            // and `fuseCompareIntoBranch`) refuse it anyway; its only consumers,
+            // ``lastCopy`` and ``takeFusableCopy()``, reason about the
+            // instruction buffer ("the copy is still the last thing emitted, and
+            // no label lets control skip it") and never about the value stack, so
+            // a pop -- which emits nothing -- cannot invalidate either. Without
+            // the exemption a copy is dropped whenever the *next* operand popped
+            // comes from a local or a constant slot (`stackRegister == nil`
+            // matches a copy's absent `result`), which is exactly the
+            // `local.set x` / `local.get x` / `br_if` shape.
+            if lastEmission?.copy != nil { return }
             if lastEmission?.result == result {
                 lastEmission = nil
             }
@@ -1203,6 +1216,33 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             guard lastEmission.end.offsetFromHead == insertingPC.offsetFromHead else { return nil }
             guard highestPinnedLabelOffset < insertingPC.offsetFromHead else { return nil }
             return copy
+        }
+
+        /// Removes the `copyStack` immediately preceding the insertion point so
+        /// that the branch about to be emitted there can absorb it, and returns
+        /// what it copied.
+        ///
+        /// The conditions are ``lastCopy``'s, expressed through
+        /// ``canRewind(to:)``:
+        /// - the copy must still be the last thing in the buffer, so that the
+        ///   fused instruction really replaces the pair and nothing else moves;
+        /// - no label may be pinned after the copy's own position. A label
+        ///   pinned *between* the copy and the branch would let control reach
+        ///   the branch without having run the copy, and the fused form would
+        ///   then run it anyway. A label pinned exactly *at* the copy is fine:
+        ///   it keeps pointing at the start of the replacement, which begins
+        ///   with the same copy.
+        ///
+        /// The caller must emit an instruction at the returned position (and
+        /// rewind the debug mapping to it first); leaving the buffer short
+        /// would drop the copy.
+        fileprivate mutating func takeFusableCopy() -> (source: VReg, dest: VReg, position: MetaProgramCounter)? {
+            guard let lastEmission, let copy = lastEmission.copy else { return nil }
+            guard lastEmission.end.offsetFromHead == insertingPC.offsetFromHead else { return nil }
+            let position = lastEmission.position
+            guard canRewind(to: position) else { return nil }
+            rewind(to: position)
+            return (copy.source, copy.dest, position)
         }
 
         /// The last emission when it is a `global.set` whose stored value a
@@ -2133,6 +2173,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.updateInstructionMapping(from: oldPC)
             return
         }
+        // `preserveOnStack` above materializes the whole stack unconditionally,
+        // so its last copy folds into the condition check. Only attempted after
+        // the comparison fusion has been ruled out; see `visitBrIf`.
+        if let copy = takeCopyToFuseIntoBranch() {
+            let oldPC = iseqBuilder.insertingPC
+            emitBrIfCopy(copy, condition: condition, polarity: .ifFalse, to: endLabel) { builder, endPC in
+                builder.resolveLabel(elseLabel) ?? endPC
+            }
+            self.updateInstructionMapping(from: oldPC)
+            return
+        }
         let oldPC = iseqBuilder.insertingPC
         iseqBuilder.emitWithLabel(Instruction.brIfNot, endLabel) { iseqBuilder, selfPC, endPC in
             let targetPC: MetaProgramCounter
@@ -2159,10 +2210,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // recording a last emission, so every consumer's
         // "nothing emitted since" check already fails; and `elseLabel` is
         // pinned at the end of this function, above anything in the `then` arm.
+        // The `then` arm's results were just materialized by `preserveOnStack`;
+        // the last of those copies folds into the jump over the `else` arm.
+        let fusedCopy = takeCopyToFuseIntoBranch()
         let oldPC = iseqBuilder.insertingPC
-        iseqBuilder.emitWithLabel(Instruction.br, endLabel) { _, selfPC, endPC in
-            let offset = endPC.offsetFromHead - selfPC.offsetFromHead
-            return Int32(offset)
+        if let fusedCopy {
+            emitBrCopy(fusedCopy, to: endLabel)
+        } else {
+            iseqBuilder.emitWithLabel(Instruction.br, endLabel) { _, selfPC, endPC in
+                let offset = endPC.offsetFromHead - selfPC.offsetFromHead
+                return Int32(offset)
+            }
         }
         self.updateInstructionMapping(from: oldPC)
         for result in frame.blockType.results.reversed() {
@@ -2358,6 +2416,84 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
+    /// A `copyStack` lifted back out of the instruction buffer so that the
+    /// branch about to be emitted in its place can perform the copy itself.
+    ///
+    /// See ``ISeqBuilder/takeFusableCopy()`` for when this is allowed. The
+    /// resulting instruction starts at ``position``, which is where the copy
+    /// used to be, so a caller that maps instructions for the debugger must map
+    /// the fused instruction from there.
+    fileprivate struct FusedCopy {
+        let source: VReg
+        let dest: VReg
+        let position: MetaProgramCounter
+    }
+
+    /// Folds the `copyStack` immediately preceding the insertion point into the
+    /// branch about to be emitted, when there is one.
+    ///
+    /// Copies that carry values across a block or branch edge are emitted right
+    /// before the branch (or as the tail of a landing pad the branch is the only
+    /// exit of), so the pair is one dispatch more than it needs to be. The copy
+    /// is unconditional with respect to the branch in both positions -- the
+    /// branch is only ever reached by falling out of it -- which is what makes
+    /// this a pure peephole rather than a claim about liveness: the fused
+    /// handler copies and then branches, exactly as the pair did.
+    private mutating func takeCopyToFuseIntoBranch() -> FusedCopy? {
+        guard let copy = iseqBuilder.takeFusableCopy() else { return nil }
+        // The debug mapping is deliberately *not* rewound. The replacement
+        // instruction starts at the same slot and begins by performing the same
+        // copy, so an entry pointing a Wasm offset at that slot still points at
+        // bytecode that does what it did -- and dropping it would leave the
+        // Wasm instruction that emitted the copy with no mapping at all, which
+        // is how a debugger resolves a breakpoint on it. Two Wasm instructions
+        // sharing one bytecode slot is what `DebuggerInstructionMapping`'s
+        // canonical-run bookkeeping is for.
+        return FusedCopy(source: copy.source, dest: copy.dest, position: copy.position)
+    }
+
+    /// Emit the fused copy + conditional branch replacing `copy` followed by a
+    /// `brIf` (`.ifTrue`) or `brIfNot` (`.ifFalse`) on `condition`.
+    ///
+    /// `resolve` maps the label's pinned position to the position actually
+    /// branched to, for `if`, whose branch targets the `else` when there is one.
+    private mutating func emitBrIfCopy(
+        _ copy: FusedCopy,
+        condition: VReg,
+        polarity: FusedBranchPolarity,
+        to ref: LabelRef,
+        resolve: @escaping (borrowing ISeqBuilder, MetaProgramCounter) -> MetaProgramCounter = { _, target in target }
+    ) {
+        let makeInstruction = polarity == .ifTrue ? Instruction.brIfCopy : Instruction.brIfNotCopy
+        // The handler tests the condition *before* performing the copy, which
+        // is what keeps its guest branch a real branch rather than a pair of
+        // `csel`s. That is only equivalent to `copy ; br_if` if the copy cannot
+        // change the condition slot, so when the branch tests the very slot the
+        // copy writes, test the copy's source instead: after the copy the two
+        // hold the same value, and the copy never writes its own source
+        // (`emitCopyStack` drops `copy A <- A`).
+        let condition = condition == copy.dest ? copy.source : condition
+        iseqBuilder.emitWithLabel(makeInstruction, ref) { builder, selfPC, target in
+            let targetPC = resolve(builder, target)
+            return Instruction.BrIfCopyOperand(
+                source: LVReg(copy.source), dest: LVReg(copy.dest),
+                condition: LVReg(condition),
+                offset: Int32(targetPC.offsetFromHead - selfPC.offsetFromHead)
+            )
+        }
+    }
+
+    /// Emit the fused copy + unconditional branch replacing `copy` followed by
+    /// a `br`.
+    private mutating func emitBrCopy(_ copy: FusedCopy, to ref: LabelRef) {
+        iseqBuilder.emitWithLabel(Instruction.brCopy, ref) { _, selfPC, target in
+            Instruction.BrCopyOperand(
+                source: LVReg(copy.source), dest: LVReg(copy.dest),
+                offset: Int32(target.offsetFromHead - selfPC.offsetFromHead)
+            )
+        }
+    }
+
     private mutating func emitBranch<Immediate: InstructionImmediate>(
         _ makeInstruction: @escaping (Immediate) -> Instruction,
         relativeDepth: UInt32,
@@ -2400,8 +2536,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         //              [  i64 ]---+
         try copyOnBranch(targetFrame: frame)
         emitCatchHandlersUnwind(relativeDepth: relativeDepth)
-        try emitBranch(Instruction.br, relativeDepth: relativeDepth) { offset, copyCount, popCount in
-            return offset
+        if let copy = takeCopyToFuseIntoBranch() {
+            let oldPC = iseqBuilder.insertingPC
+            emitBrCopy(copy, to: frame.continuation)
+            self.updateInstructionMapping(from: oldPC)
+        } else {
+            try emitBranch(Instruction.br, relativeDepth: relativeDepth) { offset, copyCount, popCount in
+                return offset
+            }
         }
         for type in frame.copyTypes.reversed() {
             _ = try popOperand(type)
@@ -2425,6 +2567,16 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 iseqBuilder.emitBranchWithLabel(frame.continuation) { _, selfPC, continuation in
                     makeFused(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
                 }
+                self.updateInstructionMapping(from: oldPC)
+                return
+            }
+            // Only attempted after the comparison fusion has been ruled out:
+            // taking the copy away would move the insertion point back onto the
+            // comparison, and `fuseCompareIntoBranch` would then delete the
+            // comparison *and* the copy.
+            if let copy = takeCopyToFuseIntoBranch() {
+                let oldPC = iseqBuilder.insertingPC
+                emitBrIfCopy(copy, condition: condition, polarity: .ifTrue, to: frame.continuation)
                 self.updateInstructionMapping(from: oldPC)
                 return
             }
@@ -2466,11 +2618,18 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // NOTE: `preserveOnStack` above may have emitted copies; when it did,
             // `canRewind` refuses and we fall back to the unfused form.
             let makeFused = fuseCompareIntoBranch(fusable, condition: condition)
+            // `preserveOnStack` above materializes the branch's operands
+            // unconditionally, so its last copy can be folded into the
+            // condition check. Only attempted when the comparison was not
+            // fused: see the note at the copy-free path above.
+            let fusedCopy = makeFused == nil ? takeCopyToFuseIntoBranch() : nil
             let conditionCheckPC = iseqBuilder.insertingPC
             if let makeFused {
                 iseqBuilder.emitBranchWithLabel(onBranchNotTaken) { _, conditionCheckAt, continuation in
                     makeFused(.ifFalse, Int32(continuation.offsetFromHead - conditionCheckAt.offsetFromHead))
                 }
+            } else if let fusedCopy {
+                emitBrIfCopy(fusedCopy, condition: condition, polarity: .ifFalse, to: onBranchNotTaken)
             } else {
                 iseqBuilder.emitWithLabel(Instruction.brIfNot, onBranchNotTaken) { _, conditionCheckAt, continuation in
                     let relativeOffset = continuation.offsetFromHead - conditionCheckAt.offsetFromHead
@@ -2513,6 +2672,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     iseqBuilder.emitBranchWithLabel(frame.continuation) { _, selfPC, continuation in
                         makeFused(.ifTrue, Int32(continuation.offsetFromHead - selfPC.offsetFromHead))
                     }
+                } else if let fusedCopy {
+                    // The copy folded into the condition check is still owed;
+                    // re-emit it as part of the replacement branch rather than
+                    // losing it with the rewound `brIfNotCopy`.
+                    emitBrIfCopy(fusedCopy, condition: condition, polarity: .ifTrue, to: frame.continuation)
                 } else {
                     iseqBuilder.emitWithLabel(Instruction.brIf, frame.continuation) { _, selfPC, continuation in
                         let relativeOffset = continuation.offsetFromHead - selfPC.offsetFromHead
@@ -2526,8 +2690,16 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 if handlersToUnwind > 0 {
                     emit(.catchHandlersEnd(Instruction.CatchHandlersEndOperand(count: handlersToUnwind)))
                 }
-                try emitBranch(Instruction.br, relativeDepth: relativeDepth) { offset, copyCount, popCount in
-                    return offset
+                // The pad's last copy folds into the `br` that ends it: the
+                // branch is reached only by falling out of that copy.
+                if let padCopy = takeCopyToFuseIntoBranch() {
+                    let oldPC = iseqBuilder.insertingPC
+                    emitBrCopy(padCopy, to: frame.continuation)
+                    self.updateInstructionMapping(from: oldPC)
+                } else {
+                    try emitBranch(Instruction.br, relativeDepth: relativeDepth) { offset, copyCount, popCount in
+                        return offset
+                    }
                 }
                 try iseqBuilder.pinLabelHere(onBranchNotTaken)
             }
@@ -2615,10 +2787,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 if handlersToUnwind > 0 {
                     emit(.catchHandlersEnd(Instruction.CatchHandlersEndOperand(count: handlersToUnwind)))
                 }
+                // The entry's last copy folds into the `br` that ends its pad:
+                // the branch is reached only by falling out of that copy. The
+                // table entry recorded above points at the head of the pad,
+                // which the fused instruction still starts at.
+                let padCopy = handlersToUnwind == 0 ? takeCopyToFuseIntoBranch() : nil
                 let oldPC = iseqBuilder.insertingPC
-                iseqBuilder.emitWithLabel(Instruction.br, frame.continuation) { _, brAt, continuation in
-                    let relativeOffset = continuation.offsetFromHead - brAt.offsetFromHead
-                    return Int32(relativeOffset)
+                if let padCopy {
+                    emitBrCopy(padCopy, to: frame.continuation)
+                } else {
+                    iseqBuilder.emitWithLabel(Instruction.br, frame.continuation) { _, brAt, continuation in
+                        let relativeOffset = continuation.offsetFromHead - brAt.offsetFromHead
+                        return Int32(relativeOffset)
+                    }
                 }
                 self.updateInstructionMapping(from: oldPC)
             } else {

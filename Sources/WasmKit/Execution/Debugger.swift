@@ -568,8 +568,20 @@
                 return
             }
 
-            // Non-control instruction: fall back to next Wasm address
-            try self.armStepBreakpoint(address: breakpoint.wasmPc + 1)
+            // Non-control instruction: fall back to next Wasm address.
+            //
+            // There may not be one. A function's last `end` lowers to the copies
+            // into the result slots followed by `_return`, and the stop lands on
+            // the first of those, whose head slot is a plain `copyStack`; the
+            // address after it belongs to the next function, which this step
+            // must not resolve into. Nothing to arm then -- the frame returns and
+            // the step is bounded by whatever the caller (or the host) already
+            // has armed.
+            do {
+                try self.armStepBreakpoint(address: breakpoint.wasmPc + 1)
+            } catch Error.noInstructionMappingAvailable {
+                return
+            }
         }
 
         /// The call is the last iseq emit for its wasm address (prep slots come first), so `lastIseq`
@@ -638,6 +650,25 @@
 
         mutating func predictNext_brIfI64Nez(operandPc: Pc, sp: Sp) -> [Pc] {
             predictNext_brIf(operandPc: operandPc, sp: sp)
+        }
+
+        /// Fused `copyStack` + `br`: the copy does not affect control flow.
+        mutating func predictNext_brCopy(operandPc: Pc, sp: Sp) -> [Pc] {
+            var pc = operandPc
+            let op = Instruction.BrCopyOperand.load(from: &pc)
+            return [pc.advanced(by: Int(op.offset))]
+        }
+
+        /// Fused `copyStack` + conditional branch: like `brIf`, both
+        /// fall-through and the branch target are possible.
+        mutating func predictNext_brIfCopy(operandPc: Pc, sp: Sp) -> [Pc] {
+            var pc = operandPc
+            let op = Instruction.BrIfCopyOperand.load(from: &pc)
+            return [pc, pc.advanced(by: Int(op.offset))]
+        }
+
+        mutating func predictNext_brIfNotCopy(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfCopy(operandPc: operandPc, sp: sp)
         }
 
         /// Fused compare+branch: like `brIf`, both fall-through and the branch

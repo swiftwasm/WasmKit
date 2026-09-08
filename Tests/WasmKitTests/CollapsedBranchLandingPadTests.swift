@@ -120,7 +120,9 @@ struct CollapsedBranchLandingPadTests {
             """
         let text = try Self.dump(wat)
         #expect(text.contains("br_if_not"), "landing pad was wrongly collapsed: \(text)")
-        #expect(text.contains(": br "), "landing pad `br` is missing: \(text)")
+        // The pad's copy is folded into the `br` that ends it (issue 025), so
+        // the terminator is a `brCopy` rather than a bare `br`.
+        #expect(text.contains("; br "), "landing pad `br` is missing: \(text)")
 
         try Self.withInstances(wat) { instance in
             let run = try #require(instance.exports[function: "run"])
@@ -154,7 +156,8 @@ struct CollapsedBranchLandingPadTests {
             """
         let text = try Self.dump(wat)
         #expect(text.contains("br_if.i32.ge_s"), "not fused with the complement: \(text)")
-        #expect(text.contains(": br "), "landing pad `br` is missing: \(text)")
+        // See `brIfWithRealCopiesKeepsLandingPad`: the pad ends in a `brCopy`.
+        #expect(text.contains("; br "), "landing pad `br` is missing: \(text)")
 
         try Self.withInstances(wat) { instance in
             let run = try #require(instance.exports[function: "run"])

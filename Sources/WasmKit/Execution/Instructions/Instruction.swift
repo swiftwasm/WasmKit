@@ -978,6 +978,20 @@ enum Instruction: Equatable {
     ///
     /// Fused form of `i64.and` followed by `br_if_not`.
     case brIfNotI64And(Instruction.BrIfCmpOperand)
+    /// Copy a register value to another register, then branch if the condition is true
+    ///
+    /// Fused form of `copyStack` followed by `br_if`. The copy is
+    /// unconditional; only the branch is predicated.
+    case brIfCopy(Instruction.BrIfCopyOperand)
+    /// Copy a register value to another register, then branch if the condition is false
+    ///
+    /// Fused form of `copyStack` followed by `br_if_not`. The copy is
+    /// unconditional; only the branch is predicated.
+    case brIfNotCopy(Instruction.BrIfCopyOperand)
+    /// Copy a register value to another register, then branch unconditionally
+    ///
+    /// Fused form of `copyStack` followed by `br`.
+    case brCopy(Instruction.BrCopyOperand)
 }
 
 extension Instruction {
@@ -2242,6 +2256,62 @@ extension Instruction {
             emitSlot { unsafeBitCast(($0.result, $0.x, $0.y, $0.z) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
         }
     }
+
+    struct BrIfCopyOperand: Equatable, InstructionImmediate {
+        var source: LVReg
+        var dest: LVReg
+        var condition: LVReg
+        var offset: Int32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (source, dest) = pc.read((LVReg, LVReg).self)
+            let (condition, offset) = pc.read((LVReg, Int32).self)
+            return Self(source: source, dest: dest, condition: condition, offset: offset)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let source = LVReg(storage: Int32(truncatingIfNeeded: word0))
+            let dest = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            let word1 = pc.read(UInt64.self)
+            let condition = LVReg(storage: Int32(truncatingIfNeeded: word1))
+            let offset = Int32(truncatingIfNeeded: word1 >> 32)
+            return Self(source: source, dest: dest, condition: condition, offset: offset)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.source, $0.dest) as (LVReg, LVReg), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.condition, $0.offset) as (LVReg, Int32), to: CodeSlot.self) }
+        }
+    }
+
+    struct BrCopyOperand: Equatable, InstructionImmediate {
+        var source: LVReg
+        var dest: LVReg
+        var offset: Int32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (source, dest) = pc.read((LVReg, LVReg).self)
+            let (offset, _, _, _, _) = pc.read((Int32, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(source: source, dest: dest, offset: offset)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let source = LVReg(storage: Int32(truncatingIfNeeded: word0))
+            let dest = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+            let word1 = pc.read(UInt64.self)
+            let offset = Int32(truncatingIfNeeded: word1)
+            return Self(source: source, dest: dest, offset: offset)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.source, $0.dest) as (LVReg, LVReg), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (Int32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
 }
 
 extension Instruction {
@@ -2598,6 +2668,9 @@ extension Instruction {
         case .brIfNotI32And(let immediate): return immediate
         case .brIfI64And(let immediate): return immediate
         case .brIfNotI64And(let immediate): return immediate
+        case .brIfCopy(let immediate): return immediate
+        case .brIfNotCopy(let immediate): return immediate
+        case .brCopy(let immediate): return immediate
         default: return nil
         }
     }
@@ -2958,6 +3031,9 @@ extension Instruction {
         case .brIfNotI32And(let immediate): immediate.emit(to: emit)
         case .brIfI64And(let immediate): immediate.emit(to: emit)
         case .brIfNotI64And(let immediate): immediate.emit(to: emit)
+        case .brIfCopy(let immediate): immediate.emit(to: emit)
+        case .brIfNotCopy(let immediate): immediate.emit(to: emit)
+        case .brCopy(let immediate): immediate.emit(to: emit)
         default: return
         }
     }
@@ -3327,6 +3403,9 @@ extension Instruction {
         case .brIfNotI32And: return 356
         case .brIfI64And: return 357
         case .brIfNotI64And: return 358
+        case .brIfCopy: return 359
+        case .brIfNotCopy: return 360
+        case .brCopy: return 361
         }
     }
 }
@@ -3697,6 +3776,9 @@ extension Instruction {
         case 356: return .brIfNotI32And(Instruction.BrIfCmpOperand.load(from: &pc))
         case 357: return .brIfI64And(Instruction.BrIfCmpOperand.load(from: &pc))
         case 358: return .brIfNotI64And(Instruction.BrIfCmpOperand.load(from: &pc))
+        case 359: return .brIfCopy(Instruction.BrIfCopyOperand.load(from: &pc))
+        case 360: return .brIfNotCopy(Instruction.BrIfCopyOperand.load(from: &pc))
+        case 361: return .brCopy(Instruction.BrCopyOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -4070,6 +4152,9 @@ extension Instruction {
         case 356: return "brIfNotI32And"
         case 357: return "brIfI64And"
         case 358: return "brIfNotI64And"
+        case 359: return "brIfCopy"
+        case 360: return "brIfNotCopy"
+        case 361: return "brCopy"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }
@@ -4141,6 +4226,9 @@ protocol NextInstructionPredictor: ~Copyable {
     mutating func predictNext_brIfNotI32And(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfI64And(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfNotI64And(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfCopy(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotCopy(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brCopy(operandPc: Pc, sp: Sp) -> [Pc]
 }
 
 extension Instruction {
@@ -4208,6 +4296,9 @@ extension Instruction {
         case 356: return predictor.predictNext_brIfNotI32And(operandPc: operandPc, sp: sp)
         case 357: return predictor.predictNext_brIfI64And(operandPc: operandPc, sp: sp)
         case 358: return predictor.predictNext_brIfNotI64And(operandPc: operandPc, sp: sp)
+        case 359: return predictor.predictNext_brIfCopy(operandPc: operandPc, sp: sp)
+        case 360: return predictor.predictNext_brIfNotCopy(operandPc: operandPc, sp: sp)
+        case 361: return predictor.predictNext_brCopy(operandPc: operandPc, sp: sp)
         default: return nil
         }
     }
@@ -4446,6 +4537,18 @@ extension Instruction {
             }
             do {
                 let inst = Instruction.brIfNotI64And(.init(lhs: VReg.zero, rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfCopy(.init(source: LVReg.zero, dest: LVReg.zero, condition: LVReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotCopy(.init(source: LVReg.zero, dest: LVReg.zero, condition: LVReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brCopy(.init(source: LVReg.zero, dest: LVReg.zero, offset: Int32(0)))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
         return map

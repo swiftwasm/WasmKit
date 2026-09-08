@@ -422,6 +422,9 @@ extension Execution {
         case 356: return self.execute_brIfNotI32And(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 357: return self.execute_brIfI64And(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 358: return self.execute_brIfNotI64And(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 359: return self.execute_brIfCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 360: return self.execute_brIfNotCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 361: return self.execute_brCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -4127,6 +4130,27 @@ extension Execution {
         let immediate = Instruction.BrIfCmpOperand.load(from: &pc.pointee)
         let next: CodeSlot
         (pc.pointee, next) = self.brIfNotI64And(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfCopy") @inline(__always)
+    mutating func execute_brIfCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.BrIfCopyOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfCopy(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfNotCopy") @inline(__always)
+    mutating func execute_brIfNotCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.BrIfCopyOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfNotCopy(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brCopy") @inline(__always)
+    mutating func execute_brCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.BrCopyOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brCopy(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
         return next
     }
 }

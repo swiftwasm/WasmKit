@@ -349,6 +349,28 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "offset", type: .Int32)
     }
 
+    /// Immediate layout of the fused `copyStack` + conditional branch
+    /// instructions (`brIfCopy` / `brIfNotCopy`).
+    ///
+    /// The first slot is bit-for-bit ``VMGen/Instruction/copyStack``'s immediate
+    /// and the second is ``brIfOperand``, so the handler's copy half compiles to
+    /// exactly the same three instructions `copyStack` does (`ldpsw` of the two
+    /// pre-shifted registers, `ldr`, `str`) and its branch half to exactly
+    /// `brIf`'s. Three code slots replace the four the two instructions took.
+    static let brIfCopyOperand = Self(name: "BrIfCopyOperand") {
+        $0.field(name: "source", type: .LVReg)
+        $0.field(name: "dest", type: .LVReg)
+        $0.field(name: "condition", type: .LVReg)
+        $0.field(name: "offset", type: .Int32)
+    }
+
+    /// Immediate layout of the fused `copyStack` + `br` instruction (`brCopy`).
+    static let brCopyOperand = Self(name: "BrCopyOperand") {
+        $0.field(name: "source", type: .LVReg)
+        $0.field(name: "dest", type: .LVReg)
+        $0.field(name: "offset", type: .Int32)
+    }
+
     /// Immediate layout of the fused integer compare + branch instructions
     /// (`brIf{I32,I64}{Eq,Ne,...}`). Fits in a single 8-byte code slot.
     static let brIfCmpOperand = Self(name: "BrIfCmpOperand") {
