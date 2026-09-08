@@ -655,6 +655,45 @@ extension Execution {
         case 564: return self.execute_i64RotlFromAccToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, ireg: &ireg)
         case 565: return self.execute_i64RotrFromAccToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, ireg: &ireg)
         case 566: return self.execute_slotToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, ireg: &ireg)
+        case 567: return self.execute_f64AddToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 568: return self.execute_f64SubToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 569: return self.execute_f64MulToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 570: return self.execute_f64DivToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 571: return self.execute_f64AddFromAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 572: return self.execute_f64SubFromAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 573: return self.execute_f64MulFromAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 574: return self.execute_f64DivFromAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 575: return self.execute_f64AddInAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 576: return self.execute_f64SubInAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 577: return self.execute_f64MulInAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 578: return self.execute_f64DivInAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 579: return self.execute_f64SubFromAccRev(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 580: return self.execute_f64DivFromAccRev(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 581: return self.execute_f64SubInAccRev(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 582: return self.execute_f64DivInAccRev(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 583: return self.execute_f64AddAddToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 584: return self.execute_f64AddSubToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 585: return self.execute_f64AddMulToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 586: return self.execute_f64SubAddToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 587: return self.execute_f64SubSubToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 588: return self.execute_f64SubMulToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 589: return self.execute_f64MulAddToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 590: return self.execute_f64MulSubToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 591: return self.execute_f64MulMulToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 592: return self.execute_brIfF64EqAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 593: return self.execute_brIfF64NeAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 594: return self.execute_brIfF64LtAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 595: return self.execute_brIfF64LeAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 596: return self.execute_brIfF64GtAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 597: return self.execute_brIfF64GeAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 598: return self.execute_brIfNotF64LtAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 599: return self.execute_brIfNotF64LeAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 600: return self.execute_brIfNotF64GtAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 601: return self.execute_brIfNotF64GeAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 602: return self.execute_f64SqrtToAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 603: return try self.executeToken_f64LoadToFAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
+        case 604: return try self.executeToken_f64LoadFromAccToFAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, ireg: &ireg, freg: &freg)
+        case 605: return try self.executeToken_f64StoreFromFAcc(sp: &sp, pc: &pc, md: &md, ms: &ms, freg: &freg)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -2009,6 +2048,30 @@ extension Execution {
     mutating func executeToken_i64Store32AddrFromAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) throws -> CodeSlot {
         let immediate = Instruction.AccMemoryValueOperand.load(from: &pc.pointee)
         if let trap = memoryStoreAddrFromAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, ireg: ireg.pointee, storeOperand: immediate, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_f64LoadToFAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) throws -> CodeSlot {
+        let immediate = Instruction.AccMemoryPointerOperand.load(from: &pc.pointee)
+        if let trap = memoryLoadToFAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, freg: &freg.pointee, loadOperand: immediate) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_f64LoadFromAccToFAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>, freg: UnsafeMutablePointer<Double>) throws -> CodeSlot {
+        let immediate = Instruction.AccMemoryOffsetOperand.load(from: &pc.pointee)
+        if let trap = memoryLoadFromAccToFAcc(md: md.pointee, ms: ms.pointee, ireg: ireg.pointee, freg: &freg.pointee, loadOperand: immediate) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_f64StoreFromFAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) throws -> CodeSlot {
+        let immediate = Instruction.AccMemoryPointerOperand.load(from: &pc.pointee)
+        if let trap = memoryStoreFromFAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, freg: freg.pointee, storeOperand: immediate) { try trap.raise() }
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         return next
@@ -6556,6 +6619,317 @@ extension Execution {
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         ireg.pointee = sp.pointee[immediate.operand].storage
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64AddToAcc") @inline(__always)
+    mutating func execute_f64AddToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = sp.pointee[f64: immediate.lhs].add(sp.pointee[f64: immediate.rhs])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64SubToAcc") @inline(__always)
+    mutating func execute_f64SubToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = sp.pointee[f64: immediate.lhs].sub(sp.pointee[f64: immediate.rhs])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64MulToAcc") @inline(__always)
+    mutating func execute_f64MulToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = sp.pointee[f64: immediate.lhs].mul(sp.pointee[f64: immediate.rhs])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64DivToAcc") @inline(__always)
+    mutating func execute_f64DivToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = sp.pointee[f64: immediate.lhs].div(sp.pointee[f64: immediate.rhs])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64AddFromAcc") @inline(__always)
+    mutating func execute_f64AddFromAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccUnaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = freg.pointee.add(sp.pointee[f64: immediate.operand])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64SubFromAcc") @inline(__always)
+    mutating func execute_f64SubFromAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccUnaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = freg.pointee.sub(sp.pointee[f64: immediate.operand])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64MulFromAcc") @inline(__always)
+    mutating func execute_f64MulFromAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccUnaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = freg.pointee.mul(sp.pointee[f64: immediate.operand])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64DivFromAcc") @inline(__always)
+    mutating func execute_f64DivFromAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccUnaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = freg.pointee.div(sp.pointee[f64: immediate.operand])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64AddInAcc") @inline(__always)
+    mutating func execute_f64AddInAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = freg.pointee.add(sp.pointee[f64: immediate.operand])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64SubInAcc") @inline(__always)
+    mutating func execute_f64SubInAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = freg.pointee.sub(sp.pointee[f64: immediate.operand])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64MulInAcc") @inline(__always)
+    mutating func execute_f64MulInAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = freg.pointee.mul(sp.pointee[f64: immediate.operand])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64DivInAcc") @inline(__always)
+    mutating func execute_f64DivInAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = freg.pointee.div(sp.pointee[f64: immediate.operand])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64SubFromAccRev") @inline(__always)
+    mutating func execute_f64SubFromAccRev(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccUnaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.operand].sub(freg.pointee)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64DivFromAccRev") @inline(__always)
+    mutating func execute_f64DivFromAccRev(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccUnaryOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[f64: immediate.result] = sp.pointee[f64: immediate.operand].div(freg.pointee)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64SubInAccRev") @inline(__always)
+    mutating func execute_f64SubInAccRev(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = sp.pointee[f64: immediate.operand].sub(freg.pointee)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64DivInAccRev") @inline(__always)
+    mutating func execute_f64DivInAccRev(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = sp.pointee[f64: immediate.operand].div(freg.pointee)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64AddAddToAcc") @inline(__always)
+    mutating func execute_f64AddAddToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinBinOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].add(sp.pointee[f64: immediate.y])
+        freg.pointee = intermediate.add(sp.pointee[f64: immediate.z])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64AddSubToAcc") @inline(__always)
+    mutating func execute_f64AddSubToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinBinOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].add(sp.pointee[f64: immediate.y])
+        freg.pointee = intermediate.sub(sp.pointee[f64: immediate.z])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64AddMulToAcc") @inline(__always)
+    mutating func execute_f64AddMulToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinBinOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].add(sp.pointee[f64: immediate.y])
+        freg.pointee = intermediate.mul(sp.pointee[f64: immediate.z])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64SubAddToAcc") @inline(__always)
+    mutating func execute_f64SubAddToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinBinOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].sub(sp.pointee[f64: immediate.y])
+        freg.pointee = intermediate.add(sp.pointee[f64: immediate.z])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64SubSubToAcc") @inline(__always)
+    mutating func execute_f64SubSubToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinBinOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].sub(sp.pointee[f64: immediate.y])
+        freg.pointee = intermediate.sub(sp.pointee[f64: immediate.z])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64SubMulToAcc") @inline(__always)
+    mutating func execute_f64SubMulToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinBinOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].sub(sp.pointee[f64: immediate.y])
+        freg.pointee = intermediate.mul(sp.pointee[f64: immediate.z])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64MulAddToAcc") @inline(__always)
+    mutating func execute_f64MulAddToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinBinOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].mul(sp.pointee[f64: immediate.y])
+        freg.pointee = intermediate.add(sp.pointee[f64: immediate.z])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64MulSubToAcc") @inline(__always)
+    mutating func execute_f64MulSubToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinBinOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].mul(sp.pointee[f64: immediate.y])
+        freg.pointee = intermediate.sub(sp.pointee[f64: immediate.z])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64MulMulToAcc") @inline(__always)
+    mutating func execute_f64MulMulToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccBinBinOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        let intermediate = sp.pointee[f64: immediate.x].mul(sp.pointee[f64: immediate.y])
+        freg.pointee = intermediate.mul(sp.pointee[f64: immediate.z])
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfF64EqAcc") @inline(__always)
+    mutating func execute_brIfF64EqAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfF64EqAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfF64NeAcc") @inline(__always)
+    mutating func execute_brIfF64NeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfF64NeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfF64LtAcc") @inline(__always)
+    mutating func execute_brIfF64LtAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfF64LtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfF64LeAcc") @inline(__always)
+    mutating func execute_brIfF64LeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfF64LeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfF64GtAcc") @inline(__always)
+    mutating func execute_brIfF64GtAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfF64GtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfF64GeAcc") @inline(__always)
+    mutating func execute_brIfF64GeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfF64GeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfNotF64LtAcc") @inline(__always)
+    mutating func execute_brIfNotF64LtAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfNotF64LtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfNotF64LeAcc") @inline(__always)
+    mutating func execute_brIfNotF64LeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfNotF64LeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfNotF64GtAcc") @inline(__always)
+    mutating func execute_brIfNotF64GtAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfNotF64GtAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_brIfNotF64GeAcc") @inline(__always)
+    mutating func execute_brIfNotF64GeAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.BrIfAccCmpOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.brIfNotF64GeAcc(sp: sp.pointee, pc: pc.pointee, freg: freg.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64SqrtToAcc") @inline(__always)
+    mutating func execute_f64SqrtToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccOperand.loadWords(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        freg.pointee = sp.pointee[f64: immediate.operand].sqrt
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64LoadToFAcc") @inline(__always)
+    mutating func execute_f64LoadToFAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccMemoryPointerOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadToFAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, freg: &freg.pointee, loadOperand: immediate) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64LoadFromAccToFAcc") @inline(__always)
+    mutating func execute_f64LoadFromAccToFAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccMemoryOffsetOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryLoadFromAccToFAcc(md: md.pointee, ms: ms.pointee, ireg: ireg.pointee, freg: &freg.pointee, loadOperand: immediate) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64StoreFromFAcc") @inline(__always)
+    mutating func execute_f64StoreFromFAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
+        let immediate = Instruction.AccMemoryPointerOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStoreFromFAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, freg: freg.pointee, storeOperand: immediate) { return trap.directThreadedHeadSlot }
         return next
     }
 }

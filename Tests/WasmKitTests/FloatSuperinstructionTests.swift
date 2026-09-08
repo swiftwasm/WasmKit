@@ -297,7 +297,12 @@ struct FloatSuperinstructionTests {
             """
         let text = try Self.dump(wat)
         #expect(text.contains("f64.mul.add "), "first pair not folded: \(text)")
-        #expect(text.contains("f64Mul("), "third operation disappeared: \(text)")
+        // The third operation consumes the pair's result, which issue 012
+        // stage 2 hands over in `freg` instead of a frame slot, so the
+        // superinstruction is the accumulator-producing form and the `f64.mul`
+        // reads `facc`.
+        #expect(text.contains("facc = f64.mul.add "), "pair did not produce into the accumulator: \(text)")
+        #expect(text.contains("= f64.mul facc,"), "third operation disappeared: \(text)")
         try Self.withInstances(wat) { instance in
             let f = try #require(instance.exports[function: "f"])
             let out = try f([
@@ -320,7 +325,11 @@ struct FloatSuperinstructionTests {
             )
             """
         let text = try Self.dump(wat)
-        #expect(text.contains("f64Div("), "division disappeared: \(text)")
+        // No superinstruction pairs with `div`, but the accumulator does: the
+        // quotient is a dead temporary the `f64.add` pops immediately, so it
+        // travels in `freg` (issue 012 stage 2).
+        #expect(text.contains("facc = f64.div "), "division disappeared: \(text)")
+        #expect(text.contains("= f64.add facc,"), "the add did not read the accumulator: \(text)")
         try Self.withInstances(wat) { instance in
             let f = try #require(instance.exports[function: "f"])
             let out = try f([.f64(Float64(6).bitPattern), .f64(Float64(4).bitPattern), .f64(Float64(1).bitPattern)])

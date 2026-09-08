@@ -2782,6 +2782,311 @@ enum Instruction: Equatable {
     /// puts the value there, and a back edge that could not leave it there
     /// refills it. Copies the raw 64-bit slot, so it is type-agnostic.
     case slotToAcc(Instruction.AccOperand)
+    /// `freg = x add y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.add`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64AddToAcc(Instruction.AccBinaryOperand)
+    /// `freg = x sub y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.sub`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64SubToAcc(Instruction.AccBinaryOperand)
+    /// `freg = x mul y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.mul`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64MulToAcc(Instruction.AccBinaryOperand)
+    /// `freg = x div y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.div`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64DivToAcc(Instruction.AccBinaryOperand)
+    /// `result = freg add y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.add`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64AddFromAcc(Instruction.AccUnaryOperand)
+    /// `result = freg sub y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.sub`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64SubFromAcc(Instruction.AccUnaryOperand)
+    /// `result = freg mul y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.mul`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64MulFromAcc(Instruction.AccUnaryOperand)
+    /// `result = freg div y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.div`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64DivFromAcc(Instruction.AccUnaryOperand)
+    /// `freg = freg add y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.add`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64AddInAcc(Instruction.AccOperand)
+    /// `freg = freg sub y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.sub`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64SubInAcc(Instruction.AccOperand)
+    /// `freg = freg mul y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.mul`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64MulInAcc(Instruction.AccOperand)
+    /// `freg = freg div y`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.div`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64DivInAcc(Instruction.AccOperand)
+    /// `result = y sub freg`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.sub`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64SubFromAccRev(Instruction.AccUnaryOperand)
+    /// `result = y div freg`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.div`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64DivFromAccRev(Instruction.AccUnaryOperand)
+    /// `freg = y sub freg`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.sub`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64SubInAccRev(Instruction.AccOperand)
+    /// `freg = y div freg`, on `f64` operands
+    ///
+    /// An accumulator form of `f64.div`
+    /// (issue 012 stage 2): `freg` is the float accumulator, a value handed
+    /// straight from the handler that produces it to the handler that
+    /// consumes it instead of through a frame slot. Rounding is exactly
+    /// that of the plain instruction -- the same two `Double`s and the same
+    /// single IEEE-754 operation, so no contraction is possible.
+    case f64DivInAccRev(Instruction.AccOperand)
+    /// `freg = (x add y) add z`, on `f64` operands
+    ///
+    /// The accumulator-producing form of `f64AddAdd` (issue 012 stage 2).
+    /// Each operation still rounds separately -- this is **not** a fused
+    /// multiply-add -- and the only difference from `f64AddAdd` is that the
+    /// result never reaches a frame slot.
+    case f64AddAddToAcc(Instruction.AccBinBinOperand)
+    /// `freg = (x add y) sub z`, on `f64` operands
+    ///
+    /// The accumulator-producing form of `f64AddSub` (issue 012 stage 2).
+    /// Each operation still rounds separately -- this is **not** a fused
+    /// multiply-add -- and the only difference from `f64AddSub` is that the
+    /// result never reaches a frame slot.
+    case f64AddSubToAcc(Instruction.AccBinBinOperand)
+    /// `freg = (x add y) mul z`, on `f64` operands
+    ///
+    /// The accumulator-producing form of `f64AddMul` (issue 012 stage 2).
+    /// Each operation still rounds separately -- this is **not** a fused
+    /// multiply-add -- and the only difference from `f64AddMul` is that the
+    /// result never reaches a frame slot.
+    case f64AddMulToAcc(Instruction.AccBinBinOperand)
+    /// `freg = (x sub y) add z`, on `f64` operands
+    ///
+    /// The accumulator-producing form of `f64SubAdd` (issue 012 stage 2).
+    /// Each operation still rounds separately -- this is **not** a fused
+    /// multiply-add -- and the only difference from `f64SubAdd` is that the
+    /// result never reaches a frame slot.
+    case f64SubAddToAcc(Instruction.AccBinBinOperand)
+    /// `freg = (x sub y) sub z`, on `f64` operands
+    ///
+    /// The accumulator-producing form of `f64SubSub` (issue 012 stage 2).
+    /// Each operation still rounds separately -- this is **not** a fused
+    /// multiply-add -- and the only difference from `f64SubSub` is that the
+    /// result never reaches a frame slot.
+    case f64SubSubToAcc(Instruction.AccBinBinOperand)
+    /// `freg = (x sub y) mul z`, on `f64` operands
+    ///
+    /// The accumulator-producing form of `f64SubMul` (issue 012 stage 2).
+    /// Each operation still rounds separately -- this is **not** a fused
+    /// multiply-add -- and the only difference from `f64SubMul` is that the
+    /// result never reaches a frame slot.
+    case f64SubMulToAcc(Instruction.AccBinBinOperand)
+    /// `freg = (x mul y) add z`, on `f64` operands
+    ///
+    /// The accumulator-producing form of `f64MulAdd` (issue 012 stage 2).
+    /// Each operation still rounds separately -- this is **not** a fused
+    /// multiply-add -- and the only difference from `f64MulAdd` is that the
+    /// result never reaches a frame slot.
+    case f64MulAddToAcc(Instruction.AccBinBinOperand)
+    /// `freg = (x mul y) sub z`, on `f64` operands
+    ///
+    /// The accumulator-producing form of `f64MulSub` (issue 012 stage 2).
+    /// Each operation still rounds separately -- this is **not** a fused
+    /// multiply-add -- and the only difference from `f64MulSub` is that the
+    /// result never reaches a frame slot.
+    case f64MulSubToAcc(Instruction.AccBinBinOperand)
+    /// `freg = (x mul y) mul z`, on `f64` operands
+    ///
+    /// The accumulator-producing form of `f64MulMul` (issue 012 stage 2).
+    /// Each operation still rounds separately -- this is **not** a fused
+    /// multiply-add -- and the only difference from `f64MulMul` is that the
+    /// result never reaches a frame slot.
+    case f64MulMulToAcc(Instruction.AccBinBinOperand)
+    /// Conditional pc-relative branch if `freg == y` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **no**.
+    case brIfF64EqAcc(Instruction.BrIfAccCmpOperand)
+    /// Conditional pc-relative branch if `freg != y` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **yes**.
+    case brIfF64NeAcc(Instruction.BrIfAccCmpOperand)
+    /// Conditional pc-relative branch if `freg < y` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **no**.
+    case brIfF64LtAcc(Instruction.BrIfAccCmpOperand)
+    /// Conditional pc-relative branch if `freg <= y` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **no**.
+    case brIfF64LeAcc(Instruction.BrIfAccCmpOperand)
+    /// Conditional pc-relative branch if `freg > y` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **no**.
+    case brIfF64GtAcc(Instruction.BrIfAccCmpOperand)
+    /// Conditional pc-relative branch if `freg >= y` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **no**.
+    case brIfF64GeAcc(Instruction.BrIfAccCmpOperand)
+    /// Conditional pc-relative branch if `!(freg < y)` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **yes**.
+    case brIfNotF64LtAcc(Instruction.BrIfAccCmpOperand)
+    /// Conditional pc-relative branch if `!(freg <= y)` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **yes**.
+    case brIfNotF64LeAcc(Instruction.BrIfAccCmpOperand)
+    /// Conditional pc-relative branch if `!(freg > y)` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **yes**.
+    case brIfNotF64GtAcc(Instruction.BrIfAccCmpOperand)
+    /// Conditional pc-relative branch if `!(freg >= y)` holds for `f64` operands
+    ///
+    /// The accumulator form of the fused float compare+branch (issue 012
+    /// stage 2): the comparison's left operand arrives in `freg` from the
+    /// handler that produced it, so the branch loads one slot instead of
+    /// two. Taken when either operand is NaN: **yes**.
+    case brIfNotF64GeAcc(Instruction.BrIfAccCmpOperand)
+    /// `freg = sqrt(operand)`
+    ///
+    /// The accumulator-producing form of `f64Sqrt` (issue 012 stage 2):
+    /// the result goes to `freg` instead of a frame slot, so the handler
+    /// has no store and the instruction that pops the value loads nothing.
+    case f64SqrtToAcc(Instruction.AccOperand)
+    /// `freg = load(sp[pointer] + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f64.load` (issue 012 stage 2) whose result
+    /// goes to the float accumulator `freg` rather than to `ireg` or a
+    /// frame slot, so that a float operation can consume it without a
+    /// general-purpose round trip. Bounds checking and trap behaviour are
+    /// exactly those of the plain instruction.
+    case f64LoadToFAcc(Instruction.AccMemoryPointerOperand)
+    /// `freg = load(ireg + offset)`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f64.load` (issue 012 stage 2) whose result
+    /// goes to the float accumulator `freg` rather than to `ireg` or a
+    /// frame slot, so that a float operation can consume it without a
+    /// general-purpose round trip. Bounds checking and trap behaviour are
+    /// exactly those of the plain instruction.
+    case f64LoadFromAccToFAcc(Instruction.AccMemoryOffsetOperand)
+    /// `store(sp[pointer] + offset) = freg`, on a 32-bit memory with a 32-bit offset
+    ///
+    /// An accumulator form of `f64.store` (issue 012 stage 2): the stored
+    /// value arrives in the float accumulator, so the handler loads no
+    /// value slot and stores `d0` directly.
+    case f64StoreFromFAcc(Instruction.AccMemoryPointerOperand)
 }
 
 extension Instruction {
@@ -4313,6 +4618,30 @@ extension Instruction {
             emitSlot { unsafeBitCast(($0.value, $0.offset) as (VReg, UInt32), to: CodeSlot.self) }
         }
     }
+
+    struct AccBinBinOperand: Equatable, InstructionImmediate {
+        var x: VReg
+        var y: VReg
+        var z: VReg
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (x, y, z, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
+            return Self(x: x, y: y, z: z)
+        }
+        @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
+            #if !_endian(little)
+            return load(from: &pc)
+            #else
+            let word0 = pc.read(UInt64.self)
+            let x = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let y = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let z = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            return Self(x: x, y: y, z: z)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.x, $0.y, $0.z, 0, 0) as (VReg, VReg, VReg, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
 }
 
 extension Instruction {
@@ -4877,6 +5206,45 @@ extension Instruction {
         case .i64RotlFromAccToAcc(let immediate): return immediate
         case .i64RotrFromAccToAcc(let immediate): return immediate
         case .slotToAcc(let immediate): return immediate
+        case .f64AddToAcc(let immediate): return immediate
+        case .f64SubToAcc(let immediate): return immediate
+        case .f64MulToAcc(let immediate): return immediate
+        case .f64DivToAcc(let immediate): return immediate
+        case .f64AddFromAcc(let immediate): return immediate
+        case .f64SubFromAcc(let immediate): return immediate
+        case .f64MulFromAcc(let immediate): return immediate
+        case .f64DivFromAcc(let immediate): return immediate
+        case .f64AddInAcc(let immediate): return immediate
+        case .f64SubInAcc(let immediate): return immediate
+        case .f64MulInAcc(let immediate): return immediate
+        case .f64DivInAcc(let immediate): return immediate
+        case .f64SubFromAccRev(let immediate): return immediate
+        case .f64DivFromAccRev(let immediate): return immediate
+        case .f64SubInAccRev(let immediate): return immediate
+        case .f64DivInAccRev(let immediate): return immediate
+        case .f64AddAddToAcc(let immediate): return immediate
+        case .f64AddSubToAcc(let immediate): return immediate
+        case .f64AddMulToAcc(let immediate): return immediate
+        case .f64SubAddToAcc(let immediate): return immediate
+        case .f64SubSubToAcc(let immediate): return immediate
+        case .f64SubMulToAcc(let immediate): return immediate
+        case .f64MulAddToAcc(let immediate): return immediate
+        case .f64MulSubToAcc(let immediate): return immediate
+        case .f64MulMulToAcc(let immediate): return immediate
+        case .brIfF64EqAcc(let immediate): return immediate
+        case .brIfF64NeAcc(let immediate): return immediate
+        case .brIfF64LtAcc(let immediate): return immediate
+        case .brIfF64LeAcc(let immediate): return immediate
+        case .brIfF64GtAcc(let immediate): return immediate
+        case .brIfF64GeAcc(let immediate): return immediate
+        case .brIfNotF64LtAcc(let immediate): return immediate
+        case .brIfNotF64LeAcc(let immediate): return immediate
+        case .brIfNotF64GtAcc(let immediate): return immediate
+        case .brIfNotF64GeAcc(let immediate): return immediate
+        case .f64SqrtToAcc(let immediate): return immediate
+        case .f64LoadToFAcc(let immediate): return immediate
+        case .f64LoadFromAccToFAcc(let immediate): return immediate
+        case .f64StoreFromFAcc(let immediate): return immediate
         default: return nil
         }
     }
@@ -5445,6 +5813,45 @@ extension Instruction {
         case .i64RotlFromAccToAcc(let immediate): immediate.emit(to: emit)
         case .i64RotrFromAccToAcc(let immediate): immediate.emit(to: emit)
         case .slotToAcc(let immediate): immediate.emit(to: emit)
+        case .f64AddToAcc(let immediate): immediate.emit(to: emit)
+        case .f64SubToAcc(let immediate): immediate.emit(to: emit)
+        case .f64MulToAcc(let immediate): immediate.emit(to: emit)
+        case .f64DivToAcc(let immediate): immediate.emit(to: emit)
+        case .f64AddFromAcc(let immediate): immediate.emit(to: emit)
+        case .f64SubFromAcc(let immediate): immediate.emit(to: emit)
+        case .f64MulFromAcc(let immediate): immediate.emit(to: emit)
+        case .f64DivFromAcc(let immediate): immediate.emit(to: emit)
+        case .f64AddInAcc(let immediate): immediate.emit(to: emit)
+        case .f64SubInAcc(let immediate): immediate.emit(to: emit)
+        case .f64MulInAcc(let immediate): immediate.emit(to: emit)
+        case .f64DivInAcc(let immediate): immediate.emit(to: emit)
+        case .f64SubFromAccRev(let immediate): immediate.emit(to: emit)
+        case .f64DivFromAccRev(let immediate): immediate.emit(to: emit)
+        case .f64SubInAccRev(let immediate): immediate.emit(to: emit)
+        case .f64DivInAccRev(let immediate): immediate.emit(to: emit)
+        case .f64AddAddToAcc(let immediate): immediate.emit(to: emit)
+        case .f64AddSubToAcc(let immediate): immediate.emit(to: emit)
+        case .f64AddMulToAcc(let immediate): immediate.emit(to: emit)
+        case .f64SubAddToAcc(let immediate): immediate.emit(to: emit)
+        case .f64SubSubToAcc(let immediate): immediate.emit(to: emit)
+        case .f64SubMulToAcc(let immediate): immediate.emit(to: emit)
+        case .f64MulAddToAcc(let immediate): immediate.emit(to: emit)
+        case .f64MulSubToAcc(let immediate): immediate.emit(to: emit)
+        case .f64MulMulToAcc(let immediate): immediate.emit(to: emit)
+        case .brIfF64EqAcc(let immediate): immediate.emit(to: emit)
+        case .brIfF64NeAcc(let immediate): immediate.emit(to: emit)
+        case .brIfF64LtAcc(let immediate): immediate.emit(to: emit)
+        case .brIfF64LeAcc(let immediate): immediate.emit(to: emit)
+        case .brIfF64GtAcc(let immediate): immediate.emit(to: emit)
+        case .brIfF64GeAcc(let immediate): immediate.emit(to: emit)
+        case .brIfNotF64LtAcc(let immediate): immediate.emit(to: emit)
+        case .brIfNotF64LeAcc(let immediate): immediate.emit(to: emit)
+        case .brIfNotF64GtAcc(let immediate): immediate.emit(to: emit)
+        case .brIfNotF64GeAcc(let immediate): immediate.emit(to: emit)
+        case .f64SqrtToAcc(let immediate): immediate.emit(to: emit)
+        case .f64LoadToFAcc(let immediate): immediate.emit(to: emit)
+        case .f64LoadFromAccToFAcc(let immediate): immediate.emit(to: emit)
+        case .f64StoreFromFAcc(let immediate): immediate.emit(to: emit)
         default: return
         }
     }
@@ -6022,6 +6429,45 @@ extension Instruction {
         case .i64RotlFromAccToAcc: return 564
         case .i64RotrFromAccToAcc: return 565
         case .slotToAcc: return 566
+        case .f64AddToAcc: return 567
+        case .f64SubToAcc: return 568
+        case .f64MulToAcc: return 569
+        case .f64DivToAcc: return 570
+        case .f64AddFromAcc: return 571
+        case .f64SubFromAcc: return 572
+        case .f64MulFromAcc: return 573
+        case .f64DivFromAcc: return 574
+        case .f64AddInAcc: return 575
+        case .f64SubInAcc: return 576
+        case .f64MulInAcc: return 577
+        case .f64DivInAcc: return 578
+        case .f64SubFromAccRev: return 579
+        case .f64DivFromAccRev: return 580
+        case .f64SubInAccRev: return 581
+        case .f64DivInAccRev: return 582
+        case .f64AddAddToAcc: return 583
+        case .f64AddSubToAcc: return 584
+        case .f64AddMulToAcc: return 585
+        case .f64SubAddToAcc: return 586
+        case .f64SubSubToAcc: return 587
+        case .f64SubMulToAcc: return 588
+        case .f64MulAddToAcc: return 589
+        case .f64MulSubToAcc: return 590
+        case .f64MulMulToAcc: return 591
+        case .brIfF64EqAcc: return 592
+        case .brIfF64NeAcc: return 593
+        case .brIfF64LtAcc: return 594
+        case .brIfF64LeAcc: return 595
+        case .brIfF64GtAcc: return 596
+        case .brIfF64GeAcc: return 597
+        case .brIfNotF64LtAcc: return 598
+        case .brIfNotF64LeAcc: return 599
+        case .brIfNotF64GtAcc: return 600
+        case .brIfNotF64GeAcc: return 601
+        case .f64SqrtToAcc: return 602
+        case .f64LoadToFAcc: return 603
+        case .f64LoadFromAccToFAcc: return 604
+        case .f64StoreFromFAcc: return 605
         }
     }
 }
@@ -6600,6 +7046,45 @@ extension Instruction {
         case 564: return .i64RotlFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
         case 565: return .i64RotrFromAccToAcc(Instruction.AccUnaryOperand.load(from: &pc))
         case 566: return .slotToAcc(Instruction.AccOperand.load(from: &pc))
+        case 567: return .f64AddToAcc(Instruction.AccBinaryOperand.load(from: &pc))
+        case 568: return .f64SubToAcc(Instruction.AccBinaryOperand.load(from: &pc))
+        case 569: return .f64MulToAcc(Instruction.AccBinaryOperand.load(from: &pc))
+        case 570: return .f64DivToAcc(Instruction.AccBinaryOperand.load(from: &pc))
+        case 571: return .f64AddFromAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 572: return .f64SubFromAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 573: return .f64MulFromAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 574: return .f64DivFromAcc(Instruction.AccUnaryOperand.load(from: &pc))
+        case 575: return .f64AddInAcc(Instruction.AccOperand.load(from: &pc))
+        case 576: return .f64SubInAcc(Instruction.AccOperand.load(from: &pc))
+        case 577: return .f64MulInAcc(Instruction.AccOperand.load(from: &pc))
+        case 578: return .f64DivInAcc(Instruction.AccOperand.load(from: &pc))
+        case 579: return .f64SubFromAccRev(Instruction.AccUnaryOperand.load(from: &pc))
+        case 580: return .f64DivFromAccRev(Instruction.AccUnaryOperand.load(from: &pc))
+        case 581: return .f64SubInAccRev(Instruction.AccOperand.load(from: &pc))
+        case 582: return .f64DivInAccRev(Instruction.AccOperand.load(from: &pc))
+        case 583: return .f64AddAddToAcc(Instruction.AccBinBinOperand.load(from: &pc))
+        case 584: return .f64AddSubToAcc(Instruction.AccBinBinOperand.load(from: &pc))
+        case 585: return .f64AddMulToAcc(Instruction.AccBinBinOperand.load(from: &pc))
+        case 586: return .f64SubAddToAcc(Instruction.AccBinBinOperand.load(from: &pc))
+        case 587: return .f64SubSubToAcc(Instruction.AccBinBinOperand.load(from: &pc))
+        case 588: return .f64SubMulToAcc(Instruction.AccBinBinOperand.load(from: &pc))
+        case 589: return .f64MulAddToAcc(Instruction.AccBinBinOperand.load(from: &pc))
+        case 590: return .f64MulSubToAcc(Instruction.AccBinBinOperand.load(from: &pc))
+        case 591: return .f64MulMulToAcc(Instruction.AccBinBinOperand.load(from: &pc))
+        case 592: return .brIfF64EqAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 593: return .brIfF64NeAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 594: return .brIfF64LtAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 595: return .brIfF64LeAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 596: return .brIfF64GtAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 597: return .brIfF64GeAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 598: return .brIfNotF64LtAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 599: return .brIfNotF64LeAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 600: return .brIfNotF64GtAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 601: return .brIfNotF64GeAcc(Instruction.BrIfAccCmpOperand.load(from: &pc))
+        case 602: return .f64SqrtToAcc(Instruction.AccOperand.load(from: &pc))
+        case 603: return .f64LoadToFAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
+        case 604: return .f64LoadFromAccToFAcc(Instruction.AccMemoryOffsetOperand.load(from: &pc))
+        case 605: return .f64StoreFromFAcc(Instruction.AccMemoryPointerOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -7181,6 +7666,45 @@ extension Instruction {
         case 564: return "i64RotlFromAccToAcc"
         case 565: return "i64RotrFromAccToAcc"
         case 566: return "slotToAcc"
+        case 567: return "f64AddToAcc"
+        case 568: return "f64SubToAcc"
+        case 569: return "f64MulToAcc"
+        case 570: return "f64DivToAcc"
+        case 571: return "f64AddFromAcc"
+        case 572: return "f64SubFromAcc"
+        case 573: return "f64MulFromAcc"
+        case 574: return "f64DivFromAcc"
+        case 575: return "f64AddInAcc"
+        case 576: return "f64SubInAcc"
+        case 577: return "f64MulInAcc"
+        case 578: return "f64DivInAcc"
+        case 579: return "f64SubFromAccRev"
+        case 580: return "f64DivFromAccRev"
+        case 581: return "f64SubInAccRev"
+        case 582: return "f64DivInAccRev"
+        case 583: return "f64AddAddToAcc"
+        case 584: return "f64AddSubToAcc"
+        case 585: return "f64AddMulToAcc"
+        case 586: return "f64SubAddToAcc"
+        case 587: return "f64SubSubToAcc"
+        case 588: return "f64SubMulToAcc"
+        case 589: return "f64MulAddToAcc"
+        case 590: return "f64MulSubToAcc"
+        case 591: return "f64MulMulToAcc"
+        case 592: return "brIfF64EqAcc"
+        case 593: return "brIfF64NeAcc"
+        case 594: return "brIfF64LtAcc"
+        case 595: return "brIfF64LeAcc"
+        case 596: return "brIfF64GtAcc"
+        case 597: return "brIfF64GeAcc"
+        case 598: return "brIfNotF64LtAcc"
+        case 599: return "brIfNotF64LeAcc"
+        case 600: return "brIfNotF64GtAcc"
+        case 601: return "brIfNotF64GeAcc"
+        case 602: return "f64SqrtToAcc"
+        case 603: return "f64LoadToFAcc"
+        case 604: return "f64LoadFromAccToFAcc"
+        case 605: return "f64StoreFromFAcc"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }
@@ -7277,6 +7801,16 @@ protocol NextInstructionPredictor: ~Copyable {
     mutating func predictNext_brIfI64GeUAcc(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfAcc(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfNotAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64EqAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64NeAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64LtAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64LeAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64GtAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfF64GeAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotF64LtAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotF64LeAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotF64GtAcc(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_brIfNotF64GeAcc(operandPc: Pc, sp: Sp) -> [Pc]
 }
 
 extension Instruction {
@@ -7369,6 +7903,16 @@ extension Instruction {
         case 480: return predictor.predictNext_brIfI64GeUAcc(operandPc: operandPc, sp: sp)
         case 481: return predictor.predictNext_brIfAcc(operandPc: operandPc, sp: sp)
         case 482: return predictor.predictNext_brIfNotAcc(operandPc: operandPc, sp: sp)
+        case 592: return predictor.predictNext_brIfF64EqAcc(operandPc: operandPc, sp: sp)
+        case 593: return predictor.predictNext_brIfF64NeAcc(operandPc: operandPc, sp: sp)
+        case 594: return predictor.predictNext_brIfF64LtAcc(operandPc: operandPc, sp: sp)
+        case 595: return predictor.predictNext_brIfF64LeAcc(operandPc: operandPc, sp: sp)
+        case 596: return predictor.predictNext_brIfF64GtAcc(operandPc: operandPc, sp: sp)
+        case 597: return predictor.predictNext_brIfF64GeAcc(operandPc: operandPc, sp: sp)
+        case 598: return predictor.predictNext_brIfNotF64LtAcc(operandPc: operandPc, sp: sp)
+        case 599: return predictor.predictNext_brIfNotF64LeAcc(operandPc: operandPc, sp: sp)
+        case 600: return predictor.predictNext_brIfNotF64GtAcc(operandPc: operandPc, sp: sp)
+        case 601: return predictor.predictNext_brIfNotF64GeAcc(operandPc: operandPc, sp: sp)
         default: return nil
         }
     }
@@ -7707,6 +8251,46 @@ extension Instruction {
             }
             do {
                 let inst = Instruction.brIfNotAcc(.init(offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64EqAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64NeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64LtAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64LeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64GtAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfF64GeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotF64LtAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotF64LeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotF64GtAcc(.init(rhs: VReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.brIfNotF64GeAcc(.init(rhs: VReg.zero, offset: Int32(0)))
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
         return map

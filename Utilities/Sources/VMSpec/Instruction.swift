@@ -1239,6 +1239,31 @@ extension VMGen {
                 immediateLayout: .binBin
             )
         }
+
+        /// `freg = (x <op1> y) <op2> z`: the superinstruction whose result goes
+        /// straight into the float accumulator (issue 012 stage 2).
+        ///
+        /// `nil` for `f32`, which has no `freg` forms. A two-operation chain is
+        /// the commonest producer of a consumed float temporary in the corpus
+        /// (`mandelbrot`'s `(zx + zx) * zy` feeding `cy + t`, and 13
+        /// `f64.mul.add` sites across the four float cases), so the
+        /// superinstruction needs the same accumulator output an ordinary
+        /// binary operation has.
+        var toAccInstruction: Instruction? {
+            guard type == "f64" else { return nil }
+            return Instruction(
+                name: "\(name)ToAcc",
+                documentation: """
+                    `freg = (x \(VMGen.snakeCase(pascalCase: op1)) y) \(VMGen.snakeCase(pascalCase: op2)) z`, on `\(type)` operands
+
+                    The accumulator-producing form of `\(name)` (issue 012 stage 2).
+                    Each operation still rounds separately -- this is **not** a fused
+                    multiply-add -- and the only difference from `\(name)` is that the
+                    result never reaches a frame slot.
+                    """,
+                immediateLayout: .accBinBin
+            ).usingFreg(.write)
+        }
     }
 
     /// The nine `(op1, op2)` combinations over `{add, sub, mul}`, for both
@@ -1491,6 +1516,248 @@ extension VMGen {
     }
 
     static let brIfAccCmpInsts: [Instruction] = buildBrIfAccCmpInsts()
+
+    // MARK: - The float accumulator (`freg`), issue 012 stage 2
+
+    /// The accumulator forms of one `f64` binary operation.
+    ///
+    /// `freg` is the float half of `ireg`: a `double` that arrives in `d0` and
+    /// carries a value from the handler that produces it straight to the
+    /// handler that consumes it, instead of through a frame slot. The forms
+    /// mirror ``IntAccBinOpInfo``:
+    ///
+    /// | form | meaning |
+    /// |---|---|
+    /// | `<op>ToAcc` | `freg = sp[lhs] <op> sp[rhs]` |
+    /// | `<op>FromAcc` | `sp[result] = freg <op> sp[operand]` |
+    /// | `<op>InAcc` | `freg = freg <op> sp[operand]` |
+    /// | `<op>FromAccRev` | `sp[result] = sp[operand] <op> freg` |
+    /// | `<op>InAccRev` | `freg = sp[operand] <op> freg` |
+    ///
+    /// The two reversed forms exist only for `sub` and `div`: a commutative
+    /// consumer reaches the "accumulator on the right" shape by swapping its
+    /// operands (IEEE-754 `+` and `*` commute exactly, including for signed
+    /// zeroes and infinities), while `a - freg` and `a / freg` have no such
+    /// rewrite and are frequent in the corpus' float chains -- `nbody`'s
+    /// reciprocal (`1 / (d * sqrt(d))`) and `spectralnorm`'s `2 / (i+j)(i+j+1)`
+    /// are both `slot / freg`.
+    ///
+    /// `min`/`max` are excluded: their handlers contain a real call
+    /// (`Swift.min`/`Swift.max` on the NaN and signed-zero paths), so they are
+    /// on the ``spillsAccumulatorOnForward`` list and may not carry a live
+    /// accumulator. `copysign` never appears as a chain link in the corpus.
+    ///
+    /// Only `f64` gets these forms. `f32` values occupy the *low half* of the
+    /// 64-bit slot, and reaching that half of a `double` accumulator in Swift
+    /// costs a general-purpose round trip in both directions
+    /// (`fmov x8, d0 ; fmov s0, w8` to read, `fmov w8, s0 ; fmov d0, x8` to
+    /// write -- four instructions and two cross-domain moves per link, more
+    /// than the store-to-load hop they would remove). `f32` chains therefore
+    /// keep their slot forms; the `f32` *memory* moves already fold through
+    /// `ireg`, which is a pure bit copy (issue 012 stage 3).
+    struct FloatAccBinOpInfo {
+        /// Always `f64` today; kept as a field so the family reads like the
+        /// integer one.
+        let type: String
+        /// The operation, in `Add`/`Sub`/`Mul`/`Div` spelling.
+        let op: String
+
+        /// Whether `a op b` and `b op a` are the same operation. Exact for
+        /// IEEE-754 `+` and `*`; when both operands are NaN the two orders may
+        /// return different NaN payloads, which Wasm explicitly leaves
+        /// nondeterministic.
+        var isCommutative: Bool { ["Add", "Mul"].contains(op) }
+
+        var toAccName: String { "\(type)\(op)ToAcc" }
+        var fromAccName: String { "\(type)\(op)FromAcc" }
+        var inAccName: String { "\(type)\(op)InAcc" }
+        var fromAccRevName: String { "\(type)\(op)FromAccRev" }
+        var inAccRevName: String { "\(type)\(op)InAccRev" }
+
+        private func documentation(_ expression: String) -> String {
+            """
+            `\(expression)`, on `\(type)` operands
+
+            An accumulator form of `\(type).\(VMGen.snakeCase(pascalCase: op))`
+            (issue 012 stage 2): `freg` is the float accumulator, a value handed
+            straight from the handler that produces it to the handler that
+            consumes it instead of through a frame slot. Rounding is exactly
+            that of the plain instruction -- the same two `Double`s and the same
+            single IEEE-754 operation, so no contraction is possible.
+            """
+        }
+
+        var toAcc: Instruction {
+            Instruction(
+                name: toAccName,
+                documentation: documentation("freg = x \(VMGen.snakeCase(pascalCase: op)) y"),
+                immediateLayout: .accBinary
+            ).usingFreg(.write)
+        }
+        var fromAcc: Instruction {
+            Instruction(
+                name: fromAccName,
+                documentation: documentation("result = freg \(VMGen.snakeCase(pascalCase: op)) y"),
+                immediateLayout: .accUnary
+            ).usingFreg(.read)
+        }
+        var inAcc: Instruction {
+            Instruction(
+                name: inAccName,
+                documentation: documentation("freg = freg \(VMGen.snakeCase(pascalCase: op)) y"),
+                immediateLayout: .acc
+            ).usingFreg(.write)
+        }
+        /// `sp[result] = sp[operand] <op> freg`, for a non-commutative `op`.
+        var fromAccRev: Instruction? {
+            guard !isCommutative else { return nil }
+            return Instruction(
+                name: fromAccRevName,
+                documentation: documentation("result = y \(VMGen.snakeCase(pascalCase: op)) freg"),
+                immediateLayout: .accUnary
+            ).usingFreg(.read)
+        }
+        /// `freg = sp[operand] <op> freg`, for a non-commutative `op`.
+        var inAccRev: Instruction? {
+            guard !isCommutative else { return nil }
+            return Instruction(
+                name: inAccRevName,
+                documentation: documentation("freg = y \(VMGen.snakeCase(pascalCase: op)) freg"),
+                immediateLayout: .acc
+            ).usingFreg(.write)
+        }
+    }
+
+    /// The four non-trapping `f64` binary operations that take part in a chain.
+    static let floatAccBinOps: [FloatAccBinOpInfo] =
+        ["Add", "Sub", "Mul", "Div"].map { FloatAccBinOpInfo(type: "f64", op: $0) }
+
+    /// The `f64` unary operations whose result can go straight into `freg`.
+    ///
+    /// Only `sqrt`, which is the one `f64` unary operation the benchmark corpus
+    /// shows at the head of an adjacent producer/consumer pair (`nbody`'s
+    /// `d * sqrt(d)`). `neg`, `abs`, `ceil`, `floor`, `trunc`, `nearest` and
+    /// `promote_f32` appear in no such pair at all.
+    ///
+    /// The four integer-to-`f64` conversions do appear in one --
+    /// `spectralnorm` and `matrix-mul` both compute `1 / f64(i)` -- and were
+    /// built and then **removed**: folding `f64.convert_i64_u` into the
+    /// `f64.div` that consumes it costs `spectralnorm` 35% (55.6 -> 75.1 ms)
+    /// while gaining nothing anywhere else. The two instructions the fold
+    /// removes shorten the handler between the division's `str` of its result
+    /// and the superinstruction's `ldr` of the same slot, and the loop then
+    /// takes ~40x the store-to-load memory-order violations
+    /// (`ST_MEM_ORDER_VIOL_LD_NONSPEC` 0.08 -> 3.3 per 1k instructions, IPC
+    /// 5.06 -> 3.42). Dropping just these four opcodes puts `spectralnorm` back
+    /// at 0.997 of the control and leaves `nbody` at 0.77 and `mandelbrot` at
+    /// 0.94. See "Stage 2 Result" in issue 012.
+    static let floatAccUnaryOps: [UnOpInfo] = floatUnaryOps.filter { $0.name == "f64Sqrt" }
+
+    /// `freg = <unop>(sp[operand])`: a unary operation producing into the float
+    /// accumulator.
+    static func floatAccUnaryToAcc(_ op: UnOpInfo) -> Instruction {
+        Instruction(
+            name: "\(op.name)ToAcc",
+            documentation: """
+                `freg = \(VMGen.snakeCase(pascalCase: op.op))(operand)`
+
+                The accumulator-producing form of `\(op.name)` (issue 012 stage 2):
+                the result goes to `freg` instead of a frame slot, so the handler
+                has no store and the instruction that pops the value loads nothing.
+                """,
+            immediateLayout: .acc
+        ).usingFreg(.write)
+    }
+
+    /// The fused float compare+branch forms whose left operand is `freg`.
+    ///
+    /// Ten opcodes cover the twelve (predicate, polarity) pairs, and only
+    /// `f64` has them. Unlike the slot forms of issue 019 there is no operand
+    /// swap available -- the accumulated value is pinned on the left -- so `gt`
+    /// and `ge` need opcodes of their own rather than being `lt`/`le` with the
+    /// operands exchanged. `eq` and `ne` still cover both polarities between
+    /// them, because `f64.ne` is defined as `!(a == b)` and the two really are
+    /// exact complements under NaN.
+    static func buildBrIfFAccCmpInsts() -> [Instruction] {
+        func make(_ name: String, _ taken: String, _ nan: String) -> Instruction {
+            Instruction(
+                name: name,
+                documentation: """
+                    Conditional pc-relative branch if `\(taken)` holds for `f64` operands
+
+                    The accumulator form of the fused float compare+branch (issue 012
+                    stage 2): the comparison's left operand arrives in `freg` from the
+                    handler that produced it, so the branch loads one slot instead of
+                    two. Taken when either operand is NaN: **\(nan)**.
+                    """,
+                isControl: true, mayUpdateFrame: false,
+                immediateLayout: .brIfAccCmpOperand
+            ).usingFreg(.read)
+        }
+        return [
+            make("brIfF64EqAcc", "freg == y", "no"),
+            make("brIfF64NeAcc", "freg != y", "yes"),
+            make("brIfF64LtAcc", "freg < y", "no"),
+            make("brIfF64LeAcc", "freg <= y", "no"),
+            make("brIfF64GtAcc", "freg > y", "no"),
+            make("brIfF64GeAcc", "freg >= y", "no"),
+            make("brIfNotF64LtAcc", "!(freg < y)", "yes"),
+            make("brIfNotF64LeAcc", "!(freg <= y)", "yes"),
+            make("brIfNotF64GtAcc", "!(freg > y)", "yes"),
+            make("brIfNotF64GeAcc", "!(freg >= y)", "yes"),
+        ]
+    }
+
+    static let brIfFAccCmpInsts: [Instruction] = buildBrIfFAccCmpInsts()
+
+    /// The `f64` load and store forms that move their *value* through `freg`.
+    ///
+    /// Only three are needed. A pure `f64.load` -> `f64.store` move keeps
+    /// travelling through `ireg` (stage 3): it is a raw 64-bit copy either way,
+    /// and routing it through `freg` would buy nothing and cost two more
+    /// opcodes. These exist for the cases `ireg` cannot serve -- a loaded value
+    /// consumed by float arithmetic, or an arithmetic result consumed by a
+    /// store -- where a general-purpose accumulator would need an `fmov` in
+    /// each direction.
+    ///
+    /// Like every stage 3 form these exist only for the two-code-slot
+    /// ("narrow") encoding, so a 64-bit memory keeps the slot forms.
+    static let floatAccMemoryInsts: [Instruction] = {
+        func loadDoc(_ shape: String) -> String {
+            """
+            `\(shape)`, on a 32-bit memory with a 32-bit offset
+
+            An accumulator form of `f64.load` (issue 012 stage 2) whose result
+            goes to the float accumulator `freg` rather than to `ireg` or a
+            frame slot, so that a float operation can consume it without a
+            general-purpose round trip. Bounds checking and trap behaviour are
+            exactly those of the plain instruction.
+            """
+        }
+        var toFAcc = Instruction(
+            name: "f64LoadToFAcc", documentation: loadDoc("freg = load(sp[pointer] + offset)"),
+            mayThrow: false, useCurrentMemory: .read, immediateLayout: .accMemoryPointer
+        ).usingFreg(.write)
+        toFAcc.mayDispatchToTrap = true
+        var fromAccToFAcc = Instruction(
+            name: "f64LoadFromAccToFAcc", documentation: loadDoc("freg = load(ireg + offset)"),
+            mayThrow: false, useCurrentMemory: .read, immediateLayout: .accMemoryOffset
+        ).usingIreg(.read).usingFreg(.write)
+        fromAccToFAcc.mayDispatchToTrap = true
+        var storeFromFAcc = Instruction(
+            name: "f64StoreFromFAcc",
+            documentation: """
+                `store(sp[pointer] + offset) = freg`, on a 32-bit memory with a 32-bit offset
+
+                An accumulator form of `f64.store` (issue 012 stage 2): the stored
+                value arrives in the float accumulator, so the handler loads no
+                value slot and stores `d0` directly.
+                """,
+            mayThrow: false, useCurrentMemory: .read, immediateLayout: .accMemoryPointer
+        ).usingFreg(.read)
+        storeFromFAcc.mayDispatchToTrap = true
+        return [toFAcc, fromAccToFAcc, storeFromFAcc]
+    }()
 
     // MARK: - Instruction generation
 
@@ -1807,6 +2074,18 @@ extension VMGen {
                 immediateLayout: .acc
             ).usingIreg(.write)
         ]
+        // The float accumulator (`freg`) forms, issue 012 stage 2. Appended
+        // last, as every family before it was, so no pre-existing opcode ID
+        // moves and no existing direct-threaded handler changes address.
+        instructions += floatAccBinOps.map(\.toAcc)
+        instructions += floatAccBinOps.map(\.fromAcc)
+        instructions += floatAccBinOps.map(\.inAcc)
+        instructions += floatAccBinOps.compactMap(\.fromAccRev)
+        instructions += floatAccBinOps.compactMap(\.inAccRev)
+        instructions += floatBinBinOps.compactMap(\.toAccInstruction)
+        instructions += brIfFAccCmpInsts
+        instructions += floatAccUnaryOps.map(floatAccUnaryToAcc)
+        instructions += floatAccMemoryInsts
         return instructions
     }
 

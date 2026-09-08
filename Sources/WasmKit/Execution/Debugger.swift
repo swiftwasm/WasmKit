@@ -863,6 +863,39 @@
             predictNext_brIfAccCmp(operandPc: operandPc)
         }
 
+        // The float accumulator forms (issue 012 stage 2) share the same
+        // one-register immediate, so they predict identically.
+        mutating func predictNext_brIfF64EqAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfF64NeAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfF64LtAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfF64LeAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfF64GtAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfF64GeAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfNotF64LtAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfNotF64LeAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfNotF64GtAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfNotF64GeAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+
         /// `br_if`/`br_if_not` on a condition in the accumulator: no operand
         /// register at all, just the branch offset.
         mutating func predictNext_brIfAcc(operandPc: Pc, sp: Sp) -> [Pc] {

@@ -428,6 +428,18 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "operand", type: .VReg)
     }
 
+    /// `freg = (sp[x] <op1> sp[y]) <op2> sp[z]`: the accumulator-producing form
+    /// of a two-operation superinstruction (issue 012 stage 2).
+    ///
+    /// ``binBin`` minus the result field: three pre-shifted registers at two
+    /// bytes each, so the superinstruction stays one code slot plus its opcode
+    /// where the slot-writing form is two.
+    static let accBinBin = Self(name: "AccBinBinOperand") {
+        $0.field(name: "x", type: .VReg)
+        $0.field(name: "y", type: .VReg)
+        $0.field(name: "z", type: .VReg)
+    }
+
     /// `if ireg <cmp> sp[rhs] then branch`: a fused compare+branch whose left
     /// operand is the accumulator.
     static let brIfAccCmpOperand = Self(name: "BrIfAccCmpOperand") {

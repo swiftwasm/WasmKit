@@ -191,6 +191,57 @@ enum VMGen {
             ireg.pointee = sp.pointee[immediate.operand].storage
             """
 
+        // Issue 012 stage 2: the float accumulator `freg`.
+        //
+        // `freg` is a `Double` in `d0`, so it holds the value itself rather
+        // than a bit pattern: there is no widening or narrowing anywhere on
+        // these paths and each body is the one IEEE-754 operation the plain
+        // instruction performs, on the same two `Double`s.
+        for op in floatAccBinOps {
+            let method = camelCase(pascalCase: op.op)
+            inlineImpls[op.toAccName] = """
+                freg.pointee = sp.pointee[\(op.type): immediate.lhs].\(method)(sp.pointee[\(op.type): immediate.rhs])
+                """
+            inlineImpls[op.fromAccName] = """
+                sp.pointee[\(op.type): immediate.result] = freg.pointee.\(method)(sp.pointee[\(op.type): immediate.operand])
+                """
+            inlineImpls[op.inAccName] = """
+                freg.pointee = freg.pointee.\(method)(sp.pointee[\(op.type): immediate.operand])
+                """
+            guard !op.isCommutative else { continue }
+            // The reversed forms: the accumulated value is the *right* operand.
+            inlineImpls[op.fromAccRevName] = """
+                sp.pointee[\(op.type): immediate.result] = sp.pointee[\(op.type): immediate.operand].\(method)(freg.pointee)
+                """
+            inlineImpls[op.inAccRevName] = """
+                freg.pointee = sp.pointee[\(op.type): immediate.operand].\(method)(freg.pointee)
+                """
+        }
+        for op in floatBinBinOps {
+            guard let inst = op.toAccInstruction else { continue }
+            // Same shape as the slot-writing superinstruction: the intermediate
+            // is bound to a `let` and both operations use the ordinary
+            // operator, so LLVM rounds each separately and never contracts.
+            inlineImpls[inst.name] = """
+                let intermediate = sp.pointee[\(op.type): immediate.x].\(camelCase(pascalCase: op.op1))(sp.pointee[\(op.type): immediate.y])
+                        freg.pointee = intermediate.\(camelCase(pascalCase: op.op2))(sp.pointee[\(op.type): immediate.z])
+                """
+        }
+        for op in floatAccUnaryOps {
+            inlineImpls["\(op.name)ToAcc"] = """
+                freg.pointee = sp.pointee[\(op.inputType): immediate.operand].\(camelCase(pascalCase: op.op))
+                """
+        }
+        inlineImpls["f64LoadToFAcc"] = """
+        if let trap = memoryLoadToFAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, freg: &freg.pointee, loadOperand: immediate) { %TRAP% }
+        """
+        inlineImpls["f64LoadFromAccToFAcc"] = """
+        if let trap = memoryLoadFromAccToFAcc(md: md.pointee, ms: ms.pointee, ireg: ireg.pointee, freg: &freg.pointee, loadOperand: immediate) { %TRAP% }
+        """
+        inlineImpls["f64StoreFromFAcc"] = """
+        if let trap = memoryStoreFromFAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, freg: freg.pointee, storeOperand: immediate) { %TRAP% }
+        """
+
         inlineImpls["globalGetToAcc"] = """
             ireg.pointee = immediate.global.withValue { $0.rawStorage.lo }
             """

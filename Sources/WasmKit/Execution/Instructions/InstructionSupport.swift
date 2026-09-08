@@ -578,6 +578,25 @@ extension Instruction {
             func storeAddrFromAcc(_ name: String, _ op: Instruction.AccMemoryValueOperand) {
                 target.write("\(name) acc + \(offset(UInt64(op.offset))), \(reg(op.value))")
             }
+            /// `result = <name> y, facc`: an accumulator-consuming form whose
+            /// accumulated operand is on the *right* (issue 012 stage 2).
+            func accFromAccRev(_ name: String, _ op: Instruction.AccUnaryOperand) {
+                target.write("\(reg(op.result)) = \(name) \(reg(op.operand)), facc")
+            }
+            /// `facc = <name> y, facc`: the reversed chaining form.
+            func accInAccRev(_ name: String, _ op: Instruction.AccOperand) {
+                target.write("facc = \(name) \(reg(op.operand)), facc")
+            }
+            /// `facc = <name> x, y, z`: a two-operation superinstruction whose
+            /// result stays in the float accumulator.
+            func accBinBin(_ name: String, _ op: Instruction.AccBinBinOperand) {
+                target.write("facc = \(name) \(reg(op.x)), \(reg(op.y)), \(reg(op.z))")
+            }
+            /// `facc = <name> operand`: a unary operation producing into the
+            /// float accumulator.
+            func accUnaryToAcc(_ name: String, _ op: Instruction.AccOperand) {
+                target.write("facc = \(name) \(reg(op.operand))")
+            }
             switch instruction {
             case .unreachable:
                 target.write("unreachable")
@@ -943,6 +962,47 @@ extension Instruction {
             case .i64Store8AddrFromAcc(let op): storeAddrFromAcc("i64.store8", op)
             case .i64Store16AddrFromAcc(let op): storeAddrFromAcc("i64.store16", op)
             case .i64Store32AddrFromAcc(let op): storeAddrFromAcc("i64.store32", op)
+            // Issue 012 stage 2: the float accumulator, printed as `facc` so a
+            // dump never confuses the two registers.
+            case .f64AddToAcc(let op): target.write("facc = f64.add \(reg(op.lhs)), \(reg(op.rhs))")
+            case .f64SubToAcc(let op): target.write("facc = f64.sub \(reg(op.lhs)), \(reg(op.rhs))")
+            case .f64MulToAcc(let op): target.write("facc = f64.mul \(reg(op.lhs)), \(reg(op.rhs))")
+            case .f64DivToAcc(let op): target.write("facc = f64.div \(reg(op.lhs)), \(reg(op.rhs))")
+            case .f64AddFromAcc(let op): target.write("\(reg(op.result)) = f64.add facc, \(reg(op.operand))")
+            case .f64SubFromAcc(let op): target.write("\(reg(op.result)) = f64.sub facc, \(reg(op.operand))")
+            case .f64MulFromAcc(let op): target.write("\(reg(op.result)) = f64.mul facc, \(reg(op.operand))")
+            case .f64DivFromAcc(let op): target.write("\(reg(op.result)) = f64.div facc, \(reg(op.operand))")
+            case .f64AddInAcc(let op): target.write("facc = f64.add facc, \(reg(op.operand))")
+            case .f64SubInAcc(let op): target.write("facc = f64.sub facc, \(reg(op.operand))")
+            case .f64MulInAcc(let op): target.write("facc = f64.mul facc, \(reg(op.operand))")
+            case .f64DivInAcc(let op): target.write("facc = f64.div facc, \(reg(op.operand))")
+            case .f64SubFromAccRev(let op): accFromAccRev("f64.sub", op)
+            case .f64DivFromAccRev(let op): accFromAccRev("f64.div", op)
+            case .f64SubInAccRev(let op): accInAccRev("f64.sub", op)
+            case .f64DivInAccRev(let op): accInAccRev("f64.div", op)
+            case .f64AddAddToAcc(let op): accBinBin("f64.add.add", op)
+            case .f64AddSubToAcc(let op): accBinBin("f64.add.sub", op)
+            case .f64AddMulToAcc(let op): accBinBin("f64.add.mul", op)
+            case .f64SubAddToAcc(let op): accBinBin("f64.sub.add", op)
+            case .f64SubSubToAcc(let op): accBinBin("f64.sub.sub", op)
+            case .f64SubMulToAcc(let op): accBinBin("f64.sub.mul", op)
+            case .f64MulAddToAcc(let op): accBinBin("f64.mul.add", op)
+            case .f64MulSubToAcc(let op): accBinBin("f64.mul.sub", op)
+            case .f64MulMulToAcc(let op): accBinBin("f64.mul.mul", op)
+            case .brIfF64EqAcc(let op): target.write("br_if.f64.eq facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfF64NeAcc(let op): target.write("br_if.f64.ne facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfF64LtAcc(let op): target.write("br_if.f64.lt facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfF64LeAcc(let op): target.write("br_if.f64.le facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfF64GtAcc(let op): target.write("br_if.f64.gt facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfF64GeAcc(let op): target.write("br_if.f64.ge facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfNotF64LtAcc(let op): target.write("br_if.not.f64.lt facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfNotF64LeAcc(let op): target.write("br_if.not.f64.le facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfNotF64GtAcc(let op): target.write("br_if.not.f64.gt facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .brIfNotF64GeAcc(let op): target.write("br_if.not.f64.ge facc, \(reg(op.rhs)), \(branchTarget(instructionOffset, Int(op.offset)))")
+            case .f64SqrtToAcc(let op): accUnaryToAcc("f64.sqrt", op)
+            case .f64LoadToFAcc(let op): target.write("facc = f64.load \(reg(op.pointer)), \(offset(UInt64(op.offset)))")
+            case .f64LoadFromAccToFAcc(let op): target.write("facc = f64.load acc, \(offset(UInt64(op.offset)))")
+            case .f64StoreFromFAcc(let op): target.write("f64.store \(reg(op.pointer)) + \(offset(UInt64(op.offset))), facc")
             case ._return:
                 target.write("return")
             default:

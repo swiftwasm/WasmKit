@@ -274,6 +274,72 @@ extension Execution {
         return nil
     }
 
+    // MARK: - Float accumulator forms (issue 012 stage 2)
+    //
+    // The same three shapes again, with the *value* travelling in the float
+    // accumulator `freg` instead of `ireg`. A pure `f64.load` -> `f64.store`
+    // move still goes through `ireg` (a raw 64-bit copy either way); these
+    // exist for the ends of a chain whose other half is float arithmetic,
+    // where routing the value through a general-purpose register would cost an
+    // `fmov` in each direction.
+    //
+    // `freg` holds the `Double` itself, so the bit pattern is taken and given
+    // back explicitly here. LLVM folds `load i64 ; bitcast to double` into a
+    // single `ldr d0` and `bitcast double to i64 ; store i64` into `str d0`,
+    // which the handler assembly confirms.
+
+    /// `freg = f64.load(sp[pointer] + offset)`.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryLoadToFAcc(
+        sp: Sp, md: Md, ms: Ms, freg: inout Double,
+        loadOperand: Instruction.AccMemoryPointerOperand
+    ) -> MemoryAccessTrap? {
+        let length = UInt64(UInt64.bitWidth) / 8
+        let address = sp[loadOperand.pointer].asAddressOffset() &+ UInt64(loadOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let loaded = md.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Execution.checkedByteOffset(address), as: UInt64.self)
+        freg = Double(bitPattern: loaded)
+        return nil
+    }
+
+    /// `freg = f64.load(ireg + offset)`: the guest address arrives in the
+    /// integer accumulator and the value leaves in the float one.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryLoadFromAccToFAcc(
+        md: Md, ms: Ms, ireg: UInt64, freg: inout Double,
+        loadOperand: Instruction.AccMemoryOffsetOperand
+    ) -> MemoryAccessTrap? {
+        let length = UInt64(UInt64.bitWidth) / 8
+        let address = ireg &+ UInt64(loadOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let loaded = md.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Execution.checkedByteOffset(address), as: UInt64.self)
+        freg = Double(bitPattern: loaded)
+        return nil
+    }
+
+    /// `f64.store(sp[pointer] + offset) = freg`.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryStoreFromFAcc(
+        sp: Sp, md: Md, ms: Ms, freg: Double,
+        storeOperand: Instruction.AccMemoryPointerOperand
+    ) -> MemoryAccessTrap? {
+        let length = UInt64(UInt64.bitWidth) / 8
+        let address = sp[storeOperand.pointer].asAddressOffset() &+ UInt64(storeOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        md.unsafelyUnwrapped.advanced(by: Execution.checkedByteOffset(address))
+            .bindMemory(to: UInt64.self, capacity: 1).pointee = freg.bitPattern.littleEndian
+        return nil
+    }
+
     /// `[type].store[bitWidth]`
     ///
     /// Returns `nil` on success, or the trap to raise when the access is out of bounds.

@@ -3064,6 +3064,240 @@ SWIFT_CC(swiftasync) static inline void wasmkit_tc_slotToAcc(Sp sp, Pc pc, Md md
     INLINE_CALL next = wasmkit_execute_slotToAcc(&sp, &pc, &md, &ms, &ireg, state, &error);
     return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
 }
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64AddToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64AddToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64AddToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64SubToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64SubToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64SubToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64MulToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64MulToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64MulToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64DivToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64DivToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64DivToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64AddFromAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64AddFromAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64AddFromAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64SubFromAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64SubFromAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64SubFromAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64MulFromAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64MulFromAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64MulFromAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64DivFromAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64DivFromAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64DivFromAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64AddInAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64AddInAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64AddInAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64SubInAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64SubInAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64SubInAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64MulInAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64MulInAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64MulInAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64DivInAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64DivInAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64DivInAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64SubFromAccRev(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64SubFromAccRev(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64SubFromAccRev(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64DivFromAccRev(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64DivFromAccRev(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64DivFromAccRev(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64SubInAccRev(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64SubInAccRev(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64SubInAccRev(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64DivInAccRev(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64DivInAccRev(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64DivInAccRev(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64AddAddToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64AddAddToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64AddAddToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64AddSubToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64AddSubToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64AddSubToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64AddMulToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64AddMulToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64AddMulToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64SubAddToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64SubAddToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64SubAddToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64SubSubToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64SubSubToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64SubSubToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64SubMulToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64SubMulToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64SubMulToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64MulAddToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64MulAddToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64MulAddToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64MulSubToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64MulSubToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64MulSubToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64MulMulToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64MulMulToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64MulMulToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfF64EqAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfF64EqAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfF64EqAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfF64NeAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfF64NeAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfF64NeAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfF64LtAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfF64LtAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfF64LtAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfF64LeAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfF64LeAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfF64LeAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfF64GtAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfF64GtAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfF64GtAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfF64GeAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfF64GeAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfF64GeAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfNotF64LtAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfNotF64LtAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfNotF64LtAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfNotF64LeAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfNotF64LeAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfNotF64LeAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfNotF64GtAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfNotF64GtAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfNotF64GtAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_brIfNotF64GeAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_brIfNotF64GeAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_brIfNotF64GeAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64SqrtToAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64SqrtToAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64SqrtToAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64LoadToFAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64LoadToFAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64LoadToFAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64LoadFromAccToFAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64LoadFromAccToFAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, uint64_t *ireg, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64LoadFromAccToFAcc(&sp, &pc, &md, &ms, &ireg, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
+SWIFT_CC(swiftasync) static inline void wasmkit_tc_f64StoreFromFAcc(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, SWIFT_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_f64StoreFromFAcc(Sp *sp, Pc *pc, Md *md, Ms *ms, double *freg, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_f64StoreFromFAcc(&sp, &pc, &md, &ms, &freg, state, &error);
+    return ((wasmkit_tc_exec)next)(sp, pc, md, ms, ireg, freg, state);
+}
 // Indexed by opcode ID. Opcodes whose handlers are bit-identical (see
 // `Instruction.handlerIdentity` in VMSpec) share a single entry point here,
 // so that dispatch never goes through a compiler-generated merge thunk.
@@ -3635,4 +3869,43 @@ static const uintptr_t wasmkit_tc_exec_handlers[] = {
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_i64RotlFromAccToAcc),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_i64RotrFromAccToAcc),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_slotToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64AddToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64SubToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64MulToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64DivToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64AddFromAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64SubFromAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64MulFromAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64DivFromAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64AddInAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64SubInAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64MulInAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64DivInAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64SubFromAccRev),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64DivFromAccRev),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64SubInAccRev),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64DivInAccRev),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64AddAddToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64AddSubToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64AddMulToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64SubAddToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64SubSubToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64SubMulToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64MulAddToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64MulSubToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64MulMulToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfF64EqAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfF64NeAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfF64LtAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfF64LeAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfF64GtAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfF64GeAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfNotF64LtAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfNotF64LeAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfNotF64GtAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_brIfNotF64GeAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64SqrtToAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64LoadToFAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64LoadFromAccToFAcc),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_f64StoreFromFAcc),
 };
