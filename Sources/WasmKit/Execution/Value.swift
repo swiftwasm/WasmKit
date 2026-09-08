@@ -328,25 +328,57 @@ extension Float64 {
 ///
 /// `div` and `neg` are deliberately *not* here: `+0.0 / +0.0` is a NaN and `-(+0.0)` is
 /// `-0.0`, either of which would leave non-zero bits in the slot's high half.
-extension SIMD2 where Scalar == Float32 {
-    func add(_ other: Self) -> Self { self + other }
-    func sub(_ other: Self) -> Self { self - other }
-    func mul(_ other: Self) -> Self { self * other }
-    func min(_ other: Self) -> Self { _llvmMinimumF32x2(self, other) }
-    func max(_ other: Self) -> Self { _llvmMaximumF32x2(self, other) }
-    var sqrt: Self { self.squareRoot() }
-    var ceil: Self { self.rounded(.up) }
-    var floor: Self { self.rounded(.down) }
-    var trunc: Self { self.rounded(.towardZero) }
-    var nearest: Self { self.rounded(.toNearestOrEven) }
-}
+///
+/// The two-lane form pays off only where a 64-bit vector operand can be loaded and operated
+/// on directly (AArch64 `ldr d` + `f….2s`). On x86_64, SSE packed operations cannot fold an
+/// 8-byte memory operand, so every operand becomes its own load and `matrix-mul` lost 29%
+/// (`.track/issues/037`); there the helpers compute lane 0 as a scalar (memory-foldable
+/// `mulss`) and rebuild the `(value, +0.0)` pair, which keeps the slot invariant identical.
+#if arch(arm64)
+    extension SIMD2 where Scalar == Float32 {
+        func add(_ other: Self) -> Self { self + other }
+        func sub(_ other: Self) -> Self { self - other }
+        func mul(_ other: Self) -> Self { self * other }
+        func min(_ other: Self) -> Self { _llvmMinimumF32x2(self, other) }
+        func max(_ other: Self) -> Self { _llvmMaximumF32x2(self, other) }
+        var sqrt: Self { self.squareRoot() }
+        var ceil: Self { self.rounded(.up) }
+        var floor: Self { self.rounded(.down) }
+        var trunc: Self { self.rounded(.towardZero) }
+        var nearest: Self { self.rounded(.toNearestOrEven) }
+    }
 
-/// `i32 -> f32` conversion on the whole slot, for the same reason: an `i32` slot is
-/// `(value, 0)`, both lanes convert, and lane 1 of the result is `+0.0`.
-extension SIMD2 where Scalar == UInt32 {
-    var convertToF32S: SIMD2<Float32> { SIMD2<Float32>(SIMD2<Int32>(truncatingIfNeeded: self)) }
-    var convertToF32U: SIMD2<Float32> { SIMD2<Float32>(self) }
-}
+    /// `i32 -> f32` conversion on the whole slot, for the same reason: an `i32` slot is
+    /// `(value, 0)`, both lanes convert, and lane 1 of the result is `+0.0`.
+    extension SIMD2 where Scalar == UInt32 {
+        var convertToF32S: SIMD2<Float32> { SIMD2<Float32>(SIMD2<Int32>(truncatingIfNeeded: self)) }
+        var convertToF32U: SIMD2<Float32> { SIMD2<Float32>(self) }
+    }
+#else
+    extension SIMD2 where Scalar == Float32 {
+        // Spelled through the integer bit pattern so LLVM keeps the scalar op (memory-foldable
+        // `mulss`) and stores the zero-extended bits with one integer store, instead of
+        // re-vectorising `(v, 0)` into a two-load `mulps`.
+        @inline(__always) private static func lane0(_ v: Float32) -> Self {
+            unsafeBitCast(UInt64(v.bitPattern), to: Self.self)
+        }
+        func add(_ other: Self) -> Self { Self.lane0(x + other.x) }
+        func sub(_ other: Self) -> Self { Self.lane0(x - other.x) }
+        func mul(_ other: Self) -> Self { Self.lane0(x * other.x) }
+        func min(_ other: Self) -> Self { Self.lane0(_llvmMinimumF32(x, other.x)) }
+        func max(_ other: Self) -> Self { Self.lane0(_llvmMaximumF32(x, other.x)) }
+        var sqrt: Self { Self.lane0(x.squareRoot()) }
+        var ceil: Self { Self.lane0(x.rounded(.up)) }
+        var floor: Self { Self.lane0(x.rounded(.down)) }
+        var trunc: Self { Self.lane0(x.rounded(.towardZero)) }
+        var nearest: Self { Self.lane0(x.rounded(.toNearestOrEven)) }
+    }
+
+    extension SIMD2 where Scalar == UInt32 {
+        var convertToF32S: SIMD2<Float32> { SIMD2<Float32>(Float32(Int32(truncatingIfNeeded: x)), 0) }
+        var convertToF32U: SIMD2<Float32> { SIMD2<Float32>(Float32(x), 0) }
+    }
+#endif
 
 /// The `trunc_s`/`trunc_u` family: round toward zero, trapping on NaN and outside the
 /// destination's range.
