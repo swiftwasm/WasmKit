@@ -81,11 +81,20 @@ extension Execution {
     ///
     /// Phrased in terms of `remaining` rather than `address + length <= ms` so that no
     /// step of the check can overflow and need a flag of its own.
+    ///
+    /// Every operand of the `&&` chain carries its own `_fastPath`. `&&` compiles to one
+    /// conditional branch per operand, and the caller's `_slowPath` weights only the
+    /// outermost of them; SimplifyCFG then folds the chain back into a single `ccmp`
+    /// branch and *combines* the weights, which came out near-even and marginally
+    /// favouring the trap (`branch_weights 2000, 2002`). MachineBlockPlacement then put
+    /// the trap arm on the fall-through path and reached the in-bounds path by a taken
+    /// branch. Weighting each branch keeps the folded branch skewed, so the in-bounds
+    /// path falls through and the trap stub is sunk below the dispatch. See issue 038.
     @inline(__always)
     static func isInBounds(address: UInt64, offset: UInt64, length: UInt64, ms: Ms) -> Bool {
         let ms = UInt64(ms)
         let remaining = ms &- address
-        return remaining <= ms && address >= offset && remaining >= length
+        return _fastPath(remaining <= ms) && _fastPath(address >= offset) && _fastPath(remaining >= length)
     }
 
     /// Whether `length` bytes at `address` lie inside the current memory, for a 32-bit
@@ -94,11 +103,16 @@ extension Execution {
     /// `address` is a zero-extended 32-bit guest index plus a `UInt32` offset, so it
     /// cannot have wrapped and the guard ``isInBounds(address:offset:length:ms:)`` needs
     /// is unnecessary here. Two compares: `subs` + `ccmp` + one conditional branch.
+    ///
+    /// Both operands carry their own `_fastPath`, for the reason spelled out on
+    /// ``isInBounds(address:offset:length:ms:)``: without it the folded branch's weights
+    /// come out near-even and the block placer puts the trap arm on the fall-through
+    /// path (issue 038).
     @inline(__always)
     static func isInBounds32(address: UInt64, length: UInt64, ms: Ms) -> Bool {
         let ms = UInt64(ms)
         let remaining = ms &- address
-        return remaining <= ms && remaining >= length
+        return _fastPath(remaining <= ms) && _fastPath(remaining >= length)
     }
 
     /// The byte offset from `md` to use for an access already checked by ``isInBounds``.
