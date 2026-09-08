@@ -25,6 +25,21 @@ import WAT
 @Suite
 struct AccumulatorLoopTests {
 
+    /// Whether the dump contains the stage-1b loop-carried chaining form,
+    /// `<slot> = acc = <op> acc, <slot>`.
+    ///
+    /// Matched on the whole line rather than on `"= acc = "` alone: issue 031's
+    /// `<slot> = acc = <op> <slot>, <slot>` prints the same prefix but is a
+    /// different opcode family that says nothing about the loop parameter, and
+    /// an ordinary accumulator consumer elsewhere in the function supplies the
+    /// `"acc, "` on its own.
+    static func carriesTheLoopParameter(_ text: String) -> Bool {
+        text.split(separator: "\n").contains { line in
+            guard let rhs = line.range(of: "= acc = ") else { return false }
+            return line[rhs.upperBound...].contains("acc, ")
+        }
+    }
+
     static func dump(_ wat: String) throws -> String {
         try FusedCompareBranchTests.dump(wat)
     }
@@ -289,7 +304,9 @@ struct AccumulatorLoopTests {
             )
             """
         let text = try Self.dump(wat)
-        #expect(!text.contains("= acc = "), "took the accumulator from a later instruction\n\(text)")
+        #expect(
+            !Self.carriesTheLoopParameter(text),
+            "took the accumulator from a later instruction\n\(text)")
         try Self.withInstances(wat) { instance in
             let run = try #require(instance.exports[function: "run"])
             for n in [1, 2, 5, 10] as [UInt32] {
@@ -332,7 +349,9 @@ struct AccumulatorLoopTests {
             """
         let text = try Self.dump(wat)
         #expect(!text.contains("acc = copy reg:"), "a parameterless loop was seeded\n\(text)")
-        #expect(!text.contains("= acc = "), "a parameterless loop took the accumulator\n\(text)")
+        #expect(
+            !Self.carriesTheLoopParameter(text),
+            "a parameterless loop took the accumulator\n\(text)")
         try Self.withInstances(wat) { instance in
             let run = try #require(instance.exports[function: "run"])
             #expect(try run([.i64(0)]) == [.i64(0)])

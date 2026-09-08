@@ -848,6 +848,34 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
+        /// The accumulator-and-immediate form of the fused `brIf*`: the left
+        /// operand is `ireg` and the right one a constant in the instruction, so
+        /// neither is read from a frame slot (issue 031).
+        var makeBrIfAccImm: (Instruction.BrIfAccCmpImmOperand) -> Instruction {
+            switch self {
+            case .i32Eq: return Instruction.brIfI32EqAccImm
+            case .i32Ne: return Instruction.brIfI32NeAccImm
+            case .i32LtS: return Instruction.brIfI32LtSAccImm
+            case .i32LtU: return Instruction.brIfI32LtUAccImm
+            case .i32GtS: return Instruction.brIfI32GtSAccImm
+            case .i32GtU: return Instruction.brIfI32GtUAccImm
+            case .i32LeS: return Instruction.brIfI32LeSAccImm
+            case .i32LeU: return Instruction.brIfI32LeUAccImm
+            case .i32GeS: return Instruction.brIfI32GeSAccImm
+            case .i32GeU: return Instruction.brIfI32GeUAccImm
+            case .i64Eq: return Instruction.brIfI64EqAccImm
+            case .i64Ne: return Instruction.brIfI64NeAccImm
+            case .i64LtS: return Instruction.brIfI64LtSAccImm
+            case .i64LtU: return Instruction.brIfI64LtUAccImm
+            case .i64GtS: return Instruction.brIfI64GtSAccImm
+            case .i64GtU: return Instruction.brIfI64GtUAccImm
+            case .i64LeS: return Instruction.brIfI64LeSAccImm
+            case .i64LeU: return Instruction.brIfI64LeUAccImm
+            case .i64GeS: return Instruction.brIfI64GeSAccImm
+            case .i64GeU: return Instruction.brIfI64GeUAccImm
+            }
+        }
+
         /// The fused `brIf*` instruction taking `BrIfCmpOperand`.
         var makeBrIf: (Instruction.BrIfCmpOperand) -> Instruction {
             switch self {
@@ -1038,6 +1066,39 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
+    /// The "slot and accumulator" form of the immediate-operand instruction for
+    /// `type` and `op`, i.e. `sp[result] = ireg = sp[lhs] <op> imm` (issue 031).
+    ///
+    /// The commonest producer in the corpus: a counter or index in a local,
+    /// bumped by a constant, read by the branch that closes the loop.
+    fileprivate static func accBinaryImmAndSlotInstruction(
+        _ type: ValueType, _ op: IntBinImmOp
+    ) -> ((Instruction.BinaryImmOperand) -> Instruction)? {
+        switch (type, op) {
+        case (.i32, .add): return Instruction.i32AddImmToAccAndSlot
+        case (.i32, .mul): return Instruction.i32MulImmToAccAndSlot
+        case (.i32, .and): return Instruction.i32AndImmToAccAndSlot
+        case (.i32, .or): return Instruction.i32OrImmToAccAndSlot
+        case (.i32, .xor): return Instruction.i32XorImmToAccAndSlot
+        case (.i32, .shl): return Instruction.i32ShlImmToAccAndSlot
+        case (.i32, .shrS): return Instruction.i32ShrSImmToAccAndSlot
+        case (.i32, .shrU): return Instruction.i32ShrUImmToAccAndSlot
+        case (.i32, .rotl): return Instruction.i32RotlImmToAccAndSlot
+        case (.i32, .rotr): return Instruction.i32RotrImmToAccAndSlot
+        case (.i64, .add): return Instruction.i64AddImmToAccAndSlot
+        case (.i64, .mul): return Instruction.i64MulImmToAccAndSlot
+        case (.i64, .and): return Instruction.i64AndImmToAccAndSlot
+        case (.i64, .or): return Instruction.i64OrImmToAccAndSlot
+        case (.i64, .xor): return Instruction.i64XorImmToAccAndSlot
+        case (.i64, .shl): return Instruction.i64ShlImmToAccAndSlot
+        case (.i64, .shrS): return Instruction.i64ShrSImmToAccAndSlot
+        case (.i64, .shrU): return Instruction.i64ShrUImmToAccAndSlot
+        case (.i64, .rotl): return Instruction.i64RotlImmToAccAndSlot
+        case (.i64, .rotr): return Instruction.i64RotrImmToAccAndSlot
+        default: return nil
+        }
+    }
+
     /// The immediate-operand instruction for `type` and `op`.
     fileprivate static func intBinImmInstruction(
         _ type: ValueType, _ op: IntBinImmOp
@@ -1204,6 +1265,33 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
+        /// The bit test with its left operand in the accumulator (issue 031).
+        func makeBrIfAcc(
+            polarity: FusedBranchPolarity, rhs: VReg, offset: Int32
+        ) -> Instruction {
+            let operand = Instruction.BrIfAccCmpOperand(rhs: rhs, offset: offset)
+            switch (self, polarity) {
+            case (.i32, .ifTrue): return Instruction.brIfI32AndAcc(operand)
+            case (.i32, .ifFalse): return Instruction.brIfNotI32AndAcc(operand)
+            case (.i64, .ifTrue): return Instruction.brIfI64AndAcc(operand)
+            case (.i64, .ifFalse): return Instruction.brIfNotI64AndAcc(operand)
+            }
+        }
+
+        /// The bit test with its left operand in the accumulator and the mask in
+        /// the instruction: no frame slot at all (issue 031).
+        func makeBrIfAccImm(
+            polarity: FusedBranchPolarity, imm: Int32, offset: Int32
+        ) -> Instruction {
+            let operand = Instruction.BrIfAccCmpImmOperand(imm: imm, offset: offset)
+            switch (self, polarity) {
+            case (.i32, .ifTrue): return Instruction.brIfI32AndAccImm(operand)
+            case (.i32, .ifFalse): return Instruction.brIfNotI32AndAccImm(operand)
+            case (.i64, .ifTrue): return Instruction.brIfI64AndAccImm(operand)
+            case (.i64, .ifFalse): return Instruction.brIfNotI64AndAccImm(operand)
+            }
+        }
+
         /// The same, with the mask as an instruction immediate.
         func makeBrIfImm(
             polarity: FusedBranchPolarity, lhs: VReg, imm: Int32, offset: Int32
@@ -1330,6 +1418,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let inAcc: (Instruction.AccOperand) -> Instruction
         /// `sp[result] = ireg = ireg <op> sp[operand]` (issue 012 stage 1b)
         let fromAccToAcc: (Instruction.AccUnaryOperand) -> Instruction
+        /// `sp[result] = ireg = sp[lhs] <op> sp[rhs]` (issue 031): the producer
+        /// whose value is *also* read after the consumer that takes it out of
+        /// `ireg`, so the frame slot stays written.
+        let toAccAndSlot: (Instruction.BinaryOperand) -> Instruction
     }
 
     fileprivate static func accBinaryForms(_ type: ValueType, _ op: BinBinOp) -> AccBinaryForms? {
@@ -1339,133 +1431,155 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 toAcc: Instruction.i32AddToAcc,
                 fromAcc: Instruction.i32AddFromAcc,
                 inAcc: Instruction.i32AddInAcc,
-                fromAccToAcc: Instruction.i32AddFromAccToAcc)
+                fromAccToAcc: Instruction.i32AddFromAccToAcc,
+                toAccAndSlot: Instruction.i32AddToAccAndSlot)
         case (.i32, .sub):
             return AccBinaryForms(
                 toAcc: Instruction.i32SubToAcc,
                 fromAcc: Instruction.i32SubFromAcc,
                 inAcc: Instruction.i32SubInAcc,
-                fromAccToAcc: Instruction.i32SubFromAccToAcc)
+                fromAccToAcc: Instruction.i32SubFromAccToAcc,
+                toAccAndSlot: Instruction.i32SubToAccAndSlot)
         case (.i32, .mul):
             return AccBinaryForms(
                 toAcc: Instruction.i32MulToAcc,
                 fromAcc: Instruction.i32MulFromAcc,
                 inAcc: Instruction.i32MulInAcc,
-                fromAccToAcc: Instruction.i32MulFromAccToAcc)
+                fromAccToAcc: Instruction.i32MulFromAccToAcc,
+                toAccAndSlot: Instruction.i32MulToAccAndSlot)
         case (.i32, .and):
             return AccBinaryForms(
                 toAcc: Instruction.i32AndToAcc,
                 fromAcc: Instruction.i32AndFromAcc,
                 inAcc: Instruction.i32AndInAcc,
-                fromAccToAcc: Instruction.i32AndFromAccToAcc)
+                fromAccToAcc: Instruction.i32AndFromAccToAcc,
+                toAccAndSlot: Instruction.i32AndToAccAndSlot)
         case (.i32, .or):
             return AccBinaryForms(
                 toAcc: Instruction.i32OrToAcc,
                 fromAcc: Instruction.i32OrFromAcc,
                 inAcc: Instruction.i32OrInAcc,
-                fromAccToAcc: Instruction.i32OrFromAccToAcc)
+                fromAccToAcc: Instruction.i32OrFromAccToAcc,
+                toAccAndSlot: Instruction.i32OrToAccAndSlot)
         case (.i32, .xor):
             return AccBinaryForms(
                 toAcc: Instruction.i32XorToAcc,
                 fromAcc: Instruction.i32XorFromAcc,
                 inAcc: Instruction.i32XorInAcc,
-                fromAccToAcc: Instruction.i32XorFromAccToAcc)
+                fromAccToAcc: Instruction.i32XorFromAccToAcc,
+                toAccAndSlot: Instruction.i32XorToAccAndSlot)
         case (.i32, .shl):
             return AccBinaryForms(
                 toAcc: Instruction.i32ShlToAcc,
                 fromAcc: Instruction.i32ShlFromAcc,
                 inAcc: Instruction.i32ShlInAcc,
-                fromAccToAcc: Instruction.i32ShlFromAccToAcc)
+                fromAccToAcc: Instruction.i32ShlFromAccToAcc,
+                toAccAndSlot: Instruction.i32ShlToAccAndSlot)
         case (.i32, .shrS):
             return AccBinaryForms(
                 toAcc: Instruction.i32ShrSToAcc,
                 fromAcc: Instruction.i32ShrSFromAcc,
                 inAcc: Instruction.i32ShrSInAcc,
-                fromAccToAcc: Instruction.i32ShrSFromAccToAcc)
+                fromAccToAcc: Instruction.i32ShrSFromAccToAcc,
+                toAccAndSlot: Instruction.i32ShrSToAccAndSlot)
         case (.i32, .shrU):
             return AccBinaryForms(
                 toAcc: Instruction.i32ShrUToAcc,
                 fromAcc: Instruction.i32ShrUFromAcc,
                 inAcc: Instruction.i32ShrUInAcc,
-                fromAccToAcc: Instruction.i32ShrUFromAccToAcc)
+                fromAccToAcc: Instruction.i32ShrUFromAccToAcc,
+                toAccAndSlot: Instruction.i32ShrUToAccAndSlot)
         case (.i32, .rotl):
             return AccBinaryForms(
                 toAcc: Instruction.i32RotlToAcc,
                 fromAcc: Instruction.i32RotlFromAcc,
                 inAcc: Instruction.i32RotlInAcc,
-                fromAccToAcc: Instruction.i32RotlFromAccToAcc)
+                fromAccToAcc: Instruction.i32RotlFromAccToAcc,
+                toAccAndSlot: Instruction.i32RotlToAccAndSlot)
         case (.i32, .rotr):
             return AccBinaryForms(
                 toAcc: Instruction.i32RotrToAcc,
                 fromAcc: Instruction.i32RotrFromAcc,
                 inAcc: Instruction.i32RotrInAcc,
-                fromAccToAcc: Instruction.i32RotrFromAccToAcc)
+                fromAccToAcc: Instruction.i32RotrFromAccToAcc,
+                toAccAndSlot: Instruction.i32RotrToAccAndSlot)
         case (.i64, .add):
             return AccBinaryForms(
                 toAcc: Instruction.i64AddToAcc,
                 fromAcc: Instruction.i64AddFromAcc,
                 inAcc: Instruction.i64AddInAcc,
-                fromAccToAcc: Instruction.i64AddFromAccToAcc)
+                fromAccToAcc: Instruction.i64AddFromAccToAcc,
+                toAccAndSlot: Instruction.i64AddToAccAndSlot)
         case (.i64, .sub):
             return AccBinaryForms(
                 toAcc: Instruction.i64SubToAcc,
                 fromAcc: Instruction.i64SubFromAcc,
                 inAcc: Instruction.i64SubInAcc,
-                fromAccToAcc: Instruction.i64SubFromAccToAcc)
+                fromAccToAcc: Instruction.i64SubFromAccToAcc,
+                toAccAndSlot: Instruction.i64SubToAccAndSlot)
         case (.i64, .mul):
             return AccBinaryForms(
                 toAcc: Instruction.i64MulToAcc,
                 fromAcc: Instruction.i64MulFromAcc,
                 inAcc: Instruction.i64MulInAcc,
-                fromAccToAcc: Instruction.i64MulFromAccToAcc)
+                fromAccToAcc: Instruction.i64MulFromAccToAcc,
+                toAccAndSlot: Instruction.i64MulToAccAndSlot)
         case (.i64, .and):
             return AccBinaryForms(
                 toAcc: Instruction.i64AndToAcc,
                 fromAcc: Instruction.i64AndFromAcc,
                 inAcc: Instruction.i64AndInAcc,
-                fromAccToAcc: Instruction.i64AndFromAccToAcc)
+                fromAccToAcc: Instruction.i64AndFromAccToAcc,
+                toAccAndSlot: Instruction.i64AndToAccAndSlot)
         case (.i64, .or):
             return AccBinaryForms(
                 toAcc: Instruction.i64OrToAcc,
                 fromAcc: Instruction.i64OrFromAcc,
                 inAcc: Instruction.i64OrInAcc,
-                fromAccToAcc: Instruction.i64OrFromAccToAcc)
+                fromAccToAcc: Instruction.i64OrFromAccToAcc,
+                toAccAndSlot: Instruction.i64OrToAccAndSlot)
         case (.i64, .xor):
             return AccBinaryForms(
                 toAcc: Instruction.i64XorToAcc,
                 fromAcc: Instruction.i64XorFromAcc,
                 inAcc: Instruction.i64XorInAcc,
-                fromAccToAcc: Instruction.i64XorFromAccToAcc)
+                fromAccToAcc: Instruction.i64XorFromAccToAcc,
+                toAccAndSlot: Instruction.i64XorToAccAndSlot)
         case (.i64, .shl):
             return AccBinaryForms(
                 toAcc: Instruction.i64ShlToAcc,
                 fromAcc: Instruction.i64ShlFromAcc,
                 inAcc: Instruction.i64ShlInAcc,
-                fromAccToAcc: Instruction.i64ShlFromAccToAcc)
+                fromAccToAcc: Instruction.i64ShlFromAccToAcc,
+                toAccAndSlot: Instruction.i64ShlToAccAndSlot)
         case (.i64, .shrS):
             return AccBinaryForms(
                 toAcc: Instruction.i64ShrSToAcc,
                 fromAcc: Instruction.i64ShrSFromAcc,
                 inAcc: Instruction.i64ShrSInAcc,
-                fromAccToAcc: Instruction.i64ShrSFromAccToAcc)
+                fromAccToAcc: Instruction.i64ShrSFromAccToAcc,
+                toAccAndSlot: Instruction.i64ShrSToAccAndSlot)
         case (.i64, .shrU):
             return AccBinaryForms(
                 toAcc: Instruction.i64ShrUToAcc,
                 fromAcc: Instruction.i64ShrUFromAcc,
                 inAcc: Instruction.i64ShrUInAcc,
-                fromAccToAcc: Instruction.i64ShrUFromAccToAcc)
+                fromAccToAcc: Instruction.i64ShrUFromAccToAcc,
+                toAccAndSlot: Instruction.i64ShrUToAccAndSlot)
         case (.i64, .rotl):
             return AccBinaryForms(
                 toAcc: Instruction.i64RotlToAcc,
                 fromAcc: Instruction.i64RotlFromAcc,
                 inAcc: Instruction.i64RotlInAcc,
-                fromAccToAcc: Instruction.i64RotlFromAccToAcc)
+                fromAccToAcc: Instruction.i64RotlFromAccToAcc,
+                toAccAndSlot: Instruction.i64RotlToAccAndSlot)
         case (.i64, .rotr):
             return AccBinaryForms(
                 toAcc: Instruction.i64RotrToAcc,
                 fromAcc: Instruction.i64RotrFromAcc,
                 inAcc: Instruction.i64RotrInAcc,
-                fromAccToAcc: Instruction.i64RotrFromAccToAcc)
+                fromAccToAcc: Instruction.i64RotrFromAccToAcc,
+                toAccAndSlot: Instruction.i64RotrToAccAndSlot)
         default: return nil
         }
     }
@@ -1805,12 +1919,64 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// later fold that needs the value back in its slot after all. See
             /// ``BinaryEmission/prefix``.
             let reemitPlain: () -> Instruction
+            /// Whether ``toIreg`` still writes ``result``'s frame slot, i.e.
+            /// whether it is a `*ToAccAndSlot` form rather than a `*ToAcc` one
+            /// (issue 031).
+            ///
+            /// `false` is the issue-012 fold: the value is a single-use
+            /// temporary the consumer pops, so the store disappears with it.
+            /// `true` is issue 031's: the value lives in a local's slot (issue
+            /// 008 relinked the producer into it) or has a second reader, so the
+            /// store stays and only the consumer's *load* is removed. The
+            /// distinction never reaches the consumer -- both forms leave the
+            /// value in `ireg` -- but it decides which opcode the producer is
+            /// re-emitted as, and it is why the `*ToAccAndSlot` candidate
+            /// survives a `local.set` that resets the last emission.
+            let keepsSlot: Bool
+        }
+
+        /// The last emitted instruction when it can leave its result in the
+        /// accumulator *and* keep writing its frame slot (issue 031).
+        ///
+        /// Deliberately stored apart from ``lastEmission``: the value this
+        /// describes is one that something *else* will read later, which is
+        /// exactly the situation in which `local.set`'s relink
+        /// (``relinkLastInstructionResult(from:to:)``) has just cleared the last
+        /// emission. Its own liveness argument is weaker and self-contained:
+        /// nothing may have been emitted since (``end``), no label may have been
+        /// pinned after it (``canRewind(to:)``), and the re-emitted form writes
+        /// the very same slot the original did, so *every* later reader is
+        /// unaffected and only the immediately following consumer changes.
+        fileprivate struct AccAndSlotProducer {
+            let position: MetaProgramCounter
+            let end: MetaProgramCounter
+            let type: ValueType
+            /// The slot the instruction writes, tracking issue 008's relink.
+            let result: VReg
+            /// Builds the `*ToAccAndSlot` form writing the given slot.
+            let make: (VReg) -> Instruction
+            /// Rebuilds the instruction exactly as it stands in the buffer.
+            let reemitPlain: (VReg) -> Instruction
         }
 
         private var labels: [LabelEntry] = []
         private var unpinnedLabels: Set<LabelRef> = []
         private var instructions: [UInt64] = []
         private var lastEmission: LastEmission?
+        /// See ``AccAndSlotProducer``. Set by every ``emit(_:...)`` -- to `nil`
+        /// when the instruction has no such form -- so it is never stale by one
+        /// emission, and updated rather than dropped by issue 008's relink.
+        private var accAndSlotEmission: AccAndSlotProducer?
+        /// The accumulator producer from *before* the last emission, when that
+        /// last emission is a `copyStack` (issue 032).
+        ///
+        /// A `copyStack` handler is a leaf that hands `ireg` on untouched, so a
+        /// single copy between a producer and its consumer does not break the
+        /// register hand-off -- only the *rewind* does, and that is handled by
+        /// replaying the copy after the producer's accumulator form. This is the
+        /// one-instruction window issue 032 asks for, deliberately narrowed to
+        /// the one intervening opcode that is provably inert.
+        private var accProducerBeforeCopy: AccProducer?
         /// The frame slot whose value the integer accumulator holds right now,
         /// when the translator put it there for a loop back edge (issue 012
         /// stage 1b).
@@ -1954,13 +2120,32 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// accumulator instead of a frame slot. `nil` when it produced no
         /// relinkable result, or when it has no accumulator form.
         fileprivate var accProducer: AccProducer? {
-            guard let lastEmission, let acc = lastEmission.accProducer,
+            // The single-use-temporary fold wins where both apply: it removes
+            // the store as well as the load, and where it applies the store has
+            // no other reader. (Both candidates then describe the same
+            // instruction and the same slot, so this really is a choice of
+            // opcode, not of producer.)
+            if let lastEmission, let acc = lastEmission.accProducer,
                 let result = lastEmission.result
+            {
+                return AccProducer(
+                    position: lastEmission.position, end: lastEmission.end,
+                    type: acc.type, result: result, toIreg: acc.toIreg, toFreg: acc.toFreg,
+                    reemitPlain: acc.reemitPlain, keepsSlot: false
+                )
+            }
+            // Issue 031: the value is also read later, so the producer keeps its
+            // store and only hands a copy on in `ireg`.
+            guard let acc = accAndSlotEmission,
+                acc.end.offsetFromHead == insertingPC.offsetFromHead
             else { return nil }
+            let result = acc.result
+            let make = acc.make
+            let plain = acc.reemitPlain
             return AccProducer(
-                position: lastEmission.position, end: lastEmission.end,
-                type: acc.type, result: result, toIreg: acc.toIreg, toFreg: acc.toFreg,
-                reemitPlain: acc.reemitPlain
+                position: acc.position, end: acc.end, type: acc.type, result: result,
+                toIreg: { make(result) }, toFreg: nil,
+                reemitPlain: { plain(result) }, keepsSlot: true
             )
         }
 
@@ -2033,6 +2218,39 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             trace("rewind: \(instructions.count) -> \(position.offsetFromHead)")
             instructions.removeLast(instructions.count - position.offsetFromHead)
             resetLastEmission()
+            // The instruction the issue-031 candidate describes may be exactly
+            // what was just removed, and in any case it is no longer the last
+            // thing in the buffer.
+            accAndSlotEmission = nil
+            accProducerBeforeCopy = nil
+        }
+
+        /// The producer two emissions back, when a single `copyStack` separates
+        /// it from the insertion point and cannot disturb the hand-off
+        /// (issue 032).
+        ///
+        /// Requires, on top of the adjacent fold's guards:
+        /// - the copy is still the last thing in the buffer, so the replay
+        ///   really reproduces the pair and nothing else moves;
+        /// - the producer's result is a **single-use temporary** (`keepsSlot`
+        ///   is false), i.e. the value the consumer is about to take; its slot
+        ///   write is what disappears;
+        /// - the copy neither reads nor writes that slot. Reading it would read
+        ///   a slot the fold stops writing; writing it would put a different
+        ///   value there than the one the consumer takes out of `ireg`.
+        ///
+        /// The caller must rewind to the producer, re-emit the producer's
+        /// accumulator form, re-emit the returned copy, and then emit its own
+        /// accumulator-reading form -- in that order, which is the original
+        /// order of the three instructions.
+        fileprivate var accProducerAcrossCopy: (producer: AccProducer, copy: (source: VReg, dest: VReg))? {
+            guard let producer = accProducerBeforeCopy, !producer.keepsSlot,
+                let lastEmission, let copy = lastEmission.copy,
+                lastEmission.end.offsetFromHead == insertingPC.offsetFromHead,
+                copy.source != producer.result, copy.dest != producer.result,
+                canRewind(to: producer.position)
+            else { return nil }
+            return (producer, copy)
         }
 
         /// Rewrite the last emitted instruction so that it writes its result
@@ -2062,6 +2280,22 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // The instruction is the same one, writing a different slot: if it
             // also left its value in `ireg`, that is still true, of the new slot.
             if accHeldSlot == oldResult { accHeldSlot = newResult }
+            // Issue 031: the relinked instruction is still the last thing in the
+            // buffer and still has a `*ToAccAndSlot` form -- it just writes the
+            // local's slot now. This is the *point* of keeping the candidate
+            // outside `lastEmission`: `local.set` is precisely the construct
+            // that creates a value with a later reader, and dropping the
+            // candidate here would leave issue 031 with nothing to fold.
+            if let acc = accAndSlotEmission, acc.result == oldResult,
+                acc.end.offsetFromHead == insertingPC.offsetFromHead
+            {
+                accAndSlotEmission = AccAndSlotProducer(
+                    position: acc.position, end: acc.end, type: acc.type,
+                    result: newResult, make: acc.make, reemitPlain: acc.reemitPlain
+                )
+            } else {
+                accAndSlotEmission = nil
+            }
             resetLastEmission()
             return true
         }
@@ -2164,14 +2398,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     prefix: (position: MetaProgramCounter, make: () -> Instruction)?
                 )? = nil,
             globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil,
+            accCompare: AccCompare? = nil,
             accProducer:
                 (
                     type: ValueType, toIreg: (() -> Instruction)?, toFreg: (() -> Instruction)?,
                     reemitPlain: () -> Instruction
                 )? = nil,
-            accCompare: AccCompare? = nil,
+            accAndSlot: (type: ValueType, make: (VReg) -> Instruction, reemitPlain: (VReg) -> Instruction)? = nil,
             accHolds: VReg? = nil
         ) {
+            // Captured before anything is emitted, while the insertion point is
+            // still the previous emission's end. Only a `copyStack` carries a
+            // producer across (issue 032); everything else drops it.
+            let carriedAcc = copy != nil ? self.accProducer : nil
             let position = insertingPC
             self.accHeldSlot = accHolds
             trace("emitInstruction: \(instruction)")
@@ -2187,6 +2426,16 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 copy: copy, globalSet: globalSet, binary: binary, accProducer: accProducer,
                 accCompare: accCompare
             )
+            self.accProducerBeforeCopy = carriedAcc
+            // Issue 031: recorded (or cleared) on every emission, so it can
+            // never describe anything but the instruction that is now last.
+            self.accAndSlotEmission = (accAndSlot?.make).flatMap { make in
+                guard let result else { return nil }
+                return AccAndSlotProducer(
+                    position: position, end: insertingPC, type: accAndSlot!.type,
+                    result: result, make: make, reemitPlain: accAndSlot!.reemitPlain
+                )
+            }
         }
 
         mutating func putLabel() -> LabelRef {
@@ -2580,19 +2829,21 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 prefix: (position: MetaProgramCounter, make: () -> Instruction)?
             )? = nil,
         globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil,
+        accCompare: ISeqBuilder.AccCompare? = nil,
         accProducer:
             (
                 type: ValueType, toIreg: (() -> Instruction)?, toFreg: (() -> Instruction)?,
                 reemitPlain: () -> Instruction
             )? = nil,
-        accCompare: ISeqBuilder.AccCompare? = nil,
+        accAndSlot: (type: ValueType, make: (VReg) -> Instruction, reemitPlain: (VReg) -> Instruction)? = nil,
         accHolds: VReg? = nil
     ) {
         let oldPC = iseqBuilder.insertingPC
         iseqBuilder.emit(
             instruction, resultRelink: resultRelink, result: result, fusable: fusable,
             fusablePrefix: fusablePrefix,
-            binary: binary, globalSet: globalSet, accProducer: accProducer, accCompare: accCompare,
+            binary: binary, globalSet: globalSet, accCompare: accCompare, accProducer: accProducer,
+            accAndSlot: accAndSlot,
             accHolds: accHolds)
         self.updateInstructionMapping(from: oldPC)
     }
@@ -2614,6 +2865,25 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         if let previous = iseqBuilder.lastCopy, previous.source == dest, previous.dest == source {
             return false
         }
+        // Issue 032: `t = <op> ...; copy a <- b; copy dest <- t` becomes
+        // `acc = <op> ...; copy a <- b; accToSlot dest`. The producer keeps its
+        // value in `ireg` across the intervening copy -- a leaf handler that
+        // hands the register on untouched -- so the loop-carried value makes one
+        // store-to-load forwarding hop instead of two. `fibonacci-iter`'s
+        // `(a, b) <- (b, a + b)` swap is the shape this exists for.
+        if usesSlotAndAccumulator, let across = iseqBuilder.accProducerAcrossCopy,
+            across.producer.result == source, let toIreg = across.producer.toIreg
+        {
+            let copy = across.copy
+            rewindProducerIntoAccumulator(across.producer, toIreg)
+            // Replayed verbatim, in its original position relative to the
+            // producer, so the three instructions still run in program order.
+            emitCopyStackUnconditionally(from: copy.source, to: copy.dest)
+            let oldPC = iseqBuilder.insertingPC
+            iseqBuilder.emit(.accToSlot(Instruction.AccStoreOperand(result: LLVReg(dest))))
+            self.updateInstructionMapping(from: oldPC)
+            return true
+        }
         let oldPC = iseqBuilder.insertingPC
         // A `copyStack` handler is a leaf: it hands the accumulator on
         // untouched, so a copy emitted between an accumulator producer and the
@@ -2627,6 +2897,23 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         )
         self.updateInstructionMapping(from: oldPC)
         return true
+    }
+
+    /// Emits `dest = copy source` with none of ``emitCopyStack(from:to:)``'s
+    /// peepholes, for replaying a copy the accumulator fold rewound away
+    /// (issue 032).
+    ///
+    /// The copy is being re-emitted exactly as it already stood in the buffer,
+    /// so re-running the peepholes could only drop it -- and it must not be
+    /// dropped: the inverse-copy rule in particular reasons about the *previous*
+    /// copy, which the rewind has just removed.
+    private mutating func emitCopyStackUnconditionally(from source: VReg, to dest: VReg) {
+        let oldPC = iseqBuilder.insertingPC
+        iseqBuilder.emit(
+            .copyStack(Instruction.CopyStackOperand(source: LVReg(source), dest: LVReg(dest))),
+            copy: (source: source, dest: dest)
+        )
+        self.updateInstructionMapping(from: oldPC)
     }
 
     @discardableResult
@@ -2738,6 +3025,25 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             emit(.const32(Instruction.Const32Operand(value: UInt32(truncatingIfNeeded: value.storage), result: LVReg(result))))
         } else {
             emit(.const64(Instruction.Const64Operand(value: value, result: LLVReg(result))))
+        }
+    }
+
+    /// The frame slot `source` already occupies, or `nil` for a constant that
+    /// does not have a pool slot yet.
+    ///
+    /// The non-allocating half of ``ensureOnVReg(_:)``, for the accumulator
+    /// peephole: matching an operand against the register the previous
+    /// instruction wrote must not hand a pool slot to a constant that the
+    /// immediate form is about to encode instead (issue 003's ordering). Unlike
+    /// ``ValueSource/stackRegister`` it also reports a **local**'s slot, which
+    /// is what issue 031 needs -- a value issue 008 relinked into a local is
+    /// read back as `.local(i)`, not as the temporary the producer nominally
+    /// wrote.
+    private func existingSlot(of source: ValueSource) -> VReg? {
+        switch source {
+        case .vreg(let register): return register
+        case .local(let index): return localReg(index)
+        case .const: return nil
         }
     }
 
@@ -3460,10 +3766,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             iseqBuilder.canRewind(to: acc.producerPosition)
         {
             let makeBranch = acc.makeBranch
-            let reemit = acc.reemitProducer
-            iseqBuilder.rewind(to: acc.producerPosition)
-            self.rewindInstructionMapping(to: acc.producerPosition)
-            emit(reemit())
+            // The producer keeps its own guest address; see `reemitProducer`.
+            reemitProducer(at: acc.producerPosition, acc.reemitProducer)
             return FusedBranchFactory(immediateSlots: 1) { polarity, offset in
                 makeBranch(polarity, offset)
             }
@@ -4677,6 +4981,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// instead of to `ireg` (issue 012 stage 2). `f64.load` only.
         var toFAcc: ((Instruction.AccMemoryPointerOperand) -> Instruction)? = nil
         var fromAccToFAcc: ((Instruction.AccMemoryOffsetOperand) -> Instruction)? = nil
+        /// `sp[result] = ireg = load(sp[pointer] + offset)` (issue 031): the
+        /// loaded value reaches its slot for a later reader *and* the next
+        /// handler in `ireg`. `i32.load` is the largest producer population in
+        /// the corpus census, and most of its results are not single-use.
+        var toAccAndSlot: ((Instruction.LoadOperandNarrow) -> Instruction)? = nil
     }
 
     /// The two accumulator forms of a narrow store (issue 012 stage 3):
@@ -4695,37 +5004,51 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     fileprivate static func accLoadForms(_ load: WasmParser.Instruction.Load) -> AccLoadForms? {
         switch load {
         case .i32Load:
-            return AccLoadForms(toAcc: Instruction.i32LoadToAcc, fromAcc: Instruction.i32LoadFromAcc, inAcc: Instruction.i32LoadInAcc)
+            return AccLoadForms(toAcc: Instruction.i32LoadToAcc, fromAcc: Instruction.i32LoadFromAcc, inAcc: Instruction.i32LoadInAcc,
+                toAccAndSlot: Instruction.i32LoadToAccAndSlot)
         case .i64Load:
-            return AccLoadForms(toAcc: Instruction.i64LoadToAcc, fromAcc: Instruction.i64LoadFromAcc, inAcc: Instruction.i64LoadInAcc)
+            return AccLoadForms(toAcc: Instruction.i64LoadToAcc, fromAcc: Instruction.i64LoadFromAcc, inAcc: Instruction.i64LoadInAcc,
+                toAccAndSlot: Instruction.i64LoadToAccAndSlot)
         case .f32Load:
-            return AccLoadForms(toAcc: Instruction.f32LoadToAcc, fromAcc: Instruction.f32LoadFromAcc, inAcc: Instruction.f32LoadInAcc)
+            return AccLoadForms(toAcc: Instruction.f32LoadToAcc, fromAcc: Instruction.f32LoadFromAcc, inAcc: Instruction.f32LoadInAcc,
+                toAccAndSlot: Instruction.f32LoadToAccAndSlot)
         case .f64Load:
             return AccLoadForms(
                 toAcc: Instruction.f64LoadToAcc, fromAcc: Instruction.f64LoadFromAcc,
                 inAcc: Instruction.f64LoadInAcc,
                 toFAcc: Instruction.f64LoadToFAcc,
-                fromAccToFAcc: Instruction.f64LoadFromAccToFAcc)
+                fromAccToFAcc: Instruction.f64LoadFromAccToFAcc,
+                toAccAndSlot: Instruction.f64LoadToAccAndSlot)
         case .i32Load8S:
-            return AccLoadForms(toAcc: Instruction.i32Load8SToAcc, fromAcc: Instruction.i32Load8SFromAcc, inAcc: Instruction.i32Load8SInAcc)
+            return AccLoadForms(toAcc: Instruction.i32Load8SToAcc, fromAcc: Instruction.i32Load8SFromAcc, inAcc: Instruction.i32Load8SInAcc,
+                toAccAndSlot: Instruction.i32Load8SToAccAndSlot)
         case .i32Load8U:
-            return AccLoadForms(toAcc: Instruction.i32Load8UToAcc, fromAcc: Instruction.i32Load8UFromAcc, inAcc: Instruction.i32Load8UInAcc)
+            return AccLoadForms(toAcc: Instruction.i32Load8UToAcc, fromAcc: Instruction.i32Load8UFromAcc, inAcc: Instruction.i32Load8UInAcc,
+                toAccAndSlot: Instruction.i32Load8UToAccAndSlot)
         case .i32Load16S:
-            return AccLoadForms(toAcc: Instruction.i32Load16SToAcc, fromAcc: Instruction.i32Load16SFromAcc, inAcc: Instruction.i32Load16SInAcc)
+            return AccLoadForms(toAcc: Instruction.i32Load16SToAcc, fromAcc: Instruction.i32Load16SFromAcc, inAcc: Instruction.i32Load16SInAcc,
+                toAccAndSlot: Instruction.i32Load16SToAccAndSlot)
         case .i32Load16U:
-            return AccLoadForms(toAcc: Instruction.i32Load16UToAcc, fromAcc: Instruction.i32Load16UFromAcc, inAcc: Instruction.i32Load16UInAcc)
+            return AccLoadForms(toAcc: Instruction.i32Load16UToAcc, fromAcc: Instruction.i32Load16UFromAcc, inAcc: Instruction.i32Load16UInAcc,
+                toAccAndSlot: Instruction.i32Load16UToAccAndSlot)
         case .i64Load8S:
-            return AccLoadForms(toAcc: Instruction.i64Load8SToAcc, fromAcc: Instruction.i64Load8SFromAcc, inAcc: Instruction.i64Load8SInAcc)
+            return AccLoadForms(toAcc: Instruction.i64Load8SToAcc, fromAcc: Instruction.i64Load8SFromAcc, inAcc: Instruction.i64Load8SInAcc,
+                toAccAndSlot: Instruction.i64Load8SToAccAndSlot)
         case .i64Load8U:
-            return AccLoadForms(toAcc: Instruction.i64Load8UToAcc, fromAcc: Instruction.i64Load8UFromAcc, inAcc: Instruction.i64Load8UInAcc)
+            return AccLoadForms(toAcc: Instruction.i64Load8UToAcc, fromAcc: Instruction.i64Load8UFromAcc, inAcc: Instruction.i64Load8UInAcc,
+                toAccAndSlot: Instruction.i64Load8UToAccAndSlot)
         case .i64Load16S:
-            return AccLoadForms(toAcc: Instruction.i64Load16SToAcc, fromAcc: Instruction.i64Load16SFromAcc, inAcc: Instruction.i64Load16SInAcc)
+            return AccLoadForms(toAcc: Instruction.i64Load16SToAcc, fromAcc: Instruction.i64Load16SFromAcc, inAcc: Instruction.i64Load16SInAcc,
+                toAccAndSlot: Instruction.i64Load16SToAccAndSlot)
         case .i64Load16U:
-            return AccLoadForms(toAcc: Instruction.i64Load16UToAcc, fromAcc: Instruction.i64Load16UFromAcc, inAcc: Instruction.i64Load16UInAcc)
+            return AccLoadForms(toAcc: Instruction.i64Load16UToAcc, fromAcc: Instruction.i64Load16UFromAcc, inAcc: Instruction.i64Load16UInAcc,
+                toAccAndSlot: Instruction.i64Load16UToAccAndSlot)
         case .i64Load32S:
-            return AccLoadForms(toAcc: Instruction.i64Load32SToAcc, fromAcc: Instruction.i64Load32SFromAcc, inAcc: Instruction.i64Load32SInAcc)
+            return AccLoadForms(toAcc: Instruction.i64Load32SToAcc, fromAcc: Instruction.i64Load32SFromAcc, inAcc: Instruction.i64Load32SInAcc,
+                toAccAndSlot: Instruction.i64Load32SToAccAndSlot)
         case .i64Load32U:
-            return AccLoadForms(toAcc: Instruction.i64Load32UToAcc, fromAcc: Instruction.i64Load32UFromAcc, inAcc: Instruction.i64Load32UInAcc)
+            return AccLoadForms(toAcc: Instruction.i64Load32UToAcc, fromAcc: Instruction.i64Load32UFromAcc, inAcc: Instruction.i64Load32UInAcc,
+                toAccAndSlot: Instruction.i64Load32UToAccAndSlot)
         default:
             return nil
         }
@@ -4832,6 +5155,24 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                                 { make(Instruction.AccMemoryPointerOperand(pointer: pointer, offset: offset)) }
                             } : nil,
                         { plainForm }
+                    )
+                },
+                // Issue 031: the loaded value goes into a local, or has a second
+                // reader, so it cannot take `toAcc` (which writes no slot) --
+                // but it can still be handed to the next handler in `ireg`.
+                accAndSlot: (usesSlotAndAccumulator ? acc?.toAccAndSlot : nil).map { make in
+                    (
+                        type: type,
+                        make: { (r: VReg) in
+                            make(
+                                Instruction.LoadOperandNarrow(
+                                    pointer: pointer, result: r, offset: offset))
+                        },
+                        reemitPlain: { (r: VReg) in
+                            narrowInstruction(
+                                Instruction.LoadOperandNarrow(
+                                    pointer: pointer, result: r, offset: offset))
+                        }
                     )
                 }
             )
@@ -5581,8 +5922,25 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// dispatch on every instruction, including in functions that contain no
     /// foldable pair at all. Direct threading has no such switch -- the handler
     /// table is indexed, not searched -- so it pays only for what it uses.
+    ///
+    /// **Never for a debuggable module.** An accumulator hand-off is a pair of
+    /// instructions that has to run as a unit: the value lives only in a
+    /// register, and a breakpoint stop unwinds out of `runDirectThreaded` and
+    /// resumes through `wasmkit_tc_start`, which seeds `ireg`/`freg` afresh. Any
+    /// stop between the producer and the consumer -- a host breakpoint, or one
+    /// of the breakpoints `Debugger.step()` puts on the next instruction --
+    /// would therefore hand the consumer a zero. The instruction mapping already
+    /// makes a *host* breakpoint resolve to the producer (the pair collapses
+    /// onto one guest address), but `step()` predicts from the run's head, which
+    /// is the producer rather than the branch, and a loop whose whole body is
+    /// one such pair then steps straight past its own back edge
+    /// (`DebuggerTests.runPreservingBrIfBreakpoint`). Rather than teach four
+    /// places about the pair, the accumulator is simply not emitted when the
+    /// module is being debugged: the debugger sees the plain slot forms, which
+    /// are the same computation.
     private var usesAccumulator: Bool {
-        engineConfiguration.usesAccumulator
+        guard !module.isDebuggable else { return false }
+        return engineConfiguration.usesAccumulator
             ?? (engineConfiguration.threadingModel == .direct)
     }
 
@@ -5596,6 +5954,18 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// adding opcodes causes (issues 022, 025).
     private var usesFloatAccumulator: Bool { usesAccumulator }
 
+    /// Whether a value that is *also* read after its consumer is handed on in
+    /// `ireg` as well as written to its slot (issue 031).
+    ///
+    /// Always the same as ``usesAccumulator``; it exists as a separate property
+    /// for the same reason ``usesFloatAccumulator`` does -- a benchmark A/B
+    /// needs a control binary that carries issue 031's 85 opcodes in the table
+    /// but takes none of its folds, because adding opcodes moves handler code
+    /// around and that alone shifts the geomean (issues 022, 025, 027). Flip
+    /// this to `false`, rebuild, and the difference against the real build is
+    /// the mechanism rather than the layout.
+    private var usesSlotAndAccumulator: Bool { usesAccumulator }
+
     /// Rewinds the accumulator producer `producer` away and re-emits it in its
     /// accumulator-producing form, leaving the insertion point where the
     /// consumer's accumulator-reading form must go.
@@ -5608,8 +5978,24 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     private mutating func rewindProducerIntoAccumulator(
         _ producer: ISeqBuilder.AccProducer, _ reemit: () -> Instruction
     ) {
-        iseqBuilder.rewind(to: producer.position)
-        self.rewindInstructionMapping(to: producer.position)
+        reemitProducer(at: producer.position, reemit)
+    }
+
+    /// Rewinds to `position` and re-emits the instruction there in its
+    /// accumulator-producing form.
+    ///
+    /// The replacement inherits the *consumer's* guest address, because
+    /// ``rewindInstructionMapping(to:)`` drops the producer's own entry and the
+    /// re-emission happens while the consumer is being translated. That is
+    /// deliberate and load-bearing: the pair has to be entered at the producer,
+    /// so the whole run must resolve to this slot and nothing may resolve
+    /// *between* the two. (It is also why the accumulator is not emitted for a
+    /// debuggable module at all -- see ``usesAccumulator``.)
+    private mutating func reemitProducer(
+        at position: MetaProgramCounter, _ reemit: () -> Instruction
+    ) {
+        iseqBuilder.rewind(to: position)
+        self.rewindInstructionMapping(to: position)
         emit(reemit())
     }
 
@@ -5757,19 +6143,50 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // "accumulator on the right" shape by swapping its operands; a
             // non-commutative one simply does not fold there (issue 022 measured
             // that shape at 72 of 3216 `i32` pairs).
+            //
+            // Matched against the slot each operand *already* occupies rather
+            // than against `stackRegister`: with issue 031's `*ToAccAndSlot`
+            // the producer keeps writing its slot, so the value may perfectly
+            // well be a local (`local.set` relinked the producer into it) and
+            // still travel in `ireg`. A constant is never one of these -- it has
+            // no slot until the immediate form is ruled out.
+            let lhsSlot = existingSlot(of: lhsSource)
+            let rhsSlot = existingSlot(of: rhsSource)
             var operandSource: ValueSource?
-            if accCandidate.result == lhsProduced, accCandidate.result != rhsProduced {
+            if accCandidate.result == lhsSlot, accCandidate.result != rhsSlot {
                 operandSource = rhsSource
-            } else if accCandidate.result == rhsProduced, accCandidate.result != lhsProduced,
+            } else if accCandidate.result == rhsSlot, accCandidate.result != lhsSlot,
                 op.isCommutative
             {
                 operandSource = lhsSource
+            }
+            // Issue 031's hand-off removes only the consumer's *load*: the
+            // producer still writes its slot, so it does not pay for the
+            // constant-pool slot that reading the other operand as a register
+            // would cost. When that operand is a constant the immediate form
+            // encodes, the immediate form is therefore strictly better -- one
+            // slot load either way, and no pool slot. (The issue-012 fold keeps
+            // its priority: it removes the store as well, which pays for the
+            // pool slot; that is the ordering issue 003 measured.)
+            if accCandidate.keepsSlot, let source = operandSource,
+                existingSlot(of: source) == nil
+            {
+                operandSource = nil
             }
             if let operandSource {
                 let operand = ensureOnVReg(operandSource)
                 let producerPosition = accCandidate.position
                 let reemitProducerPlain = accCandidate.reemitPlain
                 let accResult = accCandidate.result
+                // Computed *before* the rewind, which makes the candidate stale:
+                // a fused branch that consumes this operation gets to undo the
+                // pair and take the value out of `ireg` itself instead
+                // (`brIf{Not}<T>AndAcc`, issue 031 x 023). Without this an
+                // `i32.and` folded here would fall back to the slot-reading
+                // fused branch, losing the hand-off the producer already offers.
+                let accCompare = makeCondition.flatMap {
+                    accComparisonCondition(accCandidate, $0(accResult, operand))
+                }
                 rewindProducerIntoAccumulator(accCandidate, accToIreg)
                 let accForm = forms.fromAcc(
                     Instruction.AccUnaryOperand(result: LVReg(result), operand: operand))
@@ -5794,6 +6211,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                         type: type, op: op, lhs: accResult, rhs: operand, rhsConstant: nil,
                         prefix: (position: producerPosition, make: reemitProducerPlain)
                     ),
+                    accCompare: accCompare,
                     // Also still an accumulator candidate: if the value this
                     // instruction writes is popped by the very next one, it
                     // becomes the chaining form and stops writing the slot.
@@ -5943,13 +6361,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let lhs = form.lhs
             let imm = form.imm
             let immForm = make(Instruction.BinaryImmOperand(result: result, lhs: lhs, imm: imm))
+            let immCondition = makeImmCondition.map { $0(lhs, imm) }
             emit(
                 immForm,
                 resultRelink: { newResult in
                     make(Instruction.BinaryImmOperand(result: newResult, lhs: lhs, imm: imm))
                 },
                 result: result,
-                fusable: makeImmCondition.map { ($0(lhs, imm), result, nil) },
+                fusable: immCondition.map { ($0, result, nil) },
                 // Still a superinstruction candidate, with the constant carried
                 // instead of a register: otherwise encoding it into the
                 // instruction would cost every fold whose producer takes a
@@ -5958,6 +6377,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     type: type, op: form.op.binBinOp, lhs: lhs,
                     rhs: .zero, rhsConstant: form.constant, prefix: nil
                 ),
+                // Issue 031 x 023: a bit test against a literal mask whose
+                // value came out of `ireg` reads no frame slot at all
+                // (`brIf{Not}<T>AndAccImm`). `json-parse`'s hot loop is exactly
+                // `i32.shl` feeding `br_if_not.i32.and`.
+                accCompare: immCondition.flatMap { accComparisonCondition(accCandidate, $0) },
                 // The immediate form is still an accumulator producer: issue 012
                 // would otherwise lose every chain whose head takes a constant,
                 // which is most of them (`i32.add x, 4` is the commonest
@@ -5972,6 +6396,25 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                             { immForm }
                         )
                     }
+                    : nil,
+                // Issue 031: and when the result is *not* a single-use temporary
+                // -- `local.set` is about to relink this into a local's slot, or
+                // it has a second reader -- the same operation can write the
+                // slot and hand a copy on in `ireg`. This is `fibonacci-iter`'s
+                // `i -= 1`, and the commonest shape in the census.
+                accAndSlot: usesSlotAndAccumulator
+                    ? Self.accBinaryImmAndSlotInstruction(type, form.op).map { make in
+                        (
+                            type: type,
+                            make: { (r: VReg) in
+                                make(Instruction.BinaryImmOperand(result: r, lhs: lhs, imm: imm))
+                            },
+                            reemitPlain: { (r: VReg) in
+                                Self.intBinImmInstruction(type, form.op)(
+                                    Instruction.BinaryImmOperand(result: r, lhs: lhs, imm: imm))
+                            }
+                        )
+                    }
                     : nil
             )
             return
@@ -5980,14 +6423,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let lhs = ensureOnVReg(lhsSource)
         let rhs = ensureOnVReg(rhsSource)
         let plainForm = instruction(Instruction.BinaryOperand(result: LVReg(result), lhs: lhs, rhs: rhs))
+        let plainCondition = makeCondition.map { $0(lhs, rhs) }
         emit(
             plainForm,
             resultRelink: { newResult in
                 instruction(Instruction.BinaryOperand(result: LVReg(newResult), lhs: lhs, rhs: rhs))
             },
             result: result,
-            fusable: makeCondition.map { (($0(lhs, rhs)), result, nil) },
+            fusable: plainCondition.map { ($0, result, nil) },
             binary: (type: type, op: op, lhs: lhs, rhs: rhs, rhsConstant: nil, prefix: nil),
+            // Issue 031 x 023: the bit test's left operand can arrive in `ireg`.
+            accCompare: plainCondition.flatMap { accComparisonCondition(accCandidate, $0) },
             // Recording the candidate costs two closure allocations per
             // instruction translated, so it is skipped entirely when the
             // accumulator is off (token threading): translation is startup cost.
@@ -6005,6 +6451,24 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                             { plainForm }
                         )
                     }
+                : nil,
+            // Issue 031: the same operation writing both. Integers only -- the
+            // float accumulator has no `ToAccAndSlot` family, because a chained
+            // `f64` value in the corpus is always a single-use temporary.
+            accAndSlot: usesSlotAndAccumulator
+                ? Self.accBinaryForms(type, op).map { forms in
+                    (
+                        type: type,
+                        make: { (r: VReg) in
+                            forms.toAccAndSlot(
+                                Instruction.BinaryOperand(result: LVReg(r), lhs: lhs, rhs: rhs))
+                        },
+                        reemitPlain: { (r: VReg) in
+                            instruction(
+                                Instruction.BinaryOperand(result: LVReg(r), lhs: lhs, rhs: rhs))
+                        }
+                    )
+                }
                 : nil
         )
     }
@@ -6033,18 +6497,20 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let result = valueStack.push(.i32)
         guard let lhsSource = lhsSource, let rhsSource = rhsSource else { return }
 
-        // The accumulator form is tried first and wins: it removes a frame-slot
-        // round trip, and when a branch consumes the comparison it removes a
-        // whole instruction, both of which beat the one load an immediate saves.
-        // It can only apply when an operand is the register the previous
-        // instruction wrote, which a constant never is, so this only decides the
-        // "previous result <cmp> constant" shape.
-        let accComparisonApplies =
-            usesAccumulator && accCandidate != nil
+        // Issue 031: the two optimisations no longer exclude each other. There
+        // is a `brIf<cmp>AccImm` now, so "previous result <cmp> constant" takes
+        // the immediate form *and* the accumulator, which reads neither operand
+        // from a frame slot -- strictly better than either alone. The immediate
+        // path below therefore runs unconditionally and hands its own
+        // `accCompare` to the branch that may consume it.
+        // With the knob off (the layout control) the pre-031 ordering is
+        // restored: the accumulator wins the comparison outright and the
+        // comparand goes to the constant pool.
+        let accPreemptsTheImmediate =
+            !usesSlotAndAccumulator && usesAccumulator && accCandidate != nil
             && (accCandidate!.result == lhsSource.stackRegister
                 || accCandidate!.result == rhsSource.stackRegister)
-
-        if !accComparisonApplies, emitsImmediateOperandForms,
+        if !accPreemptsTheImmediate, emitsImmediateOperandForms,
             case .compare(let kind, _, _) = makeCondition(.zero, .zero)
         {
             var immediate: (kind: FusedCmpKind, lhs: VReg, imm: Int32)?
@@ -6063,13 +6529,16 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 let make = immediate.kind.makeCmpImm
                 let lhs = immediate.lhs
                 let imm = immediate.imm
+                let condition = FusableCondition.compareImm(
+                    kind: immediate.kind, lhs: lhs, imm: imm)
                 emit(
                     make(Instruction.BinaryImmOperand(result: result, lhs: lhs, imm: imm)),
                     resultRelink: { newResult in
                         make(Instruction.BinaryImmOperand(result: newResult, lhs: lhs, imm: imm))
                     },
                     result: result,
-                    fusable: (.compareImm(kind: immediate.kind, lhs: lhs, imm: imm), result, nil)
+                    fusable: (condition, result, nil),
+                    accCompare: accComparisonCondition(accCandidate, condition)
                 )
                 return
             }
@@ -6085,7 +6554,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             },
             result: result,
             fusable: (plain, result, nil),
-            accCompare: accComparisonCondition(accCandidate, plain, lhs: lhs, rhs: rhs)
+            accCompare: accComparisonCondition(accCandidate, plain)
         )
     }
 
@@ -6101,11 +6570,24 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// away and re-emits them.
     private func accComparisonCondition(
         _ candidate: ISeqBuilder.AccProducer?,
-        _ condition: FusableCondition,
-        lhs: VReg, rhs: VReg
+        _ condition: FusableCondition
     ) -> ISeqBuilder.AccCompare? {
         guard usesAccumulator, let candidate, iseqBuilder.canRewind(to: candidate)
         else { return nil }
+        // The operand registers come out of the condition itself, which the
+        // caller built from the very registers it emitted.
+        let (lhs, rhs): (VReg, VReg) = {
+            switch condition {
+            case .compare(_, let l, let r): return (l, r)
+            case .floatCompare(_, let l, let r): return (l, r)
+            case .and(_, let l, let r): return (l, r)
+            case .compareImm(_, let l, _): return (l, l)
+            case .andImm(_, let l, _): return (l, l)
+            case .i32Eqz(let i): return (i, i)
+            case .i64Eqz(let i): return (i, i)
+            case .negated: return (.zero, .zero)
+            }
+        }()
         // The accumulator forms read the value on the left, so a value produced
         // into the comparison's *right* operand swaps both the operands and the
         // predicate (`a < ireg` is `ireg > a`; for floats `a < freg` is
@@ -6146,14 +6628,44 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     return make(Instruction.BrIfAccCmpOperand(rhs: slot, offset: offset))
                 },
                 producerPosition: candidate.position, reemitProducer: toFreg)
-        case .and, .i32Eqz, .i64Eqz, .negated:
-            return nil
-        case .compareImm, .andImm:
-            // There is no `brIf*AccImm`: an accumulator compare reads its right
-            // operand from a slot. This is never reached in practice anyway --
-            // `visitCmp` only picks the immediate form when the accumulator
-            // upgrade does not apply, which is the priority order issue 003
-            // keeps (superinstruction > accumulator > immediate).
+        case .and(let width, _, _):
+            // A bit test is symmetric, so the accumulated value can be either
+            // operand and the other one becomes the slot (issue 031 x 023).
+            guard usesSlotAndAccumulator, let toIreg = candidate.toIreg,
+                candidate.type == (width == .i32 ? .i32 : .i64),
+                let (_, slot) = swapForRight(width, width)
+            else { return nil }
+            return ISeqBuilder.AccCompare(
+                makeBranch: { polarity, offset in
+                    width.makeBrIfAcc(polarity: polarity, rhs: slot, offset: offset)
+                },
+                producerPosition: candidate.position, reemitProducer: toIreg)
+        case .compareImm(let kind, let cmpLhs, let imm):
+            // Issue 031: the constant stays in the instruction *and* the left
+            // operand arrives in `ireg`, so the branch reads no frame slot at
+            // all. Only the left position exists here -- the immediate form
+            // already put the constant on the right.
+            guard usesSlotAndAccumulator, let toIreg = candidate.toIreg,
+                candidate.type == kind.operandType, candidate.result == cmpLhs
+            else { return nil }
+            return ISeqBuilder.AccCompare(
+                makeBranch: { polarity, offset in
+                    let fused = polarity == .ifTrue ? kind : kind.complement
+                    return fused.makeBrIfAccImm(
+                        Instruction.BrIfAccCmpImmOperand(imm: imm, offset: offset))
+                },
+                producerPosition: candidate.position, reemitProducer: toIreg)
+        case .andImm(let width, let andLhs, let imm):
+            guard usesSlotAndAccumulator, let toIreg = candidate.toIreg,
+                candidate.type == (width == .i32 ? .i32 : .i64),
+                candidate.result == andLhs
+            else { return nil }
+            return ISeqBuilder.AccCompare(
+                makeBranch: { polarity, offset in
+                    width.makeBrIfAccImm(polarity: polarity, imm: imm, offset: offset)
+                },
+                producerPosition: candidate.position, reemitProducer: toIreg)
+        case .i32Eqz, .i64Eqz, .negated:
             return nil
         }
     }

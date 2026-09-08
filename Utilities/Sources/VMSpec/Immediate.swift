@@ -503,6 +503,33 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "offset", type: .Int32)
     }
 
+    /// `if ireg <cmp> imm then branch`: a fused compare+branch whose left
+    /// operand is the accumulator and whose right operand is a constant
+    /// (issue 031).
+    ///
+    /// The accumulator carries the left operand and the constant is baked into
+    /// the instruction, so *neither* operand is read from a frame slot and the
+    /// whole immediate -- constant and branch offset -- fits one code slot,
+    /// where ``brIfCmpImmOperand`` needs two. This is the shape wasmi's
+    /// `BranchI64NotEq_Ri` has, and the one a counted loop wants: the counter
+    /// travels in `ireg` and the bound is a literal.
+    static let brIfAccCmpImmOperand = Self(name: "BrIfAccCmpImmOperand") {
+        $0.field(name: "imm", type: .Int32)
+        $0.field(name: "offset", type: .Int32)
+    }
+
+    /// `sp[result] = ireg`: the accumulator spill (issue 012 §2.4, built for
+    /// issue 031/032).
+    ///
+    /// One pre-shifted ``LLVReg`` fills the slot exactly, so the store is a
+    /// plain `str x4, [x0, x8]` with no shift and no sign extension -- the
+    /// addressing shape ``pack(_:)`` exists to protect. Copies the raw 64-bit
+    /// slot, so it is type-agnostic, exactly like `slotToAcc` in the other
+    /// direction.
+    static let accStore = Self(name: "AccStoreOperand") {
+        $0.field(name: "result", type: .LLVReg)
+    }
+
     /// A global read straight into the accumulator: no result slot, so the
     /// instruction is one code slot where ``globalAndVRegOperand`` is two.
     static let globalOperand = Self(name: "GlobalOperand") {

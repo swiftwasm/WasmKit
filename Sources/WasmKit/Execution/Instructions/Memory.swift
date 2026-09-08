@@ -203,6 +203,32 @@ extension Execution {
         return nil
     }
 
+    /// `sp[result] = ireg = [type].load[bitWidth](sp[pointer] + offset)`
+    /// (issue 031).
+    ///
+    /// The loaded value reaches its frame slot for whoever reads it later *and*
+    /// stays in `ireg` for the instruction that pops it next, which is one
+    /// `str` over ``memoryLoadToAcc(sp:md:ms:ireg:loadOperand:loadAs:castToValue:)``
+    /// and one dependent load less for the consumer. Bounds checking and
+    /// widening are the plain load's.
+    ///
+    /// Returns `nil` on success, or the trap to raise when the access is out of bounds.
+    mutating func memoryLoadToAccAndSlot<T: FixedWidthInteger>(
+        sp: Sp, md: Md, ms: Ms, ireg: inout UInt64, loadOperand: Instruction.LoadOperandNarrow,
+        loadAs _: T.Type = T.self, castToValue: (T) -> UntypedValue
+    ) -> MemoryAccessTrap? {
+        let length = UInt64(T.bitWidth) / 8
+        let address = sp[loadOperand.pointer].asAddressOffset() &+ UInt64(loadOperand.offset)
+        if _slowPath(!Execution.isInBounds32(address: address, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let loaded = md.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Execution.checkedByteOffset(address), as: T.self)
+        let value = castToValue(loaded)
+        sp[loadOperand.result] = value
+        ireg = value.storage
+        return nil
+    }
+
     /// `sp[result] = [type].load[bitWidth](ireg + offset)`.
     ///
     /// Returns `nil` on success, or the trap to raise when the access is out of bounds.

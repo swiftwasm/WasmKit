@@ -322,7 +322,11 @@ struct AccumulatorTests {
             """
         let text = try Self.dump(wat)
         #expect(text.contains("i32.shl.add "), "the superinstruction was not restored\n\(text)")
-        #expect(!text.contains("acc = "), "an accumulator form survived\n\(text)")
+        // Only in the folded function: `ref` writes its intermediates into
+        // locals, which issue 031 legitimately hands on in `ireg` while still
+        // writing their slots.
+        let folded = try #require(text.components(separatedBy: "==== Function[1]").first)
+        #expect(!folded.contains("acc = "), "an accumulator form survived\n\(text)")
         try Self.withInstances(wat) { instance in
             let f = try #require(instance.exports[function: "f"])
             let ref = try #require(instance.exports[function: "ref"])
@@ -346,7 +350,13 @@ struct AccumulatorTests {
             )
             """
         let text = try Self.dump(wat)
-        #expect(!text.contains("acc = i32.rotr"), "a live intermediate was folded\n\(text)")
+        // Issue 031: the intermediate *may* travel in `ireg` to its first
+        // reader, but only in the form that still writes the slot -- the second
+        // reader loads it from there.
+        #expect(
+            !text.contains("acc = i32.rotr") || text.contains("= acc = i32.rotr"),
+            "a live intermediate lost its slot\n\(text)")
+        #expect(text.contains("i32.xor acc, reg:0"), "the second read moved\n\(text)")
     }
 
     /// A label pinned between the producer and the consumer means control can

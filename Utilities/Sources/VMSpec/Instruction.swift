@@ -641,6 +641,26 @@ extension VMGen {
             return inst
         }
 
+        /// `sp[result] = ireg = load(sp[pointer] + offset)`: the load whose
+        /// result is needed both by the next instruction and by a later one
+        /// (issue 031).
+        ///
+        /// `i32.load` is the single largest producer in the corpus census
+        /// (5,063 adjacent sites), and most of them land in a local or feed two
+        /// readers, so ``toAccInstruction`` -- which writes no slot -- cannot
+        /// take them. Same immediate layout as ``narrowInstruction``: the
+        /// translator rewinds the load and re-emits it with the same operand.
+        var toAccAndSlotInstruction: Instruction {
+            var inst = Instruction(
+                name: "\(type)\(op)ToAccAndSlot",
+                documentation: accDocumentation("sp[result] = ireg = load(sp[pointer] + offset)"),
+                mayThrow: false, useCurrentMemory: .read, immediateLayout: .loadNarrow
+            ).usingIreg(.write)
+            inst.mayDispatchToTrap = true
+            inst.handlerIdentity = "loadToAccAndSlot(\(identitySuffix))"
+            return inst
+        }
+
         /// `ireg = load(ireg + offset)`: a pointer-chase link, which touches no
         /// frame slot at all.
         var inAccInstruction: Instruction {
@@ -1254,6 +1274,7 @@ extension VMGen {
 
         var name: String { "\(type)\(op)Imm" }
         var toAccName: String { "\(type)\(op)ImmToAcc" }
+        var toAccAndSlotName: String { "\(type)\(op)ImmToAccAndSlot" }
 
         var instruction: Instruction {
             Instruction(
@@ -1295,6 +1316,30 @@ extension VMGen {
                 handler has neither an operand load nor a result store.
                 """,
             immediateLayout: .accBinaryImm
+        ).usingIreg(.write)
+    }
+
+    /// `sp[result] = ireg = sp[lhs] <op> imm` (issue 031): the immediate-operand
+    /// arithmetic whose result is needed both by the next instruction and by a
+    /// later one.
+    ///
+    /// The commonest shape in the corpus by a distance: a loop counter or an
+    /// index living in a local, bumped by a constant, and read by the branch
+    /// that closes the loop. Same immediate layout as ``IntImmOpInfo/instruction``,
+    /// so the rewind re-emits the same operand struct.
+    static func accImmAndSlotInstruction(_ info: IntImmOpInfo) -> Instruction {
+        Instruction(
+            name: info.toAccAndSlotName,
+            documentation: """
+                `result = ireg = x \(VMGen.snakeCase(pascalCase: info.op)) imm`, on `\(info.type)` operands
+
+                The "slot and accumulator" form of `\(info.name)` (issue 031):
+                the result is written to its frame slot for whoever reads it
+                later *and* handed to the next handler in `ireg`, which is one
+                `str` more than `\(info.toAccName)` and one operand load less
+                for the consumer.
+                """,
+            immediateLayout: .binaryImm
         ).usingIreg(.write)
     }
 
@@ -1630,6 +1675,26 @@ extension VMGen {
                 immediateLayout: .accUnary
             ).usingIreg(.write)
         }
+
+        /// `sp[result] = ireg = sp[lhs] <op> sp[rhs]`: wasmi's `SlotAndReg`
+        /// result (issue 031).
+        ///
+        /// The producer at the head of a chain whose value is *also* needed
+        /// later -- it was relinked into a local's slot by issue 008, or the
+        /// temporary has a second reader -- so the store cannot be dropped the
+        /// way ``toAcc`` drops it. Handing the value on in `ireg` anyway costs
+        /// nothing extra and saves the consumer its operand load and the pair
+        /// its store-to-load forwarding hop. Same immediate layout as the plain
+        /// slot form, so the translator rewinds one instruction and re-emits it
+        /// with the same operand struct.
+        var toAccAndSlotName: String { "\(type)\(op)ToAccAndSlot" }
+        var toAccAndSlot: Instruction {
+            Instruction(
+                name: toAccAndSlotName,
+                documentation: documentation("result = ireg = x \(VMGen.snakeCase(pascalCase: op)) y"),
+                immediateLayout: .binary
+            ).usingIreg(.write)
+        }
     }
 
     /// The 11 non-trapping integer binary operations, for both widths.
@@ -1672,6 +1737,97 @@ extension VMGen {
     }
 
     static let brIfAccCmpInsts: [Instruction] = buildBrIfAccCmpInsts()
+
+    /// The fused compare+branch forms whose left operand is the accumulator and
+    /// whose right operand is a constant (issue 031 = issue 003 x issue 012).
+    ///
+    /// Without these the two optimisations exclude each other on the consumer
+    /// side: `visitCmp` had to choose between reading the accumulated left
+    /// operand and encoding the right one, and chose the accumulator, pushing
+    /// the constant into a pool slot. These read *neither* operand from a frame
+    /// slot, which is what makes a counted loop's exit test the 7-instruction
+    /// `BranchI64NotEq_Ri` wasmi emits.
+    static func buildBrIfAccCmpImmInsts() -> [Instruction] {
+        var results: [Instruction] = []
+        for type in intValueTypes {
+            for op in brIfCmpOps {
+                let typeName = type.uppercased()
+                results.append(
+                    Instruction(
+                        name: "brIf\(typeName)\(op)AccImm",
+                        documentation: """
+                            Conditional pc-relative branch if `ireg \(VMGen.snakeCase(pascalCase: op)) imm` holds for `\(type)` operands
+
+                            The accumulator-and-immediate form of `brIf\(typeName)\(op)`
+                            (issue 031): the left operand arrives in `ireg` from the handler
+                            that produced it and the right one is a constant carried in the
+                            instruction, so the branch loads no frame slot at all.
+                            """,
+                        isControl: true, mayUpdateFrame: false,
+                        immediateLayout: .brIfAccCmpImmOperand
+                    ).usingIreg(.read)
+                )
+            }
+        }
+        return results
+    }
+
+    static let brIfAccCmpImmInsts: [Instruction] = buildBrIfAccCmpImmInsts()
+
+    /// The fused bit-test branches (issue 023) whose left operand is the
+    /// accumulator, in both polarities and both operand shapes (issue 031).
+    ///
+    /// `json-parse`'s hottest loop ends in `i32.shl` feeding `br_if_not.i32.and`,
+    /// and without these the `shl` has to write a slot the branch reads back.
+    /// Both polarities are separate opcodes for the reason `ControlFusedAnd`
+    /// documents: complementing `(x & y) != 0` is the same test with the branch
+    /// inverted, not another bit test.
+    static func buildBrIfAndAccInsts(immediate: Bool) -> [Instruction] {
+        var results: [Instruction] = []
+        for type in intValueTypes {
+            for polarity in ["brIf", "brIfNot"] {
+                let typeName = type.uppercased()
+                let suffix = immediate ? "AccImm" : "Acc"
+                let rhs = immediate ? "imm" : "y"
+                let test = polarity == "brIf" ? "!= 0" : "== 0"
+                results.append(
+                    Instruction(
+                        name: "\(polarity)\(typeName)And\(suffix)",
+                        documentation: """
+                            Conditional pc-relative branch if `(ireg & \(rhs)) \(test)` for `\(type)` operands
+
+                            The accumulator form of `\(polarity)\(typeName)And\(immediate ? "Imm" : "")`
+                            (issue 031): the bit test's left operand arrives in `ireg` from
+                            the handler that produced it.
+                            """,
+                        isControl: true, mayUpdateFrame: false,
+                        immediateLayout: immediate ? .brIfAccCmpImmOperand : .brIfAccCmpOperand
+                    ).usingIreg(.read)
+                )
+            }
+        }
+        return results
+    }
+
+    static let brIfAndAccInsts: [Instruction] = buildBrIfAndAccInsts(immediate: false)
+    static let brIfAndAccImmInsts: [Instruction] = buildBrIfAndAccInsts(immediate: true)
+
+    /// `sp[result] = ireg`: the accumulator spill.
+    ///
+    /// Issue 012 §2.4 named it and never needed it, because the fold was
+    /// adjacency-only. Issue 032 needs it: it is how a value produced into
+    /// `ireg` reaches its slot when the consumer that was going to read the
+    /// register turns out to be one instruction further away.
+    static let accToSlotInstruction = Instruction(
+        name: "accToSlot",
+        documentation: """
+            Spill the integer accumulator into a frame slot
+
+            `sp[result] = ireg`. Copies the raw 64-bit slot, so it is
+            type-agnostic -- the inverse of `slotToAcc`.
+            """,
+        immediateLayout: .accStore
+    ).usingIreg(.read)
 
     // MARK: - The float accumulator (`freg`), issue 012 stage 2
 
@@ -2251,6 +2407,18 @@ extension VMGen {
         instructions += brIfCmpImmInsts
         instructions += brIfAndImmInsts
         instructions += intBinImmInsts.map(accImmInstruction)
+        // Issue 031: results that reach the accumulator *and* their frame slot,
+        // and the consumer forms that were missing for a value sitting in
+        // `ireg`. Appended after every family that landed before this one, so
+        // that every pre-existing opcode ID keeps its value and no existing
+        // direct-threaded handler moves in the linked binary.
+        instructions += intAccBinOps.map(\.toAccAndSlot)
+        instructions += intBinImmInsts.map(accImmAndSlotInstruction)
+        instructions += memoryLoadOps.map(\.toAccAndSlotInstruction)
+        instructions += brIfAccCmpImmInsts
+        instructions += brIfAndAccInsts
+        instructions += brIfAndAccImmInsts
+        instructions += [accToSlotInstruction]
         return instructions
     }
 

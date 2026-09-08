@@ -590,8 +590,13 @@ struct ImmediateOperandTests {
             )
             """
         let text = try Self.dump(wat)
-        #expect(text.contains("br_if.i32.lt_u reg:0, imm:10, -"), "no fused back-edge: \(text)")
-        #expect(text.contains("i32.add reg:0, imm:1"), "counter increment not inlined: \(text)")
+        // Issue 031: the increment writes the counter's slot *and* leaves it
+        // in `ireg`, and the back edge compares `ireg` against the immediate,
+        // so the loop's exit test reads no frame slot at all.
+        #expect(text.contains("br_if.i32.lt_u acc, imm:10, -"), "no fused back-edge: \(text)")
+        #expect(
+            text.contains("reg:0 = acc = i32.add reg:0, imm:1"),
+            "counter increment not inlined: \(text)")
         #expect(!text.contains("Const "), "constant pool not empty: \(text)")
 
         try Self.withInstances(wat) { instance in
@@ -746,7 +751,9 @@ struct ImmediateOperandTests {
         // the immediate comparand.
         let forced = try Self.dump(wat)
         #expect(forced.contains("acc = i32.add reg:-4, imm:3"), "\(forced)")
-        #expect(forced.contains("br_if.i32.eq acc, reg:"), "\(forced)")
+        // Issue 031 closed the last gap: the comparand is an immediate too,
+        // so the fused branch reads neither operand from a frame slot.
+        #expect(forced.contains("br_if.i32.eq acc, imm:7"), "\(forced)")
         #expect(
             !forced.contains("UntypedValue(storage: 3)"),
             "the addend reached the constant pool: \(forced)")

@@ -149,6 +149,15 @@ enum VMGen {
             inlineImpls[op.toAccName] = """
             ireg.pointee = \(stored)
             """
+            // Issue 031: the same operation, writing its frame slot as well.
+            // The result is bound to a `let` so the store and the register move
+            // share one computation; the slot write is the plain instruction's,
+            // byte for byte.
+            inlineImpls[op.toAccAndSlotName] = """
+                let result = \(value)
+                        sp.pointee[\(op.type): immediate.result] = result
+                        ireg.pointee = \(op.type == "i32" ? "UInt64(result)" : "result")
+                """
         }
         for op in floatBinBinOps {
             // The intermediate is bound to a `let` and both operations use the
@@ -202,7 +211,19 @@ enum VMGen {
                         sp.pointee[\(op.type): immediate.result] = result
                         ireg.pointee = \(store("result"))
                 """
+            // Issue 031: the head of a chain whose value is *also* read later.
+            // One `str` more than `toAcc`, and the consumer loses an operand
+            // load and a store-to-load forwarding hop.
+            inlineImpls[op.toAccAndSlotName] = """
+                let result = sp.pointee[\(op.type): immediate.lhs].\(method)(sp.pointee[\(op.type): immediate.rhs])
+                        sp.pointee[\(op.type): immediate.result] = result
+                        ireg.pointee = \(store("result"))
+                """
         }
+
+        inlineImpls["accToSlot"] = """
+            sp.pointee[immediate.result] = UntypedValue(storage: ireg.pointee)
+            """
 
         inlineImpls["slotToAcc"] = """
             ireg.pointee = sp.pointee[immediate.operand].storage
@@ -301,6 +322,11 @@ enum VMGen {
             """
             inlineImpls[op.inAccInstruction.name] = """
             if let trap = memoryLoadInAcc(md: md.pointee, ms: ms.pointee, ireg: &ireg.pointee, loadOperand: immediate, loadAs: \(op.loadAs).self, castToValue: { \(op.castToValue) }) { %TRAP% }
+            """
+            // Issue 031: the loaded value goes to its frame slot *and* stays in
+            // the accumulator for the instruction that pops it next.
+            inlineImpls[op.toAccAndSlotInstruction.name] = """
+            if let trap = memoryLoadToAccAndSlot(sp: sp.pointee, md: md.pointee, ms: ms.pointee, ireg: &ireg.pointee, loadOperand: immediate, loadAs: \(op.loadAs).self, castToValue: { \(op.castToValue) }) { %TRAP% }
             """
         }
         for op in memoryStoreOps {

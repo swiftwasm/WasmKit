@@ -990,6 +990,102 @@
             predictNext_brIfCmpImm(operandPc: operandPc)
         }
 
+
+        // Issue 031: the accumulator-and-immediate fused branches. Their whole
+        // immediate is one code slot (constant + offset, no register), but the
+        // control flow is still "fall through or take the offset".
+        private mutating func predictNext_brIfAccCmpImm(operandPc: Pc) -> [Pc] {
+            var pc = operandPc
+            let op = Instruction.BrIfAccCmpImmOperand.load(from: &pc)
+            return [pc, pc.advanced(by: Int(op.offset))]
+        }
+        mutating func predictNext_brIfI32EqAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32NeAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32LtSAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32LtUAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32GtSAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32GtUAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32LeSAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32LeUAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32GeSAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32GeUAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64EqAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64NeAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64LtSAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64LtUAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64GtSAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64GtUAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64LeSAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64LeUAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64GeSAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64GeUAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI32AndAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfNotI32AndAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64AndAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfNotI64AndAccImm(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmpImm(operandPc: operandPc)
+        }
+
+        // Issue 031: the accumulator bit-test branches share `brIfAccCmp`'s immediate.
+        mutating func predictNext_brIfI32AndAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfNotI32AndAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfI64AndAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+        mutating func predictNext_brIfNotI64AndAcc(operandPc: Pc, sp: Sp) -> [Pc] {
+            predictNext_brIfAccCmp(operandPc: operandPc)
+        }
+
         mutating func predictNext_brTable(operandPc: Pc, sp: Sp) -> [Pc] {
             var pc = operandPc
             let op = Instruction.BrTableOperand.load(from: &pc)

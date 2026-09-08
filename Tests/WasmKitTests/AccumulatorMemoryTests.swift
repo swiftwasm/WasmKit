@@ -764,9 +764,12 @@ struct AccumulatorMemoryTests {
         }
     }
 
-    /// A bit test feeding a branch keeps its fused opcode even when its own left
-    /// operand came from a load: the fused branch removes the same round trip
-    /// *and* a dispatch, so it wins and the load goes back to writing its slot.
+    /// A bit test feeding a branch keeps its fused opcode when its own left
+    /// operand came from a load -- and, since issue 031 gave the family an
+    /// accumulator form, it now keeps the hand-off as well: the load produces
+    /// into `ireg`, the branch tests `ireg` against the mask slot, and the
+    /// loaded value never reaches a frame slot at all. Before `brIfNotI32AndAcc`
+    /// existed the fused branch won and the load went back to writing its slot.
     @Test
     func aFusedBitTestBranchWinsOverTheAccumulator() throws {
         let wat = """
@@ -780,8 +783,11 @@ struct AccumulatorMemoryTests {
             )
             """
         let text = try Self.dump(wat)
-        #expect(text.contains("br_if.not.i32.and reg:"), "the bit-test branch was lost\n\(text)")
-        #expect(!text.contains("i32.and acc,"), "the accumulator won over the fused branch\n\(text)")
+        #expect(text.contains("br_if.not.i32.and acc,"), "the bit-test branch was lost\n\(text)")
+        #expect(text.contains("acc = i32.load "), "the load did not produce into `ireg`\n\(text)")
+        #expect(
+            !text.contains("= i32.and acc,"),
+            "an unfused accumulator `and` survived instead of the fused branch\n\(text)")
         try Self.withInstances(wat) { instance in
             let f = try #require(instance.exports[function: "f"])
             #expect(try f([.i32(0), .i32(1)])[0].i32 == 1)
