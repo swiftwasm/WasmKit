@@ -126,6 +126,21 @@ enum VMGen {
                         sp.pointee[\(op.type): immediate.result] = intermediate.\(camelCase(pascalCase: op.op2))(sp.pointee[\(op.type): immediate.z])
                 """
         }
+        for op in intBinBinOps {
+            // The intermediate is bound to a `let`, so LLVM keeps it in a
+            // register and emits the two ALU operations back to back. Both
+            // halves call the same `RawUnsignedInteger` helpers the unfused
+            // instructions do, so wrapping and shift-amount masking are
+            // identical by construction.
+            let second =
+                op.reversed
+                ? "sp.pointee[\(op.type): immediate.z].\(camelCase(pascalCase: op.op2))(intermediate)"
+                : "intermediate.\(camelCase(pascalCase: op.op2))(sp.pointee[\(op.type): immediate.z])"
+            inlineImpls[op.instruction.name] = """
+                let intermediate = sp.pointee[\(op.type): immediate.x].\(camelCase(pascalCase: op.op1))(sp.pointee[\(op.type): immediate.y])
+                        sp.pointee[\(op.type): immediate.result] = \(second)
+                """
+        }
         for op in intUnaryInsts + floatUnaryOps {
             inlineImpls[op.instruction.name] = """
             sp.pointee[\(op.resultType): immediate.result] = \(op.mayThrow ? "try " : "")sp.pointee[\(op.inputType): immediate.input].\(camelCase(pascalCase: op.op))

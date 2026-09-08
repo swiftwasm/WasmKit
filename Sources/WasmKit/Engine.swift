@@ -152,6 +152,20 @@ public struct EngineConfiguration: Sendable {
     /// unchecked constant-offset accesses in JIT code.
     internal var memoryOffsetGuardSize: Int = 64 * 1024
 
+    /// Overrides whether the translator folds an adjacent pair of integer
+    /// operations into a two-operation superinstruction. `nil` (the default)
+    /// leaves the decision to the threading model.
+    ///
+    /// The integer superinstructions are emitted under direct threading only:
+    /// under token threading the extra arms of `doExecute`'s one big `switch`
+    /// cost more dispatch than the fold saves (see
+    /// `InstructionTranslator.foldsBinaryPairs(of:)`). The disassembler can only
+    /// decode a *token*-threaded instruction sequence, though, so
+    /// `wasmkit-cli explore` and the translator tests set this to `true` in
+    /// order to see the code the default engine actually runs.
+    @_spi(OnlyForCLI)
+    public var foldsIntegerOperationPairs: Bool? = nil
+
     /// Initializes a new instance of `EngineConfiguration`.
     ///
     /// - Parameter threadingModel: The threading model to use for the virtual

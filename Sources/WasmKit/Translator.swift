@@ -813,58 +813,107 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
-    /// A float binary operation that has two-operation superinstruction forms
-    /// (`f64MulAdd` and friends).
-    fileprivate enum FloatBinOp {
+    /// A binary operation that participates in the two-operation
+    /// superinstructions (`f64MulAdd`, `i32ShlAdd` and friends).
+    ///
+    /// Floats only ever use `add`/`sub`/`mul`; the remaining cases are the
+    /// integer operations. `div`/`rem` are absent on purpose -- they can trap.
+    fileprivate enum BinBinOp {
         case add, sub, mul
+        case and, or, xor, shl, shrS, shrU, rotl, rotr
 
         /// Whether `a op b` and `b op a` are the same operation.
         ///
         /// Used when the intermediate is the *right* operand of the consumer:
-        /// the superinstruction always computes `(x op1 y) op2 z`, so a
-        /// `z op2 (x op1 y)` can only be expressed by swapping, which is valid
-        /// exactly when `op2` commutes. IEEE-754 addition and multiplication
-        /// commute (including for signed zeroes and infinities; a NaN result is
-        /// nondeterministic in Wasm, so the payload is free either way).
-        /// Subtraction does not, so `z - (x op1 y)` is left unfused.
-        var isCommutative: Bool { self != .sub }
-    }
-
-    /// The superinstruction computing `result = (x op1 y) op2 z` for `type`.
-    fileprivate static func floatBinBinInstruction(
-        _ type: ValueType, _ op1: FloatBinOp, _ op2: FloatBinOp
-    ) -> (Instruction.FloatBinBinOperand) -> Instruction {
-        switch (type, op1, op2) {
-        case (.f32, .add, .add): return Instruction.f32AddAdd
-        case (.f32, .add, .sub): return Instruction.f32AddSub
-        case (.f32, .add, .mul): return Instruction.f32AddMul
-        case (.f32, .sub, .add): return Instruction.f32SubAdd
-        case (.f32, .sub, .sub): return Instruction.f32SubSub
-        case (.f32, .sub, .mul): return Instruction.f32SubMul
-        case (.f32, .mul, .add): return Instruction.f32MulAdd
-        case (.f32, .mul, .sub): return Instruction.f32MulSub
-        case (.f32, .mul, .mul): return Instruction.f32MulMul
-        case (.f64, .add, .add): return Instruction.f64AddAdd
-        case (.f64, .add, .sub): return Instruction.f64AddSub
-        case (.f64, .add, .mul): return Instruction.f64AddMul
-        case (.f64, .sub, .add): return Instruction.f64SubAdd
-        case (.f64, .sub, .sub): return Instruction.f64SubSub
-        case (.f64, .sub, .mul): return Instruction.f64SubMul
-        case (.f64, .mul, .add): return Instruction.f64MulAdd
-        case (.f64, .mul, .sub): return Instruction.f64MulSub
-        case (.f64, .mul, .mul): return Instruction.f64MulMul
-        default:
-            preconditionFailure("Internal consistency error: no float superinstruction for \(type) \(op1)/\(op2)")
+        /// the superinstruction normally computes `(x op1 y) op2 z`, so a
+        /// `z op2 (x op1 y)` can be expressed by swapping exactly when `op2`
+        /// commutes. IEEE-754 addition and multiplication commute (including
+        /// for signed zeroes and infinities; a NaN result is nondeterministic
+        /// in Wasm, so the payload is free either way), and so do the integer
+        /// `add`/`mul`/`and`/`or`/`xor`, which are exact. The rest -- `sub` and
+        /// every shift and rotate, whose right operand is an *amount* -- need a
+        /// reversed opcode, which only ``binBinInstruction(_:_:_:reversed:)``
+        /// has for the shapes frequent enough to pay for one.
+        var isCommutative: Bool {
+            switch self {
+            case .add, .mul, .and, .or, .xor: return true
+            case .sub, .shl, .shrS, .shrU, .rotl, .rotr: return false
+            }
         }
     }
 
-    /// A just-emitted float binary operation whose result can be kept in a
-    /// register by folding it into the float operation that consumes it.
-    fileprivate struct FloatBinaryEmission {
+    /// The superinstruction computing `result = (x op1 y) op2 z` for `type`,
+    /// or `result = z op2 (x op1 y)` when `reversed` is set.
+    ///
+    /// `nil` when the ISA has no opcode for this shape, which is the common
+    /// case for integers: only the head of the measured pair distribution gets
+    /// an opcode (see `Instruction.intBinBinOps` in the VM spec).
+    fileprivate static func binBinInstruction(
+        _ type: ValueType, _ op1: BinBinOp, _ op2: BinBinOp, reversed: Bool
+    ) -> ((Instruction.BinBinOperand) -> Instruction)? {
+        switch (type, op1, op2, reversed) {
+        case (.f32, .add, .add, false): return Instruction.f32AddAdd
+        case (.f32, .add, .sub, false): return Instruction.f32AddSub
+        case (.f32, .add, .mul, false): return Instruction.f32AddMul
+        case (.f32, .sub, .add, false): return Instruction.f32SubAdd
+        case (.f32, .sub, .sub, false): return Instruction.f32SubSub
+        case (.f32, .sub, .mul, false): return Instruction.f32SubMul
+        case (.f32, .mul, .add, false): return Instruction.f32MulAdd
+        case (.f32, .mul, .sub, false): return Instruction.f32MulSub
+        case (.f32, .mul, .mul, false): return Instruction.f32MulMul
+        case (.f64, .add, .add, false): return Instruction.f64AddAdd
+        case (.f64, .add, .sub, false): return Instruction.f64AddSub
+        case (.f64, .add, .mul, false): return Instruction.f64AddMul
+        case (.f64, .sub, .add, false): return Instruction.f64SubAdd
+        case (.f64, .sub, .sub, false): return Instruction.f64SubSub
+        case (.f64, .sub, .mul, false): return Instruction.f64SubMul
+        case (.f64, .mul, .add, false): return Instruction.f64MulAdd
+        case (.f64, .mul, .sub, false): return Instruction.f64MulSub
+        case (.f64, .mul, .mul, false): return Instruction.f64MulMul
+        case (.i32, .shl, .add, false): return Instruction.i32ShlAdd
+        case (.i32, .mul, .add, false): return Instruction.i32MulAdd
+        case (.i32, .add, .add, false): return Instruction.i32AddAdd
+        case (.i32, .and, .add, false): return Instruction.i32AndAdd
+        case (.i32, .shrU, .and, false): return Instruction.i32ShrUAnd
+        case (.i32, .or, .and, false): return Instruction.i32OrAnd
+        case (.i32, .shrU, .add, false): return Instruction.i32ShrUAdd
+        case (.i32, .sub, .and, false): return Instruction.i32SubAnd
+        case (.i32, .shl, .or, false): return Instruction.i32ShlOr
+        case (.i32, .add, .and, false): return Instruction.i32AddAnd
+        case (.i32, .shrU, .or, false): return Instruction.i32ShrUOr
+        case (.i32, .xor, .shrU, false): return Instruction.i32XorShrU
+        case (.i32, .add, .sub, false): return Instruction.i32AddSub
+        case (.i32, .xor, .shl, false): return Instruction.i32XorShl
+        case (.i32, .sub, .add, false): return Instruction.i32SubAdd
+        case (.i32, .and, .shl, false): return Instruction.i32AndShl
+        case (.i64, .xor, .rotl, false): return Instruction.i64XorRotl
+        case (.i64, .mul, .add, false): return Instruction.i64MulAdd
+        case (.i64, .shl, .and, false): return Instruction.i64ShlAnd
+        case (.i64, .and, .mul, false): return Instruction.i64AndMul
+        case (.i64, .shl, .or, false): return Instruction.i64ShlOr
+        case (.i64, .xor, .and, false): return Instruction.i64XorAnd
+        case (.i64, .mul, .xor, false): return Instruction.i64MulXor
+        case (.i64, .and, .xor, false): return Instruction.i64AndXor
+        case (.i64, .rotl, .xor, false): return Instruction.i64RotlXor
+        case (.i64, .sub, .and, false): return Instruction.i64SubAnd
+        case (.i64, .xor, .xor, false): return Instruction.i64XorXor
+        case (.i64, .or, .or, false): return Instruction.i64OrOr
+        case (.i64, .shrU, .and, false): return Instruction.i64ShrUAnd
+        case (.i64, .and, .and, false): return Instruction.i64AndAnd
+        case (.i64, .xor, .mul, false): return Instruction.i64XorMul
+        case (.i64, .xor, .shrU, false): return Instruction.i64XorShrU
+        case (.i32, .mul, .sub, true): return Instruction.i32MulSubRev
+        default: return nil
+        }
+    }
+
+    /// A just-emitted binary operation whose result can be kept in a register
+    /// by folding it into the operation that consumes it.
+    fileprivate struct BinaryEmission {
         let position: MetaProgramCounter
         let end: MetaProgramCounter
         let type: ValueType
-        let op: FloatBinOp
+        let op: BinBinOp
         let lhs: VReg
         let rhs: VReg
         let result: VReg
@@ -990,10 +1039,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// exactly there, which is what makes the re-push land on the very
             /// slot the operand occupied.
             let globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)?
-            /// Set when the emission is a float `add`/`sub`/`mul` whose result
-            /// can be folded into a following float operation. See
-            /// ``FloatBinaryEmission``.
-            let floatBinary: (type: ValueType, op: FloatBinOp, lhs: VReg, rhs: VReg)?
+            /// Set when the emission is a binary arithmetic operation whose
+            /// result can be folded into the operation that consumes it. See
+            /// ``BinaryEmission``.
+            let binary: (type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg)?
         }
 
         private var labels: [LabelEntry] = []
@@ -1093,23 +1142,23 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             )
         }
 
-        /// The last emitted instruction when it is a float binary operation
-        /// whose result a following float operation can consume from a
+        /// The last emitted instruction when it is a binary arithmetic
+        /// operation whose result a following operation can consume from a
         /// register. `nil` when the emission produced no relinkable result.
-        fileprivate var floatBinaryEmission: FloatBinaryEmission? {
-            guard let lastEmission, let float = lastEmission.floatBinary,
+        fileprivate var binaryEmission: BinaryEmission? {
+            guard let lastEmission, let binary = lastEmission.binary,
                 let result = lastEmission.result
             else { return nil }
-            return FloatBinaryEmission(
+            return BinaryEmission(
                 position: lastEmission.position, end: lastEmission.end,
-                type: float.type, op: float.op, lhs: float.lhs, rhs: float.rhs,
+                type: binary.type, op: binary.op, lhs: binary.lhs, rhs: binary.rhs,
                 result: result
             )
         }
 
         /// Whether `emission` is still the last thing in the buffer and can be
         /// replaced by a two-operation superinstruction.
-        fileprivate func canRewind(to emission: FloatBinaryEmission) -> Bool {
+        fileprivate func canRewind(to emission: BinaryEmission) -> Bool {
             guard emission.end.offsetFromHead == insertingPC.offsetFromHead else { return false }
             return canRewind(to: emission.position)
         }
@@ -1289,7 +1338,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             result: VReg? = nil,
             fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
             copy: (source: VReg, dest: VReg)? = nil,
-            floatBinary: (type: ValueType, op: FloatBinOp, lhs: VReg, rhs: VReg)? = nil,
+            binary: (type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg)? = nil,
             globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil
         ) {
             let position = insertingPC
@@ -1302,7 +1351,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 position: position, end: insertingPC,
                 resultRelink: resultRelink, result: result,
                 fusable: fusable.map { ($0.condition, $0.result, $0.start ?? position) },
-                copy: copy, globalSet: globalSet, floatBinary: floatBinary
+                copy: copy, globalSet: globalSet, binary: binary
             )
         }
 
@@ -1649,13 +1698,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         resultRelink: ISeqBuilder.ResultRelink? = nil,
         result: VReg? = nil,
         fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
-        floatBinary: (type: ValueType, op: FloatBinOp, lhs: VReg, rhs: VReg)? = nil,
+        binary: (type: ValueType, op: BinBinOp, lhs: VReg, rhs: VReg)? = nil,
         globalSet: (globalIndex: UInt32, source: ValueSource, valueHeight: Int, slotHeight: Int)? = nil
     ) {
         let oldPC = iseqBuilder.insertingPC
         iseqBuilder.emit(
             instruction, resultRelink: resultRelink, result: result, fusable: fusable,
-            floatBinary: floatBinary, globalSet: globalSet)
+            binary: binary, globalSet: globalSet)
         self.updateInstructionMapping(from: oldPC)
     }
 
@@ -3914,14 +3963,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return instruction(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value)))
         }
     }
-    /// `makeCondition`, when given, records the operation as a candidate for
-    /// fusion into the conditional branch that pops its result (`and` is the
-    /// only such binary operation today; see ``FusableCondition/and``).
+    /// The plain, unfused form. Only the operations that cannot take part in a
+    /// superinstruction come here: `div`/`rem`, which trap, and the float
+    /// `div`/`min`/`max`/`copysign`, which have no fused opcode. Everything
+    /// else goes through ``visitFusableBinary(_:_:_:fusableCondition:)``.
     private mutating func visitBinary(
         _ operand: ValueType,
         _ result: ValueType,
-        _ instruction: @escaping (Instruction.BinaryOperand) -> Instruction,
-        fusableCondition makeCondition: ((_ lhs: VReg, _ rhs: VReg) -> FusableCondition)? = nil
+        _ instruction: @escaping (Instruction.BinaryOperand) -> Instruction
     ) throws(WasmKitError) {
         let rhs = try popVRegOperand(operand)
         let lhs = try popVRegOperand(operand)
@@ -3932,61 +3981,104 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             resultRelink: { newResult in
                 return instruction(Instruction.BinaryOperand(result: LVReg(newResult), lhs: lhs, rhs: rhs))
             },
-            result: result,
-            fusable: makeCondition.map { (($0(lhs, rhs)), result, nil) }
+            result: result
         )
     }
-    /// Emits a float `add`/`sub`/`mul`, folding it with the float operation
-    /// that produced one of its operands whenever that is possible.
+    /// Whether an adjacent pair of `type` operations may be folded into a
+    /// two-operation superinstruction.
     ///
-    /// The fold applies when the previous instruction is a float `add`/`sub`/
-    /// `mul` of the same type, is still the last thing in the instruction
+    /// The integer family is direct-threading only. Under token threading every
+    /// opcode is an arm of one large `switch` in `doExecute`, which the compiler
+    /// lowers to a tree of range checks over jump tables; the 33 integer
+    /// superinstructions grow that tree enough to cost more in dispatch than the
+    /// fold saves. Measured on the wasmi-benchmarks suite: emitting them under
+    /// token threading is a 6.5% `execute/*` geomean regression, including on
+    /// cases with no foldable pair at all, while under direct threading (which
+    /// has no such switch) they gain 5.6%. Same trade-off, same resolution as
+    /// ``emitsNarrowMemoryAccess``.
+    ///
+    /// The 18 float superinstructions predate this and are *not* gated: they
+    /// measured as an improvement under both models (issue 019 Part B).
+    private func foldsBinaryPairs(of type: ValueType) -> Bool {
+        switch type {
+        case .f32, .f64: return true
+        default:
+            return engineConfiguration.foldsIntegerOperationPairs
+                ?? (engineConfiguration.threadingModel == .direct)
+        }
+    }
+
+    /// Emits a binary arithmetic operation, folding it with the operation that
+    /// produced one of its operands whenever the ISA has a superinstruction for
+    /// the pair.
+    ///
+    /// The fold applies when the previous instruction is a foldable binary
+    /// operation of the same type, is still the last thing in the instruction
     /// buffer, and its result is exactly one of this operation's two operands.
     /// That result is a value-stack temporary this operation pops, so nothing
     /// else can read it and the write to its slot can simply disappear -- the
     /// same argument (and the same ``ISeqBuilder/canRewind(to:)`` guards) as
     /// the compare+branch fusion.
     ///
-    /// Both operand positions are covered:
-    /// - intermediate as the **left** operand, for all nine `(op1, op2)` pairs;
-    /// - intermediate as the **right** operand, only when `op2` commutes
-    ///   (`add`, `mul`), because the superinstruction always evaluates
-    ///   `(x op1 y) op2 z`. `z - (x op1 y)` has no encoding and stays unfused.
-    private mutating func visitFloatBinary(
+    /// All three operand positions the ISA covers are tried, in this order:
+    /// - the intermediate as the **left** operand of the consumer, the plain
+    ///   `(x op1 y) op2 z` encoding;
+    /// - the intermediate as the **right** operand of a *commutative* consumer,
+    ///   which is the same encoding with the two operands swapped;
+    /// - the intermediate as the right operand of a non-commutative consumer,
+    ///   which needs a dedicated reversed opcode (`z op2 (x op1 y)`); only
+    ///   `i32.mul -> i32.sub` has one.
+    ///
+    /// `makeCondition`, when given, records the operation as a candidate for
+    /// fusion into a following conditional branch (``FusableCondition/and`` is
+    /// the only one today; see issue 023). A *fused* emission
+    /// records none: the branch fusion would have to re-materialize the
+    /// producer this instruction just absorbed. Both foldings save the same
+    /// dispatch, so the 2% of `i32.and`s where the two compete (33 of 1559
+    /// `brIfAnd` sites in the benchmark corpus) come out even either way.
+    private mutating func visitFusableBinary(
         _ type: ValueType,
-        _ op: FloatBinOp,
-        _ instruction: @escaping (Instruction.BinaryOperand) -> Instruction
+        _ op: BinBinOp,
+        _ instruction: @escaping (Instruction.BinaryOperand) -> Instruction,
+        fusableCondition makeCondition: ((_ lhs: VReg, _ rhs: VReg) -> FusableCondition)? = nil
     ) throws(WasmKitError) {
         // Captured before `popVRegOperand`, which resets the last emission.
-        let candidate = iseqBuilder.floatBinaryEmission
+        let candidate = iseqBuilder.binaryEmission
         let rhs = try popVRegOperand(type)
         let lhs = try popVRegOperand(type)
         let result = valueStack.push(type)
         guard let lhs = lhs, let rhs = rhs else { return }
 
-        if let candidate, candidate.type == type, iseqBuilder.canRewind(to: candidate) {
+        if let candidate, candidate.type == type, foldsBinaryPairs(of: type),
+            iseqBuilder.canRewind(to: candidate)
+        {
             // `z` must not be the intermediate itself: its slot is no longer
             // written once the producer is rewound away. (`t op t` cannot arise
             // from a well-formed operand stack, but the check is cheap and
             // keeps the argument local.)
-            let z: VReg?
-            if candidate.result == lhs, candidate.result != rhs {
-                z = rhs
-            } else if candidate.result == rhs, candidate.result != lhs, op.isCommutative {
-                z = lhs
-            } else {
-                z = nil
+            var fused: (make: (Instruction.BinBinOperand) -> Instruction, z: VReg)?
+            if candidate.result == lhs, candidate.result != rhs,
+                let make = Self.binBinInstruction(type, candidate.op, op, reversed: false)
+            {
+                fused = (make, rhs)
+            } else if candidate.result == rhs, candidate.result != lhs {
+                if op.isCommutative,
+                    let make = Self.binBinInstruction(type, candidate.op, op, reversed: false)
+                {
+                    fused = (make, lhs)
+                } else if let make = Self.binBinInstruction(type, candidate.op, op, reversed: true) {
+                    fused = (make, lhs)
+                }
             }
-            if let z {
-                let make = Self.floatBinBinInstruction(type, candidate.op, op)
+            if let (make, z) = fused {
                 let x = candidate.lhs
                 let y = candidate.rhs
                 iseqBuilder.rewind(to: candidate.position)
                 self.rewindInstructionMapping(to: candidate.position)
                 emit(
-                    make(Instruction.FloatBinBinOperand(result: result, x: x, y: y, z: z)),
+                    make(Instruction.BinBinOperand(result: result, x: x, y: y, z: z)),
                     resultRelink: { newResult in
-                        make(Instruction.FloatBinBinOperand(result: newResult, x: x, y: y, z: z))
+                        make(Instruction.BinBinOperand(result: newResult, x: x, y: y, z: z))
                     },
                     result: result
                 )
@@ -4000,7 +4092,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 instruction(Instruction.BinaryOperand(result: LVReg(newResult), lhs: lhs, rhs: rhs))
             },
             result: result,
-            floatBinary: (type: type, op: op, lhs: lhs, rhs: rhs)
+            fusable: makeCondition.map { (($0(lhs, rhs)), result, nil) },
+            binary: (type: type, op: op, lhs: lhs, rhs: rhs)
         )
     }
 
@@ -4116,21 +4209,46 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         try visitCmp(operand, makeCondition, instruction)
     }
     public mutating func visitBinary(_ binary: WasmParser.Instruction.Binary) throws(WasmKitError) {
-        // The float `add`/`sub`/`mul` forms go through `visitFloatBinary`,
-        // which folds adjacent pairs into a two-operation superinstruction.
+        // Every non-trapping arithmetic form goes through `visitFusableBinary`,
+        // which folds an adjacent producer/consumer pair into a two-operation
+        // superinstruction whenever the ISA has one for that pair. `div`/`rem`
+        // and the float `div`/`min`/`max`/`copysign` are deliberately left on
+        // the plain path: they either trap or have no superinstruction.
+        //
+        // `and` additionally records a fusable condition: a bit test whose
+        // result is popped by a conditional branch becomes one
+        // `brIf{Not}{I32,I64}And`.
         switch binary {
-        case .f32Add: return try visitFloatBinary(.f32, .add, Instruction.f32Add)
-        case .f32Sub: return try visitFloatBinary(.f32, .sub, Instruction.f32Sub)
-        case .f32Mul: return try visitFloatBinary(.f32, .mul, Instruction.f32Mul)
-        case .f64Add: return try visitFloatBinary(.f64, .add, Instruction.f64Add)
-        case .f64Sub: return try visitFloatBinary(.f64, .sub, Instruction.f64Sub)
-        case .f64Mul: return try visitFloatBinary(.f64, .mul, Instruction.f64Mul)
-        // `and` is recorded as a fusable condition: a bit test whose result is
-        // popped by a conditional branch becomes one `brIf{Not}{I32,I64}And`.
+        case .f32Add: return try visitFusableBinary(.f32, .add, Instruction.f32Add)
+        case .f32Sub: return try visitFusableBinary(.f32, .sub, Instruction.f32Sub)
+        case .f32Mul: return try visitFusableBinary(.f32, .mul, Instruction.f32Mul)
+        case .f64Add: return try visitFusableBinary(.f64, .add, Instruction.f64Add)
+        case .f64Sub: return try visitFusableBinary(.f64, .sub, Instruction.f64Sub)
+        case .f64Mul: return try visitFusableBinary(.f64, .mul, Instruction.f64Mul)
+        case .i32Add: return try visitFusableBinary(.i32, .add, Instruction.i32Add)
+        case .i32Sub: return try visitFusableBinary(.i32, .sub, Instruction.i32Sub)
+        case .i32Mul: return try visitFusableBinary(.i32, .mul, Instruction.i32Mul)
+        case .i32Or: return try visitFusableBinary(.i32, .or, Instruction.i32Or)
+        case .i32Xor: return try visitFusableBinary(.i32, .xor, Instruction.i32Xor)
+        case .i32Shl: return try visitFusableBinary(.i32, .shl, Instruction.i32Shl)
+        case .i32ShrS: return try visitFusableBinary(.i32, .shrS, Instruction.i32ShrS)
+        case .i32ShrU: return try visitFusableBinary(.i32, .shrU, Instruction.i32ShrU)
+        case .i32Rotl: return try visitFusableBinary(.i32, .rotl, Instruction.i32Rotl)
+        case .i32Rotr: return try visitFusableBinary(.i32, .rotr, Instruction.i32Rotr)
+        case .i64Add: return try visitFusableBinary(.i64, .add, Instruction.i64Add)
+        case .i64Sub: return try visitFusableBinary(.i64, .sub, Instruction.i64Sub)
+        case .i64Mul: return try visitFusableBinary(.i64, .mul, Instruction.i64Mul)
+        case .i64Or: return try visitFusableBinary(.i64, .or, Instruction.i64Or)
+        case .i64Xor: return try visitFusableBinary(.i64, .xor, Instruction.i64Xor)
+        case .i64Shl: return try visitFusableBinary(.i64, .shl, Instruction.i64Shl)
+        case .i64ShrS: return try visitFusableBinary(.i64, .shrS, Instruction.i64ShrS)
+        case .i64ShrU: return try visitFusableBinary(.i64, .shrU, Instruction.i64ShrU)
+        case .i64Rotl: return try visitFusableBinary(.i64, .rotl, Instruction.i64Rotl)
+        case .i64Rotr: return try visitFusableBinary(.i64, .rotr, Instruction.i64Rotr)
         case .i32And:
-            return try visitBinary(.i32, .i32, Instruction.i32And) { .and(width: .i32, lhs: $0, rhs: $1) }
+            return try visitFusableBinary(.i32, .and, Instruction.i32And) { .and(width: .i32, lhs: $0, rhs: $1) }
         case .i64And:
-            return try visitBinary(.i64, .i64, Instruction.i64And) { .and(width: .i64, lhs: $0, rhs: $1) }
+            return try visitFusableBinary(.i64, .and, Instruction.i64And) { .and(width: .i64, lhs: $0, rhs: $1) }
         default: break
         }
         let operand: ValueType

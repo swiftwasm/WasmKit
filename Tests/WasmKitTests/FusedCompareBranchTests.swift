@@ -89,8 +89,12 @@ struct FusedCompareBranchTests {
     /// fusion actually happened rather than merely producing the right answer.
     static func dump(_ wat: String) throws -> String {
         let module = try parseWasm(bytes: wat2wasm(wat))
-        // `dumpFunctions` requires the token threading model.
-        let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .token)))
+        // `dumpFunctions` requires the token threading model; the integer
+        // superinstructions are otherwise emitted only under direct threading,
+        // so ask for them explicitly to see what the default engine compiles.
+        var configuration = EngineConfiguration(threadingModel: .token)
+        configuration.foldsIntegerOperationPairs = true
+        let store = Store(engine: Engine(configuration: configuration))
         let instance = try module.instantiate(store: store)
         var out = ""
         try instance.dumpFunctions(to: &out, module: module)

@@ -1042,7 +1042,7 @@ extension VMGen {
                     operation rounds separately -- this is **not** a fused
                     multiply-add.
                     """,
-                immediateLayout: .floatBinBin
+                immediateLayout: .binBin
             )
         }
     }
@@ -1062,6 +1062,97 @@ extension VMGen {
                 }
             }
         }
+        return results
+    }()
+
+    // MARK: - Two-operation integer superinstructions
+
+    /// One of the two-operation integer superinstructions:
+    /// `result = (x op1 y) op2 z`, or `result = z op2 (x op1 y)` when
+    /// ``reversed`` is set.
+    ///
+    /// Integer workloads have the same shape the float superinstructions
+    /// exploit -- a chain of two-operand ops each writing a value-stack
+    /// temporary the very next instruction pops -- and pay the same price for
+    /// it: a store, a dependent reload and a dispatch per link. These opcodes
+    /// keep the intermediate in a general-purpose register.
+    ///
+    /// Unlike the float forms there is no rounding subtlety. Every operation
+    /// here is exactly wrapping (`&+`, `&-`, `&*`) or a bit operation, and the
+    /// shifts and rotates mask their amount modulo the width exactly as the
+    /// unfused instruction does, because the generated body calls the very same
+    /// `add`/`shl`/`rotl` helpers on `RawUnsignedInteger`. `div`/`rem` are
+    /// excluded: they can trap, which would make the fused handler a throwing
+    /// one and put its operand loads on a trapping path.
+    struct IntBinBinOpInfo {
+        /// `i32` or `i64`.
+        let type: String
+        /// The first (producing) operation, in `Add`/`ShrU`/... spelling.
+        let op1: String
+        /// The second (consuming) operation.
+        let op2: String
+        /// When set, the intermediate is the **right** operand of `op2`:
+        /// `result = z op2 (x op1 y)`. Only worth an opcode for a
+        /// non-commutative `op2` whose reversed shape is frequent; a
+        /// commutative `op2` reaches the same code by swapping its operands.
+        var reversed: Bool = false
+
+        var name: String { "\(type)\(op1)\(op2)\(reversed ? "Rev" : "")" }
+
+        var instruction: Instruction {
+            let op1Name = VMGen.snakeCase(pascalCase: op1)
+            let op2Name = VMGen.snakeCase(pascalCase: op2)
+            let expression =
+                reversed
+                ? "`result = z \(op2Name) (x \(op1Name) y)`"
+                : "`result = (x \(op1Name) y) \(op2Name) z`"
+            return Instruction(
+                name: name,
+                documentation: """
+                    \(expression), on `\(type)` operands
+
+                    Superinstruction fusing `\(type).\(op1Name)` with the
+                    `\(type).\(op2Name)` that immediately consumes its result, keeping
+                    the intermediate in a register instead of a frame slot.
+                    Wrapping and shift-amount masking are exactly those of the
+                    two instructions it replaces.
+                    """,
+                immediateLayout: .binBin
+            )
+        }
+    }
+
+    /// The integer `(op1, op2)` pairs that get a superinstruction.
+    ///
+    /// Chosen from a static census of adjacent producer -> consumer pairs (the
+    /// producer's result a value-stack temporary the next instruction pops)
+    /// over the `wasmi-benchmarks` corpus -- the 15 `res/rust/cases/*/out.wasm`
+    /// plus `res/wasm/coremark.wasm` -- counting only instructions inside a
+    /// loop body. See the coverage table in `.track/issues/022`. 16 pairs per
+    /// width cover 85% (`i32`) and 87% (`i64`) of all fusable pairs; the tail
+    /// is a long list of pairs appearing once or twice each.
+    static let intBinBinOps: [IntBinBinOpInfo] = {
+        // (op1, op2), in descending order of static frequency.
+        let i32Pairs = [
+            ("Shl", "Add"), ("Mul", "Add"), ("Add", "Add"), ("And", "Add"),
+            ("ShrU", "And"), ("Or", "And"), ("ShrU", "Add"), ("Sub", "And"),
+            ("Shl", "Or"), ("Add", "And"), ("ShrU", "Or"), ("Xor", "ShrU"),
+            ("Add", "Sub"), ("Xor", "Shl"), ("Sub", "Add"), ("And", "Shl"),
+        ]
+        let i64Pairs = [
+            ("Xor", "Rotl"), ("Mul", "Add"), ("Shl", "And"), ("And", "Mul"),
+            ("Shl", "Or"), ("Xor", "And"), ("Mul", "Xor"), ("And", "Xor"),
+            ("Rotl", "Xor"), ("Sub", "And"), ("Xor", "Xor"), ("Or", "Or"),
+            ("ShrU", "And"), ("And", "And"), ("Xor", "Mul"), ("Xor", "ShrU"),
+        ]
+        var results: [IntBinBinOpInfo] = []
+        results += i32Pairs.map { IntBinBinOpInfo(type: "i32", op1: $0.0, op2: $0.1) }
+        results += i64Pairs.map { IntBinBinOpInfo(type: "i64", op1: $0.0, op2: $0.1) }
+        // `z - (x * y)` is the one reversed shape frequent enough to pay for an
+        // opcode, and it is the *only* form `i32.mul -> i32.sub` occurs in in
+        // the corpus (39 sites, every case): a `sub` whose subtrahend is the
+        // product cannot be reached by swapping.
+        results.append(IntBinBinOpInfo(type: "i32", op1: "Mul", op2: "Sub", reversed: true))
         return results
     }()
 
@@ -1303,6 +1394,13 @@ extension VMGen {
                 isControl: true, mayUpdateFrame: false, immediateLayout: .brCopyOperand
             ),
         ]
+        // The two-operation integer superinstructions.
+        //
+        // NOTE: Appended last, for the same reason `brIfCmpInsts` is: every
+        // pre-existing opcode ID keeps its value, so the existing
+        // direct-threaded handlers do not move in the linked binary and
+        // before/after handler-assembly diffs stay meaningful.
+        instructions += intBinBinOps.map(\.instruction)
         return instructions
     }
 

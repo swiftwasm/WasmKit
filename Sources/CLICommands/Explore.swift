@@ -26,7 +26,11 @@ package struct Explore: ParsableCommand {
     package func run() throws {
         let module = try parseWasm(filePath: path)
         // Instruction dumping requires token threading model for now
-        let configuration = EngineConfiguration(threadingModel: .token)
+        var configuration = EngineConfiguration(threadingModel: .token)
+        // ... but the translator's integer superinstructions are otherwise
+        // emitted only under direct threading, and this command exists to show
+        // what the default engine compiles a module to, so ask for them anyway.
+        configuration.foldsIntegerOperationPairs = true
         let engine = Engine(configuration: configuration)
         let store = Store(engine: engine)
 
