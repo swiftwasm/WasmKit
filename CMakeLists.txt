@@ -14,6 +14,34 @@ else()
   add_compile_options($<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release,RelWithDebInfo>>:-wmo>)
 endif()
 
+# NOTE: On Linux x86_64, `swift build -c release` via SwiftPM appends
+# `-fno-omit-frame-pointer` to both the swift-frontend and clang invocations,
+# which adds a push/mov/pop frame-pointer prologue/epilogue to every
+# interpreter dispatch handler and costs ~9% on the wasmi-suite geomean
+# (see .track/issues/047-x86_64-handler-frame-pointers.md). SwiftPM exposes
+# `swift build --omit-frame-pointers` to remove it, which observationally
+# maps to passing `-Xcc -fomit-frame-pointer` to the Swift driver/frontend --
+# but the same issue found that passing `-Xcc -fomit-frame-pointer` by hand
+# (without the SwiftPM-level flag) had NO effect on Linux, so the fix isn't
+# simply "add this Clang flag"; it likely depends on SwiftPM's own default
+# flag ordering, which this CMake build does not necessarily replicate in
+# the first place (CMake's Swift language support does not add
+# `-fno-omit-frame-pointer` the way SwiftPM's Linux release build plan does,
+# so this CMake build may not even have the problem -- unconfirmed).
+# This could not be verified here (this checkout only has a macOS Swift
+# toolchain available), so no flag is added below. Before adding one, on a
+# Linux x86_64 box: build the WasmKit/CLI targets in Release with CMake,
+# disassemble a hot handler (e.g. `wasmkit_tc_i32Add` in
+# Sources/_CWasmKit/include/DirectThreadedCode.inc), and check whether
+# `push %rbp` / `pop %rbp` appear around the handler body. If they do, the
+# fix belongs here, scoped to
+# `$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release,RelWithDebInfo>>` and
+# `CMAKE_SYSTEM_NAME STREQUAL Linux` (or restricted further to
+# `CMAKE_SYSTEM_PROCESSOR STREQUAL x86_64`, since arm64 does not show this
+# prologue), applied to the WasmKit and CLI targets. Do not apply this on
+# macOS: the platform ABI always keeps the frame pointer there, and this
+# has not been observed to be a problem on macOS release builds.
+
 if(CMAKE_VERSION VERSION_LESS 3.21)
   get_property(parent_dir DIRECTORY PROPERTY PARENT_DIRECTORY)
   if(NOT parent_dir)

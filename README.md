@@ -19,6 +19,11 @@ $ swift run wasmkit-cli run ./Examples/wasm/hello.wasm
 Hello, World!
 ```
 
+For a release build of `wasmkit-cli` on Linux x86_64, pass `--omit-frame-pointers` to
+`swift build` (e.g. `swift build -c release --omit-frame-pointers`) to avoid the
+frame-pointer prologue/epilogue that SwiftPM otherwise adds to every interpreter
+dispatch handler.
+
 ### As a Library
 
 #### Swift Package Manager

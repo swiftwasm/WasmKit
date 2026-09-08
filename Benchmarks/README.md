@@ -95,6 +95,18 @@ $ ./.build/release/WasmiBenchmarks --startup          # startup/* instead of exe
 $ ./.build/release/WasmiBenchmarks --startup --iseq-size   # translated code size per module
 ```
 
+### Linux
+
+On Linux x86_64, build both the harness and `wasmkit-cli` with
+`swift build -c release --omit-frame-pointers ...`. SwiftPM appends
+`-fno-omit-frame-pointer` to Linux release builds, which puts a
+`push %rbp; mov %rsp,%rbp; ...; pop %rbp` prologue/epilogue in every
+`wasmkit_tc_*` interpreter handler; arm64 builds don't have this prologue.
+`--omit-frame-pointers` removes it and restores the arm64 handler shape.
+Measured effect on the `execute/*` geomean vs wasmi v2: 0.887 -> 0.804
+(-9.3%), worst case 1.326 -> 1.120, and CoreMark 2868 -> 3081 (+7%, 1.26x
+wasmi v2 instead of 1.17x). See `.track/issues/047-x86_64-handler-frame-pointers.md`.
+
 Pass `--root <path>` to point at a wasmi-benchmarks checkout other than
 `Vendor/wasmi-benchmarks`. The harness exits non-zero if any result assertion
 fails, and prints CSV on stdout:

@@ -47,8 +47,11 @@ jobs:
       - run: |
           VERSION=$(echo ${{ github.ref_name }} | sed 's/^v//')
           echo "WASMKIT_VERSION=${VERSION}" >> "$GITHUB_ENV"
-      - run: ./build-exec ./Utilities/build-release.py -o wasmkit-x86_64-swift-linux-musl.tar.gz  -s $WASMKIT_VERSION -- --swift-sdk x86_64-swift-linux-musl
-      - run: ./build-exec ./Utilities/build-release.py -o wasmkit-aarch64-swift-linux-musl.tar.gz -s $WASMKIT_VERSION -- --swift-sdk aarch64-swift-linux-musl
+      # --omit-frame-pointers avoids the frame-pointer prologue/epilogue that
+      # SwiftPM otherwise adds to every interpreter dispatch handler on Linux
+      # release builds (see .track/issues/047-x86_64-handler-frame-pointers.md).
+      - run: ./build-exec ./Utilities/build-release.py -o wasmkit-x86_64-swift-linux-musl.tar.gz  -s $WASMKIT_VERSION -- --swift-sdk x86_64-swift-linux-musl --omit-frame-pointers
+      - run: ./build-exec ./Utilities/build-release.py -o wasmkit-aarch64-swift-linux-musl.tar.gz -s $WASMKIT_VERSION -- --swift-sdk aarch64-swift-linux-musl --omit-frame-pointers
       - uses: actions/upload-artifact@v7
         with:
           name: release-wasmkit-x86_64-swift-linux-musl
