@@ -964,11 +964,20 @@ extension VMGen {
 
     static let miscInsts: [Instruction] = [
         // Parametric
+        // `onTrue` sits at byte offset 0 on purpose (issue 040). The handler
+        // picks a *register* with a `csel` and loads once; if both candidates
+        // were extracted with a shift, InstCombine's `foldSelectOpOp` would
+        // rewrite `select(c, w >> a, w >> b)` into `w >> select(c, a, b)` and
+        // codegen a two-`mov` variable shift. The field at offset 0 needs no
+        // shift at all, so the two select arms are not the same operation and
+        // the fold does not fire: the handler gets `lsr`+`csel`+`sxth` and a
+        // plain `[x0, xN]` load.
         Instruction(name: "select", documentation: "WebAssembly Core Instruction `select`") {
             $0.field(name: "result", type: .VReg)
             $0.field(name: "condition", type: .VReg)
             $0.field(name: "onTrue", type: .VReg)
             $0.field(name: "onFalse", type: .VReg)
+            $0.pack("onTrue", "condition", "result", "onFalse")
         },
         // Reference
         Instruction(name: "refNull", documentation: "WebAssembly Core Instruction `ref.null`") {

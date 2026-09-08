@@ -76,8 +76,14 @@ extension Execution {
         let oldSp = sp
         let rawReturnPC = oldSp.rawReturnPC
         guard _fastPath(rawReturnPC & Sp.returnPCNeedsMemoryRestore == 0) else {
-            // Re-dispatch with `sp`/`pc` untouched; `returnCrossInstance` pops.
-            return (pc, immediate.crossInstanceHandler)
+            // Re-dispatch with `sp` untouched; `returnCrossInstance` pops.
+            //
+            // The `Pc` handed back is dead: `returnCrossInstance` recomputes it
+            // from the frame header before it reads anything. Handing back the
+            // *head* slot rather than the slot after the immediate makes this
+            // arm's tail differ from the fast path's, so the two are not
+            // tail-merged -- see the note on the load below.
+            return (pc.advanced(by: -1), immediate.crossInstanceHandler)
         }
         sp = oldSp.previousSP.unsafelyUnwrapped
         // The flag bit is clear, so the slot is the return `Pc` as it stands.

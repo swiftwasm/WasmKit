@@ -5073,7 +5073,7 @@ extension Instruction {
         var onTrue: VReg
         var onFalse: VReg
         @inline(__always) static func load(from pc: inout Pc) -> Self {
-            let (result, condition, onTrue, onFalse) = pc.read((VReg, VReg, VReg, VReg).self)
+            let (onTrue, condition, result, onFalse) = pc.read((VReg, VReg, VReg, VReg).self)
             return Self(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -5081,15 +5081,15 @@ extension Instruction {
             return load(from: &pc)
             #else
             let word0 = pc.read(UInt64.self)
-            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let onTrue = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
             let condition = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
-            let onTrue = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
             let onFalse = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 48))
             return Self(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
-            emitSlot { unsafeBitCast(($0.result, $0.condition, $0.onTrue, $0.onFalse) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.onTrue, $0.condition, $0.result, $0.onFalse) as (VReg, VReg, VReg, VReg), to: CodeSlot.self) }
         }
     }
 
@@ -6079,7 +6079,7 @@ extension Instruction {
         var onTrue: VReg
         var onFalse: VReg
         @inline(__always) static func load(from pc: inout Pc) -> Self {
-            let (result, onTrue, onFalse, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
+            let (onTrue, result, onFalse, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
             return Self(result: result, onTrue: onTrue, onFalse: onFalse)
         }
         @inline(__always) static func loadWords(from pc: inout Pc) -> Self {
@@ -6087,14 +6087,14 @@ extension Instruction {
             return load(from: &pc)
             #else
             let word0 = pc.read(UInt64.self)
-            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
-            let onTrue = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+            let onTrue = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+            let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
             let onFalse = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
             return Self(result: result, onTrue: onTrue, onFalse: onFalse)
             #endif
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
-            emitSlot { unsafeBitCast(($0.result, $0.onTrue, $0.onFalse, 0, 0) as (VReg, VReg, VReg, UInt8, UInt8), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.onTrue, $0.result, $0.onFalse, 0, 0) as (VReg, VReg, VReg, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
 

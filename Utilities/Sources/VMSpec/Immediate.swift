@@ -555,6 +555,9 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "result", type: .VReg)
         $0.field(name: "onTrue", type: .VReg)
         $0.field(name: "onFalse", type: .VReg)
+        // `onTrue` at byte offset 0, for the reason spelled out on
+        // `VMGen.Instruction`'s `select` definition (issue 040).
+        $0.pack("onTrue", "result", "onFalse")
     }
 
     /// A global read straight into the accumulator: no result slot, so the

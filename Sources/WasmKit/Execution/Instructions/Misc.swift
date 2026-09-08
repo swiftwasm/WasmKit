@@ -99,13 +99,20 @@ extension Execution {
 extension Execution {
     /// `sp[result] = sp[condition] != 0 ? sp[onTrue] : sp[onFalse]`.
     ///
-    /// Both candidates are loaded and the *value* is selected, rather than
-    /// selecting the register index and loading once. Choosing the index made
-    /// LLVM `csel` a **shift amount** to extract one of two `VReg` fields out of
-    /// the immediate word (`mov w9,#0x20; mov w10,#0x30; csel; lsr; sxth`, six
-    /// instructions to name one register, issue 029); selecting the value costs
-    /// one extra load instead, and the two loads are independent so the `csel`
-    /// sits at the end of the chain rather than in front of a dependent load.
+    /// The **register** is selected and the value loaded once, so the load is a
+    /// plain `ldr x9, [x0, x9]` like every other value-stack read. Loading both
+    /// candidates and selecting the value instead (issue 029) let LLVM re-sink
+    /// the two loads under the `csel` and select their *addresses*, which it
+    /// built with two shifted-operand `add`s (`add x10, x0, x10, asr #48`) --
+    /// depipelined ALU ops (Guide A.1 class ALU `[2]`) feeding a `ldr x9, [x9]`
+    /// that is not the "simple base + offset" form the enhanced store-to-load
+    /// forwarding path requires (§5.6.12). Issue 040. One instruction fewer, too.
+    ///
+    /// Issue 029's warning about selecting the index no longer applies: back
+    /// then a `VReg` was a slot *index* that still had to be scaled, so LLVM
+    /// `csel`ed a shift amount out of the immediate word; since issue 017 a
+    /// `VReg` is a pre-shifted byte offset and both candidates come out of the
+    /// word with one `sbfx`/`asr` each.
     ///
     /// A `csel` is right here where it is wrong in `brIf`: this is a data move,
     /// not a control-flow decision, so there is no branch to predict (AGENTS.md,
@@ -113,9 +120,8 @@ extension Execution {
     @inline(__always)
     mutating func select(sp: Sp, immediate: Instruction.SelectOperand) {
         let flag = sp[i32: immediate.condition]
-        let onTrue = sp[immediate.onTrue]
-        let onFalse = sp[immediate.onFalse]
-        sp[immediate.result] = flag != 0 ? onTrue : onFalse
+        let reg = flag != 0 ? immediate.onTrue : immediate.onFalse
+        sp[immediate.result] = sp[reg]
     }
 
     /// `select` with the condition handed over in the accumulator.
@@ -127,8 +133,7 @@ extension Execution {
     /// and its result register, and this handler loses the condition load.
     @inline(__always)
     mutating func selectAcc(sp: Sp, ireg: UInt64, immediate: Instruction.AccSelectOperand) {
-        let onTrue = sp[immediate.onTrue]
-        let onFalse = sp[immediate.onFalse]
-        sp[immediate.result] = UInt32(truncatingIfNeeded: ireg) != 0 ? onTrue : onFalse
+        let reg = UInt32(truncatingIfNeeded: ireg) != 0 ? immediate.onTrue : immediate.onFalse
+        sp[immediate.result] = sp[reg]
     }
 }
