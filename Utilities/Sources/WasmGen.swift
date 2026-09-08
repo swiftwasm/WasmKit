@@ -125,6 +125,14 @@ enum WasmGen {
 
             extension InstructionVisitor where Self: ~Copyable {
                 /// Visits an instruction.
+                ///
+                /// `@inlinable` so that the generic specializer can produce a copy of this
+                /// switch for each concrete visitor. Unspecialized, every `try` here returns
+                /// the archetype `VisitorError` indirectly, which costs one *dynamically
+                /// sized* `alloca` (and one `___chkstk_darwin` probe) per case -- all of them
+                /// hoisted into the entry block, so a single call paid for all of them.
+                @inlinable
+                @inline(never)
                 public mutating func visit(_ instruction: Instruction) throws(VisitorError) {
                     switch instruction {
 
