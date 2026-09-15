@@ -238,6 +238,47 @@ extension Float64 {
     func max(_ other: Float64) -> Float64 { _llvmMaximumF64(self, other) }
 }
 
+// `f32` operations on a whole slot, the value and a `+0.0` high half, for the
+// `f32x2` accessor. Each maps `+0.0` to `+0.0`, so the high half stays zero. On arm64
+// the slot is then loaded, computed and stored in FP registers without moving the
+// result to a general-purpose register; other targets compute the value alone.
+#if arch(arm64)
+    extension SIMD2 where Scalar == Float32 {
+        func add(_ other: Self) -> Self { self + other }
+        func sub(_ other: Self) -> Self { self - other }
+        func mul(_ other: Self) -> Self { self * other }
+        var sqrt: Self { self.squareRoot() }
+        var ceil: Self { self.rounded(.up) }
+        var floor: Self { self.rounded(.down) }
+        var trunc: Self { self.rounded(.towardZero) }
+        var nearest: Self { self.rounded(.toNearestOrEven) }
+    }
+
+    extension SIMD2 where Scalar == UInt32 {
+        var convertToF32S: SIMD2<Float32> { SIMD2<Float32>(SIMD2<Int32>(truncatingIfNeeded: self)) }
+        var convertToF32U: SIMD2<Float32> { SIMD2<Float32>(self) }
+    }
+#else
+    extension SIMD2 where Scalar == Float32 {
+        @inline(__always) private static func lane0(_ value: Float32) -> Self {
+            unsafeBitCast(UInt64(value.bitPattern), to: Self.self)
+        }
+        func add(_ other: Self) -> Self { Self.lane0(x + other.x) }
+        func sub(_ other: Self) -> Self { Self.lane0(x - other.x) }
+        func mul(_ other: Self) -> Self { Self.lane0(x * other.x) }
+        var sqrt: Self { Self.lane0(x.squareRoot()) }
+        var ceil: Self { Self.lane0(x.rounded(.up)) }
+        var floor: Self { Self.lane0(x.rounded(.down)) }
+        var trunc: Self { Self.lane0(x.rounded(.towardZero)) }
+        var nearest: Self { Self.lane0(x.rounded(.toNearestOrEven)) }
+    }
+
+    extension SIMD2 where Scalar == UInt32 {
+        var convertToF32S: SIMD2<Float32> { SIMD2<Float32>(Float32(Int32(truncatingIfNeeded: x)), 0) }
+        var convertToF32U: SIMD2<Float32> { SIMD2<Float32>(Float32(x), 0) }
+    }
+#endif
+
 extension FloatingPoint {
     func add(_ other: Self) -> Self { self + other }
     func sub(_ other: Self) -> Self { self - other }
