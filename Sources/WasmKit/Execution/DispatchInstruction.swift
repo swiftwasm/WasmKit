@@ -145,20 +145,20 @@ extension Execution {
         case 119: return self.execute_i64Extend32S(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 120: return try self.execute_i32TruncF32S(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 121: return try self.execute_i32TruncF32U(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 122: return try self.execute_i32TruncSatF32S(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 123: return try self.execute_i32TruncSatF32U(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 122: return self.execute_i32TruncSatF32S(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 123: return self.execute_i32TruncSatF32U(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 124: return try self.execute_i32TruncF64S(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 125: return try self.execute_i32TruncF64U(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 126: return try self.execute_i32TruncSatF64S(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 127: return try self.execute_i32TruncSatF64U(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 126: return self.execute_i32TruncSatF64S(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 127: return self.execute_i32TruncSatF64U(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 128: return try self.execute_i64TruncF32S(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 129: return try self.execute_i64TruncF32U(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 130: return try self.execute_i64TruncSatF32S(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 131: return try self.execute_i64TruncSatF32U(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 130: return self.execute_i64TruncSatF32S(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 131: return self.execute_i64TruncSatF32U(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 132: return try self.execute_i64TruncF64S(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 133: return try self.execute_i64TruncF64U(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 134: return try self.execute_i64TruncSatF64S(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 135: return try self.execute_i64TruncSatF64U(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 134: return self.execute_i64TruncSatF64S(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 135: return self.execute_i64TruncSatF64U(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 136: return self.execute_f32ConvertI32S(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 137: return self.execute_f32ConvertI32U(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 138: return self.execute_f32ConvertI64S(sp: &sp, pc: &pc, md: &md, ms: &ms)
@@ -2077,19 +2077,19 @@ extension Execution {
         return next
     }
     @_silgen_name("wasmkit_execute_i32TruncSatF32S") @inline(__always)
-    mutating func execute_i32TruncSatF32S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+    mutating func execute_i32TruncSatF32S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = try sp.pointee[f32: immediate.input].truncSatToI32S
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.input].truncSatToI32S
         return next
     }
     @_silgen_name("wasmkit_execute_i32TruncSatF32U") @inline(__always)
-    mutating func execute_i32TruncSatF32U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+    mutating func execute_i32TruncSatF32U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = try sp.pointee[f32: immediate.input].truncSatToI32U
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f32: immediate.input].truncSatToI32U
         return next
     }
     @_silgen_name("wasmkit_execute_i32TruncF64S") @inline(__always)
@@ -2109,19 +2109,19 @@ extension Execution {
         return next
     }
     @_silgen_name("wasmkit_execute_i32TruncSatF64S") @inline(__always)
-    mutating func execute_i32TruncSatF64S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+    mutating func execute_i32TruncSatF64S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = try sp.pointee[f64: immediate.input].truncSatToI32S
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.input].truncSatToI32S
         return next
     }
     @_silgen_name("wasmkit_execute_i32TruncSatF64U") @inline(__always)
-    mutating func execute_i32TruncSatF64U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+    mutating func execute_i32TruncSatF64U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i32: immediate.result] = try sp.pointee[f64: immediate.input].truncSatToI32U
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i32: immediate.result] = sp.pointee[f64: immediate.input].truncSatToI32U
         return next
     }
     @_silgen_name("wasmkit_execute_i64TruncF32S") @inline(__always)
@@ -2141,19 +2141,19 @@ extension Execution {
         return next
     }
     @_silgen_name("wasmkit_execute_i64TruncSatF32S") @inline(__always)
-    mutating func execute_i64TruncSatF32S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+    mutating func execute_i64TruncSatF32S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = try sp.pointee[f32: immediate.input].truncSatToI64S
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[f32: immediate.input].truncSatToI64S
         return next
     }
     @_silgen_name("wasmkit_execute_i64TruncSatF32U") @inline(__always)
-    mutating func execute_i64TruncSatF32U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+    mutating func execute_i64TruncSatF32U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = try sp.pointee[f32: immediate.input].truncSatToI64U
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[f32: immediate.input].truncSatToI64U
         return next
     }
     @_silgen_name("wasmkit_execute_i64TruncF64S") @inline(__always)
@@ -2173,19 +2173,19 @@ extension Execution {
         return next
     }
     @_silgen_name("wasmkit_execute_i64TruncSatF64S") @inline(__always)
-    mutating func execute_i64TruncSatF64S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+    mutating func execute_i64TruncSatF64S(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = try sp.pointee[f64: immediate.input].truncSatToI64S
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[f64: immediate.input].truncSatToI64S
         return next
     }
     @_silgen_name("wasmkit_execute_i64TruncSatF64U") @inline(__always)
-    mutating func execute_i64TruncSatF64U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+    mutating func execute_i64TruncSatF64U(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
         let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
-        sp.pointee[i64: immediate.result] = try sp.pointee[f64: immediate.input].truncSatToI64U
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        sp.pointee[i64: immediate.result] = sp.pointee[f64: immediate.input].truncSatToI64U
         return next
     }
     @_silgen_name("wasmkit_execute_f32ConvertI32S") @inline(__always)
