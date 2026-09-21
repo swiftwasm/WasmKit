@@ -1,44 +1,31 @@
-#if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-    import Darwin
-#elseif canImport(Musl)
-    import Musl
-#elseif canImport(Glibc)
-    import Glibc
-#elseif canImport(Android)
-    import Android
-#endif
+import _CWasmKit
 
 /// Storage allocation that reports failure instead of aborting the process.
 ///
-/// `UnsafeMutableBufferPointer.allocate` and `Array(repeating:count:)` trap when
-/// the host cannot satisfy the request, and both are reached with a size the
-/// *guest* chooses -- a module may declare any memory or table size the
-/// validator permits. Without a failable path, `(module (table 0xffffffff funcref))`
-/// takes the host process down, which is not something an embedder can catch.
+/// Swift's `UnsafeMutableRawPointer.allocate` and `Array(repeating:count:)`
+/// both reach `swift_slowAlloc`, which crashes the process when the allocator
+/// returns null; the standard library has no failable form. A module chooses
+/// its own memory and table sizes, so `(module (table 0xffffffff funcref))`
+/// could take an embedder down with an allocation failure it had no way to
+/// catch.
+///
+/// These go through the C allocator, which every target this package supports
+/// provides. There is deliberately no fallback path: a fallback would be the
+/// aborting allocation this type exists to avoid, on whichever platform the
+/// conditions failed to name -- which is exactly what happened on Windows.
 enum FailableAllocation {
-    /// Allocates zero-initialized storage, or returns `nil` if the host cannot.
+    /// Allocates zero-filled storage, or returns `nil` if the host cannot.
+    ///
+    /// The storage is not written, so a large allocation costs no physical
+    /// memory until it is used.
     static func allocateZeroed(byteCount: Int) -> UnsafeMutableRawPointer? {
-        // Always request at least one byte, so the result is a pointer that
-        // ``deallocate(_:)`` can release even for an empty memory.
-        let byteCount = max(byteCount, 1)
-        #if canImport(Darwin) || canImport(Musl) || canImport(Glibc) || canImport(Android)
-            return calloc(byteCount, 1)
-        #else
-            let buffer = UnsafeMutableRawPointer.allocate(byteCount: byteCount, alignment: MemoryLayout<UInt64>.alignment)
-            buffer.initializeMemory(as: UInt8.self, repeating: 0, count: byteCount)
-            return buffer
-        #endif
+        // Request at least one byte, so the result is always a pointer that
+        // ``deallocate(_:)`` can release.
+        wasmkit_calloc(max(byteCount, 1), 1)
     }
-}
 
-extension FailableAllocation {
-    /// Releases storage obtained from ``allocateZeroed(byteCount:)``.
+    /// Releases storage from ``allocateZeroed(byteCount:)``.
     static func deallocate(_ pointer: UnsafeMutableRawPointer?) {
-        guard let pointer else { return }
-        #if canImport(Darwin) || canImport(Musl) || canImport(Glibc) || canImport(Android)
-            free(pointer)
-        #else
-            pointer.deallocate()
-        #endif
+        wasmkit_free(pointer)
     }
 }

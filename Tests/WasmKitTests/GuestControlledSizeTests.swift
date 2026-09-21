@@ -50,15 +50,29 @@ struct GuestControlledSizeTests {
     /// `(module (table 0xffffffff funcref))` is 41 bytes, valid under plain MVP,
     /// and used to abort with `failed to allocate 68719476752 bytes`.
     ///
-    /// Table storage is now allocated pre-zeroed and never written, so a table
-    /// this large costs no physical memory until it is used -- instantiating it
-    /// has to succeed, promptly, without committing 64 GiB.
-    @Test func aHugeTableCostsNothingUntilItIsUsed() throws {
-        let (instance, _) = try Self.instantiate(
-            #"(module (table (export "t") 0xffffffff funcref) (func (export "f") (result funcref) (table.get 0 (i32.const 0xfffffffe))))"#
-        )
+    /// Whether a table that large can be reserved depends on the host's memory
+    /// and its overcommit policy, so both outcomes are correct here. What must
+    /// not happen is an abort: the allocation has to report failure so an
+    /// embedder can catch it.
+    @Test func aTableTooLargeToCommitDoesNotAbort() throws {
+        let wat = #"(module (table (export "t") 0xffffffff funcref) (func (export "f") (result funcref) (table.get 0 (i32.const 0xfffffffe))))"#
+        do {
+            let (instance, _) = try Self.instantiate(wat)
+            // Reserved. The storage is zero-filled, so an untouched slot is null.
+            let f = try #require(instance.exports[function: "f"])
+            #expect(try f() == [.ref(.function(nil))])
+        } catch {
+            // Refused rather than aborted, which is the other correct outcome.
+        }
+    }
+
+    /// A table large enough to have been a problem, but small enough that any
+    /// host can reserve it, so the zero-filled-and-untouched behaviour is
+    /// actually asserted rather than skipped.
+    @Test func aLargeTableReadsBackAsNull() throws {
+        let wat = #"(module (table (export "t") 0x1000000 funcref) (func (export "f") (result funcref) (table.get 0 (i32.const 0xffffff))))"#
+        let (instance, _) = try Self.instantiate(wat)
         let f = try #require(instance.exports[function: "f"])
-        // Reads back as null, from a page that was never touched.
         #expect(try f() == [.ref(.function(nil))])
     }
 
