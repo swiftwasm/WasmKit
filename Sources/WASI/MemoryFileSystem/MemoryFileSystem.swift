@@ -56,34 +56,72 @@ public final class MemoryFileSystem: Sendable {
         return current
     }
 
-    private static func resolveNode(root: MemoryDirectoryNode, from directory: MemoryDirectoryNode, at directoryPath: String, path relativePath: String) -> MemFSNode? {
+    /// Resolves a guest-supplied path against the directory a descriptor refers
+    /// to, without leaving that directory.
+    ///
+    /// The guest chooses the path, and the directory it holds a descriptor for
+    /// is the boundary it is allowed to work within. So the walk starts at that
+    /// directory rather than at the filesystem root, an absolute path is
+    /// refused, and `..` pops the directories this walk has itself descended
+    /// through -- never above the one it started from.
+    static func resolve(
+        from directory: MemoryDirectoryNode, path relativePath: String
+    ) throws -> MemFSNode? {
         if relativePath.isEmpty {
             return directory
         }
-
-        if relativePath.hasPrefix("/") {
-            return lookupNode(from: root, at: relativePath)
+        guard !relativePath.hasPrefix("/") else {
+            throw WASIAbi.Errno.EPERM
         }
 
-        let fullPath = joinGuestPath(directoryPath, relativePath)
+        var current: MemFSNode = directory
+        // The directories descended through since `directory`, so `..` can only
+        // unwind what this walk did.
+        var descended: [MemoryDirectoryNode] = []
 
-        let components = fullPath.split(separator: "/").map(String.init)
-        var stack: [String] = []
-
-        for component in components {
-            if component == "." {
+        for component in relativePath.split(separator: "/").map(String.init) {
+            switch component {
+            case "", ".":
                 continue
-            } else if component == ".." {
-                if !stack.isEmpty {
-                    stack.removeLast()
+            case "..":
+                guard current is MemoryDirectoryNode else {
+                    throw WASIAbi.Errno.ENOTDIR
                 }
-            } else {
-                stack.append(component)
+                guard let parent = descended.popLast() else {
+                    // Would leave the directory the descriptor refers to.
+                    throw WASIAbi.Errno.EPERM
+                }
+                current = parent
+            default:
+                guard let dir = current as? MemoryDirectoryNode else {
+                    throw WASIAbi.Errno.ENOTDIR
+                }
+                guard let next = dir.getChild(name: component) else {
+                    return nil
+                }
+                descended.append(dir)
+                current = next
             }
         }
 
-        let resolvedPath = stack.isEmpty ? Self.rootPath : Self.rootPath + stack.joined(separator: "/")
-        return lookupNode(from: root, at: resolvedPath)
+        return current
+    }
+
+    /// Resolves the parent directory and final component of a guest path, under
+    /// the same confinement as ``resolve(from:path:)``.
+    static func resolveParent(
+        from directory: MemoryDirectoryNode, path relativePath: String
+    ) throws -> (parent: MemoryDirectoryNode, name: String) {
+        try validateRelativePath(relativePath)
+        var components = relativePath.split(separator: "/").map(String.init).filter { $0 != "." && !$0.isEmpty }
+        guard let name = components.popLast(), name != ".." else {
+            throw WASIAbi.Errno.EINVAL
+        }
+        guard let parent = try resolve(from: directory, path: components.joined(separator: "/")) as? MemoryDirectoryNode
+        else {
+            throw WASIAbi.Errno.ENOENT
+        }
+        return (parent, name)
     }
 
     @discardableResult
@@ -96,21 +134,24 @@ public final class MemoryFileSystem: Sendable {
         let components = normalized.split(separator: "/").map(String.init)
         var current = root
         for component in components {
+            if component == "." { continue }
+            // A literal ".." entry would be unreachable by resolution and would
+            // give a traversal something to walk onto.
+            guard component != ".." else {
+                throw WASIAbi.Errno.EINVAL
+            }
             current = try current.getOrCreateChildDirectory(name: component)
         }
         return current
     }
 
+    /// Creates the file `relativePath` names within `directory`. The parent
+    /// directories on the way there must already exist: creating them would
+    /// both deviate from `openat` and put entries in the tree that the guest
+    /// path never named.
     @discardableResult
     private static func createFileNode(in directory: MemoryDirectoryNode, at relativePath: String, oflags: WASIAbi.Oflags) throws -> MemoryFileNode {
-        try validateRelativePath(relativePath)
-
-        let components = relativePath.split(separator: "/").map(String.init)
-        guard let fileName = components.last else {
-            throw WASIAbi.Errno.EINVAL
-        }
-
-        let parentDir = try traverseToParent(from: directory, components: Array(components.dropLast()))
+        let (parentDir, fileName) = try resolveParent(from: directory, path: relativePath)
         let fileNode = try parentDir.getOrCreateChildFile(name: fileName)
         if oflags.contains(.TRUNC) {
             fileNode.truncateToEmpty()
@@ -122,14 +163,6 @@ public final class MemoryFileSystem: Sendable {
         guard !path.isEmpty && !path.hasPrefix("/") else {
             throw WASIAbi.Errno.EINVAL
         }
-    }
-
-    private static func traverseToParent(from directory: MemoryDirectoryNode, components: [String]) throws -> MemoryDirectoryNode {
-        var current = directory
-        for component in components {
-            current = try current.getOrCreateChildDirectory(name: component)
-        }
-        return current
     }
 
     // MARK: - Public API
@@ -190,10 +223,26 @@ public final class MemoryFileSystem: Sendable {
 
     /// The type of the node reached by resolving `relativePath` from `directoryPath`.
     func resolveType(at directoryPath: String, path relativePath: String) -> MemFSNodeType? {
-        guard let directory = Self.lookupNode(from: root, at: directoryPath) as? MemoryDirectoryNode else {
+        guard Self.lookupNode(from: root, at: directoryPath) is MemoryDirectoryNode else {
             return nil
         }
-        return Self.resolveNode(root: root, from: directory, at: directoryPath, path: relativePath)?.type
+        // Note: this resolves across the whole filesystem by design. It is an
+        // embedder-side helper -- no guest entry point reaches it, and those go
+        // through `resolve(from:path:)`, which stays inside the directory.
+        if relativePath.hasPrefix("/") {
+            return Self.lookupNode(from: root, at: relativePath)?.type
+        }
+        let components = Self.joinGuestPath(directoryPath, relativePath).split(separator: "/").map(String.init)
+        var stack: [String] = []
+        for component in components {
+            switch component {
+            case ".": continue
+            case "..": if !stack.isEmpty { stack.removeLast() }
+            default: stack.append(component)
+            }
+        }
+        let resolvedPath = stack.isEmpty ? Self.rootPath : Self.rootPath + stack.joined(separator: "/")
+        return Self.lookupNode(from: root, at: resolvedPath)?.type
     }
 
     /// The type of the node at `path`, or nil if nothing is there.
@@ -206,26 +255,9 @@ public final class MemoryFileSystem: Sendable {
         try Self.ensureDirectoryNode(from: root, at: path)
     }
 
-    /// Remove a node relative to the directory at `directoryPath`.
-    func removeNode(at directoryPath: String, relativePath: String, mustBeDirectory: Bool) throws {
-        guard let directory = Self.lookupNode(from: root, at: directoryPath) as? MemoryDirectoryNode else {
-            throw WASIAbi.Errno.ENOENT
-        }
-
-        try Self.validateRelativePath(relativePath)
-
-        let components = relativePath.split(separator: "/").map(String.init)
-        guard let fileName = components.last else {
-            throw WASIAbi.Errno.EINVAL
-        }
-
-        var current = directory
-        for component in components.dropLast() {
-            guard let next = current.getChild(name: component) as? MemoryDirectoryNode else {
-                throw WASIAbi.Errno.ENOENT
-            }
-            current = next
-        }
+    /// Remove a node named by a guest path relative to `directory`.
+    func removeNode(in directory: MemoryDirectoryNode, relativePath: String, mustBeDirectory: Bool) throws {
+        let (current, fileName) = try Self.resolveParent(from: directory, path: relativePath)
 
         guard let node = current.getChild(name: fileName) else {
             throw WASIAbi.Errno.ENOENT
@@ -247,38 +279,14 @@ public final class MemoryFileSystem: Sendable {
         current.removeChild(name: fileName)
     }
 
-    /// Rename a node from `sourcePath` (relative to `sourceDirectoryPath`) to
-    /// `destPath` (relative to `destDirectoryPath`).
-    func rename(from sourcePath: String, at sourceDirectoryPath: String, to destPath: String, at destDirectoryPath: String) throws {
-        guard let sourceDir = Self.lookupNode(from: root, at: sourceDirectoryPath) as? MemoryDirectoryNode else {
+    /// Rename a node from `sourcePath` (relative to `sourceDirectory`) to
+    /// `destPath` (relative to `destDirectory`).
+    func rename(from sourcePath: String, in sourceDirectory: MemoryDirectoryNode, to destPath: String, in destDirectory: MemoryDirectoryNode) throws {
+        let (sourceParentDir, sourceFileName) = try Self.resolveParent(from: sourceDirectory, path: sourcePath)
+        let (destParentDir, destFileName) = try Self.resolveParent(from: destDirectory, path: destPath)
+
+        guard let sourceNode = sourceParentDir.getChild(name: sourceFileName) else {
             throw WASIAbi.Errno.ENOENT
-        }
-        guard let destDir = Self.lookupNode(from: root, at: destDirectoryPath) as? MemoryDirectoryNode else {
-            throw WASIAbi.Errno.ENOENT
-        }
-
-        guard let sourceNode = Self.resolveNode(root: root, from: sourceDir, at: sourceDirectoryPath, path: sourcePath) else {
-            throw WASIAbi.Errno.ENOENT
-        }
-
-        let destComponents = destPath.split(separator: "/").map(String.init)
-        guard let destFileName = destComponents.last else {
-            throw WASIAbi.Errno.EINVAL
-        }
-
-        let destParentDir = try Self.traverseToParent(from: destDir, components: Array(destComponents.dropLast()))
-
-        let sourceComponents = sourcePath.split(separator: "/").map(String.init)
-        guard let sourceFileName = sourceComponents.last else {
-            throw WASIAbi.Errno.EINVAL
-        }
-
-        var sourceParentDir = sourceDir
-        for component in sourceComponents.dropLast() {
-            guard let next = sourceParentDir.getChild(name: component) as? MemoryDirectoryNode else {
-                throw WASIAbi.Errno.ENOENT
-            }
-            sourceParentDir = next
         }
 
         sourceParentDir.removeChild(name: sourceFileName)
@@ -351,7 +359,7 @@ public final class MemoryFileSystem: Sendable {
 
     public func preopenDirectory(guestPath: String, hostPath: String) throws -> any WASIDir {
         let node = try ensureDirectory(at: guestPath)
-        return MemoryDirEntry(preopenPath: guestPath, dirNode: node, path: guestPath, fileSystem: self)
+        return MemoryDirEntry(preopenPath: guestPath, dirNode: node, fileSystem: self)
     }
 
     public func openAt(
@@ -367,14 +375,12 @@ public final class MemoryFileSystem: Sendable {
             throw WASIAbi.Errno.EBADF
         }
 
-        let dirPath = memoryDir.path
-        let fullPath = Self.joinGuestPath(dirPath, path)
+        // The descriptor's own directory node, not a fresh lookup by its path:
+        // the path is a name the tree may no longer agree with, while the node
+        // is what the descriptor refers to.
+        let dirNode = memoryDir.dirNode
 
-        guard let dirNode = Self.lookupNode(from: root, at: dirPath) as? MemoryDirectoryNode else {
-            throw WASIAbi.Errno.EBADF
-        }
-
-        var node = Self.resolveNode(root: root, from: dirNode, at: dirPath, path: path)
+        var node = try Self.resolve(from: dirNode, path: path)
 
         if node != nil {
             if oflags.contains(.EXCL) && oflags.contains(.CREAT) {
@@ -403,7 +409,7 @@ public final class MemoryFileSystem: Sendable {
                 throw WASIAbi.Errno.ENOTDIR
             }
             return .directory(
-                MemoryDirEntry(preopenPath: nil, dirNode: dirNode, path: fullPath, fileSystem: self))
+                MemoryDirEntry(preopenPath: nil, dirNode: dirNode, fileSystem: self))
         }
 
         if resolvedNode.type == .file {

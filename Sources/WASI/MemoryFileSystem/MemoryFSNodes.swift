@@ -179,21 +179,13 @@ final class MemoryFileNode: MemFSNode {
         }
     }
 
+    /// The node's own timestamps.
+    ///
+    /// A `.handle` file is backed by a host descriptor, but that descriptor's
+    /// timestamps are the host file's, which is not something this file system
+    /// reports to a guest or lets it change.
     var timestamps: (atim: WASIAbi.Timestamp, mtim: WASIAbi.Timestamp, ctim: WASIAbi.Timestamp) {
-        get throws {
-            let snapshot = state.withLock { (content: $0.content, atim: $0.atim, mtim: $0.mtim, ctim: $0.ctim) }
-            switch snapshot.content {
-            case .bytes:
-                return (snapshot.atim, snapshot.mtim, snapshot.ctim)
-            case .handle(let fd):
-                let attrs = try FileDescriptor(rawValue: fd).attributes()
-                return (
-                    WASIAbi.Timestamp(platformTimeSpec: attrs.accessTime),
-                    WASIAbi.Timestamp(platformTimeSpec: attrs.modificationTime),
-                    WASIAbi.Timestamp(platformTimeSpec: attrs.creationTime)
-                )
-            }
-        }
+        state.withLock { ($0.atim, $0.mtim, $0.ctim) }
     }
 
     /// Resets a `.bytes` file to empty content (used for `O_TRUNC`). No-op for `.handle`.
@@ -207,25 +199,26 @@ final class MemoryFileNode: MemFSNode {
         }
     }
 
-    /// Sets in-memory times on a `.bytes` file; returns the host descriptor for a
-    /// `.handle` file so the caller applies the change with a syscall outside the lock.
-    func setTimesInMemory(atim: WASIAbi.Timestamp?, mtim: WASIAbi.Timestamp?) -> FileDescriptor? {
+    /// Records access and modification times on the node, as
+    /// ``MemoryDirectoryNode/setTimes(atim:mtim:)`` does for a directory.
+    func setTimes(atim: WASIAbi.Timestamp?, mtim: WASIAbi.Timestamp?) {
         state.withLock { s in
-            if case .handle(let fd) = s.content { return FileDescriptor(rawValue: fd) }
             if let atim { s.atim = atim }
             if let mtim { s.mtim = mtim }
             s.ctim = WASIAbi.Timestamp.currentWallClock()
-            return nil
         }
     }
 
     /// Truncates or extends a `.bytes` file; calls `truncate` on the host descriptor
     /// for a `.handle` file outside the lock.
     func setFilestatSize(_ size: WASIAbi.FileSize) throws {
+        // The size is a `u64` the guest chooses, but a file size is signed.
+        guard let newSize = Int(exactly: size) else {
+            throw WASIAbi.Errno.EINVAL
+        }
         let handle: FileDescriptor? = state.withLock { s in
             switch s.content {
             case .bytes(var bytes):
-                let newSize = Int(size)
                 if newSize < bytes.count {
                     bytes = Array(bytes.prefix(newSize))
                 } else if newSize > bytes.count {
@@ -240,7 +233,7 @@ final class MemoryFileNode: MemFSNode {
                 return FileDescriptor(rawValue: fd)
             }
         }
-        if let handle { try handle.truncate(size: Int64(size)) }
+        if let handle { try handle.truncate(size: Int64(newSize)) }
     }
 
     /// The byte count of a `.bytes` file, or the host descriptor for a `.handle` file
@@ -347,7 +340,12 @@ final class MemoryFileNode: MemFSNode {
                 for index in 0..<buffers.count {
                     try buffers.withHostBuffer(at: index) { bufferPtr in
                         let bytesToWrite = bufferPtr.count
-                        let requiredSize = cur + bytesToWrite
+                        // The position comes from a guest-chosen seek or pwrite
+                        // offset, so it can sit at the end of the range.
+                        let (requiredSize, overflow) = cur.addingReportingOverflow(bytesToWrite)
+                        guard !overflow else {
+                            throw WASIAbi.Errno.EFBIG
+                        }
                         if requiredSize > bytes.count {
                             bytes.append(contentsOf: Array(repeating: 0, count: requiredSize - bytes.count))
                         }
@@ -390,7 +388,12 @@ final class MemoryFileNode: MemFSNode {
                 for index in 0..<buffers.count {
                     try buffers.withHostBuffer(at: index) { bufferPtr in
                         let bytesToWrite = bufferPtr.count
-                        let requiredSize = cur + bytesToWrite
+                        // The position comes from a guest-chosen seek or pwrite
+                        // offset, so it can sit at the end of the range.
+                        let (requiredSize, overflow) = cur.addingReportingOverflow(bytesToWrite)
+                        guard !overflow else {
+                            throw WASIAbi.Errno.EFBIG
+                        }
                         if requiredSize > bytes.count {
                             bytes.append(contentsOf: Array(repeating: 0, count: requiredSize - bytes.count))
                         }

@@ -258,6 +258,9 @@ import WasmTypes
             case clock(Clock)
             case fdRead(Fd)
             case fdWrite(Fd)
+            /// A tag the guest chose that names no `eventtype`. Reading cannot
+            /// fail, so the tag is carried through and rejected by the caller.
+            case unknown(UInt8)
 
             public static let sizeInGuest: UInt32 = 40
             public static let alignInGuest: UInt32 = max(Clock.alignInGuest, Fd.alignInGuest)
@@ -279,8 +282,7 @@ import WasmTypes
                     return .fdWrite(.readFromGuest(&pointer, in: memory))
 
                 default:
-                    // FIXME: should this throw?
-                    fatalError()
+                    return .unknown(tag)
                 }
             }
 
@@ -299,6 +301,8 @@ import WasmTypes
                     UInt8.writeToGuest(at: &pointer, in: memory, value: 2)
                     pointer = pointer.alignedUp(toMultipleOf: Clock.alignInGuest)
                     Fd.writeToGuest(at: &pointer, in: memory, value: fd)
+                case .unknown(let tag):
+                    UInt8.writeToGuest(at: &pointer, in: memory, value: tag)
                 }
             }
         }
@@ -969,7 +973,12 @@ final class WASIImplementation: Sendable {
             table[fd] = nil
             return entry
         }
-        try entry.asEntry().close()
+        // A borrowed entry (e.g. process stdio) wraps a resource the embedder
+        // owns and outlives the guest: the descriptor leaves the guest's table,
+        // but the resource behind it stays open.
+        let closingEntry = entry.asEntry()
+        guard !closingEntry.isBorrowed else { return }
+        try closingEntry.close()
     }
 
     /// Synchronize the data of a file to disk.
@@ -1101,7 +1110,9 @@ final class WASIImplementation: Sendable {
             guard bytes.count <= maxPathLength else {
                 throw WASIAbi.Errno.ENAMETOOLONG
             }
-            path.withHostPointer(in: memory, count: Int(maxPathLength)) { buffer in
+            // Map what is written, not `maxPathLength`: that is the capacity
+            // the guest declares, which it need not have actually reserved.
+            path.withHostPointer(in: memory, count: bytes.count) { buffer in
                 UnsafeMutableRawBufferPointer(buffer).copyBytes(from: bytes)
             }
         }
@@ -1202,18 +1213,24 @@ final class WASIImplementation: Sendable {
 
     /// Atomically replace a file descriptor by renumbering another file descriptor.
     func fd_renumber(fd: WASIAbi.Fd, to toFd: WASIAbi.Fd) throws {
-        let toClose = try fdTable.withLock { table -> FdEntry in
+        let toClose = try fdTable.withLock { table -> FdEntry? in
             guard let entry = table[fd] else {
                 throw WASIAbi.Errno.EBADF
             }
             guard let toEntry = table[toFd] else {
                 throw WASIAbi.Errno.EBADF
             }
+            // Renumbering a descriptor onto itself leaves it in place; clearing
+            // the source would otherwise destroy the entry it just installed.
+            guard fd != toFd else { return nil }
             table[toFd] = entry
             table[fd] = nil
             return toEntry
         }
-        try toClose.asEntry().close()
+        // The displaced entry may be borrowed, in which case it is dropped from
+        // the table but its resource is left open, as in `fd_close`.
+        guard let closingEntry = toClose?.asEntry(), !closingEntry.isBorrowed else { return }
+        try closingEntry.close()
     }
 
     /// Move the offset of a file descriptor.
@@ -1348,7 +1365,9 @@ final class WASIImplementation: Sendable {
         let linkBytes = try dirEntry.readlink(atPath: path)
         let bytesWritten = min(Int(buffer.count), linkBytes.count)
         if bytesWritten > 0 {
-            buffer.withHostPointer(in: memory) { hostBuffer in
+            // Map the prefix the link fills, not the whole buffer the guest
+            // declared: the rest of it need not be addressable.
+            buffer.baseAddress.withHostPointer(in: memory, count: bytesWritten) { hostBuffer in
                 linkBytes.withUnsafeBytes { linkBytes in
                     guard let source = linkBytes.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
                     hostBuffer.baseAddress?.update(from: source, count: bytesWritten)
