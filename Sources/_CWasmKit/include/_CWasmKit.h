@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 // <stdint.h> must precede <stdatomic.h>: some bare-metal C libraries (newlib)
 // declare the atomic typedefs in terms of int_least8_t and friends without
 // including <stdint.h> themselves.
@@ -133,6 +134,27 @@ static inline void wasmkit_swift_errorRelease(const void *WASMKIT_NONNULL object
 #else
     swift_errorRelease(object);
 #endif
+}
+
+// MARK: - Allocation that can fail
+
+// Swift's `UnsafeMutableRawPointer.allocate` and `Array(repeating:count:)` go
+// through `swift_slowAlloc`, which calls `swift::crash("Could not allocate
+// memory.")` when the allocator returns null -- there is no failable form in
+// the standard library. A guest chooses its own memory and table sizes, so
+// those allocations have to be able to report failure instead of taking the
+// host process down. These wrap the C allocator, which every target this
+// package supports provides.
+
+/// Zero-initialized allocation of `count * size` bytes, or NULL if the host
+/// cannot satisfy it.
+static inline void *WASMKIT_NULLABLE wasmkit_calloc(size_t count, size_t size) {
+    return calloc(count, size);
+}
+
+/// Releases storage from ``wasmkit_calloc``. A NULL pointer is ignored.
+static inline void wasmkit_free(void *WASMKIT_NULLABLE ptr) {
+    free(ptr);
 }
 
 #endif // WASMKIT__CWASMKIT_H
