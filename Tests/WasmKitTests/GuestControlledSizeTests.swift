@@ -49,10 +49,17 @@ struct GuestControlledSizeTests {
 
     /// `(module (table 0xffffffff funcref))` is 41 bytes, valid under plain MVP,
     /// and used to abort with `failed to allocate 68719476752 bytes`.
-    @Test func aTableTooLargeToAllocateIsRejected() throws {
-        #expect(throws: (any Error).self) {
-            _ = try Self.instantiate(#"(module (table 0xffffffff funcref))"#)
-        }
+    ///
+    /// Table storage is now allocated pre-zeroed and never written, so a table
+    /// this large costs no physical memory until it is used -- instantiating it
+    /// has to succeed, promptly, without committing 64 GiB.
+    @Test func aHugeTableCostsNothingUntilItIsUsed() throws {
+        let (instance, _) = try Self.instantiate(
+            #"(module (table (export "t") 0xffffffff funcref) (func (export "f") (result funcref) (table.get 0 (i32.const 0xfffffffe))))"#
+        )
+        let f = try #require(instance.exports[function: "f"])
+        // Reads back as null, from a page that was never touched.
+        #expect(try f() == [.ref(.function(nil))])
     }
 
     /// Interpreter encoding limits that a plain MVP module can exceed.
