@@ -1,0 +1,21 @@
+name: AOT spec tests
+
+# The per-PR test run compiles the modules of 54 core spec scripts ahead of time
+# (see Plugins/GenerateAOTSpecTests). This runs all of them, which takes a few
+# minutes to compile.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  aot-spec-full:
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.3-noble
+    env:
+      WASMKIT_AOT_SPEC_FULL: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - run: ./Vendor/checkout-dependency --category default
+      - run: swift test --filter AOTSpecTests
