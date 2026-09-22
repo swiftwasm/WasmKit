@@ -71,8 +71,8 @@ func generateSpec(path: String, output: String, prefix: String) throws {
     var entries: [String] = []
     var sources: [String] = []
     var seen: Set<UInt64> = []
-    // Precompiled code does not charge fuel yet, and the fuel suite needs it to.
-    let found = spectestMetersFuel(rootPath: rootPath) ? [] : try modules(in: path, features: features)
+    let chargesFuel = spectestMetersFuel(rootPath: rootPath)
+    let found = try modules(in: path, features: features)
     for (bytes, named) in found {
         let hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
         guard seen.insert(hash).inserted else { continue }
@@ -85,7 +85,10 @@ func generateSpec(path: String, output: String, prefix: String) throws {
             else { continue }
             selection = .functions(Set(chosen.compiledFunctions))
         }
-        guard let result = try? generateAOT(module: bytes, features: features, options: AOTOptions(name: name, selection: selection, emitsImports: false)),
+        guard
+            let result = try? generateAOT(
+                module: bytes, features: features,
+                options: AOTOptions(name: name, selection: selection, emitsImports: false, chargesFuel: chargesFuel)),
             !result.compiledFunctions.isEmpty
         else { continue }
         entries.append("        (0x\(String(hash, radix: 16)), \"\(Data(result.strippedModule).base64EncodedString())\", \(name).self),")

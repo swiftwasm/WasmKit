@@ -14,6 +14,8 @@ public enum AOTOps {
     public static func unreachable() -> any Error { Trap(.unreachable) }
     @inline(never)
     public static func callStackExhausted() -> any Error { Trap(.callStackExhausted) }
+    @inline(never)
+    public static func outOfFuel() -> any Error { Trap(.outOfFuel) }
 
     // MARK: - Values
 

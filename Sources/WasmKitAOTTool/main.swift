@@ -6,12 +6,12 @@
 //
 // The options file is a JSON object; every key is optional:
 //
-//     {"name": "Hello", "profile": "hello.aotprofile", "all": false,
+//     {"name": "Hello", "profile": "hello.aotprofile", "all": false, "fuel": false,
 //      "functions": [3, 7], "namePrefix": "hot_"}
 //
 // `profile` (relative to the options file) compiles the hot functions of a profile written by
 // `wasmkit run --aot-profile`; `all` compiles every function the generator supports; `functions`
-// and `namePrefix` pick functions by index or name. With none of them, a module with up to 256 KiB
+// and `namePrefix` pick functions by index or name; `fuel` charges fuel as the interpreter does. With none of them, a module with up to 256 KiB
 // of code is compiled entirely and a larger one not at all, with a warning.
 
 import Foundation
@@ -38,6 +38,7 @@ func run() throws {
     let input = URL(fileURLWithPath: arguments[0])
 
     var selection = AOTSelection.automatic
+    var chargesFuel = false
     if let optionsPath {
         let optionsURL = URL(fileURLWithPath: optionsPath)
         let data = try Data(contentsOf: optionsURL)
@@ -46,6 +47,7 @@ func run() throws {
         }
         if let value = options["name"] as? String { name = value }
         if options["all"] as? Bool == true { selection = .all }
+        if options["fuel"] as? Bool == true { chargesFuel = true }
         if let value = options["functions"] as? [Int] { selection = .functions(Set(value.map(UInt32.init))) }
         if let value = options["namePrefix"] as? String { selection = .namePrefix(value) }
         if let value = options["profile"] as? String {
@@ -57,7 +59,7 @@ func run() throws {
     let bytes = try [UInt8](Data(contentsOf: input))
     let result = try generateAOT(
         module: bytes,
-        options: AOTOptions(name: typeName, selection: selection, bundlesStrippedModule: bundlesResource)
+        options: AOTOptions(name: typeName, selection: selection, bundlesStrippedModule: bundlesResource, chargesFuel: chargesFuel)
     )
     let directory = URL(fileURLWithPath: outputDirectory)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

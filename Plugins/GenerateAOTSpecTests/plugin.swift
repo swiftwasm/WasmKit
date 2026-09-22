@@ -4,7 +4,8 @@ import PackagePlugin
 /// Compiles the modules of a set of WAST scripts ahead of time, for `WasmKitAOTSpecTests`.
 ///
 /// By default the set is the core spec scripts that exercise what the generator compiles, plus
-/// `Tests/WasmKitTests/ExtraSuite/aot`. With `WASMKIT_AOT_SPEC_FULL=1` in the environment it is
+/// `Tests/WasmKitTests/ExtraSuite/aot` and `ExtraSuite/fuel`, whose scripts check the exact fuel
+/// each run consumes. With `WASMKIT_AOT_SPEC_FULL=1` in the environment it is
 /// every core spec script, which takes a few minutes to compile.
 @main
 struct GenerateAOTSpecTests: BuildToolPlugin {
@@ -31,9 +32,11 @@ struct GenerateAOTSpecTests: BuildToolPlugin {
         } else {
             scripts += Self.coreScripts.map { testsuite.appending(path: "\($0).wast") }
         }
-        let extra = root.appending(path: "Tests/WasmKitTests/ExtraSuite/aot")
-        let extraNames = (try? fileManager.contentsOfDirectory(atPath: extra.path)) ?? []
-        scripts += extraNames.filter { $0.hasSuffix(".wast") }.sorted().map { extra.appending(path: $0) }
+        for directory in ["aot", "fuel"] {
+            let extra = root.appending(path: "Tests/WasmKitTests/ExtraSuite/\(directory)")
+            let names = (try? fileManager.contentsOfDirectory(atPath: extra.path)) ?? []
+            scripts += names.filter { $0.hasSuffix(".wast") }.sorted().map { extra.appending(path: $0) }
+        }
         // The core spec scripts are fetched by `./Vendor/checkout-dependency testsuite`.
         scripts = scripts.filter { fileManager.fileExists(atPath: $0.path) }
 

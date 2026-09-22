@@ -78,6 +78,8 @@ struct AOTContextStorage {
     @usableFromInline let globals: UnsafeMutablePointer<UnsafeMutablePointer<UInt64>>?
     /// Native code traps once the machine stack grows past this address.
     @usableFromInline let nativeStackLimit: UInt
+    /// The store's remaining fuel, which code generated with `--fuel` charges.
+    @usableFromInline let fuel: UnsafeMutablePointer<UInt64>
     /// `InternalInstance` of the running function.
     let instanceBits: Int
     let store: StoreRef
@@ -125,6 +127,35 @@ public struct AOTContext {
         var probe: UInt8 = 0
         let here = withUnsafeMutablePointer(to: &probe) { UInt(bitPattern: $0) }
         return here &- frameSize < storage.pointee.nativeStackLimit || here < frameSize
+    }
+
+    /// Charges `cost` units of fuel for the region about to run, as the interpreter's
+    /// `consumeFuel` does: all or nothing, so a budget topped up afterwards can retry it.
+    @inlinable @inline(__always)
+    public func consumeFuel(_ cost: UInt64) throws {
+        let fuel = storage.pointee.fuel
+        let (remaining, underflow) = fuel.pointee.subtractingReportingOverflow(cost)
+        if _slowPath(underflow) {
+            throw AOTOps.outOfFuel()
+        }
+        fuel.pointee = remaining
+    }
+
+    /// What the interpreter's `chargeBytesCopied` charges for bulk work, when fuel is metered.
+    private func chargeBytesCopied(_ bytes: UInt64) throws {
+        let store = storage.pointee.store.value
+        guard store.isFuelMetered else { return }
+        let fuel = storage.pointee.fuel
+        let (remaining, underflow) = fuel.pointee.subtractingReportingOverflow(bytes / 64)
+        if _slowPath(underflow) {
+            throw Trap(.outOfFuel)
+        }
+        fuel.pointee = remaining
+    }
+
+    private func chargeElementsCopied(_ count: UInt64) throws {
+        let (bytes, overflow) = count.multipliedReportingOverflow(by: UInt64(MemoryLayout<Reference>.stride))
+        try chargeBytesCopied(overflow ? .max : bytes)
     }
 
     // MARK: - Calls out of native code
@@ -242,6 +273,10 @@ public struct AOTContext {
             try memory.grow(by: Int(delta), resourceLimiter: resourceLimiter)
         }
         refreshMemory()
+        // Charged only for growth that happened, as the interpreter does.
+        if oldPageCount.i32 != UInt32(bitPattern: -1) {
+            try chargeBytesCopied(UInt64(delta) * UInt64(MemoryEntity.pageSize))
+        }
         return oldPageCount.i32
     }
 
@@ -253,6 +288,7 @@ public struct AOTContext {
         try instance.memories[0].withValue { memory in
             try memory.fill(offset: Int(destination), value: UInt8(truncatingIfNeeded: value), count: Int(count))
         }
+        try chargeBytesCopied(UInt64(count))
     }
 
     /// `memory.copy`.
@@ -260,6 +296,7 @@ public struct AOTContext {
         try instance.memories[0].withValue { memory in
             try memory.copy(from: UInt64(source), to: UInt64(destination), count: UInt64(count))
         }
+        try chargeBytesCopied(UInt64(count))
     }
 
     /// `memory.init`.
@@ -270,6 +307,7 @@ public struct AOTContext {
         try instance.memories[0].withValue { memory in
             try memory.initialize(bytes, from: source, to: UInt64(destination), count: count)
         }
+        try chargeBytesCopied(UInt64(count))
     }
 
     /// `data.drop`.
@@ -320,6 +358,7 @@ public struct AOTContext {
         guard try table.withValue({ try $0.grow(by: UInt64(delta), value: reference, resourceLimiter: resourceLimiter) }) else {
             return UInt32(bitPattern: -1)
         }
+        try chargeElementsCopied(UInt64(delta))
         return UInt32(oldSize)
     }
 
@@ -328,12 +367,14 @@ public struct AOTContext {
         let table = instance.tables[table]
         let reference = UntypedValue(storage: value).asReference(table.tableType.elementType)
         try table.withValue { try $0.fill(repeating: reference, from: Int(destination), count: Int(count)) }
+        try chargeElementsCopied(UInt64(count))
     }
 
     /// `table.copy`.
     public func tableCopy(destinationTable: Int, sourceTable: Int, destination: UInt32, source: UInt32, count: UInt32) throws {
         let tables = instance.tables
         try tables[destinationTable].copy(tables[sourceTable], from: Int(source), to: Int(destination), count: Int(count))
+        try chargeElementsCopied(UInt64(count))
     }
 
     /// `table.init`.
@@ -343,6 +384,7 @@ public struct AOTContext {
         try instance.tables[table].withValue {
             try $0.initialize(segment, from: Int(source), to: Int(destination), count: Int(count))
         }
+        try chargeElementsCopied(UInt64(count))
     }
 
     /// `elem.drop`.
@@ -374,6 +416,7 @@ extension Execution {
             memorySize: UInt64(ms),
             globals: instance.aotGlobals,
             nativeStackLimit: aotNativeStackLimit,
+            fuel: store.value.remainingFuel.address,
             instanceBits: instance.bitPattern,
             store: store,
             frame: sp,

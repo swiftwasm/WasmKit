@@ -42,12 +42,19 @@ public struct AOTOptions: Sendable {
     /// Whether the stripped module is bundled as a resource of the target the code is compiled
     /// in, as `WasmKitAOTPlugin` does. The generated type then gets a `module()` that loads it.
     public var bundlesStrippedModule: Bool
+    /// Whether the code charges fuel, for an engine with `EngineConfiguration.fuelMetering`. It
+    /// charges exactly what the interpreter would.
+    public var chargesFuel: Bool
 
-    public init(name: String, selection: AOTSelection = .automatic, emitsImports: Bool = true, bundlesStrippedModule: Bool = false) {
+    public init(
+        name: String, selection: AOTSelection = .automatic, emitsImports: Bool = true,
+        bundlesStrippedModule: Bool = false, chargesFuel: Bool = false
+    ) {
         self.name = name
         self.selection = selection
         self.emitsImports = emitsImports
         self.bundlesStrippedModule = bundlesStrippedModule
+        self.chargesFuel = chargesFuel
     }
 }
 
@@ -92,7 +99,7 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         signatures = []
         var failed: [(index: UInt32, reason: String)] = []
         for index in candidates where selected.contains(index) {
-            var emitter = FunctionEmitter(info: info, functionIndex: index, compiled: selected)
+            var emitter = FunctionEmitter(info: info, functionIndex: index, compiled: selected, chargesFuel: options.chargesFuel)
             do {
                 compiled[index] = try emitter.emit()
                 signatures.formUnion(emitter.indirectSignatures)
@@ -110,7 +117,7 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
     let hash = stripped.withUnsafeBytes { wasmKitAOTModuleHash($0) }
     let source = SourceWriter.file(
         name: options.name, info: info, hash: hash, emitsImports: options.emitsImports,
-        bundlesStrippedModule: options.bundlesStrippedModule,
+        bundlesStrippedModule: options.bundlesStrippedModule, chargesFuel: options.chargesFuel,
         functions: compiledIndices.map { ($0, compiled[$0]!) },
         dispatchers: FunctionEmitter.dispatchers(info: info, compiled: Set(compiledIndices), signatures: signatures)
     )
@@ -275,7 +282,7 @@ private func leb(_ value: UInt64) -> [UInt8] {
 enum SourceWriter {
     static func file(
         name: String, info: ModuleInfo, hash: UInt64, emitsImports: Bool, bundlesStrippedModule: Bool,
-        functions: [(UInt32, String)], dispatchers: [String]
+        chargesFuel: Bool, functions: [(UInt32, String)], dispatchers: [String]
     ) -> String {
         let namespace = "_\(name)Functions"
         var out = """
@@ -296,7 +303,7 @@ enum SourceWriter {
         out += """
             public enum \(name): PrecompiledCode {
                 public static var moduleHash: UInt64 { 0x\(String(hash, radix: 16)) }
-                public static var chargesFuel: Bool { false }
+                public static var chargesFuel: Bool { \(chargesFuel) }
                 public static var functions: [PrecompiledFunction] {
                     _ = AOTABI.v1
                     return [

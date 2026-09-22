@@ -41,6 +41,9 @@ package struct AOT: ParsableCommand {
     @Flag(help: "Compile every function the generator supports, however large the module.")
     var all = false
 
+    @Flag(help: "Charge fuel as the interpreter does, for an engine that meters fuel.")
+    var fuel = false
+
     package init() {}
 
     package func run() throws {
@@ -59,7 +62,7 @@ package struct AOT: ParsableCommand {
         } else {
             selection = .automatic
         }
-        let result = try generateAOT(module: bytes, options: AOTOptions(name: name, selection: selection))
+        let result = try generateAOT(module: bytes, options: AOTOptions(name: name, selection: selection, chargesFuel: fuel))
         let directory = URL(fileURLWithPath: outputDir)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(result.strippedModule).write(to: directory.appendingPathComponent("\(name).stripped.wasm"))

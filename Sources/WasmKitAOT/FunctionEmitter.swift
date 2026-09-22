@@ -36,6 +36,8 @@ struct FunctionEmitter: AnyInstructionVisitor {
     let functionIndex: UInt32
     /// The functions compiled to Swift, which this one calls directly.
     let compiled: Set<UInt32>
+    /// Whether the code charges fuel the way the interpreter does; see `openFuelRegion`.
+    let chargesFuel: Bool
     var binaryOffset: Int = 0
 
     private let type: FunctionType
@@ -68,7 +70,19 @@ struct FunctionEmitter: AnyInstructionVisitor {
         var thenFellThrough = false
         /// The parameters of an `if`, for its `else` arm.
         var ifParams: [Operand] = []
+        /// Whether the construct opened a fuel region of its own.
+        var hasFuelRegion = false
     }
+
+    /// A stretch of code charged for up front: a function body, a loop body or an arm of an
+    /// `if`, as the interpreter's translator defines them.
+    private struct FuelRegion {
+        /// The line that charges the region, written once its cost is known.
+        let line: Int
+        let indent: String
+        var cost: UInt64 = 0
+    }
+    private var fuelRegions: [FuelRegion] = []
 
     /// A declared name, and what patching its declaration needs.
     private struct Binding {
@@ -96,10 +110,11 @@ struct FunctionEmitter: AnyInstructionVisitor {
     /// The `call_indirect` signatures this body uses, for which a dispatcher is emitted.
     private(set) var indirectSignatures: Set<FunctionType> = []
 
-    init(info: ModuleInfo, functionIndex: UInt32, compiled: Set<UInt32>) {
+    init(info: ModuleInfo, functionIndex: UInt32, compiled: Set<UInt32>, chargesFuel: Bool = false) {
         self.info = info
         self.functionIndex = functionIndex
         self.compiled = compiled
+        self.chargesFuel = chargesFuel
         self.type = info.functionType(functionIndex)
         if let memory = info.memories.first {
             hasNativeMemory = !memory.isMemory64 && !memory.shared
@@ -131,6 +146,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         }
 
         frames.append(Frame(kind: .function, label: "", params: [], results: type.results, resultVars: [], height: 0))
+        openFuelRegion()
         var parser = ExpressionParser(code: code)
         do {
             while let visit = try parser.parse() {
@@ -297,6 +313,38 @@ struct FunctionEmitter: AnyInstructionVisitor {
     /// (see `AOTOps.opaque`).
     private mutating func condition(_ operand: Operand) -> String {
         "AOTOps.opaque(\(read(operand))) != 0"
+    }
+
+    // MARK: - Fuel
+    //
+    // Fuel is charged exactly as the interpreter charges it, so that the fuel a guest consumes
+    // does not depend on which of its functions were compiled: one unit per operator in reachable
+    // code, except those that generate no code, summed per region and charged at the region's
+    // head (see `FuelRegion` in `Translator.swift`).
+
+    /// Starts a region at the current position.
+    private mutating func openFuelRegion() {
+        guard chargesFuel else { return }
+        let line = emit("")
+        fuelRegions.append(FuelRegion(line: line, indent: indent))
+    }
+
+    /// Ends the current region and writes its charge.
+    private mutating func closeFuelRegion() {
+        guard chargesFuel, let region = fuelRegions.popLast() else { return }
+        if region.cost > 0 {
+            lines[region.line] = "\(region.indent)try c.consumeFuel(\(region.cost))"
+        }
+    }
+
+    /// Prices `instruction` at one unit in the current region, before it is emitted: an `if`
+    /// belongs to the region that evaluates its condition, not to the arm it guards.
+    private mutating func chargeFuel(for instruction: Instruction) {
+        guard chargesFuel, isReachable, !fuelRegions.isEmpty else { return }
+        switch instruction {
+        case .unreachable, .nop, .block, .loop, .else, .end, .return, .drop: return
+        default: fuelRegions[fuelRegions.count - 1].cost += 1
+        }
     }
 
     // MARK: - Stack
@@ -541,6 +589,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     // MARK: - Instructions
 
     mutating func visit(_ instruction: Instruction) throws(UnsupportedFeature) {
+        chargeFuel(for: instruction)
         // Control instructions are tracked even in dead code, to match `else` and `end`.
         switch instruction {
         case .block(let blockType):
@@ -568,10 +617,13 @@ struct FunctionEmitter: AnyInstructionVisitor {
             indentLevel += 1
             var frame = Frame(kind: .loop, label: label, params: params, results: results, resultVars: resultVars, height: stack.count)
             frame.paramVars = paramVars
+            frame.hasFuelRegion = chargesFuel
             frames.append(frame)
             for (t, variable) in zip(params, paramVars) {
                 push(temporary(t, read(variable)))
             }
+            // Every iteration is charged, which is what bounds a guest that loops without calling.
+            openFuelRegion()
             return
         case .if(let blockType):
             guard isReachable else { return enterDeadFrame(.ifThen) }
@@ -584,8 +636,10 @@ struct FunctionEmitter: AnyInstructionVisitor {
             indentLevel += 1
             var frame = Frame(kind: .ifThen, label: label, params: params, results: results, resultVars: resultVars, height: stack.count)
             frame.ifParams = arguments
+            frame.hasFuelRegion = chargesFuel
             frames.append(frame)
             arguments.forEach { push($0) }
+            openFuelRegion()
             return
         case .else:
             var frame = frames.removeLast()
@@ -595,6 +649,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
             }
             if frame.reachable { assignFallthroughResults(of: frame) }
             frame.thenFellThrough = frame.reachable
+            if frame.hasFuelRegion { closeFuelRegion() }
             indentLevel -= 1
             emit("} else {")
             indentLevel += 1
@@ -603,6 +658,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
             frame.kind = .ifElse
             frame.reachable = true
             frames.append(frame)
+            if frame.hasFuelRegion { openFuelRegion() }
             return
         case .end:
             try endFrame()
@@ -617,6 +673,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     private mutating func endFrame() throws(UnsupportedFeature) {
         let frame = frames.removeLast()
         guard frame.isLive else { return }
+        if frame.hasFuelRegion || frame.kind == .function { closeFuelRegion() }
         let reachableAfter: Bool
         switch frame.kind {
         case .function:
