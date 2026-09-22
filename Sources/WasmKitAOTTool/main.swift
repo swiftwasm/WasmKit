@@ -6,9 +6,13 @@
 //
 // The options file is a JSON object; every key is optional:
 //
-//     {"name": "Hello", "functions": [3, 7], "namePrefix": "hot_"}
+//     {"name": "Hello", "profile": "hello.aotprofile", "all": false,
+//      "functions": [3, 7], "namePrefix": "hot_"}
 //
-// With neither `functions` nor `namePrefix`, every function the generator supports is compiled.
+// `profile` (relative to the options file) compiles the hot functions of a profile written by
+// `wasmkit run --aot-profile`; `all` compiles every function the generator supports; `functions`
+// and `namePrefix` pick functions by index or name. With none of them, a module with up to 256 KiB
+// of code is compiled entirely and a larger one not at all, with a warning.
 
 import Foundation
 import WasmKitAOT
@@ -33,15 +37,21 @@ func run() throws {
     guard arguments.count == 1 else { throw Failure(description: "usage: wasmkit-aot <input.wasm> --output-dir <dir> ...") }
     let input = URL(fileURLWithPath: arguments[0])
 
-    var selection = AOTSelection.all
+    var selection = AOTSelection.automatic
     if let optionsPath {
-        let data = try Data(contentsOf: URL(fileURLWithPath: optionsPath))
+        let optionsURL = URL(fileURLWithPath: optionsPath)
+        let data = try Data(contentsOf: optionsURL)
         guard let options = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Failure(description: "\(optionsPath) must hold a JSON object")
         }
         if let value = options["name"] as? String { name = value }
+        if options["all"] as? Bool == true { selection = .all }
         if let value = options["functions"] as? [Int] { selection = .functions(Set(value.map(UInt32.init))) }
         if let value = options["namePrefix"] as? String { selection = .namePrefix(value) }
+        if let value = options["profile"] as? String {
+            let profileURL = optionsURL.deletingLastPathComponent().appendingPathComponent(value)
+            selection = .profile(try AOTProfile(text: String(contentsOf: profileURL, encoding: .utf8)))
+        }
     }
     let typeName = name ?? typeName(from: input.deletingPathExtension().lastPathComponent)
     let bytes = try [UInt8](Data(contentsOf: input))
@@ -53,6 +63,9 @@ func run() throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     try Data(result.strippedModule).write(to: directory.appendingPathComponent("\(typeName).stripped.wasm"))
     try result.swiftSource.write(to: directory.appendingPathComponent("\(typeName).swift"), atomically: true, encoding: .utf8)
+    for warning in result.warnings {
+        print("warning: wasmkit-aot: \(input.lastPathComponent): \(warning)")
+    }
     for (index, reason) in result.skippedFunctions {
         print("wasmkit-aot: function \(index) stays in the interpreter: \(reason)")
     }

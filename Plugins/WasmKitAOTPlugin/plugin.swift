@@ -21,9 +21,12 @@ struct WasmKitAOTPlugin: BuildToolPlugin {
             if optionFiles.contains(options) {
                 arguments += ["--options", options.path]
                 inputs.append(options)
+                if let profile = Self.option("profile", in: options) {
+                    inputs.append(options.deletingLastPathComponent().appending(path: profile))
+                }
             }
             // The type name names the outputs, which a build command has to declare up front.
-            let name = Self.name(inOptions: optionFiles.contains(options) ? options : nil) ?? Self.typeName(from: stem)
+            let name = (optionFiles.contains(options) ? Self.option("name", in: options) : nil) ?? Self.typeName(from: stem)
             return .buildCommand(
                 displayName: "Compiling \(file.url.lastPathComponent) ahead of time",
                 executable: tool.url,
@@ -37,12 +40,12 @@ struct WasmKitAOTPlugin: BuildToolPlugin {
         }
     }
 
-    /// The `name` an options file sets, if any.
-    static func name(inOptions url: URL?) -> String? {
-        guard let url, let data = try? Data(contentsOf: url),
+    /// A string an options file sets, if any.
+    static func option(_ key: String, in url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url),
             let options = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
-        return options["name"] as? String
+        return options[key] as? String
     }
 
     /// A Swift type name derived from a file name, as `wasmkit-aot` derives it.

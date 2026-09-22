@@ -47,6 +47,15 @@ package struct Run: AsyncParsableCommand {
     )
     var profileOutput: String?
 
+    @Option(
+        name: .customLong("aot-profile"),
+        help: ArgumentHelp(
+            "Record which functions the run spends its time in, for `wasmkit aot --profile`",
+            valueName: "path"
+        )
+    )
+    var aotProfileOutput: String?
+
     @Flag(
         inversion: .prefixedEnableDisable,
         help: "Enable or disable Signpost logging (macOS only)"
@@ -373,6 +382,15 @@ package struct Run: AsyncParsableCommand {
                 print("\nProfile Completed: \(outputPath) can be viewed using https://ui.perfetto.dev/")
             }
         }
+        if let outputPath = self.aotProfileOutput {
+            let profiler = AOTProfiler()
+            interceptors.append(profiler)
+            finalizers.append {
+                guard let fileHandle = try? CLIFile.createWrite(outputPath) else { return }
+                try? fileHandle.writeAll(Array(profiler.profileText().utf8))
+                try? fileHandle.close()
+            }
+        }
         // If no interceptors are present, return nil explicitly
         // Empty multiplexing interceptor enables runtime tracing but does not
         // do anything other than adding runtime overhead
@@ -437,7 +455,7 @@ package struct Run: AsyncParsableCommand {
         if wasiThreadsMax < 1 {
             throw ValidationError("--wasi-threads-max must be at least 1.")
         }
-        if wasiThreads && (signpost || profileOutput != nil) {
+        if wasiThreads && (signpost || profileOutput != nil || aotProfileOutput != nil) {
             throw ValidationError("Signpost logging and profiling are not supported with --wasi-threads.")
         }
         if wasiThreads, threadingModel == .token {
@@ -445,7 +463,7 @@ package struct Run: AsyncParsableCommand {
         }
 
         #if WasmDebuggingSupport
-            if debuggerPort != nil, signpost || profileOutput != nil {
+            if debuggerPort != nil, signpost || profileOutput != nil || aotProfileOutput != nil {
                 throw ValidationError(
                     "Signpost logging and profiling are not supported while debugging Wasm modules."
                 )

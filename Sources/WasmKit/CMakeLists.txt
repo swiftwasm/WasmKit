@@ -14,6 +14,7 @@ add_wasmkit_library(WasmKit
   AOT/AOTContext.swift
   AOT/AOTValidation.swift
   AOT/AOTOps.swift
+  AOT/AOTProfiler.swift
   AOT/PrecompiledCode.swift
   Execution/SharedMemory.swift
   Component/CanonicalLifting.swift

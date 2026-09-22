@@ -18,12 +18,18 @@ import WasmTypes
 
 /// Which functions to compile.
 public enum AOTSelection: Sendable {
+    /// Every function the generator supports, if the module has at most ``automaticLimit`` bytes
+    /// of code; otherwise none, with a warning to record a profile.
+    case automatic
     /// Every function the generator supports.
     case all
     /// The functions with these indices (imports included in the numbering).
     case functions(Set<UInt32>)
     /// The functions whose name in the name section starts with this prefix.
     case namePrefix(String)
+    /// The functions that account for `coverage` of the profiled time, and the callees they call
+    /// often, up to `codeSizeLimit` bytes of Wasm code.
+    case profile(AOTProfile, coverage: Double = 0.95, codeSizeLimit: Int = 1 << 20)
 }
 
 /// Options of ``generateAOT(module:features:options:)``.
@@ -37,7 +43,7 @@ public struct AOTOptions: Sendable {
     /// in, as `WasmKitAOTPlugin` does. The generated type then gets a `module()` that loads it.
     public var bundlesStrippedModule: Bool
 
-    public init(name: String, selection: AOTSelection = .all, emitsImports: Bool = true, bundlesStrippedModule: Bool = false) {
+    public init(name: String, selection: AOTSelection = .automatic, emitsImports: Bool = true, bundlesStrippedModule: Bool = false) {
         self.name = name
         self.selection = selection
         self.emitsImports = emitsImports
@@ -55,6 +61,8 @@ public struct AOTResult: Sendable {
     public var compiledFunctions: [UInt32]
     /// The selected functions left to the interpreter, with the reason.
     public var skippedFunctions: [(index: UInt32, reason: String)]
+    /// Things the user should know about the selection.
+    public var warnings: [String] = []
 }
 
 /// An error that stops the generator.
@@ -73,13 +81,8 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
     let info = try ModuleInfo(bytes: bytes, features: features)
     var compiled: [UInt32: String] = [:]
     var skipped: [(index: UInt32, reason: String)] = []
-    let candidates = info.definedFunctionIndices.filter { index in
-        switch options.selection {
-        case .all: return true
-        case .functions(let set): return set.contains(index)
-        case .namePrefix(let prefix): return info.names[index]?.hasPrefix(prefix) ?? false
-        }
-    }
+    let (candidateSet, warning) = options.selection.candidates(in: info)
+    let candidates = candidateSet.sorted()
     // Which functions end up compiled decides how calls to them are emitted, and a function can
     // only be kept when its body compiles. Iterate until no call target changes status.
     var selected = Set(candidates)
@@ -113,7 +116,8 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
     )
     return AOTResult(
         strippedModule: stripped, swiftSource: source,
-        compiledFunctions: compiledIndices, skippedFunctions: skipped.sorted { $0.index < $1.index }
+        compiledFunctions: compiledIndices, skippedFunctions: skipped.sorted { $0.index < $1.index },
+        warnings: warning.map { [$0] } ?? []
     )
 }
 

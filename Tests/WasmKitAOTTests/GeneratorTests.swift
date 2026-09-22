@@ -42,6 +42,33 @@ struct GeneratorTests {
         #expect(throws: WasmKitError.self) { _ = try parseWasm(bytes: result.strippedModule) }
     }
 
+    @Test func selectsHotFunctionsAndTheirHotCallees() throws {
+        let wat = """
+            (module
+              (func $hot (export "hot") (param i32) (result i32) (call $callee (local.get 0)))
+              (func $callee (param i32) (result i32) (i32.add (local.get 0) (i32.const 1)))
+              (func $cold (export "cold") (result i32) (i32.const 0)))
+            """
+        // `$hot` has almost all the time; `$callee` has little of its own, but `$hot` calls it
+        // on every call, so it is compiled too; `$cold` is not.
+        let profile = try AOTProfile(
+            text: """
+                wasmkit-aot-profile 1
+                f 0 100 900000
+                f 1 100000 1000
+                f 2 1 0
+                e 0 1 100000
+
+                """)
+        let result = try generateAOT(module: wat2wasm(wat), options: AOTOptions(name: "M", selection: .profile(profile)))
+        #expect(result.compiledFunctions == [0, 1])
+    }
+
+    @Test func rejectsMalformedProfiles() {
+        #expect(throws: AOTGeneratorError.self) { try AOTProfile(text: "f 0 1 2\n") }
+        #expect(throws: AOTGeneratorError.self) { try AOTProfile(text: "wasmkit-aot-profile 1\nf zero 1 2\n") }
+    }
+
     @Test func rejectsInvalidModules() throws {
         let invalid = try wat2wasm("(module (func (result i32) (i64.const 0)))")
         #expect(throws: (any Error).self) { _ = try generateAOT(module: invalid, options: AOTOptions(name: "M")) }

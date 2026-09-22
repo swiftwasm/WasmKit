@@ -12,7 +12,9 @@ package struct AOT: ParsableCommand {
             functions compiled to Swift, and `<name>.stripped.wasm`, the module with those \
             function bodies replaced. Load the two together with \
             `parseWasm(bytes:precompiled:)`. Functions the generator cannot compile yet \
-            stay in the interpreter.
+            stay in the interpreter. By default a module with up to 256 KiB of code is \
+            compiled entirely; for a larger one, record a profile with \
+            `wasmkit run --aot-profile` and pass it with --profile, or pass --all.
             """
     )
 
@@ -33,6 +35,12 @@ package struct AOT: ParsableCommand {
     @Option(help: "Compile only the functions whose name in the name section starts with this prefix.")
     var namePrefix: String?
 
+    @Option(help: "Compile the hot functions of a profile recorded with `wasmkit run --aot-profile`.")
+    var profile: String?
+
+    @Flag(help: "Compile every function the generator supports, however large the module.")
+    var all = false
+
     package init() {}
 
     package func run() throws {
@@ -40,18 +48,25 @@ package struct AOT: ParsableCommand {
         let bytes = try [UInt8](Data(contentsOf: url))
         let name = self.name ?? Self.typeName(from: url.deletingPathExtension().lastPathComponent)
         let selection: AOTSelection
-        if let namePrefix {
+        if let profile {
+            selection = .profile(try AOTProfile(text: String(contentsOfFile: profile, encoding: .utf8)))
+        } else if let namePrefix {
             selection = .namePrefix(namePrefix)
         } else if !functions.isEmpty {
             selection = .functions(Set(functions))
-        } else {
+        } else if all {
             selection = .all
+        } else {
+            selection = .automatic
         }
         let result = try generateAOT(module: bytes, options: AOTOptions(name: name, selection: selection))
         let directory = URL(fileURLWithPath: outputDir)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(result.strippedModule).write(to: directory.appendingPathComponent("\(name).stripped.wasm"))
         try result.swiftSource.write(to: directory.appendingPathComponent("\(name).swift"), atomically: true, encoding: .utf8)
+        for warning in result.warnings {
+            print("warning: \(warning)")
+        }
         print("Compiled \(result.compiledFunctions.count) functions to \(name).swift")
         for (index, reason) in result.skippedFunctions {
             print("  function \(index) stays in the interpreter: \(reason)")
