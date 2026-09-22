@@ -242,6 +242,43 @@ public struct AOTContext {
         refreshMemory()
         return oldPageCount.i32
     }
+
+    // The bulk memory instructions on memory 0, which native code only compiles for a 32-bit
+    // memory. Each does what the interpreter's handler of the same name does.
+
+    /// `memory.fill`.
+    public func memoryFill(destination: UInt32, value: UInt32, count: UInt32) throws {
+        try instance.memories[0].withValue { memory in
+            try memory.fill(offset: Int(destination), value: UInt8(truncatingIfNeeded: value), count: Int(count))
+        }
+    }
+
+    /// `memory.copy`.
+    public func memoryCopy(destination: UInt32, source: UInt32, count: UInt32) throws {
+        try instance.memories[0].withValue { memory in
+            try memory.copy(from: UInt64(source), to: UInt64(destination), count: UInt64(count))
+        }
+    }
+
+    /// `memory.init`.
+    public func memoryInit(segment: Int, destination: UInt32, source: UInt32, count: UInt32) throws {
+        let instance = self.instance
+        // Read before opening the memory's access; see the interpreter's `memoryInit`.
+        let bytes = instance.dataSegments[segment].data
+        try instance.memories[0].withValue { memory in
+            try memory.initialize(bytes, from: source, to: UInt64(destination), count: count)
+        }
+    }
+
+    /// `data.drop`.
+    public func dataDrop(segment: Int) {
+        instance.dataSegments[segment].withValue { $0.drop() }
+    }
+
+    /// `ref.func`: the reference to function `index`, as a 64-bit slot holds it.
+    public func refFunc(_ index: Int) -> UInt64 {
+        UntypedValue(.ref(.function(from: instance.functions[index]))).storage
+    }
 }
 
 /// A function a table element or a reference designates, as native code handles it.

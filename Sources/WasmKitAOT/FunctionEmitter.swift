@@ -1,0 +1,989 @@
+// Compiles one function body to a Swift function.
+//
+// The emitter walks the body once, keeping the operand stack as a list of Swift names: every value
+// pushed becomes a fresh `let`, so a later `local.set` cannot change a value already on the stack.
+// Structured control flow maps onto labeled Swift statements: `block` is `B: do {}` left with
+// `break B`, `loop` is `L: while true {}` re-entered with `continue L`, and `if` is a labeled `if`.
+// Values that flow out of a construct go through variables declared before it. Code after an
+// unconditional branch is dead in Wasm and is not emitted; nor is code after a construct that
+// nothing leaves, which keeps the output free of "will never be executed" warnings.
+//
+// The output must also compile without warnings, because packages that treat warnings as errors
+// compile it. Declarations are therefore patched once the body is done: a temporary nobody read
+// becomes `_ = expression`, a variable never reassigned becomes a `let`, and one never read gets a
+// `_ = name` after its declaration.
+//
+// Generated code must never trip one of Swift's own checks (overflow, a failing conversion,
+// division by zero), because that terminates the host instead of raising a Wasm trap. Arithmetic
+// is written with the wrapping operators, and everything with Wasm-specific rules goes through
+// `AOTOps`, which shares the interpreter's implementation.
+
+import WasmParser
+import WasmTypes
+
+@_spi(AOT) import WasmKit
+
+/// A function body uses something the generator does not compile; it stays in the interpreter.
+struct UnsupportedFeature: Error {
+    let reason: String
+    init(_ reason: String) { self.reason = reason }
+}
+
+struct FunctionEmitter: AnyInstructionVisitor {
+    typealias VisitorError = UnsupportedFeature
+
+    let info: ModuleInfo
+    let functionIndex: UInt32
+    /// The functions compiled to Swift, which this one calls directly.
+    let compiled: Set<UInt32>
+    var binaryOffset: Int = 0
+
+    private let type: FunctionType
+    private var localTypes: [ValueType] = []
+
+    private struct Operand {
+        let name: String
+        let type: ValueType
+    }
+
+    private struct Frame {
+        enum Kind { case function, block, loop, ifThen, ifElse }
+        var kind: Kind
+        var label: String
+        var params: [ValueType]
+        var results: [ValueType]
+        /// The variables the construct's results leave through.
+        var resultVars: [String]
+        /// The variables a loop's parameters come back through on `continue`.
+        var paramVars: [String] = []
+        /// The operand stack height below the construct's parameters.
+        var height: Int
+        /// Whether the code being emitted is reachable.
+        var reachable = true
+        /// Whether the construct was entered from reachable code; a dead construct emits nothing.
+        var isLive = true
+        /// Whether a branch leaves the construct through its end.
+        var branchedTo = false
+        /// Whether the `then` arm of an `if` fell through to its end.
+        var thenFellThrough = false
+        /// The parameters of an `if`, for its `else` arm.
+        var ifParams: [Operand] = []
+    }
+
+    /// A declared name, and what patching its declaration needs.
+    private struct Binding {
+        var line: Int
+        var indent: String
+        var isVariable: Bool
+        var typeName: String
+        var initializer: String
+        var isThrowing = false
+        var reads = 0
+        var writes = 0
+        var writeLines: [Int] = []
+    }
+
+    private var lines: [String] = []
+    private var indentLevel = 2
+    private var stack: [Operand] = []
+    private var frames: [Frame] = []
+    private var bindings: [String: Binding] = [:]
+    private var counter = 0
+    /// Whether the module's memory 0 is one native code can access.
+    private let hasNativeMemory: Bool
+    /// The line declaring `m`, the function's copy of `c.memory`.
+    private var memoryDeclarationLine: Int?
+    /// The `call_indirect` signatures this body uses, for which a dispatcher is emitted.
+    private(set) var indirectSignatures: Set<FunctionType> = []
+
+    init(info: ModuleInfo, functionIndex: UInt32, compiled: Set<UInt32>) {
+        self.info = info
+        self.functionIndex = functionIndex
+        self.compiled = compiled
+        self.type = info.functionType(functionIndex)
+        if let memory = info.memories.first {
+            hasNativeMemory = !memory.isMemory64 && !memory.shared
+        } else {
+            hasNativeMemory = false
+        }
+    }
+
+    /// Emits the function and its entry thunk.
+    mutating func emit() throws(UnsupportedFeature) -> String {
+        for t in type.parameters + type.results { try Self.checkSupported(t) }
+        let code = info.code(functionIndex)
+        for t in code.locals { try Self.checkSupported(t) }
+        localTypes = type.parameters + code.locals
+
+        let parameters = type.parameters.enumerated().map { ", _ a\($0.offset): \(Self.swiftType($0.element))" }.joined()
+        var header = "    static func f\(functionIndex)(_ c: AOTContext\(parameters)) throws\(Self.resultClause(type.results)) {"
+        if let name = info.names[functionIndex] {
+            header = "    // \(name)\n" + header
+        }
+        lines.append(header)
+        emit("if c.isStackExhausted { throw AOTOps.callStackExhausted() }")
+        for (index, t) in localTypes.enumerated() {
+            let initializer = index < type.parameters.count ? "a\(index)" : Self.zero(t)
+            declare("l\(index)", type: t, initializer: initializer, isVariable: true)
+        }
+        if hasNativeMemory {
+            memoryDeclarationLine = declare("m", typeName: "AOTMemory", initializer: "c.memory", isVariable: true)
+        }
+
+        frames.append(Frame(kind: .function, label: "", params: [], results: type.results, resultVars: [], height: 0))
+        var parser = ExpressionParser(code: code)
+        do {
+            while let visit = try parser.parse() {
+                try visit(visitor: &self)
+            }
+        } catch let error as UnsupportedFeature {
+            throw error
+        } catch {
+            throw UnsupportedFeature("the body could not be parsed: \(error)")
+        }
+        lines.append("    }")
+        patchDeclarations()
+        return lines.filter { !$0.isEmpty }.joined(separator: "\n") + "\n" + entryThunk() + "\n"
+    }
+
+    // MARK: - Types
+
+    private static func checkSupported(_ type: ValueType) throws(UnsupportedFeature) {
+        switch type {
+        case .v128: throw UnsupportedFeature("v128 values")
+        case .ref(let reference) where reference.heapType == .abstract(.exnRef):
+            throw UnsupportedFeature("exnref values")
+        default: break
+        }
+    }
+
+    static func swiftType(_ type: ValueType) -> String {
+        switch type {
+        case .i32: return "UInt32"
+        case .i64: return "UInt64"
+        case .f32: return "Float"
+        case .f64: return "Double"
+        case .v128: preconditionFailure("v128 is rejected before emission")
+        case .ref: return "UInt64"
+        }
+    }
+
+    static func resultClause(_ results: [ValueType]) -> String {
+        switch results.count {
+        case 0: return ""
+        case 1: return " -> \(swiftType(results[0]))"
+        default: return " -> (\(results.map(swiftType).joined(separator: ", ")))"
+        }
+    }
+
+    /// The zero value of a local, which for a reference is null.
+    private static func zero(_ type: ValueType) -> String {
+        if case .ref = type { return nullReference }
+        return "0"
+    }
+
+    /// The slot encoding of a null reference, as the interpreter stores it.
+    private static let nullReference = "0x8000_0000_0000_0000"
+
+    /// The Swift value of a 64-bit slot's contents.
+    static func fromSlot(_ slot: String, _ type: ValueType) -> String {
+        switch type {
+        case .i32: return "UInt32(truncatingIfNeeded: \(slot))"
+        case .f32: return "Float(bitPattern: UInt32(truncatingIfNeeded: \(slot)))"
+        case .f64: return "Double(bitPattern: \(slot))"
+        case .i64, .ref, .v128: return slot
+        }
+    }
+
+    /// The 64-bit slot contents of a Swift value.
+    static func toSlot(_ value: String, _ type: ValueType) -> String {
+        switch type {
+        case .i32: return "UInt64(\(value))"
+        case .f32: return "UInt64(\(value).bitPattern)"
+        case .f64: return "\(value).bitPattern"
+        case .i64, .ref, .v128: return value
+        }
+    }
+
+    // MARK: - Lines and names
+
+    private var indent: String { String(repeating: "    ", count: indentLevel) }
+
+    @discardableResult
+    private mutating func emit(_ line: String) -> Int {
+        lines.append(indent + line)
+        return lines.count - 1
+    }
+
+    private mutating func fresh(_ prefix: String) -> String {
+        counter += 1
+        return "\(prefix)\(counter)"
+    }
+
+    @discardableResult
+    private mutating func declare(
+        _ name: String, type: ValueType, initializer: String, isVariable: Bool, isThrowing: Bool = false
+    ) -> Int {
+        declare(name, typeName: Self.swiftType(type), initializer: initializer, isVariable: isVariable, isThrowing: isThrowing)
+    }
+
+    @discardableResult
+    private mutating func declare(
+        _ name: String, typeName: String, initializer: String, isVariable: Bool, isThrowing: Bool = false
+    ) -> Int {
+        let line = emit("")
+        bindings[name] = Binding(
+            line: line, indent: indent, isVariable: isVariable, typeName: typeName,
+            initializer: initializer, isThrowing: isThrowing
+        )
+        return line
+    }
+
+    /// Declares a temporary holding `expression` and returns it as an operand.
+    private mutating func temporary(_ type: ValueType, _ expression: String, throwing: Bool = false) -> Operand {
+        let name = fresh("t")
+        declare(name, type: type, initializer: expression, isVariable: false, isThrowing: throwing)
+        return Operand(name: name, type: type)
+    }
+
+    private mutating func read(_ operand: Operand) -> String {
+        read(operand.name)
+    }
+
+    private mutating func read(_ name: String) -> String {
+        bindings[name]?.reads += 1
+        return name
+    }
+
+    private mutating func assign(_ name: String, _ value: String) {
+        let line = emit("\(name) = \(value)")
+        bindings[name]?.writes += 1
+        bindings[name]?.writeLines.append(line)
+    }
+
+    /// Writes the declarations out now that it is known how each name was used.
+    private mutating func patchDeclarations() {
+        for (name, binding) in bindings {
+            let value = (binding.isThrowing ? "try " : "") + binding.initializer
+            if name == "m" {
+                // `m` only caches `c.memory`; drop it entirely when nothing read it.
+                if binding.reads == 0 {
+                    lines[binding.line] = ""
+                    for line in binding.writeLines { lines[line] = "" }
+                    continue
+                }
+            }
+            if !binding.isVariable {
+                lines[binding.line] =
+                    binding.reads == 0
+                    ? "\(binding.indent)_ = \(value)"
+                    : "\(binding.indent)let \(name): \(binding.typeName) = \(value)"
+                continue
+            }
+            let keyword = binding.writes == 0 ? "let" : "var"
+            var line = "\(binding.indent)\(keyword) \(name): \(binding.typeName) = \(value)"
+            if binding.reads == 0 { line += "; _ = \(name)" }
+            lines[binding.line] = line
+        }
+    }
+
+    // MARK: - Stack
+
+    private mutating func push(_ operand: Operand) { stack.append(operand) }
+
+    private mutating func pop() -> Operand { stack.removeLast() }
+
+    private mutating func pop(_ count: Int) -> [Operand] {
+        let values = Array(stack.suffix(count))
+        stack.removeLast(count)
+        return values
+    }
+
+    private var isReachable: Bool { frames[frames.count - 1].reachable }
+
+    private mutating func markUnreachable() {
+        frames[frames.count - 1].reachable = false
+        stack.removeLast(stack.count - frames[frames.count - 1].height)
+    }
+
+    // MARK: - Control flow
+
+    private func blockSignature(_ blockType: BlockType) -> (params: [ValueType], results: [ValueType]) {
+        switch blockType {
+        case .empty: return ([], [])
+        case .type(let type): return ([], [type])
+        case .funcType(let index): return (info.types[Int(index)].parameters, info.types[Int(index)].results)
+        }
+    }
+
+    /// Enters a construct in dead code: nothing inside it is emitted.
+    private mutating func enterDeadFrame(_ kind: Frame.Kind) {
+        var frame = Frame(kind: kind, label: "", params: [], results: [], resultVars: [], height: stack.count)
+        frame.reachable = false
+        frame.isLive = false
+        frames.append(frame)
+    }
+
+    private mutating func declareResultVariables(_ results: [ValueType]) throws(UnsupportedFeature) -> [String] {
+        var names: [String] = []
+        for t in results {
+            try Self.checkSupported(t)
+            let name = fresh("v")
+            declare(name, type: t, initializer: Self.zero(t), isVariable: true)
+            names.append(name)
+        }
+        return names
+    }
+
+    /// Emits the transfer of the top operands to `frames[index]` and the jump there.
+    private mutating func emitBranch(to index: Int) {
+        let target = frames[index]
+        switch target.kind {
+        case .function:
+            emitReturn(pop(peek: target.results.count))
+        case .loop:
+            let values = pop(peek: target.params.count)
+            for (variable, value) in zip(target.paramVars, values) {
+                assign(variable, read(value))
+            }
+            emit("continue \(target.label)")
+        case .block, .ifThen, .ifElse:
+            let values = pop(peek: target.results.count)
+            for (variable, value) in zip(target.resultVars, values) {
+                assign(variable, read(value))
+            }
+            frames[index].branchedTo = true
+            emit("break \(target.label)")
+        }
+    }
+
+    /// The top `count` operands, left on the stack.
+    private func pop(peek count: Int) -> [Operand] {
+        Array(stack.suffix(count))
+    }
+
+    private mutating func emitReturn(_ values: [Operand]) {
+        let names = values.map { read($0) }
+        switch names.count {
+        case 0: emit("return")
+        case 1: emit("return \(names[0])")
+        default: emit("return (\(names.joined(separator: ", ")))")
+        }
+    }
+
+    /// Assigns the construct's results from the top of the stack when its end is reachable.
+    private mutating func assignFallthroughResults(of frame: Frame) {
+        let values = pop(peek: frame.results.count)
+        for (variable, value) in zip(frame.resultVars, values) {
+            assign(variable, read(value))
+        }
+    }
+
+    // MARK: - Memory
+
+    private mutating func memory() throws(UnsupportedFeature) -> String {
+        guard hasNativeMemory else { throw UnsupportedFeature("memory other than a 32-bit, non-shared memory 0") }
+        return read("m")
+    }
+
+    private mutating func requireMemory(_ index: UInt32) throws(UnsupportedFeature) {
+        guard index == 0, hasNativeMemory else {
+            throw UnsupportedFeature("memory other than a 32-bit, non-shared memory 0")
+        }
+    }
+
+    /// Refreshes `m` after anything that may have grown or moved the memory.
+    private mutating func refreshMemory() {
+        guard hasNativeMemory else { return }
+        assign("m", "c.memory")
+    }
+
+    // MARK: - Calls
+
+    private mutating func emitCall(
+        _ callee: String, arguments: [Operand], results: [ValueType], throughFrame: Bool
+    ) {
+        if throughFrame {
+            let writes = arguments.enumerated().map { "f[\($0.offset)] = \(Self.toSlot(read($0.element), $0.element.type))" }
+            let closure = writes.isEmpty ? "{ _ in }" : "{ f in \(writes.joined(separator: "; ")) }"
+            let call = "\(callee) \(closure)"
+            if results.isEmpty {
+                emit("_ = try \(call)")
+            } else {
+                let frame = fresh("t")
+                declare(frame, typeName: "AOTFrame", initializer: call, isVariable: false, isThrowing: true)
+                for (index, t) in results.enumerated() {
+                    push(temporary(t, Self.fromSlot("\(read(frame))[\(index)]", t)))
+                }
+            }
+        } else {
+            let call = "\(callee)(\((["c"] + arguments.map { read($0) }).joined(separator: ", ")))"
+            switch results.count {
+            case 0:
+                emit("try \(call)")
+            case 1:
+                push(temporary(results[0], call, throwing: true))
+            default:
+                let tuple = fresh("t")
+                declare(
+                    tuple, typeName: "(\(results.map(Self.swiftType).joined(separator: ", ")))",
+                    initializer: call, isVariable: false, isThrowing: true)
+                for (index, t) in results.enumerated() {
+                    push(temporary(t, "\(read(tuple)).\(index)"))
+                }
+            }
+        }
+        refreshMemory()
+    }
+
+    /// The name of the dispatcher of `call_indirect` with `type`.
+    static func dispatcherName(_ type: FunctionType) -> String {
+        func code(_ t: ValueType) -> String {
+            switch t {
+            case .i32: return "i"
+            case .i64: return "l"
+            case .f32: return "f"
+            case .f64: return "d"
+            case .v128: return "v"
+            case .ref: return "r"
+            }
+        }
+        return "d_" + type.parameters.map(code).joined() + "_" + type.results.map(code).joined()
+    }
+
+    /// The dispatchers of `call_indirect`: a direct call when the target is compiled code of the
+    /// same instance, a call through the runtime otherwise.
+    static func dispatchers(info: ModuleInfo, compiled: Set<UInt32>, signatures: Set<FunctionType>) -> [String] {
+        signatures.sorted { dispatcherName($0) < dispatcherName($1) }.map { type in
+            let parameters = type.parameters.enumerated().map { ", _ a\($0.offset): \(swiftType($0.element))" }.joined()
+            let arguments = (["c"] + type.parameters.indices.map { "a\($0)" }).joined(separator: ", ")
+            let writes = type.parameters.enumerated().map { "f[\($0.offset)] = \(toSlot("a\($0.offset)", $0.element))" }
+            let closure = writes.isEmpty ? "{ _ in }" : "{ f in \(writes.joined(separator: "; ")) }"
+            let resultValues = type.results.enumerated().map { fromSlot("frame[\($0.offset)]", $0.element) }
+            var fallback: [String]
+            switch resultValues.count {
+            case 0: fallback = ["_ = try c.call(target) \(closure)"]
+            case 1: fallback = ["let frame = try c.call(target) \(closure)", "return \(resultValues[0])"]
+            default: fallback = ["let frame = try c.call(target) \(closure)", "return (\(resultValues.joined(separator: ", ")))"]
+            }
+            var body: [String]
+            let targets = compiled.sorted().filter { info.functionType($0) == type }
+            if targets.isEmpty {
+                body = fallback
+            } else {
+                body = ["switch c.precompiledIndex(of: target) {"]
+                for index in targets {
+                    body += ["case \(index): return try f\(index)(\(arguments))"]
+                }
+                body += ["default:"] + fallback.map { "    " + $0 }
+                if resultValues.isEmpty { body += ["    return"] }
+                body += ["}"]
+            }
+            return """
+                    static func \(dispatcherName(type))(_ c: AOTContext, _ target: AOTFunctionReference\(parameters)) throws\(resultClause(type.results)) {
+                \(body.map { "        " + $0 }.joined(separator: "\n"))
+                    }
+
+                """
+        }
+    }
+
+    // MARK: - Entry thunk
+
+    /// The function `callNative` calls: parameters from the frame, results back into it, at the
+    /// slots `FrameHeaderLayout` assigns them.
+    private func entryThunk() -> String {
+        let size = max(type.parameters.count, type.results.count) + 3
+        let arguments = type.parameters.enumerated().map { Self.fromSlot("frame[\($0.offset - size)]", $0.element) }
+        let call = "try f\(functionIndex)(\((["c"] + arguments).joined(separator: ", ")))"
+        var body: [String]
+        switch type.results.count {
+        case 0: body = [call]
+        case 1: body = ["let result = \(call)", "frame[\(-size)] = \(Self.toSlot("result", type.results[0]))"]
+        default:
+            body = ["let results = \(call)"]
+            for (index, t) in type.results.enumerated() {
+                body.append("frame[\(index - size)] = \(Self.toSlot("results.\(index)", t))")
+            }
+        }
+        return """
+                static func e\(functionIndex)(_ c: AOTContext, _ frame: AOTFrame) throws {
+            \(body.map { "        " + $0 }.joined(separator: "\n"))
+                }
+
+            """
+    }
+
+    // MARK: - Instructions
+
+    mutating func visit(_ instruction: Instruction) throws(UnsupportedFeature) {
+        // Control instructions are tracked even in dead code, to match `else` and `end`.
+        switch instruction {
+        case .block(let blockType):
+            guard isReachable else { return enterDeadFrame(.block) }
+            let (params, results) = blockSignature(blockType)
+            let resultVars = try declareResultVariables(results)
+            let label = fresh("B")
+            emit("\(label): do {")
+            indentLevel += 1
+            frames.append(Frame(kind: .block, label: label, params: params, results: results, resultVars: resultVars, height: stack.count - params.count))
+            return
+        case .loop(let blockType):
+            guard isReachable else { return enterDeadFrame(.loop) }
+            let (params, results) = blockSignature(blockType)
+            let arguments = pop(params.count)
+            var paramVars: [String] = []
+            for (t, argument) in zip(params, arguments) {
+                let name = fresh("q")
+                declare(name, type: t, initializer: read(argument), isVariable: true)
+                paramVars.append(name)
+            }
+            let resultVars = try declareResultVariables(results)
+            let label = fresh("L")
+            emit("\(label): while true {")
+            indentLevel += 1
+            var frame = Frame(kind: .loop, label: label, params: params, results: results, resultVars: resultVars, height: stack.count)
+            frame.paramVars = paramVars
+            frames.append(frame)
+            for (t, variable) in zip(params, paramVars) {
+                push(temporary(t, read(variable)))
+            }
+            return
+        case .if(let blockType):
+            guard isReachable else { return enterDeadFrame(.ifThen) }
+            let (params, results) = blockSignature(blockType)
+            let condition = pop()
+            let arguments = pop(params.count)
+            let resultVars = try declareResultVariables(results)
+            let label = fresh("B")
+            emit("\(label): if \(read(condition)) != 0 {")
+            indentLevel += 1
+            var frame = Frame(kind: .ifThen, label: label, params: params, results: results, resultVars: resultVars, height: stack.count)
+            frame.ifParams = arguments
+            frames.append(frame)
+            arguments.forEach { push($0) }
+            return
+        case .else:
+            var frame = frames.removeLast()
+            guard frame.isLive else {
+                frames.append(frame)
+                return
+            }
+            if frame.reachable { assignFallthroughResults(of: frame) }
+            frame.thenFellThrough = frame.reachable
+            indentLevel -= 1
+            emit("} else {")
+            indentLevel += 1
+            stack.removeLast(stack.count - frame.height)
+            frame.ifParams.forEach { push($0) }
+            frame.kind = .ifElse
+            frame.reachable = true
+            frames.append(frame)
+            return
+        case .end:
+            try endFrame()
+            return
+        default:
+            break
+        }
+        guard isReachable else { return }
+        try visitStraightLine(instruction)
+    }
+
+    private mutating func endFrame() throws(UnsupportedFeature) {
+        let frame = frames.removeLast()
+        guard frame.isLive else { return }
+        let reachableAfter: Bool
+        switch frame.kind {
+        case .function:
+            if frame.reachable { emitReturn(pop(peek: frame.results.count)) }
+            return
+        case .block:
+            if frame.reachable { assignFallthroughResults(of: frame) }
+            indentLevel -= 1
+            emit("}")
+            reachableAfter = frame.reachable || frame.branchedTo
+        case .loop:
+            if frame.reachable {
+                assignFallthroughResults(of: frame)
+                emit("break \(frame.label)")
+            }
+            indentLevel -= 1
+            emit("}")
+            reachableAfter = frame.reachable
+        case .ifThen:
+            if frame.reachable { assignFallthroughResults(of: frame) }
+            indentLevel -= 1
+            if frame.results.isEmpty {
+                emit("}")
+            } else {
+                // Without an `else`, the parameters are the results.
+                emit("} else {")
+                indentLevel += 1
+                for (variable, value) in zip(frame.resultVars, frame.ifParams) {
+                    assign(variable, read(value))
+                }
+                indentLevel -= 1
+                emit("}")
+            }
+            reachableAfter = true
+        case .ifElse:
+            if frame.reachable { assignFallthroughResults(of: frame) }
+            indentLevel -= 1
+            emit("}")
+            reachableAfter = frame.thenFellThrough || frame.reachable || frame.branchedTo
+        }
+        stack.removeLast(stack.count - frame.height)
+        if reachableAfter {
+            for (t, variable) in zip(frame.results, frame.resultVars) {
+                push(Operand(name: variable, type: t))
+            }
+        } else {
+            markUnreachable()
+        }
+    }
+
+    private mutating func visitStraightLine(_ instruction: Instruction) throws(UnsupportedFeature) {
+        switch instruction {
+        case .unreachable:
+            emit("throw AOTOps.unreachable()")
+            markUnreachable()
+        case .nop:
+            break
+        case .br(let depth):
+            emitBranch(to: frames.count - 1 - Int(depth))
+            markUnreachable()
+        case .brIf(let depth):
+            let condition = pop()
+            emit("if \(read(condition)) != 0 {")
+            indentLevel += 1
+            emitBranch(to: frames.count - 1 - Int(depth))
+            indentLevel -= 1
+            emit("}")
+        case .brTable(let targets):
+            let index = pop()
+            emit("switch \(read(index)) {")
+            var casesByDepth: [UInt32: [Int]] = [:]
+            var order: [UInt32] = []
+            for (value, depth) in targets.labelIndices.enumerated() {
+                if casesByDepth[depth] == nil { order.append(depth) }
+                casesByDepth[depth, default: []].append(value)
+            }
+            for depth in order where depth != targets.defaultIndex {
+                emit("case \(casesByDepth[depth]!.map(String.init).joined(separator: ", ")):")
+                indentLevel += 1
+                emitBranch(to: frames.count - 1 - Int(depth))
+                indentLevel -= 1
+            }
+            emit("default:")
+            indentLevel += 1
+            emitBranch(to: frames.count - 1 - Int(targets.defaultIndex))
+            indentLevel -= 1
+            emit("}")
+            markUnreachable()
+        case .return:
+            emitReturn(pop(peek: type.results.count))
+            markUnreachable()
+        case .call(let index):
+            let calleeType = info.functionType(index)
+            for t in calleeType.parameters + calleeType.results { try Self.checkSupported(t) }
+            let arguments = pop(calleeType.parameters.count)
+            if compiled.contains(index) {
+                emitCall("f\(index)", arguments: arguments, results: calleeType.results, throughFrame: false)
+            } else {
+                emitCall("c.call(\(index))", arguments: arguments, results: calleeType.results, throughFrame: true)
+            }
+        case .callIndirect(let typeIndex, let tableIndex):
+            let calleeType = info.types[Int(typeIndex)]
+            for t in calleeType.parameters + calleeType.results { try Self.checkSupported(t) }
+            guard !info.isTable64(tableIndex) else { throw UnsupportedFeature("a 64-bit table") }
+            let element = pop()
+            let arguments = pop(calleeType.parameters.count)
+            let target = fresh("t")
+            declare(
+                target, typeName: "AOTFunctionReference",
+                initializer: "c.resolveIndirect(table: \(tableIndex), typeIndex: \(typeIndex), element: UInt64(\(read(element))))",
+                isVariable: false, isThrowing: true)
+            indirectSignatures.insert(calleeType)
+            emitCall(
+                "\(Self.dispatcherName(calleeType))", arguments: [Operand(name: target, type: .i32)] + arguments,
+                results: calleeType.results, throughFrame: false)
+        case .drop:
+            _ = pop()
+        case .select, .typedSelect:
+            let condition = pop()
+            let b = pop()
+            let a = pop()
+            push(temporary(a.type, "\(read(condition)) != 0 ? \(read(a)) : \(read(b))"))
+        case .localGet(let index):
+            push(temporary(localTypes[Int(index)], read("l\(index)")))
+        case .localSet(let index):
+            let value = pop()
+            assign("l\(index)", read(value))
+        case .localTee(let index):
+            let value = pop()
+            assign("l\(index)", read(value))
+            push(value)
+        case .globalGet(let index):
+            let t = info.globalTypes[Int(index)].valueType
+            try Self.checkSupported(t)
+            push(temporary(t, Self.fromSlot("c.global(\(index)).pointee", t)))
+        case .globalSet(let index):
+            let t = info.globalTypes[Int(index)].valueType
+            try Self.checkSupported(t)
+            let value = pop()
+            emit("c.global(\(index)).pointee = \(Self.toSlot(read(value), t))")
+        case .load(let load, let memarg):
+            try emitLoad(load, memarg: memarg)
+        case .store(let store, let memarg):
+            try emitStore(store, memarg: memarg)
+        case .memorySize(let memoryIndex):
+            try requireMemory(memoryIndex)
+            push(temporary(.i32, "c.memorySize()"))
+        case .memoryGrow(let memoryIndex):
+            try requireMemory(memoryIndex)
+            let delta = pop()
+            push(temporary(.i32, "c.memoryGrow(\(read(delta)))", throwing: true))
+            refreshMemory()
+        case .memoryFill(let memoryIndex):
+            try requireMemory(memoryIndex)
+            let (destination, value, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
+            _ = pop(3)
+            emit("try c.memoryFill(destination: \(read(destination)), value: \(read(value)), count: \(read(count)))")
+        case .memoryCopy(let destinationMemory, let sourceMemory):
+            try requireMemory(destinationMemory)
+            try requireMemory(sourceMemory)
+            let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
+            _ = pop(3)
+            emit("try c.memoryCopy(destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
+        case .memoryInit(let dataIndex):
+            try requireMemory(0)
+            let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
+            _ = pop(3)
+            emit("try c.memoryInit(segment: \(dataIndex), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
+        case .dataDrop(let dataIndex):
+            emit("c.dataDrop(segment: \(dataIndex))")
+        case .i32Const(let value):
+            push(temporary(.i32, "0x\(String(UInt32(bitPattern: value), radix: 16))"))
+        case .i64Const(let value):
+            push(temporary(.i64, "0x\(String(UInt64(bitPattern: value), radix: 16))"))
+        case .f32Const(let value):
+            push(temporary(.f32, "Float(bitPattern: 0x\(String(value.bitPattern, radix: 16)))"))
+        case .f64Const(let value):
+            push(temporary(.f64, "Double(bitPattern: 0x\(String(value.bitPattern, radix: 16)))"))
+        case .refNull(let heapType):
+            if heapType == .abstract(.exnRef) { throw UnsupportedFeature("exnref values") }
+            push(temporary(.ref(ReferenceType(isNullable: true, heapType: heapType)), Self.nullReference))
+        case .refIsNull:
+            let value = pop()
+            push(temporary(.i32, "\(read(value)) & \(Self.nullReference) != 0 ? 1 : 0"))
+        case .refFunc(let index):
+            push(temporary(.ref(.funcRef), "c.refFunc(\(index))"))
+        case .i32Eqz:
+            let a = pop()
+            push(temporary(.i32, "\(read(a)) == 0 ? 1 : 0"))
+        case .i64Eqz:
+            let a = pop()
+            push(temporary(.i32, "\(read(a)) == 0 ? 1 : 0"))
+        case .cmp(let cmp):
+            let b = pop()
+            let a = pop()
+            push(temporary(.i32, "\(Self.comparison(cmp, read(a), read(b))) ? 1 : 0"))
+        case .unary(let unary):
+            let a = pop()
+            let (t, expression) = Self.unary(unary, read(a))
+            push(temporary(t, expression))
+        case .binary(let binary):
+            let b = pop()
+            let a = pop()
+            let (t, expression, throwing) = Self.binary(binary, read(a), read(b))
+            push(temporary(t, expression, throwing: throwing))
+        case .conversion(let conversion):
+            let a = pop()
+            let (t, expression, throwing) = Self.conversion(conversion, read(a))
+            push(temporary(t, expression, throwing: throwing))
+        default:
+            throw UnsupportedFeature("instruction \(instruction)")
+        }
+    }
+
+    private mutating func emitLoad(_ load: Instruction.Load, memarg: MemArg) throws(UnsupportedFeature) {
+        let (t, storage, convert): (ValueType, String, (String) -> String)
+        switch load {
+        case .i32Load: (t, storage, convert) = (.i32, "UInt32", { $0 })
+        case .i64Load: (t, storage, convert) = (.i64, "UInt64", { $0 })
+        case .f32Load: (t, storage, convert) = (.f32, "UInt32", { "Float(bitPattern: \($0))" })
+        case .f64Load: (t, storage, convert) = (.f64, "UInt64", { "Double(bitPattern: \($0))" })
+        case .i32Load8S: (t, storage, convert) = (.i32, "Int8", { "UInt32(bitPattern: Int32(\($0)))" })
+        case .i32Load8U: (t, storage, convert) = (.i32, "UInt8", { "UInt32(\($0))" })
+        case .i32Load16S: (t, storage, convert) = (.i32, "Int16", { "UInt32(bitPattern: Int32(\($0)))" })
+        case .i32Load16U: (t, storage, convert) = (.i32, "UInt16", { "UInt32(\($0))" })
+        case .i64Load8S: (t, storage, convert) = (.i64, "Int8", { "UInt64(bitPattern: Int64(\($0)))" })
+        case .i64Load8U: (t, storage, convert) = (.i64, "UInt8", { "UInt64(\($0))" })
+        case .i64Load16S: (t, storage, convert) = (.i64, "Int16", { "UInt64(bitPattern: Int64(\($0)))" })
+        case .i64Load16U: (t, storage, convert) = (.i64, "UInt16", { "UInt64(\($0))" })
+        case .i64Load32S: (t, storage, convert) = (.i64, "Int32", { "UInt64(bitPattern: Int64(\($0)))" })
+        case .i64Load32U: (t, storage, convert) = (.i64, "UInt32", { "UInt64(\($0))" })
+        default: throw UnsupportedFeature("load \(load)")
+        }
+        let address = pop()
+        let m = try memory()
+        push(temporary(t, convert("\(m).load(\(read(address)), offset: \(memarg.offset), as: \(storage).self)"), throwing: true))
+    }
+
+    private mutating func emitStore(_ store: Instruction.Store, memarg: MemArg) throws(UnsupportedFeature) {
+        let convert: (String) -> String
+        switch store {
+        case .i32Store, .i64Store: convert = { $0 }
+        case .f32Store, .f64Store: convert = { "\($0).bitPattern" }
+        case .i32Store8, .i64Store8: convert = { "UInt8(truncatingIfNeeded: \($0))" }
+        case .i32Store16, .i64Store16: convert = { "UInt16(truncatingIfNeeded: \($0))" }
+        case .i64Store32: convert = { "UInt32(truncatingIfNeeded: \($0))" }
+        default: throw UnsupportedFeature("store \(store)")
+        }
+        let value = pop()
+        let address = pop()
+        let m = try memory()
+        emit("try \(m).store(\(read(address)), offset: \(memarg.offset), \(convert(read(value))))")
+    }
+
+    // MARK: - Numeric instructions
+
+    private static func comparison(_ cmp: Instruction.Cmp, _ a: String, _ b: String) -> String {
+        func signed32(_ op: String) -> String { "Int32(bitPattern: \(a)) \(op) Int32(bitPattern: \(b))" }
+        func signed64(_ op: String) -> String { "Int64(bitPattern: \(a)) \(op) Int64(bitPattern: \(b))" }
+        switch cmp {
+        case .i32Eq, .i64Eq, .f32Eq, .f64Eq: return "\(a) == \(b)"
+        case .i32Ne, .i64Ne, .f32Ne, .f64Ne: return "\(a) != \(b)"
+        case .i32LtS: return signed32("<")
+        case .i32GtS: return signed32(">")
+        case .i32LeS: return signed32("<=")
+        case .i32GeS: return signed32(">=")
+        case .i64LtS: return signed64("<")
+        case .i64GtS: return signed64(">")
+        case .i64LeS: return signed64("<=")
+        case .i64GeS: return signed64(">=")
+        case .i32LtU, .i64LtU, .f32Lt, .f64Lt: return "\(a) < \(b)"
+        case .i32GtU, .i64GtU, .f32Gt, .f64Gt: return "\(a) > \(b)"
+        case .i32LeU, .i64LeU, .f32Le, .f64Le: return "\(a) <= \(b)"
+        case .i32GeU, .i64GeU, .f32Ge, .f64Ge: return "\(a) >= \(b)"
+        }
+    }
+
+    private static func unary(_ unary: Instruction.Unary, _ a: String) -> (ValueType, String) {
+        switch unary {
+        case .i32Clz: return (.i32, "UInt32(\(a).leadingZeroBitCount)")
+        case .i32Ctz: return (.i32, "UInt32(\(a).trailingZeroBitCount)")
+        case .i32Popcnt: return (.i32, "UInt32(\(a).nonzeroBitCount)")
+        case .i64Clz: return (.i64, "UInt64(\(a).leadingZeroBitCount)")
+        case .i64Ctz: return (.i64, "UInt64(\(a).trailingZeroBitCount)")
+        case .i64Popcnt: return (.i64, "UInt64(\(a).nonzeroBitCount)")
+        case .f32Abs: return (.f32, "Swift.abs(\(a))")
+        case .f32Neg: return (.f32, "-\(a)")
+        case .f32Ceil: return (.f32, "AOTOps.f32Ceil(\(a))")
+        case .f32Floor: return (.f32, "AOTOps.f32Floor(\(a))")
+        case .f32Trunc: return (.f32, "AOTOps.f32Trunc(\(a))")
+        case .f32Nearest: return (.f32, "AOTOps.f32Nearest(\(a))")
+        case .f32Sqrt: return (.f32, "AOTOps.f32Sqrt(\(a))")
+        case .f64Abs: return (.f64, "Swift.abs(\(a))")
+        case .f64Neg: return (.f64, "-\(a)")
+        case .f64Ceil: return (.f64, "AOTOps.f64Ceil(\(a))")
+        case .f64Floor: return (.f64, "AOTOps.f64Floor(\(a))")
+        case .f64Trunc: return (.f64, "AOTOps.f64Trunc(\(a))")
+        case .f64Nearest: return (.f64, "AOTOps.f64Nearest(\(a))")
+        case .f64Sqrt: return (.f64, "AOTOps.f64Sqrt(\(a))")
+        case .i32Extend8S: return (.i32, "UInt32(bitPattern: Int32(Int8(truncatingIfNeeded: \(a))))")
+        case .i32Extend16S: return (.i32, "UInt32(bitPattern: Int32(Int16(truncatingIfNeeded: \(a))))")
+        case .i64Extend8S: return (.i64, "UInt64(bitPattern: Int64(Int8(truncatingIfNeeded: \(a))))")
+        case .i64Extend16S: return (.i64, "UInt64(bitPattern: Int64(Int16(truncatingIfNeeded: \(a))))")
+        case .i64Extend32S: return (.i64, "UInt64(bitPattern: Int64(Int32(truncatingIfNeeded: \(a))))")
+        }
+    }
+
+    private static func binary(_ binary: Instruction.Binary, _ a: String, _ b: String) -> (ValueType, String, Bool) {
+        switch binary {
+        case .i32Add: return (.i32, "\(a) &+ \(b)", false)
+        case .i32Sub: return (.i32, "\(a) &- \(b)", false)
+        case .i32Mul: return (.i32, "\(a) &* \(b)", false)
+        case .i32DivS: return (.i32, "AOTOps.i32DivS(\(a), \(b))", true)
+        case .i32DivU: return (.i32, "AOTOps.i32DivU(\(a), \(b))", true)
+        case .i32RemS: return (.i32, "AOTOps.i32RemS(\(a), \(b))", true)
+        case .i32RemU: return (.i32, "AOTOps.i32RemU(\(a), \(b))", true)
+        case .i32And: return (.i32, "\(a) & \(b)", false)
+        case .i32Or: return (.i32, "\(a) | \(b)", false)
+        case .i32Xor: return (.i32, "\(a) ^ \(b)", false)
+        case .i32Shl: return (.i32, "AOTOps.i32Shl(\(a), \(b))", false)
+        case .i32ShrS: return (.i32, "AOTOps.i32ShrS(\(a), \(b))", false)
+        case .i32ShrU: return (.i32, "AOTOps.i32ShrU(\(a), \(b))", false)
+        case .i32Rotl: return (.i32, "AOTOps.i32Rotl(\(a), \(b))", false)
+        case .i32Rotr: return (.i32, "AOTOps.i32Rotr(\(a), \(b))", false)
+        case .i64Add: return (.i64, "\(a) &+ \(b)", false)
+        case .i64Sub: return (.i64, "\(a) &- \(b)", false)
+        case .i64Mul: return (.i64, "\(a) &* \(b)", false)
+        case .i64DivS: return (.i64, "AOTOps.i64DivS(\(a), \(b))", true)
+        case .i64DivU: return (.i64, "AOTOps.i64DivU(\(a), \(b))", true)
+        case .i64RemS: return (.i64, "AOTOps.i64RemS(\(a), \(b))", true)
+        case .i64RemU: return (.i64, "AOTOps.i64RemU(\(a), \(b))", true)
+        case .i64And: return (.i64, "\(a) & \(b)", false)
+        case .i64Or: return (.i64, "\(a) | \(b)", false)
+        case .i64Xor: return (.i64, "\(a) ^ \(b)", false)
+        case .i64Shl: return (.i64, "AOTOps.i64Shl(\(a), \(b))", false)
+        case .i64ShrS: return (.i64, "AOTOps.i64ShrS(\(a), \(b))", false)
+        case .i64ShrU: return (.i64, "AOTOps.i64ShrU(\(a), \(b))", false)
+        case .i64Rotl: return (.i64, "AOTOps.i64Rotl(\(a), \(b))", false)
+        case .i64Rotr: return (.i64, "AOTOps.i64Rotr(\(a), \(b))", false)
+        case .f32Add: return (.f32, "\(a) + \(b)", false)
+        case .f32Sub: return (.f32, "\(a) - \(b)", false)
+        case .f32Mul: return (.f32, "\(a) * \(b)", false)
+        case .f32Div: return (.f32, "\(a) / \(b)", false)
+        case .f32Min: return (.f32, "AOTOps.f32Min(\(a), \(b))", false)
+        case .f32Max: return (.f32, "AOTOps.f32Max(\(a), \(b))", false)
+        case .f32Copysign: return (.f32, "AOTOps.f32CopySign(\(a), \(b))", false)
+        case .f64Add: return (.f64, "\(a) + \(b)", false)
+        case .f64Sub: return (.f64, "\(a) - \(b)", false)
+        case .f64Mul: return (.f64, "\(a) * \(b)", false)
+        case .f64Div: return (.f64, "\(a) / \(b)", false)
+        case .f64Min: return (.f64, "AOTOps.f64Min(\(a), \(b))", false)
+        case .f64Max: return (.f64, "AOTOps.f64Max(\(a), \(b))", false)
+        case .f64Copysign: return (.f64, "AOTOps.f64CopySign(\(a), \(b))", false)
+        }
+    }
+
+    private static func conversion(_ conversion: Instruction.Conversion, _ a: String) -> (ValueType, String, Bool) {
+        switch conversion {
+        case .i32WrapI64: return (.i32, "UInt32(truncatingIfNeeded: \(a))", false)
+        case .i32TruncF32S: return (.i32, "AOTOps.i32TruncF32S(\(a))", true)
+        case .i32TruncF32U: return (.i32, "AOTOps.i32TruncF32U(\(a))", true)
+        case .i32TruncF64S: return (.i32, "AOTOps.i32TruncF64S(\(a))", true)
+        case .i32TruncF64U: return (.i32, "AOTOps.i32TruncF64U(\(a))", true)
+        case .i64ExtendI32S: return (.i64, "UInt64(bitPattern: Int64(Int32(bitPattern: \(a))))", false)
+        case .i64ExtendI32U: return (.i64, "UInt64(\(a))", false)
+        case .i64TruncF32S: return (.i64, "AOTOps.i64TruncF32S(\(a))", true)
+        case .i64TruncF32U: return (.i64, "AOTOps.i64TruncF32U(\(a))", true)
+        case .i64TruncF64S: return (.i64, "AOTOps.i64TruncF64S(\(a))", true)
+        case .i64TruncF64U: return (.i64, "AOTOps.i64TruncF64U(\(a))", true)
+        case .f32ConvertI32S: return (.f32, "AOTOps.f32ConvertI32S(\(a))", false)
+        case .f32ConvertI32U: return (.f32, "AOTOps.f32ConvertI32U(\(a))", false)
+        case .f32ConvertI64S: return (.f32, "AOTOps.f32ConvertI64S(\(a))", false)
+        case .f32ConvertI64U: return (.f32, "AOTOps.f32ConvertI64U(\(a))", false)
+        case .f32DemoteF64: return (.f32, "Float(\(a))", false)
+        case .f64ConvertI32S: return (.f64, "AOTOps.f64ConvertI32S(\(a))", false)
+        case .f64ConvertI32U: return (.f64, "AOTOps.f64ConvertI32U(\(a))", false)
+        case .f64ConvertI64S: return (.f64, "AOTOps.f64ConvertI64S(\(a))", false)
+        case .f64ConvertI64U: return (.f64, "AOTOps.f64ConvertI64U(\(a))", false)
+        case .f64PromoteF32: return (.f64, "Double(\(a))", false)
+        case .i32ReinterpretF32: return (.i32, "\(a).bitPattern", false)
+        case .i64ReinterpretF64: return (.i64, "\(a).bitPattern", false)
+        case .f32ReinterpretI32: return (.f32, "Float(bitPattern: \(a))", false)
+        case .f64ReinterpretI64: return (.f64, "Double(bitPattern: \(a))", false)
+        case .i32TruncSatF32S: return (.i32, "AOTOps.i32TruncSatF32S(\(a))", false)
+        case .i32TruncSatF32U: return (.i32, "AOTOps.i32TruncSatF32U(\(a))", false)
+        case .i32TruncSatF64S: return (.i32, "AOTOps.i32TruncSatF64S(\(a))", false)
+        case .i32TruncSatF64U: return (.i32, "AOTOps.i32TruncSatF64U(\(a))", false)
+        case .i64TruncSatF32S: return (.i64, "AOTOps.i64TruncSatF32S(\(a))", false)
+        case .i64TruncSatF32U: return (.i64, "AOTOps.i64TruncSatF32U(\(a))", false)
+        case .i64TruncSatF64S: return (.i64, "AOTOps.i64TruncSatF64S(\(a))", false)
+        case .i64TruncSatF64U: return (.i64, "AOTOps.i64TruncSatF64U(\(a))", false)
+        }
+    }
+}

@@ -27,6 +27,7 @@ let cliCommandsTarget = Target.target(
         "WASTRunner",
         "WAT",
         "WasmKit",
+        "WasmKitAOT",
         "WasmKitWASI",
         "WasmKitWASIThreads",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
@@ -111,6 +112,17 @@ let package = Package(
             name: "WasmKitFuzzing",
             dependencies: ["WasmKit"],
             path: "FuzzTesting/Sources/WasmKitFuzzing",
+            swiftSettings: swiftSettings
+        ),
+        .target(
+            name: "WasmKitAOT",
+            dependencies: ["WasmKit", "WasmParser", "WasmTypes"],
+            exclude: ["CMakeLists.txt"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "WasmKitAOTTests",
+            dependencies: ["WasmKitAOT", "WasmKit", "WAT"],
             swiftSettings: swiftSettings
         ),
         .target(

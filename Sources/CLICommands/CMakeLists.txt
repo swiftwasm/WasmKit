@@ -1,4 +1,5 @@
 add_wasmkit_library(CLICommands
+    AOT.swift
     Explore.swift
     Platform.swift
     Run.swift
@@ -7,7 +8,7 @@ add_wasmkit_library(CLICommands
 )
 
 target_link_wasmkit_libraries(CLICommands PUBLIC
-  WAT WasmKitWASI WasmKitWASIThreads WASI WASTRunner)
+  WAT WasmKitAOT WasmKitWASI WasmKitWASIThreads WASI WASTRunner)
 
 add_dependencies(
   CLICommands
