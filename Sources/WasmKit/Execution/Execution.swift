@@ -11,7 +11,7 @@ struct Execution: ~Copyable {
     /// The end of the VM stack space.
     let stackEnd: UnsafeMutablePointer<StackSlot>
     /// The lowest machine stack address native code of precompiled functions may reach, or 0
-    /// before the first of them runs. See ``AOTContext/isStackExhausted``.
+    /// before the first of them runs. See ``AOTContext/isStackExhausted(frameSize:)``.
     var aotNativeStackLimit: UInt = 0
     /// The error trap thrown during execution.
     /// This property must not be assigned to be non-nil more than once.

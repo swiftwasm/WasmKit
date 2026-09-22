@@ -1,0 +1,64 @@
+import Foundation
+import PackagePlugin
+
+/// Compiles the modules of a set of WAST scripts ahead of time, for `WasmKitAOTSpecTests`.
+///
+/// By default the set is the core spec scripts that exercise what the generator compiles, plus
+/// `Tests/WasmKitTests/ExtraSuite/aot`. With `WASMKIT_AOT_SPEC_FULL=1` in the environment it is
+/// every core spec script, which takes a few minutes to compile.
+@main
+struct GenerateAOTSpecTests: BuildToolPlugin {
+    static let coreScripts = [
+        "address", "block", "br", "br_if", "br_table", "bulk", "call", "call_indirect", "const",
+        "conversions", "endianness", "f32", "f32_bitwise", "f32_cmp", "f64", "f64_bitwise", "f64_cmp",
+        "fac", "float_exprs", "float_literals", "float_memory", "float_misc", "forward", "func",
+        "global", "i32", "i64", "if", "int_exprs", "int_literals", "labels", "left-to-right", "load",
+        "local_get", "local_set", "local_tee", "loop", "memory", "memory_copy", "memory_fill",
+        "memory_grow", "memory_init", "memory_redundancy", "memory_size", "memory_trap", "nop",
+        "return", "select", "stack", "store", "switch", "traps", "unreachable", "unwind",
+    ]
+
+    func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {
+        let root = context.package.directoryURL
+        let testsuite = root.appending(path: "Vendor/testsuite")
+        let fileManager = FileManager.default
+        var scripts: [URL] = []
+        if ProcessInfo.processInfo.environment["WASMKIT_AOT_SPEC_FULL"] == "1" {
+            let names = (try? fileManager.contentsOfDirectory(atPath: testsuite.path)) ?? []
+            scripts += names.filter { $0.hasSuffix(".wast") }.sorted().map { testsuite.appending(path: $0) }
+        } else {
+            scripts += Self.coreScripts.map { testsuite.appending(path: "\($0).wast") }
+        }
+        let extra = root.appending(path: "Tests/WasmKitTests/ExtraSuite/aot")
+        let extraNames = (try? fileManager.contentsOfDirectory(atPath: extra.path)) ?? []
+        scripts += extraNames.filter { $0.hasSuffix(".wast") }.sorted().map { extra.appending(path: $0) }
+        // The core spec scripts are fetched by `./Vendor/checkout-dependency testsuite`.
+        scripts = scripts.filter { fileManager.fileExists(atPath: $0.path) }
+
+        let tool = try context.tool(named: "AOTSpecGen")
+        var commands: [Command] = []
+        var prefixes: [String] = []
+        for (index, script) in scripts.enumerated() {
+            let prefix = "AOTSpec\(index)"
+            let output = context.pluginWorkDirectoryURL.appending(path: "\(prefix).swift")
+            prefixes.append(prefix)
+            commands.append(
+                .buildCommand(
+                    displayName: "Compiling the modules of \(script.lastPathComponent) ahead of time",
+                    executable: tool.url,
+                    arguments: ["spec", script.path, "--output", output.path, "--prefix", prefix],
+                    inputFiles: [script],
+                    outputFiles: [output]
+                ))
+        }
+        let registry = context.pluginWorkDirectoryURL.appending(path: "AOTSpecRegistry.swift")
+        commands.append(
+            .buildCommand(
+                displayName: "Listing the ahead-of-time compiled spec modules",
+                executable: tool.url,
+                arguments: ["registry", "--output", registry.path] + prefixes,
+                outputFiles: [registry]
+            ))
+        return commands
+    }
+}

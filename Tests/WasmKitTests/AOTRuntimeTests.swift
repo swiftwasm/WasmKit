@@ -107,7 +107,7 @@ struct AOTRuntimeTests {
         #expect(try instance.exports[function: "aot_calls_interp"]!([.i32(5)]) == [.i32(22)])
         #expect(logged == [10])
         let memory = instance.exports[memory: "mem"]!
-        #expect(memory.data[65536 + 100] == 10)
+        #expect(memory.withUnsafeBufferPointer(offset: 65536 + 100, count: 1) { $0[0] } == 10)
         // The global was written back, and the memory grew by another page.
         #expect(try instance.exports[function: "aot_calls_interp"]!([.i32(1)]) == [.i32(16)])
     }

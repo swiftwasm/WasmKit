@@ -177,12 +177,13 @@ public struct EngineConfiguration: Sendable {
     public var fuelMetering: Bool
 
     /// How much of the machine stack functions compiled ahead of time by `wasmkit aot` may use,
-    /// in bytes, measured from where the first of them is entered. (Default: 256 KiB)
+    /// in bytes, measured from where the first of them is entered. (Default: `nil`)
     ///
     /// Such functions call each other on the machine stack rather than on the interpreter stack
     /// (see ``stackSize``), so runaway recursion among them raises "call stack exhausted" once
-    /// they have used this much. Keep it well below the stack size of the threads that run guests.
-    public var nativeStackBudget: Int = 256 * 1024
+    /// they have used this much. `nil` lets them use the running thread's stack except for the
+    /// last 64 KiB, or 256 KiB where the thread's stack bounds cannot be found out.
+    public var nativeStackBudget: Int? = nil
 
     /// FIXME: Make it public once we add mprotect-based bounds checking with JIT.
     /// Extra reserved bytes after the 4 GiB wasm32 address space for future

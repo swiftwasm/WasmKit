@@ -104,6 +104,7 @@ class WASTRunContext {
     private var namedModuleInstances: [String: Instance] = [:]
     var currentInstance: Instance?
     var importsSpace = Imports()
+    var precompiledLookup: PrecompiledModuleLookup?
 
     init(store: Store, rootPath: String) {
         self.store = store
@@ -119,7 +120,11 @@ class WASTRunContext {
 }
 
 extension TestCase {
-    func run(spectestModule: Module, configuration: EngineConfiguration, handler: @escaping (TestCase, Location, Result) -> Void) throws {
+    func run(
+        spectestModule: Module, configuration: EngineConfiguration,
+        precompiledLookup: PrecompiledModuleLookup? = nil,
+        handler: @escaping (TestCase, Location, Result) -> Void
+    ) throws {
         guard let data = FileManager.default.contents(atPath: path) else {
             assertionFailure("failed to load \(path)")
             return
@@ -136,6 +141,7 @@ extension TestCase {
 
         var content = try parseWAST(String(data: data, encoding: .utf8)!, features: features)
         let context = WASTRunContext(store: store, rootPath: rootPath)
+        context.precompiledLookup = precompiledLookup
         context.importsSpace.define(module: "spectest", spectestInstance.exports)
 
         // Add shared_memory export for threads proposal tests. Skip it where shared memory is
@@ -441,7 +447,7 @@ extension WASTRunContext {
             features.remove(.referenceTypes)
             features.insert(.threads)
         }
-        if rootPath.hasSuffix("proposals/exception-handling") {
+        if rootPath.hasSuffix("proposals/exception-handling") || rootPath.hasSuffix("ExtraSuite/aot") {
             features.insert(.exceptionHandling)
         }
         if rootPath.hasSuffix("function-references") {
@@ -468,7 +474,11 @@ extension WASTRunContext {
             binary = bytes
         }
 
-        let module = try parseWasm(bytes: binary, features: Self.deriveFeatureSet(rootPath: rootPath))
+        let features = Self.deriveFeatureSet(rootPath: rootPath)
+        if let (stripped, code) = precompiledLookup?(binary) {
+            return try parseWasm(bytes: stripped, features: features, precompiled: code)
+        }
+        let module = try parseWasm(bytes: binary, features: features)
         return module
     }
 }

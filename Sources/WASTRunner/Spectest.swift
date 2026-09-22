@@ -1,6 +1,7 @@
 import Foundation
 import WAT
 import WasmKit
+import WasmParser
 
 private func loadStringArrayFromEnvironment(_ key: String) -> [String] {
     ProcessInfo.processInfo.environment[key]?.split(separator: ",").map(String.init) ?? []
@@ -39,9 +40,27 @@ package struct NullSpectestProgressReporter: SpectestProgressReporter {
     package func log(_ message: String, path: String, location: Location, verbose: Bool) {}
 }
 
+/// Finds the precompiled code `wasmkit aot` generated for a module, given the module's bytes.
+///
+/// Returns the stripped module to load in place of the original, and its code; `nil` to load the
+/// original as it is.
+package typealias PrecompiledModuleLookup = @Sendable (_ bytes: [UInt8]) -> (bytes: [UInt8], code: any PrecompiledCode.Type)?
+
+/// The features the runner enables for the scripts in the directory `rootPath`.
+package func spectestFeatures(rootPath: String) -> WasmFeatureSet {
+    WASTRunContext.deriveFeatureSet(rootPath: rootPath)
+}
+
+/// Whether the runner meters fuel for the scripts in the directory `rootPath`.
+package func spectestMetersFuel(rootPath: String) -> Bool {
+    WASTRunContext.deriveFuelMetering(rootPath: rootPath)
+}
+
 package struct SpectestRunner {
     let hostModule: Module
     let configuration: EngineConfiguration
+    /// Runs the modules it knows through their precompiled code instead of the interpreter alone.
+    package var precompiledLookup: PrecompiledModuleLookup?
 
     package init(configuration: EngineConfiguration) throws {
         self.configuration = configuration
@@ -95,7 +114,7 @@ package struct SpectestRunner {
     /// A failing assertion lands in ``Outcome/failures``; only a script that cannot be parsed throws.
     package func evaluate(test: TestCase, reporter: SpectestProgressReporter) throws -> Outcome {
         var outcome = Outcome()
-        try test.run(spectestModule: hostModule, configuration: configuration) { test, location, result in
+        try test.run(spectestModule: hostModule, configuration: configuration, precompiledLookup: precompiledLookup) { test, location, result in
             switch result {
             case .failed(let reason):
                 reporter.log("\(result.banner) \(reason)", path: test.path, location: location, verbose: false)

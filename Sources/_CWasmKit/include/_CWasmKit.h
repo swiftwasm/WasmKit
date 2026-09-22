@@ -115,6 +115,9 @@ static inline void wasmkit_tc_start(
 
 int wasmkit_address_sanitizer_enabled(void);
 
+/// The lowest address of the calling thread's machine stack, or 0 where it cannot be found out.
+uintptr_t wasmkit_current_thread_stack_low(void);
+
 // MARK: - Swift Runtime Functions
 
 struct SwiftError;

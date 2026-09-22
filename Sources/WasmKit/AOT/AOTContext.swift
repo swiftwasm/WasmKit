@@ -1,3 +1,4 @@
+import _CWasmKit
 import WasmTypes
 
 /// A view of a frame's slots, for native code to read arguments from and write results to.
@@ -112,16 +113,18 @@ public struct AOTContext {
         storage.pointee.globals.unsafelyUnwrapped[index]
     }
 
-    /// Whether the machine stack has grown past the budget native code may use.
+    /// Whether a frame of up to `frameSize` bytes would reach past the machine stack native code
+    /// may use.
     ///
     /// Checked on entry to every native function, so that runaway recursion raises
     /// `call stack exhausted` as the interpreter does instead of overflowing the thread's stack.
+    /// The frame is already allocated when the check runs, and a large one could reach past the
+    /// guard page below the stack before touching it, so the check accounts for the whole of it.
     @inlinable
-    public var isStackExhausted: Bool {
-        @inline(__always) get {
-            var probe: UInt8 = 0
-            return withUnsafeMutablePointer(to: &probe) { UInt(bitPattern: $0) } < storage.pointee.nativeStackLimit
-        }
+    public func isStackExhausted(frameSize: UInt) -> Bool {
+        var probe: UInt8 = 0
+        let here = withUnsafeMutablePointer(to: &probe) { UInt(bitPattern: $0) }
+        return here &- frameSize < storage.pointee.nativeStackLimit || here < frameSize
     }
 
     // MARK: - Calls out of native code
@@ -297,11 +300,7 @@ extension Execution {
         let entry = function.nativeEntry.unsafelyUnwrapped
         let instance = function.instance
         if aotNativeStackLimit == 0 {
-            // The outermost native call on this thread for this execution sets the budget.
-            var probe: UInt8 = 0
-            let here = withUnsafeMutablePointer(to: &probe) { UInt(bitPattern: $0) }
-            let budget = UInt(store.value.engine.configuration.nativeStackBudget)
-            aotNativeStackLimit = here > budget ? here - budget : 1
+            aotNativeStackLimit = Self.nativeStackLimit(budget: store.value.engine.configuration.nativeStackBudget)
         }
         var storage = AOTContextStorage(
             memoryBase: md,
@@ -319,6 +318,30 @@ extension Execution {
         // The native body, or anything it called, may have grown memory 0 or switched the
         // current memory for another instance.
         CurrentMemory.mayUpdateCurrentInstance(instance: instance, md: &md, ms: &ms)
+    }
+}
+
+extension Execution {
+    /// The address below which native code of precompiled functions raises "call stack exhausted".
+    ///
+    /// Computed by the outermost `callNative` of an execution and inherited by nested ones.
+    static func nativeStackLimit(budget: Int?) -> UInt {
+        var probe: UInt8 = 0
+        let here = withUnsafeMutablePointer(to: &probe) { UInt(bitPattern: $0) }
+        // Room left below the limit for the runtime and for host functions called from there.
+        let reserve: UInt = 64 * 1024
+        let low = UInt(wasmkit_current_thread_stack_low())
+        let limit: UInt
+        if let budget {
+            limit = here > UInt(budget) ? here - UInt(budget) : 0
+        } else if low != 0, here > low + reserve {
+            limit = low + reserve
+        } else {
+            let fallback: UInt = 256 * 1024
+            limit = here > fallback ? here - fallback : 0
+        }
+        // Never 0, which means "not computed yet".
+        return max(limit, low + reserve, 1)
     }
 }
 

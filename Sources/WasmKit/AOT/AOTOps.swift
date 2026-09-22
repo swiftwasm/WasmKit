@@ -15,6 +15,19 @@ public enum AOTOps {
     @inline(never)
     public static func callStackExhausted() -> any Error { Trap(.callStackExhausted) }
 
+    // MARK: - Values
+
+    /// `1` for `true` and `0` for `false`, as Wasm comparisons produce them.
+    @inlinable public static func bool(_ value: Bool) -> UInt32 { value ? 1 : 0 }
+
+    /// Returns `value`, hiding from Swift's diagnostics that it may be a constant.
+    ///
+    /// Generated code routes every branch condition through this. Wasm code often branches on
+    /// constants, and Swift would warn that the branch not taken "will never be executed"; its
+    /// diagnostics run before inlining, so they cannot see through this call, while the optimizer
+    /// inlines it away afterwards.
+    @inlinable public static func opaque<T>(_ value: T) -> T { value }
+
     // MARK: - Integer division
 
     @inlinable public static func i32DivS(_ a: UInt32, _ b: UInt32) throws -> UInt32 { try a.divS(b) }

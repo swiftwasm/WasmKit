@@ -121,7 +121,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
             header = "    // \(name)\n" + header
         }
         lines.append(header)
-        emit("if c.isStackExhausted { throw AOTOps.callStackExhausted() }")
+        let stackCheckLine = emit("")
         for (index, t) in localTypes.enumerated() {
             let initializer = index < type.parameters.count ? "a\(index)" : Self.zero(t)
             declare("l\(index)", type: t, initializer: initializer, isVariable: true)
@@ -142,6 +142,11 @@ struct FunctionEmitter: AnyInstructionVisitor {
             throw UnsupportedFeature("the body could not be parsed: \(error)")
         }
         lines.append("    }")
+        // Without optimization every named value has a stack slot, and a function with thousands
+        // of them has a frame larger than the guard page below the stack; see
+        // `AOTContext.isStackExhausted(frameSize:)`. Overestimate generously.
+        let frameSize = 4096 + 32 * bindings.count
+        lines[stackCheckLine] = "\(indent)if c.isStackExhausted(frameSize: \(frameSize)) { throw AOTOps.callStackExhausted() }"
         patchDeclarations()
         return lines.filter { !$0.isEmpty }.joined(separator: "\n") + "\n" + entryThunk() + "\n"
     }
@@ -274,9 +279,10 @@ struct FunctionEmitter: AnyInstructionVisitor {
                 }
             }
             if !binding.isVariable {
+                // An unread temporary keeps its type: without it a literal would be an `Int`.
                 lines[binding.line] =
                     binding.reads == 0
-                    ? "\(binding.indent)_ = \(value)"
+                    ? "\(binding.indent)let _: \(binding.typeName) = \(value)"
                     : "\(binding.indent)let \(name): \(binding.typeName) = \(value)"
                 continue
             }
@@ -285,6 +291,12 @@ struct FunctionEmitter: AnyInstructionVisitor {
             if binding.reads == 0 { line += "; _ = \(name)" }
             lines[binding.line] = line
         }
+    }
+
+    /// A branch condition: whether `operand` is nonzero, hidden from Swift's constant folding
+    /// (see `AOTOps.opaque`).
+    private mutating func condition(_ operand: Operand) -> String {
+        "AOTOps.opaque(\(read(operand))) != 0"
     }
 
     // MARK: - Stack
@@ -556,7 +568,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
             let arguments = pop(params.count)
             let resultVars = try declareResultVariables(results)
             let label = fresh("B")
-            emit("\(label): if \(read(condition)) != 0 {")
+            emit("\(label): if \(self.condition(condition)) {")
             indentLevel += 1
             var frame = Frame(kind: .ifThen, label: label, params: params, results: results, resultVars: resultVars, height: stack.count)
             frame.ifParams = arguments
@@ -655,14 +667,14 @@ struct FunctionEmitter: AnyInstructionVisitor {
             markUnreachable()
         case .brIf(let depth):
             let condition = pop()
-            emit("if \(read(condition)) != 0 {")
+            emit("if \(self.condition(condition)) {")
             indentLevel += 1
             emitBranch(to: frames.count - 1 - Int(depth))
             indentLevel -= 1
             emit("}")
         case .brTable(let targets):
             let index = pop()
-            emit("switch \(read(index)) {")
+            emit("switch AOTOps.opaque(\(read(index))) {")
             var casesByDepth: [UInt32: [Int]] = [:]
             var order: [UInt32] = []
             for (value, depth) in targets.labelIndices.enumerated() {
@@ -714,7 +726,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
             let condition = pop()
             let b = pop()
             let a = pop()
-            push(temporary(a.type, "\(read(condition)) != 0 ? \(read(a)) : \(read(b))"))
+            push(temporary(a.type, "\(self.condition(condition)) ? \(read(a)) : \(read(b))"))
         case .localGet(let index):
             push(temporary(localTypes[Int(index)], read("l\(index)")))
         case .localSet(let index):
@@ -776,19 +788,19 @@ struct FunctionEmitter: AnyInstructionVisitor {
             push(temporary(.ref(ReferenceType(isNullable: true, heapType: heapType)), Self.nullReference))
         case .refIsNull:
             let value = pop()
-            push(temporary(.i32, "\(read(value)) & \(Self.nullReference) != 0 ? 1 : 0"))
+            push(temporary(.i32, "AOTOps.bool(\(read(value)) & \(Self.nullReference) != 0)"))
         case .refFunc(let index):
             push(temporary(.ref(.funcRef), "c.refFunc(\(index))"))
         case .i32Eqz:
             let a = pop()
-            push(temporary(.i32, "\(read(a)) == 0 ? 1 : 0"))
+            push(temporary(.i32, "AOTOps.bool(\(read(a)) == 0)"))
         case .i64Eqz:
             let a = pop()
-            push(temporary(.i32, "\(read(a)) == 0 ? 1 : 0"))
+            push(temporary(.i32, "AOTOps.bool(\(read(a)) == 0)"))
         case .cmp(let cmp):
             let b = pop()
             let a = pop()
-            push(temporary(.i32, "\(Self.comparison(cmp, read(a), read(b))) ? 1 : 0"))
+            push(temporary(.i32, "AOTOps.bool(\(Self.comparison(cmp, read(a), read(b))))"))
         case .unary(let unary):
             let a = pop()
             let (t, expression) = Self.unary(unary, read(a))

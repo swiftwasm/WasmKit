@@ -120,6 +120,11 @@ let package = Package(
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
         ),
+        .executableTarget(
+            name: "AOTSpecGen",
+            dependencies: ["WasmKitAOT", "WasmKit", "WasmParser", "WAT", "WASTRunner"],
+            swiftSettings: swiftSettings
+        ),
         .testTarget(
             name: "WasmKitAOTTests",
             dependencies: ["WasmKitAOT", "WasmKit", "WAT"],
@@ -376,6 +381,13 @@ if ProcessInfo.processInfo.environment["SWIFTCI_USE_LOCAL_DEPS"] == nil {
     ])
 
     package.targets.append(contentsOf: [
+        .plugin(name: "GenerateAOTSpecTests", capability: .buildTool(), dependencies: ["AOTSpecGen"]),
+        .testTarget(
+            name: "WasmKitAOTSpecTests",
+            dependencies: ["WasmKit", "WASTRunner"],
+            swiftSettings: swiftSettings,
+            plugins: [.plugin(name: "GenerateAOTSpecTests")]
+        ),
         .plugin(name: "WITOverlayPlugin", capability: .buildTool(), dependencies: ["WITTool"]),
         .plugin(name: "GenerateOverlayForTesting", capability: .buildTool(), dependencies: ["WITTool"]),
         .testTarget(
