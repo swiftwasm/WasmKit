@@ -446,6 +446,7 @@ extension Execution {
         case 732: return self.execute_brIfNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 733: return self.execute_brIfNotNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 734: return try self.execute_callNative(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 735: return try self.execute_returnToNative(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -7195,6 +7196,12 @@ extension Execution {
         try self.callNative(sp: sp.pointee, md: &md.pointee, ms: &ms.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_returnToNative") @inline(__always)
+    mutating func execute_returnToNative(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let next: CodeSlot
+        (pc.pointee, next) = try self.returnToNative(sp: &sp.pointee, pc: pc.pointee)
         return next
     }
 }

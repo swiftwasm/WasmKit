@@ -477,10 +477,11 @@ struct FunctionEmitter: AnyInstructionVisitor {
             let closure = writes.isEmpty ? "{ _ in }" : "{ f in \(writes.joined(separator: "; ")) }"
             let resultValues = type.results.enumerated().map { fromSlot("frame[\($0.offset)]", $0.element) }
             var fallback: [String]
+            let call = "try c.call(target, frameHeaderSize: \(frameHeaderSize(type))) \(closure)"
             switch resultValues.count {
-            case 0: fallback = ["_ = try c.call(target) \(closure)"]
-            case 1: fallback = ["let frame = try c.call(target) \(closure)", "return \(resultValues[0])"]
-            default: fallback = ["let frame = try c.call(target) \(closure)", "return (\(resultValues.joined(separator: ", ")))"]
+            case 0: fallback = ["_ = \(call)"]
+            case 1: fallback = ["let frame = \(call)", "return \(resultValues[0])"]
+            default: fallback = ["let frame = \(call)", "return (\(resultValues.joined(separator: ", ")))"]
             }
             var body: [String]
             let targets = compiled.sorted().filter { info.functionType($0) == type }
@@ -504,12 +505,19 @@ struct FunctionEmitter: AnyInstructionVisitor {
         }
     }
 
+    /// The size in slots of the frame header of a function of `type`, as `FrameHeaderLayout`
+    /// computes it: the larger of the parameter and result areas, plus the three saved slots.
+    /// Every value native code handles takes one slot.
+    static func frameHeaderSize(_ type: FunctionType) -> Int {
+        max(type.parameters.count, type.results.count) + 3
+    }
+
     // MARK: - Entry thunk
 
     /// The function `callNative` calls: parameters from the frame, results back into it, at the
     /// slots `FrameHeaderLayout` assigns them.
     private func entryThunk() -> String {
-        let size = max(type.parameters.count, type.results.count) + 3
+        let size = Self.frameHeaderSize(type)
         let arguments = type.parameters.enumerated().map { Self.fromSlot("frame[\($0.offset - size)]", $0.element) }
         let call = "try f\(functionIndex)(\((["c"] + arguments).joined(separator: ", ")))"
         var body: [String]
@@ -707,7 +715,9 @@ struct FunctionEmitter: AnyInstructionVisitor {
             if compiled.contains(index) {
                 emitCall("f\(index)", arguments: arguments, results: calleeType.results, throughFrame: false)
             } else {
-                emitCall("c.call(\(index))", arguments: arguments, results: calleeType.results, throughFrame: true)
+                emitCall(
+                    "c.call(\(index), frameHeaderSize: \(Self.frameHeaderSize(calleeType)))", arguments: arguments,
+                    results: calleeType.results, throughFrame: true)
             }
         case .callIndirect(let typeIndex, let tableIndex):
             let calleeType = info.types[Int(typeIndex)]

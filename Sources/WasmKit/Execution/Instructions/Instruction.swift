@@ -2402,6 +2402,12 @@ enum Instruction {
     /// native code through an ordinary frame. The native body reads its
     /// parameters from, and writes its results to, that frame's header.
     case callNative(NoOperand)
+    /// End an activation that precompiled native code started
+    /// 
+    /// Never emitted by the translator. It is the return address of the root frame
+    /// of a call from native code into the interpreter, the way `endOfExecution` is
+    /// for a call from the host, but ends the activation without allocating.
+    case returnToNative(NoOperand)
 }
 
 extension Instruction {
@@ -5837,7 +5843,8 @@ extension Instruction {
         case .refAsNonNull: return 731
         case .brIfNull: return 732
         case .brIfNotNull: return 733
-        default: return 734  // .callNative
+        case .callNative: return 734
+        default: return 735  // .returnToNative
         }
     }
 }
@@ -6587,6 +6594,7 @@ extension Instruction {
         case 732: return .brIfNull(Instruction.BrIfOperand.load(from: &pc))
         case 733: return .brIfNotNull(Instruction.BrIfOperand.load(from: &pc))
         case 734: return .callNative(NoOperand())
+        case 735: return .returnToNative(NoOperand())
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -7336,6 +7344,7 @@ extension Instruction {
         case 732: return "brIfNull"
         case 733: return "brIfNotNull"
         case 734: return "callNative"
+        case 735: return "returnToNative"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }
@@ -7465,6 +7474,7 @@ protocol NextInstructionPredictor: ~Copyable {
     mutating func predictNext_returnCallRef(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfNull(operandPc: Pc, sp: Sp) -> [Pc]
     mutating func predictNext_brIfNotNull(operandPc: Pc, sp: Sp) -> [Pc]
+    mutating func predictNext_returnToNative(operandPc: Pc, sp: Sp) -> [Pc]
 }
 
 extension Instruction {
@@ -7590,6 +7600,7 @@ extension Instruction {
         case 730: return predictor.predictNext_returnCallRef(operandPc: operandPc, sp: sp)
         case 732: return predictor.predictNext_brIfNull(operandPc: operandPc, sp: sp)
         case 733: return predictor.predictNext_brIfNotNull(operandPc: operandPc, sp: sp)
+        case 735: return predictor.predictNext_returnToNative(operandPc: operandPc, sp: sp)
         default: return nil
         }
     }
@@ -8060,6 +8071,10 @@ extension Instruction {
             }
             do {
                 let inst = Instruction.brIfNotNull(.init(condition: LVReg.zero, offset: Int32(0)))
+                map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
+            }
+            do {
+                let inst = Instruction.returnToNative(Instruction.NoOperand())
                 map[inst.headSlot(threadingModel: threadingModel)] = inst.opcodeID
             }
         return map

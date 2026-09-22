@@ -1840,7 +1840,17 @@ extension VMGen {
                     native code through an ordinary frame. The native body reads its
                     parameters from, and writes its results to, that frame's header.
                     """,
-                mayThrow: true, useCurrentMemory: .write)
+                mayThrow: true, useCurrentMemory: .write),
+            Instruction(
+                name: "returnToNative",
+                documentation: """
+                    End an activation that precompiled native code started
+
+                    Never emitted by the translator. It is the return address of the root frame
+                    of a call from native code into the interpreter, the way `endOfExecution` is
+                    for a call from the host, but ends the activation without allocating.
+                    """,
+                isControl: true, mayThrow: true, mayUpdateFrame: true),
         ]
         return instructions
     }

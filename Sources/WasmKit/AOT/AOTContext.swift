@@ -132,17 +132,20 @@ public struct AOTContext {
     /// Calls function `index` of the instance, which is not native code of this instance.
     ///
     /// - Parameters:
+    ///   - frameHeaderSize: the size in slots of the callee's frame header, which
+    ///     ``FrameHeaderLayout`` derives from its type; the generator passes it so that the call
+    ///     does not have to.
     ///   - writeArguments: writes the arguments into the callee's parameter slots, at the
     ///     offsets ``FrameHeaderLayout`` gives the parameters.
     /// - Returns: the frame to read the results from, at the offsets of the results.
-    public func call(_ index: Int, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
+    public func call(_ index: Int, frameHeaderSize: Int, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
         let function = instance.functions[index]
-        return try invoke(function, writeArguments)
+        return try invoke(function, frameHeaderSize: frameHeaderSize, writeArguments)
     }
 
     /// Calls the function a table element or reference resolved to.
-    public func call(_ function: AOTFunctionReference, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
-        try invoke(InternalFunction(bitPattern: function.bits), writeArguments)
+    public func call(_ function: AOTFunctionReference, frameHeaderSize: Int, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
+        try invoke(InternalFunction(bitPattern: function.bits), frameHeaderSize: frameHeaderSize, writeArguments)
     }
 
     /// Resolves element `element` of table `table` for `call_indirect` with type `typeIndex`,
@@ -176,16 +179,14 @@ public struct AOTContext {
         return Int(entity.index)
     }
 
-    private func invoke(_ function: InternalFunction, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
+    private func invoke(_ function: InternalFunction, frameHeaderSize: Int, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
         let storage = self.storage.pointee
         let store = storage.store
-        let type = store.value.engine.resolveType(function.type)
-        let layout = FrameHeaderLayout(type: type)
         // The nested activation's root frame starts right above the `callNative` frame, whose
         // body has no locals or temporaries, and lays the callee's header right above that, the
         // way `executeWasm` does at the bottom of a fresh stack.
         let rootSp = storage.frame.advanced(by: FrameHeaderLayout.numberOfSavingSlots)
-        guard rootSp.advanced(by: layout.size) < storage.stackEnd else {
+        guard rootSp.advanced(by: frameHeaderSize) < storage.stackEnd else {
             throw Trap(.callStackExhausted)
         }
         let arguments = AOTFrame(base: rootSp)
@@ -201,16 +202,14 @@ public struct AOTContext {
             // the native frames instead of resuming an outer frame underneath them.
             var execution = Execution.nested(store: store, stackEnd: storage.stackEnd)
             execution.aotNativeStackLimit = storage.nativeStackLimit
-            try withUnsafeTemporaryAllocation(of: CodeSlot.self, capacity: 1) { rootISeq in
-                rootISeq[0] = Instruction.endOfExecution(.init()).headSlot(
-                    threadingModel: store.value.engine.configuration.threadingModel
-                )
-                try execution.execute(sp: rootSp, pc: rootISeq.baseAddress!, handle: function, type: type)
-            }
+            let returnToNative = store.value.allocator.aotReturnToNative(
+                threadingModel: store.value.engine.configuration.threadingModel)
+            try execution.executeNested(
+                sp: rootSp, pc: returnToNative, handle: function, spAddend: VReg(slotIndex: frameHeaderSize))
         } else {
             // A host function runs on the caller's frame; the caller is the native function.
             let execution = Execution.nested(store: store, stackEnd: storage.stackEnd)
-            let spAddend = VReg(slotIndex: rootSp - storage.frame + layout.size)
+            let spAddend = VReg(slotIndex: rootSp - storage.frame + frameHeaderSize)
             try execution.invokeHostFunction(function: function.host, sp: storage.frame, spAddend: spAddend)
         }
         refreshMemory()

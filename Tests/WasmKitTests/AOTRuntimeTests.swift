@@ -47,11 +47,11 @@ struct AOTRuntimeTests {
                     // (i32) -> i32: header size 4, parameter and result at -4.
                     let x = UInt32(truncatingIfNeeded: frame[-4])
                     // $interp_double_and_grow (4) grows memory 0 to two pages.
-                    let doubled = UInt32(truncatingIfNeeded: try c.call(4) { $0[0] = UInt64(x) }[0])
+                    let doubled = UInt32(truncatingIfNeeded: try c.call(4, frameHeaderSize: 4) { $0[0] = UInt64(x) }[0])
                     // Only in bounds once the memory has grown.
                     try c.memory.store(65536, offset: 100, doubled)
                     let stored = try c.memory.load(65536, offset: 100, as: UInt32.self)
-                    _ = try c.call(0) { $0[0] = UInt64(stored) }
+                    _ = try c.call(0, frameHeaderSize: 4) { $0[0] = UInt64(stored) }
                     let g = UInt32(truncatingIfNeeded: c.global(0).pointee)
                     c.global(0).pointee = UInt64(g &+ 1)
                     frame[-4] = UInt64(stored &+ g &+ c.memorySize())
@@ -62,7 +62,7 @@ struct AOTRuntimeTests {
                     frame[-5] = UInt64(try AOTOps.i32DivS(a, b))
                 },
                 PrecompiledFunction(index: 7) { c, frame in
-                    _ = try c.call(6) { _ in }
+                    _ = try c.call(6, frameHeaderSize: 3) { _ in }
                 },
             ]
         }

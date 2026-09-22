@@ -93,6 +93,10 @@ extension Execution {
         throw EndOfExecution(sp: sp)
     }
 
+    mutating func returnToNative(sp: inout Sp, pc: Pc) throws -> (Pc, CodeSlot) {
+        throw Execution.returnToNative
+    }
+
     @inline(__always)
     mutating func call(sp: inout Sp, pc: Pc, md: inout Md, ms: inout Ms, immediate: Instruction.CallOperand) throws -> (Pc, CodeSlot) {
         var pc = pc

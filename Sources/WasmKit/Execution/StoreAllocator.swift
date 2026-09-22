@@ -233,6 +233,8 @@ class StoreAllocator {
     let iseqAllocator: ISeqAllocator
     /// The shared body of precompiled functions, per threading model. See `aotTrampoline`.
     private var aotTrampolines: [EngineConfiguration.ThreadingModel: InstructionSequence] = [:]
+    /// See `aotReturnToNative`.
+    private var aotReturnToNativeSequences: [EngineConfiguration.ThreadingModel: Pc] = [:]
 
     #if ComponentModel
         private var componentInstances: BumpAllocator<ComponentInstanceEntity>
@@ -607,6 +609,18 @@ extension StoreAllocator {
             addresses[index] = (entity + valueOffset).assumingMemoryBound(to: UInt64.self)
         }
         instance.withValue { $0.aotGlobals = addresses.baseAddress }
+    }
+
+    /// The return address of the root frame of a call from native code into the interpreter:
+    /// a single `returnToNative`.
+    func aotReturnToNative(threadingModel: EngineConfiguration.ThreadingModel) -> Pc {
+        if let pc = aotReturnToNativeSequences[threadingModel] {
+            return pc
+        }
+        let instructions = iseqAllocator.allocateInstructions(capacity: 1)
+        instructions[0] = Instruction.returnToNative(.init()).headSlot(threadingModel: threadingModel)
+        aotReturnToNativeSequences[threadingModel] = instructions.baseAddress!
+        return instructions.baseAddress!
     }
 
     /// The body every precompiled function shares: `callNative` then `_return`.

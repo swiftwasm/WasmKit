@@ -654,6 +654,34 @@ extension Execution {
         }
     }
 
+    /// Thrown by `returnToNative` to end an activation native code started.
+    ///
+    /// Allocated once, so that ending the activation allocates nothing, and recognized by
+    /// identity in `runDirectThreaded` before any cast.
+    struct ReturnToNative: Error {}
+    static let returnToNative: any Error & Sendable = ReturnToNative()
+    static let returnToNativeBits = UInt(bitPattern: unsafeBitCast(returnToNative, to: UnsafeRawPointer.self))
+
+    /// Runs `handle` for native code of a precompiled function, with the arguments already in
+    /// the frame at `sp`, whose header is `spAddend` long; see ``AOTContext``.
+    mutating func executeNested(sp: Sp, pc: Pc, handle: InternalFunction, spAddend: VReg) throws {
+        var sp: Sp = sp
+        var md: Md = nil
+        var ms: Ms = 0
+        var pc = pc
+        (pc, sp) = try invoke(function: handle, callerInstance: nil, spAddend: spAddend, sp: sp, pc: pc, md: &md, ms: &ms)
+        do {
+            switch self.store.value.engine.configuration.threadingModel {
+            case .direct:
+                try runDirectThreaded(sp: sp, pc: pc, md: md, ms: ms)
+            case .token:
+                try runTokenThreaded(sp: &sp, pc: &pc, md: &md, ms: &ms)
+            }
+        } catch is ReturnToNative {
+            return
+        }
+    }
+
     /// Starts the main execution loop using the direct threading model.
     @inline(never)
     mutating func runDirectThreaded(
@@ -706,6 +734,12 @@ extension Execution {
                     #endif
                 }
                 guard let (rawError, trappingSp) = self.trap else { return }
+                if UInt(bitPattern: rawError) == Self.returnToNativeBits {
+                    // A nested activation native code started has returned; see `returnToNative`.
+                    wasmkit_swift_errorRelease(rawError)
+                    self.resetError()
+                    return
+                }
                 let error = unsafeBitCast(rawError, to: Error.self)
                 // Manually release the error object because the trap is caught in C and
                 // held as a raw pointer.
