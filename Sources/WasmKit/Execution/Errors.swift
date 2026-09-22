@@ -49,6 +49,12 @@ public struct Trap: Error, CustomStringConvertible, Sendable {
         return desc
     }
 
+    // The traps the numeric helpers in `Value.swift` raise. Those helpers are inlinable, for
+    // the native code of precompiled functions, so they cannot name `TrapReason` directly.
+    @usableFromInline static var integerDividedByZero: Trap { Trap(.integerDividedByZero) }
+    @usableFromInline static var integerOverflow: Trap { Trap(.integerOverflow) }
+    @usableFromInline static var invalidConversionToInteger: Trap { Trap(.invalidConversionToInteger) }
+
     func withBacktrace(_ backtrace: Backtrace) -> Trap {
         var trap = self
         trap.backtrace = backtrace

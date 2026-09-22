@@ -9,7 +9,10 @@ struct Execution: ~Copyable {
     let store: StoreRef
 
     /// The end of the VM stack space.
-    private let stackEnd: UnsafeMutablePointer<StackSlot>
+    let stackEnd: UnsafeMutablePointer<StackSlot>
+    /// The lowest machine stack address native code of precompiled functions may reach, or 0
+    /// before the first of them runs. See ``AOTContext/isStackExhausted``.
+    var aotNativeStackLimit: UInt = 0
     /// The error trap thrown during execution.
     /// This property must not be assigned to be non-nil more than once.
     /// - Note: If the trap is set, it must be released manually.
@@ -51,6 +54,12 @@ struct Execution: ~Copyable {
     ) rethrows -> T {
         var context = Execution(store: store, stackEnd: stack.slots.advanced(by: stack.count))
         return try body(&context, stack.slots)
+    }
+
+    /// An execution state for a nested activation on a stack that an outer activation is
+    /// already using; see ``AOTContext``.
+    static func nested(store: StoreRef, stackEnd: UnsafeMutablePointer<StackSlot>) -> Execution {
+        Execution(store: store, stackEnd: stackEnd)
     }
 
     /// Gets the current instance from the stack pointer.
@@ -873,7 +882,7 @@ extension Execution {
     /// Note that this function does not modify neither the positions of the
     /// stack pointer nor the program counter.
     @inline(never)
-    private func invokeHostFunction(
+    func invokeHostFunction(
         function: EntityHandle<HostFunctionEntity>, sp: Sp, spAddend: VReg
     ) throws {
         let parameterTypes = function.parameterTypes

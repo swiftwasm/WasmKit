@@ -1,0 +1,296 @@
+import WasmTypes
+
+/// A view of a frame's slots, for native code to read arguments from and write results to.
+///
+/// Slot offsets are computed by the generator from the function type, the same way
+/// ``FrameHeaderLayout`` lays them out for the interpreter.
+@_spi(AOT)
+public struct AOTFrame {
+    @usableFromInline
+    let base: UnsafeMutablePointer<UInt64>
+
+    @usableFromInline
+    init(base: UnsafeMutablePointer<UInt64>) {
+        self.base = base
+    }
+
+    /// The raw 64-bit contents of the slot at `offset` from the frame's base.
+    @inlinable
+    public subscript(offset: Int) -> UInt64 {
+        @inline(__always) get { base[offset] }
+        @inline(__always) nonmutating set { base[offset] = newValue }
+    }
+}
+
+/// The base address and byte size of an instance's memory 0, as native code sees it.
+///
+/// Native code keeps a copy in a local and refreshes it with ``AOTContext/memory`` after
+/// every call and `memory.grow`, the points at which the memory may have moved or grown.
+@_spi(AOT)
+public struct AOTMemory {
+    public let base: UnsafeMutableRawPointer?
+    public let size: UInt64
+
+    @inlinable
+    public init(base: UnsafeMutableRawPointer?, size: UInt64) {
+        self.base = base
+        self.size = size
+    }
+
+    /// Loads a `T` from `address + offset`, trapping when any of its bytes is out of bounds.
+    ///
+    /// The effective address is computed in 64 bits, where a 32-bit address plus a 32-bit
+    /// offset cannot wrap, so this is also right on 32-bit hosts.
+    @inlinable @inline(__always)
+    public func load<T: FixedWidthInteger & BitwiseCopyable>(
+        _ address: UInt32, offset: UInt64, as type: T.Type
+    ) throws -> T {
+        let effective = UInt64(address) &+ offset
+        guard _fastPath(effective &+ UInt64(MemoryLayout<T>.size) <= size) else {
+            throw AOTOps.memoryOutOfBounds()
+        }
+        return base.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Int(truncatingIfNeeded: effective), as: T.self)
+    }
+
+    /// Stores `value` at `address + offset`, trapping when any of its bytes is out of bounds.
+    @inlinable @inline(__always)
+    public func store<T: FixedWidthInteger & BitwiseCopyable>(
+        _ address: UInt32, offset: UInt64, _ value: T
+    ) throws {
+        let effective = UInt64(address) &+ offset
+        guard _fastPath(effective &+ UInt64(MemoryLayout<T>.size) <= size) else {
+            throw AOTOps.memoryOutOfBounds()
+        }
+        base.unsafelyUnwrapped.storeBytes(of: value, toByteOffset: Int(truncatingIfNeeded: effective), as: T.self)
+    }
+}
+
+/// The state a native body needs, set up by the `callNative` instruction that entered it.
+///
+/// All fields have public types so that the inlinable accessors below can reach them from the
+/// generated code's module.
+@usableFromInline
+struct AOTContextStorage {
+    @usableFromInline var memoryBase: UnsafeMutableRawPointer?
+    @usableFromInline var memorySize: UInt64
+    /// The address of the low 64 bits of each global of the instance.
+    @usableFromInline let globals: UnsafeMutablePointer<UnsafeMutablePointer<UInt64>>?
+    /// Native code traps once the machine stack grows past this address.
+    @usableFromInline let nativeStackLimit: UInt
+    /// `InternalInstance` of the running function.
+    let instanceBits: Int
+    let store: StoreRef
+    /// The frame of the `callNative` instruction; nested activations start right above it.
+    let frame: Sp
+    let stackEnd: UnsafeMutablePointer<StackSlot>
+}
+
+/// The context native code runs in: its instance's memory and globals, and the way to call
+/// anything that is not native code of the same instance.
+@_spi(AOT)
+public struct AOTContext {
+    @usableFromInline
+    let storage: UnsafeMutablePointer<AOTContextStorage>
+
+    init(storage: UnsafeMutablePointer<AOTContextStorage>) {
+        self.storage = storage
+    }
+
+    var instance: InternalInstance {
+        InternalInstance(bitPattern: UInt(bitPattern: storage.pointee.instanceBits)).unsafelyUnwrapped
+    }
+
+    /// Memory 0 of the instance as it is now.
+    @inlinable
+    public var memory: AOTMemory {
+        @inline(__always) get { AOTMemory(base: storage.pointee.memoryBase, size: storage.pointee.memorySize) }
+    }
+
+    /// The storage of global `index` (not `v128`), holding the value as a 64-bit slot does.
+    @inlinable @inline(__always)
+    public func global(_ index: Int) -> UnsafeMutablePointer<UInt64> {
+        storage.pointee.globals.unsafelyUnwrapped[index]
+    }
+
+    /// Whether the machine stack has grown past the budget native code may use.
+    ///
+    /// Checked on entry to every native function, so that runaway recursion raises
+    /// `call stack exhausted` as the interpreter does instead of overflowing the thread's stack.
+    @inlinable
+    public var isStackExhausted: Bool {
+        @inline(__always) get {
+            var probe: UInt8 = 0
+            return withUnsafeMutablePointer(to: &probe) { UInt(bitPattern: $0) } < storage.pointee.nativeStackLimit
+        }
+    }
+
+    // MARK: - Calls out of native code
+
+    /// Calls function `index` of the instance, which is not native code of this instance.
+    ///
+    /// - Parameters:
+    ///   - writeArguments: writes the arguments into the callee's parameter slots, at the
+    ///     offsets ``FrameHeaderLayout`` gives the parameters.
+    /// - Returns: the frame to read the results from, at the offsets of the results.
+    public func call(_ index: Int, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
+        let function = instance.functions[index]
+        return try invoke(function, writeArguments)
+    }
+
+    /// Calls the function a table element or reference resolved to.
+    public func call(_ function: AOTFunctionReference, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
+        try invoke(InternalFunction(bitPattern: function.bits), writeArguments)
+    }
+
+    /// Resolves element `element` of table `table` for `call_indirect` with type `typeIndex`,
+    /// raising the same traps as the interpreter.
+    public func resolveIndirect(table: Int, typeIndex: Int, element: UInt64) throws -> AOTFunctionReference {
+        let instance = self.instance
+        let table = instance.tables[table]
+        guard let elementIndex = Int(exactly: element), elementIndex < table.elementCount else {
+            throw Trap(.tableOutOfBounds(Int(clamping: element)))
+        }
+        let rawBitPattern = table.rawElement(at: elementIndex)
+        guard rawBitPattern != 0 else {
+            throw Trap(.indirectCallToNull(elementIndex))
+        }
+        let function = InternalFunction(bitPattern: rawBitPattern)
+        let expectedType = instance.withValue { $0.typeIDs[typeIndex] }
+        guard function.type == expectedType else {
+            let engine = storage.pointee.store.value.engine
+            throw Trap(.typeMismatchCall(actual: engine.resolveType(function.type), expected: engine.resolveType(expectedType)))
+        }
+        return AOTFunctionReference(bits: rawBitPattern)
+    }
+
+    /// The index of `function` when it is native code of this instance, which the caller can
+    /// then call directly; `-1` otherwise.
+    public func precompiledIndex(of function: AOTFunctionReference) -> Int {
+        let function = InternalFunction(bitPattern: function.bits)
+        guard function.isWasm else { return -1 }
+        let entity = function.wasm
+        guard entity.instance == instance, entity.hasNativeEntry else { return -1 }
+        return Int(entity.index)
+    }
+
+    private func invoke(_ function: InternalFunction, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
+        let storage = self.storage.pointee
+        let store = storage.store
+        let type = store.value.engine.resolveType(function.type)
+        let layout = FrameHeaderLayout(type: type)
+        // The nested activation's root frame starts right above the `callNative` frame, whose
+        // body has no locals or temporaries, and lays the callee's header right above that, the
+        // way `executeWasm` does at the bottom of a fresh stack.
+        let rootSp = storage.frame.advanced(by: FrameHeaderLayout.numberOfSavingSlots)
+        guard rootSp.advanced(by: layout.size) < storage.stackEnd else {
+            throw Trap(.callStackExhausted)
+        }
+        let arguments = AOTFrame(base: rootSp)
+        writeArguments(arguments)
+        if function.isWasm {
+            // Link the root frame to the `callNative` frame so that a backtrace taken in the
+            // callee continues into the native function's callers.
+            rootSp.previousSP = storage.frame
+            rootSp.returnPC = storage.frame.currentFunction?.code.compiledBaseAddress
+            rootSp.currentFunction = nil
+            // A separate `Execution`, as for a call from the host: its exception handlers are
+            // its own, so an exception escaping the callee propagates as a Swift error through
+            // the native frames instead of resuming an outer frame underneath them.
+            var execution = Execution.nested(store: store, stackEnd: storage.stackEnd)
+            execution.aotNativeStackLimit = storage.nativeStackLimit
+            try withUnsafeTemporaryAllocation(of: CodeSlot.self, capacity: 1) { rootISeq in
+                rootISeq[0] = Instruction.endOfExecution(.init()).headSlot(
+                    threadingModel: store.value.engine.configuration.threadingModel
+                )
+                try execution.execute(sp: rootSp, pc: rootISeq.baseAddress!, handle: function, type: type)
+            }
+        } else {
+            // A host function runs on the caller's frame; the caller is the native function.
+            let execution = Execution.nested(store: store, stackEnd: storage.stackEnd)
+            let spAddend = VReg(slotIndex: rootSp - storage.frame + layout.size)
+            try execution.invokeHostFunction(function: function.host, sp: storage.frame, spAddend: spAddend)
+        }
+        refreshMemory()
+        return arguments
+    }
+
+    // MARK: - Memory
+
+    /// Re-reads memory 0's base and size, which a call or `memory.grow` may have changed.
+    func refreshMemory() {
+        let memories = instance.memories
+        guard let memory = memories.first else { return }
+        memory.withValue { memory in
+            storage.pointee.memoryBase = memory.baseAddress
+            storage.pointee.memorySize = UInt64(memory.boundsCheckLimit)
+        }
+    }
+
+    /// `memory.size` of memory 0, in pages.
+    public func memorySize() -> UInt32 {
+        instance.memories[0].withValue { UInt32($0.byteCount / MemoryEntity.pageSize) }
+    }
+
+    /// `memory.grow` of memory 0: the previous size in pages, or `-1` when the memory could not
+    /// grow.
+    public func memoryGrow(_ delta: UInt32) throws -> UInt32 {
+        let memory = instance.memories[0]
+        let resourceLimiter = storage.pointee.store.value.resourceLimiter
+        let oldPageCount = try memory.withValue { memory in
+            try memory.grow(by: Int(delta), resourceLimiter: resourceLimiter)
+        }
+        refreshMemory()
+        return oldPageCount.i32
+    }
+}
+
+/// A function a table element or a reference designates, as native code handles it.
+@_spi(AOT)
+public struct AOTFunctionReference {
+    let bits: Int
+}
+
+extension Execution {
+    /// Runs the precompiled body of the function whose frame is `sp`.
+    ///
+    /// Reached through the `callNative` instruction, the whole body of such a function apart
+    /// from the `_return` after it.
+    mutating func callNative(sp: Sp, md: inout Md, ms: inout Ms) throws {
+        let function = sp.currentFunction.unsafelyUnwrapped
+        let entry = function.nativeEntry.unsafelyUnwrapped
+        let instance = function.instance
+        if aotNativeStackLimit == 0 {
+            // The outermost native call on this thread for this execution sets the budget.
+            var probe: UInt8 = 0
+            let here = withUnsafeMutablePointer(to: &probe) { UInt(bitPattern: $0) }
+            let budget = UInt(store.value.engine.configuration.nativeStackBudget)
+            aotNativeStackLimit = here > budget ? here - budget : 1
+        }
+        var storage = AOTContextStorage(
+            memoryBase: md,
+            memorySize: UInt64(ms),
+            globals: instance.aotGlobals,
+            nativeStackLimit: aotNativeStackLimit,
+            instanceBits: instance.bitPattern,
+            store: store,
+            frame: sp,
+            stackEnd: stackEnd
+        )
+        try withUnsafeMutablePointer(to: &storage) { storage in
+            try entry(AOTContext(storage: storage), AOTFrame(base: sp))
+        }
+        // The native body, or anything it called, may have grown memory 0 or switched the
+        // current memory for another instance.
+        CurrentMemory.mayUpdateCurrentInstance(instance: instance, md: &md, ms: &ms)
+    }
+}
+
+extension CodeBody {
+    /// The first instruction of the compiled body, if there is one.
+    var compiledBaseAddress: Pc? {
+        switch self {
+        case .compiled(let iseq), .debuggable(_, let iseq): return iseq.baseAddress
+        case .uncompiled: return nil
+        }
+    }
+}

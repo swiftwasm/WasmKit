@@ -11,6 +11,9 @@ add_wasmkit_library(WasmKit
   TypeMatching.swift
   WasmKitError.swift
   ResourceLimiter.swift
+  AOT/AOTContext.swift
+  AOT/AOTOps.swift
+  AOT/PrecompiledCode.swift
   Execution/SharedMemory.swift
   Component/CanonicalLifting.swift
   Component/CanonicalLowering.swift

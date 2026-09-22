@@ -8,6 +8,28 @@ public func parseWasm(bytes: [UInt8], features: WasmFeatureSet = .default) throw
     return module
 }
 
+/// Parse a module stripped by `wasmkit aot` together with the native code generated for it.
+///
+/// The functions `precompiled` provides run as native code; the rest of the module behaves as if
+/// it had been loaded with ``parseWasm(bytes:features:)``.
+///
+/// - Parameters:
+///   - bytes: The stripped module `wasmkit aot` wrote, byte for byte.
+///   - precompiled: The type `wasmkit aot` generated from the same module.
+/// - Throws: When `bytes` is not the module `precompiled` was generated from.
+public func parseWasm(
+    bytes: [UInt8], features: WasmFeatureSet = .default, precompiled: any PrecompiledCode.Type
+) throws(WasmKitError) -> Module {
+    let hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
+    guard hash == precompiled.moduleHash else {
+        throw WasmKitError("the precompiled code \(precompiled) was generated from a different module")
+    }
+    let parser = Parser(bytes: bytes, features: features)
+    var module = try parseModule(parser: parser, features: features, allowsPrecompiledCode: true)
+    module.precompiled = PrecompiledModuleCode(precompiled)
+    return module
+}
+
 /// Parse a given byte slice as a WebAssembly binary format file
 /// > Note: <https://webassembly.github.io/spec/core/binary/index.html>
 public func parseWasm(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .default) throws -> Module {
@@ -18,7 +40,10 @@ public func parseWasm(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .defa
 
 /// > Note:
 /// <https://webassembly.github.io/spec/core/binary/modules.html#binary-module>
-func parseModule<Source: ByteStreamSource>(parser: consuming WasmParser.Parser<Source>, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {
+func parseModule<Source: ByteStreamSource>(
+    parser: consuming WasmParser.Parser<Source>, features: WasmFeatureSet = .default,
+    allowsPrecompiledCode: Bool = false
+) throws(WasmKitError) -> Module {
     var types: [FunctionType] = []
     var typeIndices: [TypeIndex] = []
     var codes: [Code] = []
@@ -38,6 +63,12 @@ func parseModule<Source: ByteStreamSource>(parser: consuming WasmParser.Parser<S
         switch payload {
         case .header: break
         case .customSection(let customSection):
+            if customSection.name == aotMarkerSectionName, !allowsPrecompiledCode {
+                // The bodies of the precompiled functions are placeholders that trap.
+                throw WasmKitError(
+                    "this module was stripped by `wasmkit aot`; load it with parseWasm(bytes:precompiled:) and the code generated with it"
+                )
+            }
             customSections.append(customSection)
         case .typeSection(let typeSection):
             types = typeSection

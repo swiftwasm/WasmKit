@@ -36,6 +36,13 @@ class ISeqAllocator {
         return UnsafeBufferPointer(buffer)
     }
 
+    /// Allocates a table of addresses that lives as long as the store.
+    func allocateAddressTable(count: Int) -> UnsafeMutableBufferPointer<UnsafeMutablePointer<UInt64>> {
+        let buffer = UnsafeMutableBufferPointer<UnsafeMutablePointer<UInt64>>.allocate(capacity: count)
+        self.buffers.append(UnsafeMutableRawBufferPointer(buffer))
+        return buffer
+    }
+
     func allocateInstructions(capacity: Int) -> UnsafeMutableBufferPointer<UInt64> {
         assert(_isPOD(Instruction.self), "Instruction must be POD")
         let buffer = UnsafeMutableBufferPointer<UInt64>.allocate(capacity: capacity)

@@ -28,30 +28,32 @@ enum IntValueType {
     case i64
 }
 
+@usableFromInline
 protocol RawUnsignedInteger: FixedWidthInteger & UnsignedInteger {
     associatedtype Signed: RawSignedInteger where Signed.Unsigned == Self
     init(bitPattern: Signed)
 }
 
+@usableFromInline
 protocol RawSignedInteger: FixedWidthInteger & SignedInteger {
     associatedtype Unsigned: RawUnsignedInteger where Unsigned.Signed == Self
     init(bitPattern: Unsigned)
 }
 
 extension UInt8: RawUnsignedInteger {
-    typealias Signed = Int8
+    @usableFromInline typealias Signed = Int8
 }
 
 extension UInt16: RawUnsignedInteger {
-    typealias Signed = Int16
+    @usableFromInline typealias Signed = Int16
 }
 
 extension UInt32: RawUnsignedInteger {
-    typealias Signed = Int32
+    @usableFromInline typealias Signed = Int32
 }
 
 extension UInt64: RawUnsignedInteger {
-    typealias Signed = Int64
+    @usableFromInline typealias Signed = Int64
 }
 
 extension Int8: RawSignedInteger {}
@@ -60,13 +62,13 @@ extension Int32: RawSignedInteger {}
 extension Int64: RawSignedInteger {}
 
 extension RawUnsignedInteger {
-    var signed: Signed {
+    @inlinable var signed: Signed {
         .init(bitPattern: self)
     }
 }
 
 extension RawSignedInteger {
-    var unsigned: Unsigned {
+    @inlinable var unsigned: Unsigned {
         .init(bitPattern: self)
     }
 }
@@ -124,49 +126,49 @@ extension RawUnsignedInteger {
     func geS(_ other: Self) -> UInt32 { self.signed >= other.signed ? 1 : 0 }
     func geU(_ other: Self) -> UInt32 { self >= other ? 1 : 0 }
 
-    func shl(_ other: Self) -> Self {
+    @inlinable func shl(_ other: Self) -> Self {
         let shift = other % Self(Self.bitWidth)
         return self << shift
     }
-    func shrS(_ other: Self) -> Self {
+    @inlinable func shrS(_ other: Self) -> Self {
         let shift = other % Self(Self.bitWidth)
         return (self.signed >> shift).unsigned
     }
-    func shrU(_ other: Self) -> Self {
+    @inlinable func shrU(_ other: Self) -> Self {
         let shift = other % Self(Self.bitWidth)
         return self >> shift
     }
-    func rotl(_ other: Self) -> Self {
+    @inlinable func rotl(_ other: Self) -> Self {
         let shift = other % Self(Self.bitWidth)
         return self << shift | self >> (Self(Self.bitWidth) - shift)
     }
-    func rotr(_ other: Self) -> Self {
+    @inlinable func rotr(_ other: Self) -> Self {
         let shift = other % Self(Self.bitWidth)
         return self >> shift | self << (Self(Self.bitWidth) - shift)
     }
 
-    func divS(_ other: Self) throws -> Self {
-        if _slowPath(other == 0) { throw Trap(.integerDividedByZero) }
+    @inlinable func divS(_ other: Self) throws -> Self {
+        if _slowPath(other == 0) { throw Trap.integerDividedByZero }
         let (signed, overflow) = signed.dividedReportingOverflow(by: other.signed)
-        guard !overflow else { throw Trap(.integerOverflow) }
+        guard !overflow else { throw Trap.integerOverflow }
         return signed.unsigned
     }
-    func divU(_ other: Self) throws -> Self {
-        if _slowPath(other == 0) { throw Trap(.integerDividedByZero) }
+    @inlinable func divU(_ other: Self) throws -> Self {
+        if _slowPath(other == 0) { throw Trap.integerDividedByZero }
         let (unsigned, overflow) = dividedReportingOverflow(by: other)
-        guard !overflow else { throw Trap(.integerOverflow) }
+        guard !overflow else { throw Trap.integerOverflow }
         return unsigned
     }
-    func remS(_ other: Self) throws -> Self {
-        if _slowPath(other == 0) { throw Trap(.integerDividedByZero) }
+    @inlinable func remS(_ other: Self) throws -> Self {
+        if _slowPath(other == 0) { throw Trap.integerDividedByZero }
         let (signed, overflow) = signed.remainderReportingOverflow(dividingBy: other.signed)
         guard !overflow else { return 0 }
         return signed.unsigned
     }
-    func remU(_ other: Self) throws -> Self {
-        if _slowPath(other == 0) { throw Trap(.integerDividedByZero) }
+    @inlinable func remU(_ other: Self) throws -> Self {
+        if _slowPath(other == 0) { throw Trap.integerDividedByZero }
         let (unsigned, overflow) = remainderReportingOverflow(dividingBy: other)
-        guard !overflow else { throw Trap(.integerOverflow) }
+        guard !overflow else { throw Trap.integerOverflow }
         return unsigned
     }
 }
@@ -178,10 +180,10 @@ extension UInt32 {
     var extendI32U: UInt64 {
         return UInt64(self)
     }
-    var convertToF32S: Float32 { Float32(signed) }
-    var convertToF32U: Float32 { Float32(self) }
-    var convertToF64S: Float64 { Float64(signed) }
-    var convertToF64U: Float64 { Float64(self) }
+    @inlinable var convertToF32S: Float32 { Float32(signed) }
+    @inlinable var convertToF32U: Float32 { Float32(self) }
+    @inlinable var convertToF64S: Float64 { Float64(signed) }
+    @inlinable var convertToF64U: Float64 { Float64(self) }
     var reinterpretToF32: Float32 { Float32(bitPattern: self) }
 }
 
@@ -198,10 +200,10 @@ extension UInt64 {
     var extend32S: UInt64 {
         return UInt64(bitPattern: Int64(Int32(truncatingIfNeeded: self)))
     }
-    var convertToF32S: Float32 { Float32(signed) }
-    var convertToF32U: Float32 { Float32(self) }
-    var convertToF64S: Float64 { Float64(signed) }
-    var convertToF64U: Float64 { Float64(self) }
+    @inlinable var convertToF32S: Float32 { Float32(signed) }
+    @inlinable var convertToF32U: Float32 { Float32(self) }
+    @inlinable var convertToF64S: Float64 { Float64(signed) }
+    @inlinable var convertToF64U: Float64 { Float64(self) }
     var reinterpretToF64: Float64 { Float64(bitPattern: self) }
 }
 
@@ -212,7 +214,7 @@ extension UInt64 {
 }
 
 extension FloatingPoint {
-    func min(_ other: Self) -> Self {
+    @inlinable func min(_ other: Self) -> Self {
         guard !isNaN && !other.isNaN else {
             return .nan
         }
@@ -223,7 +225,7 @@ extension FloatingPoint {
         }
         return Swift.min(self, other)
     }
-    func max(_ other: Self) -> Self {
+    @inlinable func max(_ other: Self) -> Self {
         guard !isNaN && !other.isNaN else {
             return .nan
         }
@@ -240,7 +242,7 @@ extension BinaryFloatingPoint {
     /// The saturating truncation `trunc_sat` performs: NaN becomes zero and a
     /// value outside the destination range clamps to its nearest end.
     @inline(__always)
-    fileprivate func truncSat<T: FixedWidthInteger>(rounding: (Self) -> T, max: Self, min: Self) -> T {
+    @inlinable func truncSat<T: FixedWidthInteger>(rounding: (Self) -> T, max: Self, min: Self) -> T {
         guard !self.isNaN else { return .zero }
         if self <= min { return .min }
         if self >= max { return .max }
@@ -255,16 +257,16 @@ extension SIMD2 where Scalar == Float32 {
     func add(_ other: Self) -> Self { self + other }
     func sub(_ other: Self) -> Self { self - other }
     func mul(_ other: Self) -> Self { self * other }
-    var sqrt: Self { self.squareRoot() }
-    var ceil: Self { self.rounded(.up) }
-    var floor: Self { self.rounded(.down) }
-    var trunc: Self { self.rounded(.towardZero) }
-    var nearest: Self { self.rounded(.toNearestOrEven) }
+    @inlinable var sqrt: Self { self.squareRoot() }
+    @inlinable var ceil: Self { self.rounded(.up) }
+    @inlinable var floor: Self { self.rounded(.down) }
+    @inlinable var trunc: Self { self.rounded(.towardZero) }
+    @inlinable var nearest: Self { self.rounded(.toNearestOrEven) }
 }
 
 extension SIMD2 where Scalar == UInt32 {
-    var convertToF32S: SIMD2<Float32> { SIMD2<Float32>(SIMD2<Int32>(truncatingIfNeeded: self)) }
-    var convertToF32U: SIMD2<Float32> { SIMD2<Float32>(self) }
+    @inlinable var convertToF32S: SIMD2<Float32> { SIMD2<Float32>(SIMD2<Int32>(truncatingIfNeeded: self)) }
+    @inlinable var convertToF32U: SIMD2<Float32> { SIMD2<Float32>(self) }
 }
 
 extension FloatingPoint {
@@ -272,7 +274,7 @@ extension FloatingPoint {
     func sub(_ other: Self) -> Self { self - other }
     func mul(_ other: Self) -> Self { self * other }
     func div(_ other: Self) -> Self { self / other }
-    func copySign(_ other: Self) -> Self {
+    @inlinable func copySign(_ other: Self) -> Self {
         return sign == other.sign ? self : -self
     }
     func eq(_ other: Self) -> UInt32 { self == other ? 1 : 0 }
@@ -284,80 +286,80 @@ extension FloatingPoint {
 
     var abs: Self { Swift.abs(self) }
     var neg: Self { -self }
-    var ceil: Self { self.rounded(.up) }
-    var floor: Self { self.rounded(.down) }
-    var trunc: Self { self.rounded(.towardZero) }
-    var nearest: Self { self.rounded(.toNearestOrEven) }
-    var sqrt: Self { self.squareRoot() }
+    @inlinable var ceil: Self { self.rounded(.up) }
+    @inlinable var floor: Self { self.rounded(.down) }
+    @inlinable var trunc: Self { self.rounded(.towardZero) }
+    @inlinable var nearest: Self { self.rounded(.toNearestOrEven) }
+    @inlinable var sqrt: Self { self.squareRoot() }
 }
 
 extension FloatingPoint {
     @inline(__always)
-    fileprivate func truncTo<T: FixedWidthInteger>(
+    @inlinable func truncTo<T: FixedWidthInteger>(
         rounding: (Self) -> T,
         max: Self, min: Self
     ) throws -> T {
-        guard !self.isNaN else { throw Trap(.invalidConversionToInteger) }
+        guard !self.isNaN else { throw Trap.invalidConversionToInteger }
         if self <= min || self >= max {
-            throw Trap(.integerOverflow)
+            throw Trap.integerOverflow
         }
         return rounding(self)
     }
 }
 
 extension Float32 {
-    var truncToI32S: UInt32 {
+    @inlinable var truncToI32S: UInt32 {
         get throws {
             return try truncTo(rounding: { Int32($0) }, max: 2147483648.0, min: -2147483904.0).unsigned
         }
     }
-    var truncToI64S: UInt64 {
+    @inlinable var truncToI64S: UInt64 {
         get throws {
             return try truncTo(rounding: { Int64($0) }, max: 9223372036854775808.0, min: -9223373136366403584.0).unsigned
         }
     }
-    var truncToI32U: UInt32 {
+    @inlinable var truncToI32U: UInt32 {
         get throws {
             return try truncTo(rounding: { UInt32($0) }, max: 4294967296.0, min: -1.0)
         }
     }
-    var truncToI64U: UInt64 {
+    @inlinable var truncToI64U: UInt64 {
         get throws {
             return try truncTo(rounding: { UInt64($0) }, max: 18446744073709551616.0, min: -1.0)
         }
     }
-    var truncSatToI32S: UInt32 { UInt32(bitPattern: truncSat(rounding: { Int32($0) }, max: 2147483648.0, min: -2147483904.0)) }
-    var truncSatToI64S: UInt64 { UInt64(bitPattern: truncSat(rounding: { Int64($0) }, max: 9223372036854775808.0, min: -9223373136366403584.0)) }
-    var truncSatToI32U: UInt32 { truncSat(rounding: { UInt32($0) }, max: 4294967296.0, min: -1.0) }
-    var truncSatToI64U: UInt64 { truncSat(rounding: { UInt64($0) }, max: 18446744073709551616.0, min: -1.0) }
+    @inlinable var truncSatToI32S: UInt32 { UInt32(bitPattern: truncSat(rounding: { Int32($0) }, max: 2147483648.0, min: -2147483904.0)) }
+    @inlinable var truncSatToI64S: UInt64 { UInt64(bitPattern: truncSat(rounding: { Int64($0) }, max: 9223372036854775808.0, min: -9223373136366403584.0)) }
+    @inlinable var truncSatToI32U: UInt32 { truncSat(rounding: { UInt32($0) }, max: 4294967296.0, min: -1.0) }
+    @inlinable var truncSatToI64U: UInt64 { truncSat(rounding: { UInt64($0) }, max: 18446744073709551616.0, min: -1.0) }
     var promoteF32: Float64 { Float64(self) }
     var reinterpretToI32: UInt32 { bitPattern }
 }
 extension Float64 {
-    var truncToI32S: UInt32 {
+    @inlinable var truncToI32S: UInt32 {
         get throws {
             return try truncTo(rounding: { Int32($0) }, max: 2147483648.0, min: -2147483649.0).unsigned
         }
     }
-    var truncToI64S: UInt64 {
+    @inlinable var truncToI64S: UInt64 {
         get throws {
             return try truncTo(rounding: { Int64($0) }, max: 9223372036854775808.0, min: -9223372036854777856.0).unsigned
         }
     }
-    var truncToI32U: UInt32 {
+    @inlinable var truncToI32U: UInt32 {
         get throws {
             return try truncTo(rounding: { UInt32($0) }, max: 4294967296.0, min: -1.0)
         }
     }
-    var truncToI64U: UInt64 {
+    @inlinable var truncToI64U: UInt64 {
         get throws {
             return try truncTo(rounding: { UInt64($0) }, max: 18446744073709551616.0, min: -1.0)
         }
     }
-    var truncSatToI32S: UInt32 { UInt32(bitPattern: truncSat(rounding: { Int32($0) }, max: 2147483648.0, min: -2147483649.0)) }
-    var truncSatToI64S: UInt64 { UInt64(bitPattern: truncSat(rounding: { Int64($0) }, max: 9223372036854775808.0, min: -9223372036854777856.0)) }
-    var truncSatToI32U: UInt32 { truncSat(rounding: { UInt32($0) }, max: 4294967296.0, min: -1.0) }
-    var truncSatToI64U: UInt64 { truncSat(rounding: { UInt64($0) }, max: 18446744073709551616.0, min: -1.0) }
+    @inlinable var truncSatToI32S: UInt32 { UInt32(bitPattern: truncSat(rounding: { Int32($0) }, max: 2147483648.0, min: -2147483649.0)) }
+    @inlinable var truncSatToI64S: UInt64 { UInt64(bitPattern: truncSat(rounding: { Int64($0) }, max: 9223372036854775808.0, min: -9223372036854777856.0)) }
+    @inlinable var truncSatToI32U: UInt32 { truncSat(rounding: { UInt32($0) }, max: 4294967296.0, min: -1.0) }
+    @inlinable var truncSatToI64U: UInt64 { truncSat(rounding: { UInt64($0) }, max: 18446744073709551616.0, min: -1.0) }
     var demoteF64: Float32 { Float32(self) }
     var reinterpretToI64: UInt64 { bitPattern }
 }

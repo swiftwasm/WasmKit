@@ -90,6 +90,10 @@ package struct InstanceEntity /* : ~Copyable */ {
 
     var instructionMapping: DebuggerInstructionMapping
 
+    /// The address of each global's value, for the native code of functions `wasmkit aot`
+    /// compiled; `nil` when the module has none.
+    var aotGlobals: UnsafeMutablePointer<UnsafeMutablePointer<UInt64>>? = nil
+
     static var empty: InstanceEntity {
         InstanceEntity(
             types: [],
@@ -1328,6 +1332,7 @@ extension InternalInstance {
     var exports: [String: InternalExternalValue] { withValue { $0.exports } }
     var functionRefs: Set<InternalFunction> { withValue { $0.functionRefs } }
     var features: WasmFeatureSet { withValue { $0.features } }
+    var aotGlobals: UnsafeMutablePointer<UnsafeMutablePointer<UInt64>>? { withValue { $0.aotGlobals } }
     var isDebuggable: Bool { withValue { $0.isDebuggable } }
 }
 

@@ -75,6 +75,8 @@ public struct Module: Sendable {
     let tagTypes: [TypeIndex]
     let features: WasmFeatureSet
     let dataCount: UInt32?
+    /// Native bodies for functions `wasmkit aot` compiled ahead of time, if any.
+    var precompiled: PrecompiledModuleCode?
 
     init(
         types: [FunctionType],
@@ -194,6 +196,13 @@ public struct Module: Sendable {
     /// <https://webassembly.github.io/spec/core/exec/modules.html#instantiation>
     private func instantiateHandle(store: Store, imports: Imports, isDebuggable: Bool = false) throws -> InternalInstance {
         try ModuleValidator(module: self).validate()
+        if let precompiled, precompiled.chargesFuel != store.engine.configuration.fuelMetering {
+            throw WasmKitError(
+                precompiled.chargesFuel
+                    ? "the precompiled code charges fuel, but the engine does not meter it; enable EngineConfiguration.fuelMetering or regenerate the code without --fuel"
+                    : "the engine meters fuel, but the precompiled code does not charge it; regenerate the code with --fuel"
+            )
+        }
 
         // Steps 5-8.
 

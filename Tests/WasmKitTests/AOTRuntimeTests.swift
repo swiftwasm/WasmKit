@@ -1,0 +1,145 @@
+import Testing
+import WAT
+
+@_spi(AOT) @testable import WasmKit
+
+/// The runtime side of ahead-of-time compiled functions, driven by native bodies written by hand
+/// the way `wasmkit aot` generates them: the stripped module keeps a trapping placeholder for each
+/// precompiled function, and the native body reads its parameters from, and writes its results
+/// to, the slots `FrameHeaderLayout` assigns them.
+@Suite
+struct AOTRuntimeTests {
+    /// Function indices in `wat`: 0 is the imported `host.log`.
+    static let wat = """
+        (module
+          (import "host" "log" (func $log (param i32)))
+          (memory (export "mem") 1)
+          (global $g (mut i32) (i32.const 10))
+          (func $aot_add (export "aot_add") (param i32 i32) (result i32) unreachable)
+          (func $interp_calls_aot (export "interp_calls_aot") (param i32) (result i32)
+            (call $aot_add (local.get 0) (i32.const 1)))
+          (func $aot_calls_interp (export "aot_calls_interp") (param i32) (result i32) unreachable)
+          (func $interp_double_and_grow (param i32) (result i32)
+            (drop (memory.grow (i32.const 1)))
+            (i32.mul (local.get 0) (i32.const 2)))
+          (func $aot_div (export "aot_div") (param i32 i32) (result i32) unreachable)
+          (func $interp_trap unreachable)
+          (func $aot_calls_trap (export "aot_calls_trap") unreachable)
+        )
+        """
+
+    /// The native bodies of `$aot_add` (1), `$aot_calls_interp` (3), `$aot_div` (5) and
+    /// `$aot_calls_trap` (7).
+    enum Handwritten: PrecompiledCode {
+        nonisolated(unsafe) static var hash: UInt64 = 0
+        static var moduleHash: UInt64 { hash }
+        static var chargesFuel: Bool { false }
+        static var functions: [PrecompiledFunction] {
+            _ = AOTABI.v1
+            return [
+                PrecompiledFunction(index: 1) { c, frame in
+                    // (i32, i32) -> i32: header size 5, parameters at -5 and -4, result at -5.
+                    let a = UInt32(truncatingIfNeeded: frame[-5])
+                    let b = UInt32(truncatingIfNeeded: frame[-4])
+                    frame[-5] = UInt64(a &+ b)
+                },
+                PrecompiledFunction(index: 3) { c, frame in
+                    // (i32) -> i32: header size 4, parameter and result at -4.
+                    let x = UInt32(truncatingIfNeeded: frame[-4])
+                    // $interp_double_and_grow (4) grows memory 0 to two pages.
+                    let doubled = UInt32(truncatingIfNeeded: try c.call(4) { $0[0] = UInt64(x) }[0])
+                    // Only in bounds once the memory has grown.
+                    try c.memory.store(65536, offset: 100, doubled)
+                    let stored = try c.memory.load(65536, offset: 100, as: UInt32.self)
+                    _ = try c.call(0) { $0[0] = UInt64(stored) }
+                    let g = UInt32(truncatingIfNeeded: c.global(0).pointee)
+                    c.global(0).pointee = UInt64(g &+ 1)
+                    frame[-4] = UInt64(stored &+ g &+ c.memorySize())
+                },
+                PrecompiledFunction(index: 5) { c, frame in
+                    let a = UInt32(truncatingIfNeeded: frame[-5])
+                    let b = UInt32(truncatingIfNeeded: frame[-4])
+                    frame[-5] = UInt64(try AOTOps.i32DivS(a, b))
+                },
+                PrecompiledFunction(index: 7) { c, frame in
+                    _ = try c.call(6) { _ in }
+                },
+            ]
+        }
+    }
+
+    /// The module with the `wasmkit.aot` marker section appended, as `wasmkit aot` writes it.
+    static func strippedModule() throws -> [UInt8] {
+        var bytes = try wat2wasm(wat)
+        let name = Array("wasmkit.aot".utf8)
+        let payload: [UInt8] = [1]
+        bytes += [0, UInt8(1 + name.count + payload.count), UInt8(name.count)] + name + payload
+        return bytes
+    }
+
+    static func instantiate(logged: @escaping (UInt32) -> Void = { _ in }) throws -> (Store, Instance) {
+        let bytes = try strippedModule()
+        Handwritten.hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
+        let module = try parseWasm(bytes: bytes, precompiled: Handwritten.self)
+        let store = Store(engine: Engine())
+        let log = Function(store: store, parameters: [.i32]) { _, arguments in
+            logged(arguments[0].i32)
+            return []
+        }
+        let instance = try module.instantiate(store: store, imports: ["host": ["log": log]])
+        return (store, instance)
+    }
+
+    @Test func hostCallsNativeCode() throws {
+        let (_, instance) = try Self.instantiate()
+        #expect(try instance.exports[function: "aot_add"]!([.i32(2), .i32(3)]) == [.i32(5)])
+    }
+
+    @Test func interpretedCodeCallsNativeCode() throws {
+        let (_, instance) = try Self.instantiate()
+        #expect(try instance.exports[function: "interp_calls_aot"]!([.i32(41)]) == [.i32(42)])
+    }
+
+    @Test func nativeCodeCallsInterpretedAndHostCode() throws {
+        var logged: [UInt32] = []
+        let (_, instance) = try Self.instantiate { logged.append($0) }
+        // 5 doubled, plus the global's 10, plus the two pages the interpreted callee grew to.
+        #expect(try instance.exports[function: "aot_calls_interp"]!([.i32(5)]) == [.i32(22)])
+        #expect(logged == [10])
+        let memory = instance.exports[memory: "mem"]!
+        #expect(memory.data[65536 + 100] == 10)
+        // The global was written back, and the memory grew by another page.
+        #expect(try instance.exports[function: "aot_calls_interp"]!([.i32(1)]) == [.i32(16)])
+    }
+
+    @Test func nativeCodeTraps() throws {
+        let (_, instance) = try Self.instantiate()
+        let error = try #require(throws: Trap.self) {
+            try instance.exports[function: "aot_div"]!([.i32(1), .i32(0)])
+        }
+        #expect(error.reason.description == "integer divide by zero")
+    }
+
+    @Test func trapInInterpretedCalleePropagatesThroughNativeCode() throws {
+        let (_, instance) = try Self.instantiate()
+        let error = try #require(throws: Trap.self) {
+            try instance.exports[function: "aot_calls_trap"]!([])
+        }
+        #expect(error.reason.description == "unreachable")
+    }
+
+    @Test func rejectsModuleThatDoesNotMatch() throws {
+        var bytes = try Self.strippedModule()
+        Handwritten.hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
+        bytes[bytes.count - 1] = 2
+        #expect(throws: WasmKitError.self) {
+            _ = try parseWasm(bytes: bytes, precompiled: Handwritten.self)
+        }
+    }
+
+    @Test func rejectsStrippedModuleWithoutItsCode() throws {
+        #expect(throws: WasmKitError.self) {
+            _ = try parseWasm(bytes: try Self.strippedModule())
+        }
+    }
+}

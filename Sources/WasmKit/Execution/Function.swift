@@ -334,6 +334,9 @@ struct WasmFunctionEntity {
     let index: FunctionIndex
     let numberOfNonParameterLocalSlots: Int
     var code: CodeBody
+    /// The precompiled native body, for a function `wasmkit aot` compiled ahead of time. Its
+    /// `code` is then the `callNative` trampoline that runs it.
+    var nativeEntry: AOTEntry?
 
     init(index: FunctionIndex, type: InternedFuncType, code: InternalUncompiledCode, instance: InternalInstance) {
         self.type = type
@@ -448,4 +451,6 @@ extension EntityHandle<WasmFunctionEntity> {
     var index: FunctionIndex { withValue { $0.index } }
     var numberOfNonParameterLocalSlots: Int { withValue { $0.numberOfNonParameterLocalSlots } }
     var code: CodeBody { withValue { $0.code } }
+    var nativeEntry: AOTEntry? { withValue { $0.nativeEntry } }
+    var hasNativeEntry: Bool { withValue { $0.nativeEntry != nil } }
 }

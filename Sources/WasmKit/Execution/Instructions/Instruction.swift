@@ -2394,6 +2394,14 @@ enum Instruction {
     case brIfNull(Instruction.BrIfOperand)
     /// Conditional pc-relative branch if the condition is not a null reference
     case brIfNotNull(Instruction.BrIfOperand)
+    /// Run the precompiled native body of the current function
+    /// 
+    /// Never emitted by the translator. A function whose body `wasmkit aot`
+    /// compiled to Swift gets a two-instruction body, this followed by
+    /// `_return`, so every way the interpreter calls a function reaches the
+    /// native code through an ordinary frame. The native body reads its
+    /// parameters from, and writes its results to, that frame's header.
+    case callNative(NoOperand)
 }
 
 extension Instruction {
@@ -5828,7 +5836,8 @@ extension Instruction {
         case .returnCallRef: return 730
         case .refAsNonNull: return 731
         case .brIfNull: return 732
-        default: return 733  // .brIfNotNull
+        case .brIfNotNull: return 733
+        default: return 734  // .callNative
         }
     }
 }
@@ -6577,6 +6586,7 @@ extension Instruction {
         case 731: return .refAsNonNull(Instruction.RefAsNonNullOperand.load(from: &pc))
         case 732: return .brIfNull(Instruction.BrIfOperand.load(from: &pc))
         case 733: return .brIfNotNull(Instruction.BrIfOperand.load(from: &pc))
+        case 734: return .callNative(NoOperand())
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -7325,6 +7335,7 @@ extension Instruction {
         case 731: return "refAsNonNull"
         case 732: return "brIfNull"
         case 733: return "brIfNotNull"
+        case 734: return "callNative"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

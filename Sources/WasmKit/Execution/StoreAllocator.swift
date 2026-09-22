@@ -231,6 +231,8 @@ class StoreAllocator {
     private var codes: BumpAllocator<Code>
     private let arrayAllocator: ImmutableArrayAllocator
     let iseqAllocator: ISeqAllocator
+    /// The shared body of precompiled functions, per threading model. See `aotTrampoline`.
+    private var aotTrampolines: [EngineConfiguration.ThreadingModel: InstructionSequence] = [:]
 
     #if ComponentModel
         private var componentInstances: BumpAllocator<ComponentInstanceEntity>
@@ -570,7 +572,60 @@ extension StoreAllocator {
         )
         instancePointer.initialize(to: instanceEntity)
         instanceInitialized = true
+        if let precompiled = module.precompiled {
+            try installPrecompiledCode(precompiled, instance: instanceHandle, engine: engine)
+        }
         return instanceHandle
+    }
+
+    /// Gives each precompiled function of `instance` the `callNative` trampoline as its body,
+    /// and the instance the table of global addresses native code reads globals through.
+    private func installPrecompiledCode(
+        _ precompiled: PrecompiledModuleCode, instance: InternalInstance, engine: Engine
+    ) throws {
+        let functions = instance.functions
+        let trampoline = aotTrampoline(threadingModel: engine.configuration.threadingModel)
+        for (index, entry) in precompiled.entries {
+            guard Int(index) < functions.count, functions[Int(index)].isWasm,
+                functions[Int(index)].wasm.instance == instance
+            else {
+                throw WasmKitError("precompiled code refers to function \(index), which the module does not define")
+            }
+            functions[Int(index)].wasm.withValue {
+                $0.code = .compiled(trampoline)
+                $0.nativeEntry = entry
+            }
+        }
+
+        let globals = instance.globals
+        let addresses = iseqAllocator.allocateAddressTable(count: globals.count)
+        let valueOffset =
+            MemoryLayout<GlobalEntity>.offset(of: \GlobalEntity.rawStorage)!
+            + MemoryLayout<V128Storage>.offset(of: \V128Storage.lo)!
+        for (index, global) in globals.enumerated() {
+            let entity = UnsafeMutableRawPointer(bitPattern: global.bitPattern)!
+            addresses[index] = (entity + valueOffset).assumingMemoryBound(to: UInt64.self)
+        }
+        instance.withValue { $0.aotGlobals = addresses.baseAddress }
+    }
+
+    /// The body every precompiled function shares: `callNative` then `_return`.
+    ///
+    /// `callNative` finds the native code through the frame's function, so one sequence serves
+    /// them all.
+    private func aotTrampoline(threadingModel: EngineConfiguration.ThreadingModel) -> InstructionSequence {
+        if let trampoline = aotTrampolines[threadingModel] {
+            return trampoline
+        }
+        let instructions = iseqAllocator.allocateInstructions(capacity: 2)
+        instructions[0] = Instruction.callNative(.init()).headSlot(threadingModel: threadingModel)
+        instructions[1] = Instruction._return(.init()).headSlot(threadingModel: threadingModel)
+        let trampoline = InstructionSequence(
+            instructions: instructions, maxStackHeight: 0,
+            frameInit: UnsafeBufferPointer(start: nil, count: 0)
+        )
+        aotTrampolines[threadingModel] = trampoline
+        return trampoline
     }
 
     /// > Note:
