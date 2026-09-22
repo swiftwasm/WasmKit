@@ -481,13 +481,10 @@ extension Value {
         case (.i64(let lhs), .i64(let rhs)):
             return lhs == rhs
         case (.f32(let lhs), .f32(let rhs)):
-            let lhs = Float32(bitPattern: lhs)
-            let rhs = Float32(bitPattern: rhs)
-            return lhs.isNaN && rhs.isNaN || lhs == rhs
+            // Bit for bit: the sign of a zero and the payload of a NaN are part of the result.
+            return lhs == rhs
         case (.f64(let lhs), .f64(let rhs)):
-            let lhs = Float64(bitPattern: lhs)
-            let rhs = Float64(bitPattern: rhs)
-            return lhs.isNaN && rhs.isNaN || lhs == rhs
+            return lhs == rhs
         case (.v128(let lhs), .v128(let rhs)):
             return lhs == rhs
         case (.v128(let actual), .v128Pattern(let expected)):
@@ -516,7 +513,8 @@ extension Value {
                     let a = u32LE(i * 4, actualBytes)
                     let e = u32LE(i * 4, expectedBytes)
                     if expected.nanLaneMask & (1 << UInt8(i)) != 0 {
-                        guard Float32(bitPattern: a).isNaN else { return false }
+                        let canonical = expected.canonicalNaNLaneMask & (1 << UInt8(i)) != 0
+                        guard NaNExpectation.f32(canonical: canonical).matches(UInt64(a)) else { return false }
                     } else if a != e {
                         return false
                     }
@@ -527,19 +525,22 @@ extension Value {
                     let a = u64LE(i * 8, actualBytes)
                     let e = u64LE(i * 8, expectedBytes)
                     if expected.nanLaneMask & (1 << UInt8(i)) != 0 {
-                        guard Float64(bitPattern: a).isNaN else { return false }
+                        let canonical = expected.canonicalNaNLaneMask & (1 << UInt8(i)) != 0
+                        guard NaNExpectation.f64(canonical: canonical).matches(a) else { return false }
                     } else if a != e {
                         return false
                     }
                 }
                 return true
             }
-        case (.f64(let lhs), .f64ArithmeticNaN),
-            (.f64(let lhs), .f64CanonicalNaN):
-            return Float64(bitPattern: lhs).isNaN
-        case (.f32(let lhs), .f32ArithmeticNaN),
-            (.f32(let lhs), .f32CanonicalNaN):
-            return Float32(bitPattern: lhs).isNaN
+        case (.f64(let lhs), .f64ArithmeticNaN):
+            return NaNExpectation.f64(canonical: false).matches(lhs)
+        case (.f64(let lhs), .f64CanonicalNaN):
+            return NaNExpectation.f64(canonical: true).matches(lhs)
+        case (.f32(let lhs), .f32ArithmeticNaN):
+            return NaNExpectation.f32(canonical: false).matches(UInt64(lhs))
+        case (.f32(let lhs), .f32CanonicalNaN):
+            return NaNExpectation.f32(canonical: true).matches(UInt64(lhs))
         case (.ref(.extern(let lhs?)), .refExtern(let rhs)):
             return rhs.map { lhs == $0 } ?? true
         case (.ref(.function(let lhs?)), .refFunc(let rhs)):
@@ -558,6 +559,31 @@ extension Value {
         default:
             return false
         }
+    }
+}
+
+/// A `nan:canonical` or `nan:arithmetic` expectation, which fixes some bits of a NaN and
+/// leaves the others free. The sign is free in both.
+///
+/// A canonical NaN has only the most significant bit of its payload set. An arithmetic NaN
+/// has that bit set and any other payload.
+private struct NaNExpectation {
+    /// The bits the expectation fixes, and their values.
+    let mask: UInt64
+    let bits: UInt64
+
+    static func f32(canonical: Bool) -> NaNExpectation {
+        NaNExpectation(mask: canonical ? 0x7FFF_FFFF : 0x7FC0_0000, bits: 0x7FC0_0000)
+    }
+
+    static func f64(canonical: Bool) -> NaNExpectation {
+        NaNExpectation(
+            mask: canonical ? 0x7FFF_FFFF_FFFF_FFFF : 0x7FF8_0000_0000_0000,
+            bits: 0x7FF8_0000_0000_0000)
+    }
+
+    func matches(_ value: UInt64) -> Bool {
+        value & mask == bits
     }
 }
 

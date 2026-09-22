@@ -182,14 +182,18 @@ public struct V128Expectation: Equatable {
 
     public let shape: Shape?
     public let bytes: [UInt8]
-    /// Bit i indicates the i-th float lane expects any NaN.
+    /// Bit i indicates the i-th float lane expects a NaN rather than the value in `bytes`.
     public let nanLaneMask: UInt8
+    /// Bit i indicates the i-th float lane expects a canonical NaN (`nan:canonical`). The
+    /// other lanes in `nanLaneMask` expect an arithmetic NaN (`nan:arithmetic`).
+    public let canonicalNaNLaneMask: UInt8
 
-    public init(shape: Shape?, bytes: [UInt8], nanLaneMask: UInt8) {
+    public init(shape: Shape?, bytes: [UInt8], nanLaneMask: UInt8, canonicalNaNLaneMask: UInt8 = 0) {
         precondition(bytes.count == V128.byteCount, "V128Expectation must be exactly \(V128.byteCount) bytes")
         self.shape = shape
         self.bytes = bytes
         self.nanLaneMask = nanLaneMask
+        self.canonicalNaNLaneMask = canonicalNaNLaneMask
     }
 }
 

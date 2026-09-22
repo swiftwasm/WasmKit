@@ -183,6 +183,7 @@ struct ExpressionParser<Visitor: InstructionVisitor> where Visitor.VisitorError 
             var bytes: [UInt8] = []
             bytes.reserveCapacity(V128.byteCount)
             var nanLaneMask: UInt8 = 0
+            var canonicalNaNLaneMask: UInt8 = 0
             var floatShape: V128Expectation.Shape?
 
             switch shape {
@@ -212,6 +213,7 @@ struct ExpressionParser<Visitor: InstructionVisitor> where Visitor.VisitorError 
                     let lane: IEEE754.Float32
                     if try parser.takeKeyword("nan:canonical") {
                         nanLaneMask |= (1 << UInt8(i))
+                        canonicalNaNLaneMask |= (1 << UInt8(i))
                         lane = IEEE754.Float32(bitPattern: 0x7FC0_0000)
                     } else if try parser.takeKeyword("nan:arithmetic") {
                         nanLaneMask |= (1 << UInt8(i))
@@ -227,6 +229,7 @@ struct ExpressionParser<Visitor: InstructionVisitor> where Visitor.VisitorError 
                     let lane: IEEE754.Float64
                     if try parser.takeKeyword("nan:canonical") {
                         nanLaneMask |= (1 << UInt8(i))
+                        canonicalNaNLaneMask |= (1 << UInt8(i))
                         lane = IEEE754.Float64(bitPattern: 0x7FF8_0000_0000_0000)
                     } else if try parser.takeKeyword("nan:arithmetic") {
                         nanLaneMask |= (1 << UInt8(i))
@@ -241,7 +244,8 @@ struct ExpressionParser<Visitor: InstructionVisitor> where Visitor.VisitorError 
             }
 
             try parser.expect(.rightParen)
-            let expectation = V128Expectation(shape: floatShape, bytes: bytes, nanLaneMask: nanLaneMask)
+            let expectation = V128Expectation(
+                shape: floatShape, bytes: bytes, nanLaneMask: nanLaneMask, canonicalNaNLaneMask: canonicalNaNLaneMask)
             return floatShape == nil ? .v128(V128(bytes: bytes)) : .v128Pattern(expectation)
         }
         if try parser.takeParenBlockStart("f64.const"),
