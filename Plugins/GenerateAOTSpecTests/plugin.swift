@@ -15,7 +15,9 @@ struct GenerateAOTSpecTests: BuildToolPlugin {
         "global", "i32", "i64", "if", "int_exprs", "int_literals", "labels", "left-to-right", "load",
         "local_get", "local_set", "local_tee", "loop", "memory", "memory_copy", "memory_fill",
         "memory_grow", "memory_init", "memory_redundancy", "memory_size", "memory_trap", "nop",
-        "return", "select", "stack", "store", "switch", "traps", "unreachable", "unwind",
+        "ref_func", "ref_is_null", "ref_null", "return", "select", "stack", "store", "switch",
+        "table", "table_copy", "table_fill", "table_get", "table_grow", "table_init", "table_set",
+        "table_size", "elem", "traps", "unreachable", "unwind",
     ]
 
     func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {

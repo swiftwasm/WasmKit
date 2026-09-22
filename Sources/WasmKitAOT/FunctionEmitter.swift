@@ -404,6 +404,10 @@ struct FunctionEmitter: AnyInstructionVisitor {
         }
     }
 
+    private func requireTable32(_ index: UInt32) throws(UnsupportedFeature) {
+        guard !info.isTable64(index) else { throw UnsupportedFeature("a 64-bit table") }
+    }
+
     /// Refreshes `m` after anything that may have grown or moved the memory.
     private mutating func refreshMemory() {
         guard hasNativeMemory else { return }
@@ -775,6 +779,43 @@ struct FunctionEmitter: AnyInstructionVisitor {
             emit("try c.memoryInit(segment: \(dataIndex), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
         case .dataDrop(let dataIndex):
             emit("c.dataDrop(segment: \(dataIndex))")
+        case .tableGet(let table):
+            try requireTable32(table)
+            let element = pop()
+            push(temporary(.ref(info.tables[Int(table)].elementType), "c.tableGet(\(table), \(read(element)))", throwing: true))
+        case .tableSet(let table):
+            try requireTable32(table)
+            let value = pop()
+            let element = pop()
+            emit("try c.tableSet(\(table), \(read(element)), \(read(value)))")
+        case .tableSize(let table):
+            try requireTable32(table)
+            push(temporary(.i32, "c.tableSize(\(table))"))
+        case .tableGrow(let table):
+            try requireTable32(table)
+            let delta = pop()
+            let value = pop()
+            push(temporary(.i32, "c.tableGrow(\(table), \(read(value)), \(read(delta)))", throwing: true))
+        case .tableFill(let table):
+            try requireTable32(table)
+            let (destination, value, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
+            _ = pop(3)
+            emit("try c.tableFill(\(table), destination: \(read(destination)), value: \(read(value)), count: \(read(count)))")
+        case .tableCopy(let destinationTable, let sourceTable):
+            try requireTable32(destinationTable)
+            try requireTable32(sourceTable)
+            let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
+            _ = pop(3)
+            emit(
+                "try c.tableCopy(destinationTable: \(destinationTable), sourceTable: \(sourceTable), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))"
+            )
+        case .tableInit(let elementIndex, let table):
+            try requireTable32(table)
+            let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
+            _ = pop(3)
+            emit("try c.tableInit(\(table), segment: \(elementIndex), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
+        case .elemDrop(let elementIndex):
+            emit("c.elemDrop(segment: \(elementIndex))")
         case .i32Const(let value):
             push(temporary(.i32, "0x\(String(UInt32(bitPattern: value), radix: 16))"))
         case .i64Const(let value):

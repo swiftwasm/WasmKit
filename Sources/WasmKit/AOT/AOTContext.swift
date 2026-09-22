@@ -282,6 +282,74 @@ public struct AOTContext {
     public func refFunc(_ index: Int) -> UInt64 {
         UntypedValue(.ref(.function(from: instance.functions[index]))).storage
     }
+
+    // The table instructions, which native code only compiles for 32-bit tables. References are
+    // passed as a 64-bit slot holds them. Each does what the interpreter's handler does.
+
+    private func table(_ index: Int, element: UInt32) throws -> InternalTable {
+        let table = instance.tables[index]
+        guard Int(element) < table.elementCount else {
+            throw Trap(.tableOutOfBounds(Int(element)))
+        }
+        return table
+    }
+
+    /// `table.get`.
+    public func tableGet(_ table: Int, _ element: UInt32) throws -> UInt64 {
+        let table = try self.table(table, element: element)
+        return UntypedValue(.ref(table.reference(at: Int(element)))).storage
+    }
+
+    /// `table.set`.
+    public func tableSet(_ table: Int, _ element: UInt32, _ value: UInt64) throws {
+        let table = try self.table(table, element: element)
+        let reference = UntypedValue(storage: value).asReference(table.tableType.elementType)
+        table.withValue { $0.elements[Int(element)] = TableEntity.rawValue(reference) }
+    }
+
+    /// `table.size`.
+    public func tableSize(_ table: Int) -> UInt32 {
+        UInt32(instance.tables[table].elementCount)
+    }
+
+    /// `table.grow`: the previous size, or `-1` when the table could not grow.
+    public func tableGrow(_ table: Int, _ value: UInt64, _ delta: UInt32) throws -> UInt32 {
+        let table = instance.tables[table]
+        let reference = UntypedValue(storage: value).asReference(table.tableType.elementType)
+        let oldSize = table.elementCount
+        let resourceLimiter = storage.pointee.store.value.resourceLimiter
+        guard try table.withValue({ try $0.grow(by: UInt64(delta), value: reference, resourceLimiter: resourceLimiter) }) else {
+            return UInt32(bitPattern: -1)
+        }
+        return UInt32(oldSize)
+    }
+
+    /// `table.fill`.
+    public func tableFill(_ table: Int, destination: UInt32, value: UInt64, count: UInt32) throws {
+        let table = instance.tables[table]
+        let reference = UntypedValue(storage: value).asReference(table.tableType.elementType)
+        try table.withValue { try $0.fill(repeating: reference, from: Int(destination), count: Int(count)) }
+    }
+
+    /// `table.copy`.
+    public func tableCopy(destinationTable: Int, sourceTable: Int, destination: UInt32, source: UInt32, count: UInt32) throws {
+        let tables = instance.tables
+        try tables[destinationTable].copy(tables[sourceTable], from: Int(source), to: Int(destination), count: Int(count))
+    }
+
+    /// `table.init`.
+    public func tableInit(_ table: Int, segment: Int, destination: UInt32, source: UInt32, count: UInt32) throws {
+        let instance = self.instance
+        let segment = instance.elementSegments[segment]
+        try instance.tables[table].withValue {
+            try $0.initialize(segment, from: Int(source), to: Int(destination), count: Int(count))
+        }
+    }
+
+    /// `elem.drop`.
+    public func elemDrop(segment: Int) {
+        instance.elementSegments[segment].withValue { $0.drop() }
+    }
 }
 
 /// A function a table element or a reference designates, as native code handles it.
