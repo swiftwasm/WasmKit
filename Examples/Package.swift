@@ -26,5 +26,13 @@ let package = Package(
             .product(name: "WasmKitWASI", package: "WasmKit"),
             .product(name: "WAT", package: "WasmKit"),
         ]),
+        .executableTarget(
+            name: "AOT-Hello",
+            dependencies: [
+                .product(name: "WasmKit", package: "WasmKit"),
+                .product(name: "WasmKitWASI", package: "WasmKit"),
+            ],
+            plugins: [.plugin(name: "WasmKitAOTPlugin", package: "WasmKit")]
+        ),
     ]
 )

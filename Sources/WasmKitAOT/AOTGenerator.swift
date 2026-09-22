@@ -33,11 +33,15 @@ public struct AOTOptions: Sendable {
     public var selection: AOTSelection
     /// Whether the source starts with its `import`; off to concatenate several into one file.
     public var emitsImports: Bool
+    /// Whether the stripped module is bundled as a resource of the target the code is compiled
+    /// in, as `WasmKitAOTPlugin` does. The generated type then gets a `module()` that loads it.
+    public var bundlesStrippedModule: Bool
 
-    public init(name: String, selection: AOTSelection = .all, emitsImports: Bool = true) {
+    public init(name: String, selection: AOTSelection = .all, emitsImports: Bool = true, bundlesStrippedModule: Bool = false) {
         self.name = name
         self.selection = selection
         self.emitsImports = emitsImports
+        self.bundlesStrippedModule = bundlesStrippedModule
     }
 }
 
@@ -103,6 +107,7 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
     let hash = stripped.withUnsafeBytes { wasmKitAOTModuleHash($0) }
     let source = SourceWriter.file(
         name: options.name, info: info, hash: hash, emitsImports: options.emitsImports,
+        bundlesStrippedModule: options.bundlesStrippedModule,
         functions: compiledIndices.map { ($0, compiled[$0]!) },
         dispatchers: FunctionEmitter.dispatchers(info: info, compiled: Set(compiledIndices), signatures: signatures)
     )
@@ -265,7 +270,7 @@ private func leb(_ value: UInt64) -> [UInt8] {
 
 enum SourceWriter {
     static func file(
-        name: String, info: ModuleInfo, hash: UInt64, emitsImports: Bool,
+        name: String, info: ModuleInfo, hash: UInt64, emitsImports: Bool, bundlesStrippedModule: Bool,
         functions: [(UInt32, String)], dispatchers: [String]
     ) -> String {
         let namespace = "_\(name)Functions"
@@ -278,7 +283,11 @@ enum SourceWriter {
 
             """
         if emitsImports {
-            out += "@_spi(AOT) import WasmKit\n\n"
+            out += "@_spi(AOT) import WasmKit\n"
+            if bundlesStrippedModule {
+                out += "#if canImport(Foundation)\n    import Foundation\n#endif\n"
+            }
+            out += "\n"
         }
         out += """
             public enum \(name): PrecompiledCode {
@@ -290,7 +299,9 @@ enum SourceWriter {
 
             """
         for (index, _) in functions {
-            out += "            PrecompiledFunction(index: \(index), entry: \(namespace).e\(index)),\n"
+            // A closure literal rather than the function itself, which Swift 5 mode would warn
+            // about converting to `@Sendable`.
+            out += "            PrecompiledFunction(index: \(index)) { try \(namespace).e\(index)($0, $1) },\n"
         }
         out += """
                     ]
@@ -302,6 +313,26 @@ enum SourceWriter {
                 }
             }
 
+
+            """
+        if bundlesStrippedModule {
+            out += """
+                #if canImport(Foundation)
+                    extension \(name) {
+                        /// Loads the stripped module bundled as a resource together with this code.
+                        public static func module() throws -> Module {
+                            guard let url = Bundle.module.url(forResource: "\(name).stripped", withExtension: "wasm") else {
+                                throw CocoaError(.fileNoSuchFile)
+                            }
+                            return try module(bytes: [UInt8](Data(contentsOf: url)))
+                        }
+                    }
+                #endif
+
+
+                """
+        }
+        out += """
             fileprivate enum \(namespace) {
 
             """

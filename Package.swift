@@ -121,6 +121,11 @@ let package = Package(
             swiftSettings: swiftSettings
         ),
         .executableTarget(
+            name: "WasmKitAOTTool",
+            dependencies: ["WasmKitAOT"],
+            swiftSettings: swiftSettings
+        ),
+        .executableTarget(
             name: "AOTSpecGen",
             dependencies: ["WasmKitAOT", "WasmKit", "WasmParser", "WAT", "WASTRunner"],
             swiftSettings: swiftSettings
@@ -376,11 +381,14 @@ if ProcessInfo.processInfo.environment["SWIFTCI_USE_LOCAL_DEPS"] == nil {
 #if !os(Windows)
     // Add build tool plugins only for non-Windows platforms
     package.products.append(contentsOf: [
+        .executable(name: "wasmkit-aot", targets: ["WasmKitAOTTool"]),
+        .plugin(name: "WasmKitAOTPlugin", targets: ["WasmKitAOTPlugin"]),
         .plugin(name: "WITOverlayPlugin", targets: ["WITOverlayPlugin"]),
         .plugin(name: "WITExtractorPlugin", targets: ["WITExtractorPlugin"]),
     ])
 
     package.targets.append(contentsOf: [
+        .plugin(name: "WasmKitAOTPlugin", capability: .buildTool(), dependencies: ["WasmKitAOTTool"]),
         .plugin(name: "GenerateAOTSpecTests", capability: .buildTool(), dependencies: ["AOTSpecGen"]),
         .testTarget(
             name: "WasmKitAOTSpecTests",
