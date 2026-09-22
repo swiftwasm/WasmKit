@@ -166,6 +166,72 @@ extension TestCase {
 }
 
 extension WASTRunContext {
+    /// Imports that satisfy each import of `module` with an entity of exactly the declared
+    /// type, falling back to the script's registered modules where none can be made.
+    ///
+    /// A malformed or invalid module has to be rejected before it is linked; the reference
+    /// interpreter never links one. Linking it against the script's modules instead would let
+    /// a missing or mismatched import reject a module whose real error went unnoticed.
+    func standInImports(for module: Module) -> Imports {
+        var imports = importsSpace
+        func functionType(_ index: TypeIndex) -> FunctionType? {
+            Int(index) < module.types.count ? module.types[Int(index)] : nil
+        }
+        for entry in module.imports {
+            let value: ExternalValue?
+            switch entry.descriptor {
+            case .function(let typeIndex):
+                value = functionType(typeIndex).map { type in
+                    .function(Function(store: store, type: type) { _, _ in throw SpectestError("stand-in import called") })
+                }
+            case .table(let type):
+                value = (try? Table(store: store, type: type)).map { .table($0) }
+            case .memory(let type):
+                value = (try? Memory(store: store, type: type)).map { .memory($0) }
+            case .global(let type):
+                value = Self.zeroValue(of: type.valueType).flatMap { try? Global(store: store, type: type, value: $0) }
+                    .map { .global($0) }
+            case .tag(let typeIndex):
+                value = functionType(typeIndex).map { .tag(Tag(store: store, type: $0)) }
+            }
+            if let value {
+                imports.define(module: entry.module, name: entry.name, value)
+            }
+        }
+        return imports
+    }
+
+    /// A value of `type` for a stand-in global, or nil for a non-nullable reference.
+    private static func zeroValue(of type: ValueType) -> Value? {
+        switch type {
+        case .i32: return .i32(0)
+        case .i64: return .i64(0)
+        case .f32: return .f32(0)
+        case .f64: return .f64(0)
+        case .v128: return .v128(V128(bytes: [UInt8](repeating: 0, count: V128.byteCount)))
+        case .ref(let type):
+            guard type.isNullable else { return nil }
+            switch type.heapType {
+            case .abstract(.externRef): return .ref(.extern(nil))
+            case .abstract(.exnRef): return .ref(.exception(nil))
+            case .abstract(.funcRef), .concrete: return .ref(.function(nil))
+            }
+        }
+    }
+
+    /// Whether `error` came from linking a module or running it, rather than from decoding
+    /// or validating it.
+    static func isLinkingOrExecutionError(_ error: any Error) -> Bool {
+        if error is Trap { return true }
+        guard let error = error as? WasmKitError else { return false }
+        switch error.kind {
+        case .trap: return true
+        case .parserError: return false
+        case .message(let message):
+            return message.text.hasPrefix("unknown import") || message.text.hasPrefix("incompatible import type")
+        }
+    }
+
     func instantiate(module: Module, name: String? = nil) throws -> Instance {
         let instance = try module.instantiate(store: store, imports: importsSpace)
         if let name {
@@ -246,9 +312,11 @@ extension WASTRunContext {
             currentInstance = nil
             do {
                 let module = try parseModule(rootPath: rootPath, moduleSource: module.source)
-                let instance = try instantiate(module: module)
+                let instance = try module.instantiate(store: store, imports: standInImports(for: module))
                 // Materialize all functions to see all errors in the module
                 try instance.handle.withValue { try $0.compileAllFunctions(store: store) }
+            } catch let error where Self.isLinkingOrExecutionError(error) {
+                return .failed("module should have been rejected before linking and running it: expected \"\(message)\", got \(error)")
             } catch {
                 return .passed
             }
