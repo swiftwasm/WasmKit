@@ -114,7 +114,10 @@ bool wasmkit_trap_guard_run(wasmkit_trap_guard_fn fn, void *ctx) {
   wasmkit_trap_guard_t *previous_guard = wasmkit_current_trap_guard;
 
   wasmkit_current_trap_guard = &guard;
-  int jmp = sigsetjmp(guard.env, 1);
+  // The handler is installed with SA_NODEFER and an empty sa_mask, so running it leaves the
+  // signal mask as it was and there is nothing for siglongjmp to restore. Saving the mask would
+  // cost a system call on every entry into the interpreter.
+  int jmp = sigsetjmp(guard.env, 0);
   if (jmp == 0) {
     fn(ctx);
     wasmkit_current_trap_guard = previous_guard;
