@@ -17,8 +17,8 @@ public func parseWasm(bytes: [UInt8], features: WasmFeatureSet = .default) throw
 ///   - bytes: The stripped module `wasmkit aot` wrote, byte for byte.
 ///   - precompiled: The type `wasmkit aot` generated from the same module.
 /// - Throws: When `bytes` is not the module `precompiled` was generated from.
-public func parseWasm(
-    bytes: [UInt8], features: WasmFeatureSet = .default, precompiled: any PrecompiledCode.Type
+public func parseWasm<Code: PrecompiledCode>(
+    bytes: [UInt8], features: WasmFeatureSet = .default, precompiled: Code.Type
 ) throws(WasmKitError) -> Module {
     let hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
     guard hash == precompiled.moduleHash else {

@@ -63,7 +63,9 @@ struct PrecompiledModuleCode: Sendable {
     let entries: [UInt32: AOTEntry]
     let chargesFuel: Bool
 
-    init(_ code: any PrecompiledCode.Type) {
+    // Generic rather than taking `any PrecompiledCode.Type`: Embedded Swift has no existential
+    // metatypes.
+    init<Code: PrecompiledCode>(_ code: Code.Type) {
         var entries: [UInt32: AOTEntry] = [:]
         for function in code.functions {
             entries[function.index] = function.entry

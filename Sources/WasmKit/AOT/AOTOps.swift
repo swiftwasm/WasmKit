@@ -9,13 +9,13 @@ public enum AOTOps {
     // MARK: - Traps
 
     @inline(never)
-    public static func memoryOutOfBounds() -> any Error { Trap(.memoryOutOfBounds) }
+    public static func memoryOutOfBounds() -> Trap { Trap(.memoryOutOfBounds) }
     @inline(never)
-    public static func unreachable() -> any Error { Trap(.unreachable) }
+    public static func unreachable() -> Trap { Trap(.unreachable) }
     @inline(never)
-    public static func callStackExhausted() -> any Error { Trap(.callStackExhausted) }
+    public static func callStackExhausted() -> Trap { Trap(.callStackExhausted) }
     @inline(never)
-    public static func outOfFuel() -> any Error { Trap(.outOfFuel) }
+    public static func outOfFuel() -> Trap { Trap(.outOfFuel) }
 
     // MARK: - Values
 
