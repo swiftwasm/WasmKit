@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 /// > Note:
 /// <https://webassembly.github.io/spec/core/exec/instructions.html#control-instructions>
 extension Execution {
@@ -525,3 +528,5 @@ extension Execution {
         return pc.advanced(by: Int(immediate.offset)).next()
     }
 }
+
+#endif  // Interpreter

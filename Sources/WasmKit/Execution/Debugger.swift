@@ -1,3 +1,7 @@
+#if WasmDebuggingSupport && !Interpreter
+    #error("The WasmDebuggingSupport trait needs the Interpreter trait")
+#endif
+
 #if WasmDebuggingSupport
 
     /// Debugger state owner, driven by a debugger host. This implementation has no knowledge of the exact

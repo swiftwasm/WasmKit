@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 // Fused compare-against-a-constant and bit-test-against-a-constant branches.
 extension Execution {
     /// Fused `i32.eq` against a constant + `br_if`.
@@ -217,3 +220,5 @@ extension Execution {
         return pc.advanced(by: Int(immediate.offset)).next()
     }
 }
+
+#endif  // Interpreter

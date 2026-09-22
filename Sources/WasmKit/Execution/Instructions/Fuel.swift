@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 /// Signals that a fuel charge could not be paid.
 ///
 /// Returned rather than thrown, for the same reason ``MemoryAccessTrap`` is: throwing out of a
@@ -84,3 +87,5 @@ extension Execution {
         fuel.pointee = remaining
     }
 }
+
+#endif  // Interpreter

@@ -82,13 +82,19 @@ public struct AOTGeneratorError: Error, CustomStringConvertible {
 public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .default, options: AOTOptions) throws -> AOTResult {
     // The runtime never sees the bodies that get compiled, so validate them here, with the same
     // validator the interpreter uses.
-    let module = try parseWasm(bytes: bytes, features: features)
-    try module.validateAllFunctionBodies()
+    try validateFunctionBodies(of: parseWasm(bytes: bytes, features: features))
 
     let info = try ModuleInfo(bytes: bytes, features: features)
     var compiled: [UInt32: String] = [:]
     var skipped: [(index: UInt32, reason: String)] = []
-    let (candidateSet, warning) = options.selection.candidates(in: info)
+    #if Interpreter
+        let selection = options.selection
+    #else
+        // Built without the interpreter, so is the application the code goes into: every function
+        // has to be compiled.
+        let selection = AOTSelection.all
+    #endif
+    let (candidateSet, warning) = selection.candidates(in: info)
     let candidates = candidateSet.sorted()
     // Which functions end up compiled decides how calls to them are emitted, and a function can
     // only be kept when its body compiles. Iterate until no call target changes status.
@@ -112,6 +118,14 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         selected.subtract(failed.map(\.index))
     }
 
+    #if !Interpreter
+        if !skipped.isEmpty {
+            let reasons = skipped.map { "function \($0.index): \($0.reason)" }.joined(separator: "; ")
+            throw AOTGeneratorError(
+                "WasmKit is built without the Interpreter trait, so every function has to be compiled, but "
+                    + "these cannot be yet: \(reasons)")
+        }
+    #endif
     let compiledIndices = compiled.keys.sorted()
     let stripped = try strip(bytes, compiled: Set(compiledIndices), info: info)
     let hash = stripped.withUnsafeBytes { wasmKitAOTModuleHash($0) }
@@ -126,6 +140,12 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         compiledFunctions: compiledIndices, skippedFunctions: skipped.sorted { $0.index < $1.index },
         warnings: warning.map { [$0] } ?? []
     )
+}
+
+/// Validates every function body with the interpreter's translator, which is also its validator
+/// and is compiled even without the Interpreter trait.
+private func validateFunctionBodies(of module: Module) throws {
+    try module.validateAllFunctionBodies()
 }
 
 /// What the generator needs to know about the module, read with WasmParser.

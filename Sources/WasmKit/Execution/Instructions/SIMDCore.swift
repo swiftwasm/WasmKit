@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 import WasmTypes
 
 /// > Note:
@@ -44,3 +47,5 @@ extension Execution {
         preconditionFailure("SIMD opcode not implemented: \(opcode)")
     }
 }
+
+#endif  // Interpreter

@@ -479,17 +479,23 @@ private func runRoot(
         sp.storeValue(argument, at: reg, type: type.parameters[index])
     }
 
-    try withUnsafeTemporaryAllocation(of: CodeSlot.self, capacity: 2) { rootISeq in
-        rootISeq[0] = Instruction.endOfExecution(.init()).headSlot(
-            threadingModel: store.value.engine.configuration.threadingModel
-        )
-        try stack.execute(
-            sp: sp,
-            pc: rootISeq.baseAddress!,
-            handle: handle,
-            type: type
-        )
-    }
+    #if Interpreter
+        try withUnsafeTemporaryAllocation(of: CodeSlot.self, capacity: 2) { rootISeq in
+            rootISeq[0] = Instruction.endOfExecution(.init()).headSlot(
+                threadingModel: store.value.engine.configuration.threadingModel
+            )
+            try stack.execute(
+                sp: sp,
+                pc: rootISeq.baseAddress!,
+                handle: handle,
+                type: type
+            )
+        }
+    #else
+        // Without the interpreter the callee can only be precompiled native code, which runs
+        // directly on a frame laid out right above the root one.
+        try stack.enterNative(handle.wasm, sp: sp.advanced(by: layout.size), caller: sp)
+    #endif
     return type.results.enumerated().map { (i, resultType) in
         let reg = VReg(slotIndex: layout.size) + layout.returnReg(i)
         return sp.loadValue(at: reg, type: resultType)
@@ -625,6 +631,7 @@ extension Execution {
         let pc: Pc
     }
 
+    #if Interpreter
     /// The entry point for the execution of the WebAssembly function.
     @inline(never)
     mutating func execute(
@@ -789,6 +796,7 @@ extension Execution {
             }
         }
     }
+    #endif  // Interpreter
 
     /// Sets the error trap thrown during execution.
     ///
@@ -812,6 +820,7 @@ extension Execution {
     }
 
     /// Returns the new program counter and stack pointer.
+    #if Interpreter
     @inline(never)
     func invoke(
         function: InternalFunction,
@@ -910,6 +919,7 @@ extension Execution {
         }
         return (iseq.baseAddress, newSp)
     }
+    #endif  // Interpreter
 
     /// Executes the given host function.
     ///

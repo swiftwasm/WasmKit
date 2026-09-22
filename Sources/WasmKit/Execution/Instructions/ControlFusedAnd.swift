@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 /// Fused bit-test + conditional branch handlers: `i32.and`/`i64.and` followed by
 /// a branch on the result.
 ///
@@ -45,3 +48,5 @@ extension Execution {
         return pc.advanced(by: Int(immediate.offset)).next()
     }
 }
+
+#endif  // Interpreter

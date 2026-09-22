@@ -66,7 +66,11 @@ let package = Package(
         .library(name: "_CabiShims", targets: ["_CabiShims"]),
     ],
     traits: [
-        .default(enabledTraits: ["FileSystem", "MultiThread", "Disassembler"]),
+        .default(enabledTraits: ["Interpreter", "FileSystem", "MultiThread", "Disassembler"]),
+        // The interpreter: the translator, the instruction handlers and the dispatch loop.
+        // Disable it to run only modules whose every function `wasmkit aot` compiled ahead of
+        // time, in a smaller binary.
+        "Interpreter",
         "FileSystem",
         "ComponentModel",
         "WasmDebuggingSupport",

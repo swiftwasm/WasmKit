@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 /// > Note:
 /// <https://webassembly.github.io/spec/core/syntax/instructions.html#variable-instructions>
 extension Execution {
@@ -109,3 +112,5 @@ extension Execution {
         sp[immediate.result] = flag != 0 ? onTrue : onFalse
     }
 }
+
+#endif  // Interpreter

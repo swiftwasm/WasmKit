@@ -82,6 +82,8 @@ target_compile_options(WasmKit PRIVATE
   "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-enable-experimental-feature RawLayout>")
 
 target_compile_options(WasmKit PRIVATE
+  $<$<COMPILE_LANGUAGE:Swift>:-DInterpreter>)
+target_compile_options(WasmKit PRIVATE
   $<$<COMPILE_LANGUAGE:Swift>:-DMultiThread>)
 target_compile_options(WasmKit PRIVATE
   $<$<COMPILE_LANGUAGE:Swift>:-DDisassembler>)

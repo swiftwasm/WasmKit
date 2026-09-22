@@ -586,7 +586,9 @@ extension StoreAllocator {
         _ precompiled: PrecompiledModuleCode, instance: InternalInstance, engine: Engine
     ) throws {
         let functions = instance.functions
-        let trampoline = aotTrampoline(threadingModel: engine.configuration.threadingModel)
+        #if Interpreter
+            let trampoline = aotTrampoline(threadingModel: engine.configuration.threadingModel)
+        #endif
         for (index, entry) in precompiled.entries {
             guard Int(index) < functions.count, functions[Int(index)].isWasm,
                 functions[Int(index)].wasm.instance == instance
@@ -594,7 +596,9 @@ extension StoreAllocator {
                 throw WasmKitError("precompiled code refers to function \(index), which the module does not define")
             }
             functions[Int(index)].wasm.withValue {
-                $0.code = .compiled(trampoline)
+                #if Interpreter
+                    $0.code = .compiled(trampoline)
+                #endif
                 $0.nativeEntry = entry
             }
         }
@@ -611,6 +615,7 @@ extension StoreAllocator {
         instance.withValue { $0.aotGlobals = addresses.baseAddress }
     }
 
+    #if Interpreter
     /// The return address of the root frame of a call from native code into the interpreter:
     /// a single `returnToNative`.
     func aotReturnToNative(threadingModel: EngineConfiguration.ThreadingModel) -> Pc {
@@ -641,6 +646,7 @@ extension StoreAllocator {
         aotTrampolines[threadingModel] = trampoline
         return trampoline
     }
+    #endif  // Interpreter
 
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#alloc-func>

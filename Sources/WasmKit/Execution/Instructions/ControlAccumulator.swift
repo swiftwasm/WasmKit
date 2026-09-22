@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 // Fused compare+branch and branch forms that read the integer accumulator.
 extension Execution {
     /// Fused `i32.eq` + `br_if` whose left operand is the accumulator.
@@ -199,3 +202,5 @@ extension Execution {
         return pc.advanced(by: Int(immediate.offset)).next()
     }
 }
+
+#endif  // Interpreter

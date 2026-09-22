@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 /// Fused float compare + conditional branch handlers.
 ///
 /// These are the float half of the compare+branch fusion that integer
@@ -172,3 +175,5 @@ extension Execution {
         return pc.advanced(by: Int(immediate.offset)).next()
     }
 }
+
+#endif  // Interpreter

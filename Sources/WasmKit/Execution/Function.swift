@@ -357,6 +357,20 @@ struct WasmFunctionEntity {
 
     @inline(never)
     mutating func compile(store: StoreRef, code: InternalUncompiledCode) throws -> InstructionSequence {
+        #if Interpreter
+            let iseq = try translate(store: store, code: code)
+            self.code = .compiled(iseq)
+            return iseq
+        #else
+            // Only precompiled functions can run.
+            throw WasmKitError(
+                "function \(index) has no precompiled code, and WasmKit was built without the Interpreter trait to run it"
+            )
+        #endif
+    }
+
+    /// Translates the body for the interpreter, which also validates it.
+    func translate(store: StoreRef, code: InternalUncompiledCode) throws -> InstructionSequence {
         let store = store.value
         let engine = store.engine
         let type = self.type
@@ -377,7 +391,6 @@ struct WasmFunctionEntity {
                 isIntercepting: engine.interceptor != nil
             ).translate(code: code)
         }
-        self.code = .compiled(iseq)
         return iseq
     }
 }

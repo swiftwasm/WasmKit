@@ -27,6 +27,7 @@ common=(
     # Build the debugging-enabled configuration: it is a strict superset, and
     # the GDB stub is only compiled when the trait is on.
     -DWasmDebuggingSupport
+    -DInterpreter
     -package-name wasmkit
     -I "$BUILD"
 )

@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 import WasmTypes
 
 private func saturatingAddSigned<T: FixedWidthInteger>(_ a: T, _ b: T) -> T {
@@ -1199,3 +1202,5 @@ extension Execution {
         }
     }
 }
+
+#endif  // Interpreter

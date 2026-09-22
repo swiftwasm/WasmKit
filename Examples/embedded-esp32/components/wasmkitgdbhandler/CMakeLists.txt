@@ -22,5 +22,5 @@ set_target_properties(${COMPONENT_LIB} PROPERTIES
 )
 # See the wasmtypes component for why -function-sections is required here.
 target_compile_options(${COMPONENT_LIB} PRIVATE
-    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${CMAKE_BINARY_DIR}/swift-modules -Xcc -I${WASMKIT_ROOT}/Sources/_CWasmKit/include -Xfrontend -function-sections -DWasmDebuggingSupport -package-name wasmkit>")
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${CMAKE_BINARY_DIR}/swift-modules -Xcc -I${WASMKIT_ROOT}/Sources/_CWasmKit/include -Xfrontend -function-sections -DWasmDebuggingSupport -DInterpreter -package-name wasmkit>")
 add_dependencies(${COMPONENT_LIB} __idf_wasmtypes __idf_wasmparser __idf_wasmkit __idf_wasi __idf_wasmkitwasi __idf_gdbremoteprotocol)

@@ -27,5 +27,5 @@ set_target_properties(${COMPONENT_LIB} PROPERTIES
 # swiftc emits one `.text` per module and none of it can be stripped.
 # `RawLayout` is for `Cell` (Sources/WasmKit/Platform/Cell.swift), which stores a value inline.
 target_compile_options(${COMPONENT_LIB} PRIVATE
-    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${CMAKE_BINARY_DIR}/swift-modules -Xcc -I${WASMKIT_ROOT}/Sources/_CWasmKit/include -Xfrontend -function-sections -enable-experimental-feature RawLayout -DWasmDebuggingSupport -package-name wasmkit>")
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${CMAKE_BINARY_DIR}/swift-modules -Xcc -I${WASMKIT_ROOT}/Sources/_CWasmKit/include -Xfrontend -function-sections -enable-experimental-feature RawLayout -DWasmDebuggingSupport -DInterpreter -package-name wasmkit>")
 add_dependencies(${COMPONENT_LIB} __idf_wasmtypes __idf_wasmparser)

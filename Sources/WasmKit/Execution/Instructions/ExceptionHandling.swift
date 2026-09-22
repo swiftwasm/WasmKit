@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 /// > Note:
 /// <https://webassembly.github.io/exception-handling/core/exec/instructions.html>
 extension Execution {
@@ -131,3 +134,5 @@ extension Execution {
         return storedExceptions[address]
     }
 }
+
+#endif  // Interpreter

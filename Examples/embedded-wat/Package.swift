@@ -5,7 +5,7 @@ let package = Package(
     name: "embedded-wat",
     platforms: [.macOS(.v15), .iOS(.v18)],
     dependencies: [
-        .package(path: "../../", traits: [])
+        .package(path: "../../", traits: ["Interpreter"])
     ],
     targets: [
         .target(name: "CEmbeddedShims"),

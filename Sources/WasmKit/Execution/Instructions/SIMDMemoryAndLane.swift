@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 import WasmTypes
 
 extension Execution {
@@ -314,3 +317,5 @@ extension Execution {
         }
     }
 }
+
+#endif  // Interpreter

@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 // Fused float compare+branch forms that read the float accumulator.
 extension Execution {
     @inline(__always)
@@ -81,3 +84,5 @@ extension Execution {
         return pc.advanced(by: Int(immediate.offset)).next()
     }
 }
+
+#endif  // Interpreter

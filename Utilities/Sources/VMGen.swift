@@ -984,6 +984,9 @@ enum VMGen {
                 projectSources + ["WasmKit", "Execution", "DispatchInstruction.swift"],
                 header
                 + """
+                // The interpreter is compiled only with the `Interpreter` trait.
+                #if Interpreter
+
                 // Include the C inline code to codegen together with the Swift code.
                 import _CWasmKit.InlineCode
 
@@ -1046,6 +1049,7 @@ enum VMGen {
 
                 """
                 + generateTrapPseudoInstructionSlots(instructions: instructions)
+                + "\n#endif  // Interpreter\n"
             ),
             GeneratedFile(
                 projectSources + ["_CWasmKit", "include", "DirectThreadedCode.inc"],

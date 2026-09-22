@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 import WasmParser
 /// > Note:
 /// <https://webassembly.github.io/spec/core/exec/instructions.html#memory-instructions>
@@ -650,3 +653,5 @@ extension Execution {
         wasmkit_atomic_fence()
     }
 }
+
+#endif  // Interpreter

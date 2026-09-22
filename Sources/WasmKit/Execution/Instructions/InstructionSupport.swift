@@ -387,7 +387,13 @@ extension Instruction {
         let opcodeID = self.opcodeID
         switch threadingModel {
         case .direct:
-            return CodeSlot(Instruction.handler(opcodeID: opcodeID))
+            #if Interpreter
+                return CodeSlot(Instruction.handler(opcodeID: opcodeID))
+            #else
+                // Without the interpreter nothing runs translated code; the translator only
+                // validates, for `wasmkit aot`.
+                return opcodeID
+            #endif
         case .token:
             return opcodeID
         }

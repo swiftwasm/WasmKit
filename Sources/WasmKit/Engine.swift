@@ -53,9 +53,13 @@ public final class Engine {
         self.configuration = configuration
         self.interceptor = interceptor
         self.funcTypeInterner = Interner()
-        self.crossInstanceReturnSlot = Instruction.returnCrossInstance(.init()).headSlot(
-            threadingModel: configuration.threadingModel
-        )
+        #if Interpreter
+            self.crossInstanceReturnSlot = Instruction.returnCrossInstance(.init()).headSlot(
+                threadingModel: configuration.threadingModel
+            )
+        #else
+            self.crossInstanceReturnSlot = 0
+        #endif
     }
 
     /// Migration aid for the old ``Runtime/instantiate(module:)``

@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 /// > Note:
 /// <https://webassembly.github.io/spec/core/exec/instructions.html#table-instructions>
 
@@ -134,3 +137,5 @@ extension Sp {
         return self[register].asReference(type.elementType)
     }
 }
+
+#endif  // Interpreter

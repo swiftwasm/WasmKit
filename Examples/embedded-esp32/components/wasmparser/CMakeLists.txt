@@ -24,5 +24,5 @@ set_target_properties(${COMPONENT_LIB} PROPERTIES
 # ESP-IDF's `--gc-sections` can drop what the firmware never calls. Without it
 # swiftc emits one `.text` per module and none of it can be stripped.
 target_compile_options(${COMPONENT_LIB} PRIVATE
-    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${CMAKE_BINARY_DIR}/swift-modules -Xfrontend -function-sections -DWasmDebuggingSupport -package-name wasmkit>")
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${CMAKE_BINARY_DIR}/swift-modules -Xfrontend -function-sections -DWasmDebuggingSupport -DInterpreter -package-name wasmkit>")
 add_dependencies(${COMPONENT_LIB} __idf_wasmtypes)

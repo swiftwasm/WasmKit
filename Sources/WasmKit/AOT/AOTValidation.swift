@@ -34,7 +34,13 @@ extension Module {
             module: self, engine: engine, resourceLimiter: store.resourceLimiter,
             imports: imports, isDebuggable: false
         )
-        try instance.withValue { try $0.compileAllFunctions(store: store) }
+        // Translate without installing the result, which a build without the interpreter
+        // could not run anyway.
+        let storeRef = StoreRef(store)
+        for function in instance.functions where function.isWasm {
+            guard case .uncompiled(let code) = function.wasm.code else { continue }
+            _ = try function.wasm.withValue { try $0.translate(store: storeRef, code: code) }
+        }
     }
 
     private static func placeholderValue(of type: ValueType) -> Value {

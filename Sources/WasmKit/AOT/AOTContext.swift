@@ -223,8 +223,8 @@ public struct AOTContext {
         let arguments = AOTFrame(base: rootSp)
         writeArguments(arguments)
         if function.isWasm {
-            // Link the root frame to the `callNative` frame so that a backtrace taken in the
-            // callee continues into the native function's callers.
+            // Link the root frame to the caller's frame so that a backtrace taken in the callee
+            // continues into the native function's callers.
             rootSp.previousSP = storage.frame
             rootSp.returnPC = storage.frame.currentFunction?.code.compiledBaseAddress
             rootSp.currentFunction = nil
@@ -233,10 +233,19 @@ public struct AOTContext {
             // the native frames instead of resuming an outer frame underneath them.
             var execution = Execution.nested(store: store, stackEnd: storage.stackEnd)
             execution.aotNativeStackLimit = storage.nativeStackLimit
-            let returnToNative = store.value.allocator.aotReturnToNative(
-                threadingModel: store.value.engine.configuration.threadingModel)
-            try execution.executeNested(
-                sp: rootSp, pc: returnToNative, handle: function, spAddend: VReg(slotIndex: frameHeaderSize))
+            let callee = function.wasm
+            #if Interpreter
+                if !callee.hasNativeEntry {
+                    let returnToNative = store.value.allocator.aotReturnToNative(
+                        threadingModel: store.value.engine.configuration.threadingModel)
+                    try execution.executeNested(
+                        sp: rootSp, pc: returnToNative, handle: function, spAddend: VReg(slotIndex: frameHeaderSize))
+                    refreshMemory()
+                    return arguments
+                }
+            #endif
+            // Native code of another instance, which runs directly on a frame right above.
+            try execution.enterNative(callee, sp: rootSp.advanced(by: frameHeaderSize), caller: rootSp)
         } else {
             // A host function runs on the caller's frame; the caller is the native function.
             let execution = Execution.nested(store: store, stackEnd: storage.stackEnd)
@@ -400,20 +409,18 @@ public struct AOTFunctionReference {
 }
 
 extension Execution {
-    /// Runs the precompiled body of the function whose frame is `sp`.
-    ///
-    /// Reached through the `callNative` instruction, the whole body of such a function apart
-    /// from the `_return` after it.
-    mutating func callNative(sp: Sp, md: inout Md, ms: inout Ms) throws {
-        let function = sp.currentFunction.unsafelyUnwrapped
-        let entry = function.nativeEntry.unsafelyUnwrapped
+    /// Runs the precompiled body of `function`, whose frame is `sp`, with its memory 0 at
+    /// `memoryBase` and `memorySize` bytes long.
+    mutating func runNative(
+        _ function: EntityHandle<WasmFunctionEntity>, entry: AOTEntry, sp: Sp, memoryBase: Md, memorySize: Ms
+    ) throws {
         let instance = function.instance
         if aotNativeStackLimit == 0 {
             aotNativeStackLimit = Self.nativeStackLimit(budget: store.value.engine.configuration.nativeStackBudget)
         }
         var storage = AOTContextStorage(
-            memoryBase: md,
-            memorySize: UInt64(ms),
+            memoryBase: memoryBase,
+            memorySize: UInt64(memorySize),
             globals: instance.aotGlobals,
             nativeStackLimit: aotNativeStackLimit,
             fuel: store.value.remainingFuel.address,
@@ -425,10 +432,37 @@ extension Execution {
         try withUnsafeMutablePointer(to: &storage) { storage in
             try entry(AOTContext(storage: storage), AOTFrame(base: sp))
         }
-        // The native body, or anything it called, may have grown memory 0 or switched the
-        // current memory for another instance.
-        CurrentMemory.mayUpdateCurrentInstance(instance: instance, md: &md, ms: &ms)
     }
+
+    /// Runs the precompiled body of `function` on a frame at `sp` whose arguments are in place,
+    /// without the interpreter: for a call from the host or from native code of another instance.
+    mutating func enterNative(_ function: EntityHandle<WasmFunctionEntity>, sp: Sp, caller: Sp) throws {
+        guard let entry = function.nativeEntry else {
+            throw WasmKitError(
+                "function \(function.index) has no precompiled code, and WasmKit was built without the Interpreter trait to run it"
+            )
+        }
+        sp.previousSP = caller
+        sp.currentFunction = function
+        var md: Md = nil
+        var ms: Ms = 0
+        CurrentMemory.mayUpdateCurrentInstance(instance: function.instance, md: &md, ms: &ms)
+        try runNative(function, entry: entry, sp: sp, memoryBase: md, memorySize: ms)
+    }
+
+    #if Interpreter
+        /// Runs the precompiled body of the function whose frame is `sp`.
+        ///
+        /// Reached through the `callNative` instruction, the whole body of such a function apart
+        /// from the `_return` after it.
+        mutating func callNative(sp: Sp, md: inout Md, ms: inout Ms) throws {
+            let function = sp.currentFunction.unsafelyUnwrapped
+            try runNative(function, entry: function.nativeEntry.unsafelyUnwrapped, sp: sp, memoryBase: md, memorySize: ms)
+            // The native body, or anything it called, may have grown memory 0 or switched the
+            // current memory for another instance.
+            CurrentMemory.mayUpdateCurrentInstance(instance: function.instance, md: &md, ms: &ms)
+        }
+    #endif
 }
 
 extension Execution {

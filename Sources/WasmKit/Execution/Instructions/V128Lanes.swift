@@ -1,3 +1,6 @@
+// The interpreter is compiled only with the `Interpreter` trait.
+#if Interpreter
+
 import WasmTypes
 
 extension Sp {
@@ -127,3 +130,5 @@ struct V128Lanes {
         return pack(out, widthBits: widthBits, laneCount: laneCount)
     }
 }
+
+#endif  // Interpreter
