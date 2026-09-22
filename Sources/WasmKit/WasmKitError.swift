@@ -288,6 +288,10 @@ extension WasmKitError.Message {
         Self("illegal const expression instruction")
     }
 
+    static func mutableGlobalInConstExpression(index: UInt32) -> Self {
+        Self("constant expression required: global \(index) is mutable")
+    }
+
     static func inconsistentFunctionAndCodeLength(functionCount: Int, codeCount: Int) -> Self {
         Self("Inconsistent function and code length: \(functionCount) vs \(codeCount)")
     }

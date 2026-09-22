@@ -106,7 +106,47 @@ struct ModuleValidator {
                 throw WasmKitError(message: .nonEmptyTagResultType)
             }
         }
+        try checkConstantExpressionGlobals()
         try checkStartFunction()
+    }
+
+    /// Checks that every `global.get` in a constant expression reads an imported immutable
+    /// global, the only globals a constant expression can read.
+    ///
+    /// Instantiation evaluates the expressions and checks the rest of them, but only after
+    /// resolving the imports, and it would read a mutable global's value all the same.
+    func checkConstantExpressionGlobals() throws(WasmKitError) {
+        let importedGlobals = module.imports.compactMap { entry -> GlobalType? in
+            guard case .global(let type) = entry.descriptor else { return nil }
+            return type
+        }
+        func check(_ expression: ConstExpression) throws(WasmKitError) {
+            for case .globalGet(let index) in expression {
+                guard Int(index) < importedGlobals.count else {
+                    throw WasmKitError(message: .indexOutOfBounds("global", index, max: importedGlobals.count))
+                }
+                guard importedGlobals[Int(index)].mutability == .constant else {
+                    throw WasmKitError(message: .mutableGlobalInConstExpression(index: index))
+                }
+            }
+        }
+        for global in module.globals {
+            try check(global.initializer)
+        }
+        for case let initializer? in module.tableInitializers {
+            try check(initializer)
+        }
+        for segment in module.elements {
+            if case .active(_, let offset) = segment.mode {
+                try check(offset)
+            }
+            for item in segment.initializer {
+                try check(item)
+            }
+        }
+        for case .active(let segment) in module.data {
+            try check(segment.offset)
+        }
     }
 
     func checkStartFunction() throws(WasmKitError) {
