@@ -26,8 +26,35 @@ public protocol PrecompiledCode {
     /// Whether the code charges fuel. Code generated without fuel accounting cannot run in an
     /// engine that meters fuel, and the other way around.
     static var chargesFuel: Bool { get }
+    /// Whether the code leaves the bounds of its memory accesses to the guard pages of the
+    /// engine's linear-memory reservation. Such code only runs in an engine that provides them;
+    /// see ``AOTGuardedMemory``.
+    static var requiresGuardedMemory: Bool { get }
     /// The native bodies, one per precompiled function.
     static var functions: [PrecompiledFunction] { get }
+}
+
+extension PrecompiledCode {
+    /// Code generated before this option existed checks every access in software.
+    public static var requiresGuardedMemory: Bool { false }
+}
+
+/// What code generated with `--guarded-memory` needs of the engine it runs in.
+///
+/// Such code checks no memory access in software: a 32-bit address plus a static offset of at
+/// most ``offsetLimit`` bytes always lands inside the engine's 4 GiB reservation, whose pages
+/// beyond the memory are unmapped, so an out-of-bounds access faults and the trap guard turns
+/// the fault into `memoryOutOfBounds`. An engine that lays its memory out otherwise -- because
+/// the platform has no `mprotect`, because a sanitizer is on, or because token threading is
+/// configured -- cannot run the code, and loading it there fails instead.
+@_spi(AOT)
+public enum AOTGuardedMemory {
+    /// The largest `offset + size` of an access the generator leaves to the guard region. The
+    /// engine reserves at least this much beyond the 4 GiB an `i32` address can reach.
+    public static let offsetLimit: UInt64 = 64 * 1024
+
+    /// The reservation guarded code needs beyond an `i32` address' reach.
+    static var requiredReservation: Int { (1 << 32) + Int(offsetLimit) }
 }
 
 /// The native body of one precompiled function.
@@ -62,6 +89,7 @@ public enum AOTABI {
 struct PrecompiledModuleCode: Sendable {
     let entries: [UInt32: AOTEntry]
     let chargesFuel: Bool
+    let requiresGuardedMemory: Bool
 
     // Generic rather than taking `any PrecompiledCode.Type`: Embedded Swift has no existential
     // metatypes.
@@ -72,6 +100,7 @@ struct PrecompiledModuleCode: Sendable {
         }
         self.entries = entries
         self.chargesFuel = code.chargesFuel
+        self.requiresGuardedMemory = code.requiresGuardedMemory
     }
 }
 

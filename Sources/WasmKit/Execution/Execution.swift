@@ -494,7 +494,7 @@ private func runRoot(
     #else
         // Without the interpreter the callee can only be precompiled native code, which runs
         // directly on a frame laid out right above the root one.
-        try stack.enterNative(handle.wasm, sp: sp.advanced(by: layout.size), caller: sp)
+        try stack.enterNativeRoot(handle.wasm, sp: sp.advanced(by: layout.size), caller: sp)
     #endif
     return type.results.enumerated().map { (i, resultType) in
         let reg = VReg(slotIndex: layout.size) + layout.returnReg(i)

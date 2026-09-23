@@ -25,6 +25,7 @@ struct AOTRuntimeTests {
           (func $aot_div (export "aot_div") (param i32 i32) (result i32) unreachable)
           (func $interp_trap unreachable)
           (func $aot_calls_trap (export "aot_calls_trap") unreachable)
+          (func $aot_guarded (export "aot_guarded") (param i32) (result i32) unreachable)
         )
         """
 
@@ -64,6 +65,23 @@ struct AOTRuntimeTests {
                 PrecompiledFunction(index: 7) { c, frame in
                     _ = try c.call(6, frameHeaderSize: 3) { _ in }
                 },
+            ]
+        }
+    }
+
+    /// The native body of `$aot_guarded` (8), which loads without a software bounds check the
+    /// way code generated with `--guarded-memory` does.
+    enum Guarded: PrecompiledCode {
+        nonisolated(unsafe) static var hash: UInt64 = 0
+        static var moduleHash: UInt64 { hash }
+        static var chargesFuel: Bool { false }
+        static var requiresGuardedMemory: Bool { true }
+        static var functions: [PrecompiledFunction] {
+            [
+                PrecompiledFunction(index: 8) { c, frame in
+                    let address = UInt32(truncatingIfNeeded: frame[-4])
+                    frame[-4] = UInt64(c.memory.loadGuarded(address, offset: 0, as: UInt32.self))
+                }
             ]
         }
     }
@@ -126,6 +144,35 @@ struct AOTRuntimeTests {
             try instance.exports[function: "aot_calls_trap"]!([])
         }
         #expect(error.reason.description == "unreachable")
+    }
+
+    static func instantiateGuarded(configuration: EngineConfiguration = EngineConfiguration()) throws -> Instance {
+        let bytes = try strippedModule()
+        Guarded.hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
+        let module = try parseWasm(bytes: bytes, precompiled: Guarded.self)
+        let store = Store(engine: Engine(configuration: configuration))
+        let log = Function(store: store, parameters: [.i32]) { _, _ in [] }
+        return try module.instantiate(store: store, imports: ["host": ["log": log]])
+    }
+
+    /// An access a guarded body does not check in software reaches the guard pages, where the
+    /// trap guard turns the fault into the trap the checked form would have thrown.
+    @Test func guardedAccessOutOfBoundsTraps() throws {
+        // Without the reservation the code cannot be loaded at all, which the next test covers.
+        guard Engine().configuration.memoryBoundsChecking == .mprotect else { return }
+        let instance = try Self.instantiateGuarded()
+        #expect(try instance.exports[function: "aot_guarded"]!([.i32(0)]) == [.i32(0)])
+        let error = try #require(throws: Trap.self) {
+            try instance.exports[function: "aot_guarded"]!([.i32(1 << 20)])
+        }
+        #expect(error.reason.description == "out of bounds memory access")
+    }
+
+    @Test func rejectsGuardedCodeInAnEngineWithoutGuardPages() throws {
+        let error = try #require(throws: WasmKitError.self) {
+            _ = try Self.instantiateGuarded(configuration: EngineConfiguration(memoryBoundsChecking: .software))
+        }
+        #expect(error.description.contains("guard pages"))
     }
 
     @Test func rejectsModuleThatDoesNotMatch() throws {

@@ -1,7 +1,7 @@
 // Generates precompiled code for the modules of WAST scripts, so that the spec tests can run
 // through code `wasmkit aot` compiled. Used by the `GenerateAOTSpecTests` build plugin.
 //
-//     AOTSpecGen spec <file.wast> --output <file.swift> --prefix <TypePrefix>
+//     AOTSpecGen spec <file.wast> --output <file.swift> --prefix <TypePrefix> [--guarded-memory]
 //     AOTSpecGen registry --output <file.swift> <TypePrefix>...
 //
 // Every function the generator supports is compiled, except in a script under a directory named
@@ -64,7 +64,7 @@ func modules(in path: String, features: WasmFeatureSet) throws -> [(bytes: [UInt
     return result
 }
 
-func generateSpec(path: String, output: String, prefix: String) throws {
+func generateSpec(path: String, output: String, prefix: String, guardsMemory: Bool) throws {
     let rootPath = URL(fileURLWithPath: path).deletingLastPathComponent().path
     let features = spectestFeatures(rootPath: rootPath)
     let isMixed = URL(fileURLWithPath: rootPath).lastPathComponent == "aot"
@@ -88,7 +88,9 @@ func generateSpec(path: String, output: String, prefix: String) throws {
         guard
             let result = try? generateAOT(
                 module: bytes, features: features,
-                options: AOTOptions(name: name, selection: selection, emitsImports: false, chargesFuel: chargesFuel)),
+                options: AOTOptions(
+                    name: name, selection: selection, emitsImports: false, chargesFuel: chargesFuel,
+                    guardsMemory: guardsMemory)),
             !result.compiledFunctions.isEmpty
         else { continue }
         entries.append("        (0x\(String(hash, radix: 16)), \"\(Data(result.strippedModule).base64EncodedString())\", \(name).self),")
@@ -101,6 +103,8 @@ func generateSpec(path: String, output: String, prefix: String) throws {
 
         enum \(prefix) {
             static let wastPath = "\(path)"
+            /// Whether the code leaves its bounds checks to the engine's guard pages.
+            static let guardsMemory = \(guardsMemory)
             /// The hash of each original module, its stripped module in base64, and its code.
             nonisolated(unsafe) static let modules: [(hash: UInt64, stripped: String, code: any PrecompiledCode.Type)] = [
         \(entries.joined(separator: "\n"))
@@ -119,8 +123,8 @@ func generateRegistry(output: String, prefixes: [String]) throws {
         @_spi(AOT) import WasmKit
 
         enum AOTSpecRegistry {
-            nonisolated(unsafe) static let scripts: [(wastPath: String, modules: [(hash: UInt64, stripped: String, code: any PrecompiledCode.Type)])] = [
-        \(prefixes.map { "        (\($0).wastPath, \($0).modules)," }.joined(separator: "\n"))
+            nonisolated(unsafe) static let scripts: [(wastPath: String, guardsMemory: Bool, modules: [(hash: UInt64, stripped: String, code: any PrecompiledCode.Type)])] = [
+        \(prefixes.map { "        (\($0).wastPath, \($0).guardsMemory, \($0).modules)," }.joined(separator: "\n"))
             ]
         }
 
@@ -135,8 +139,13 @@ do {
     case "spec":
         let output = try option("--output", in: &arguments)
         let prefix = try option("--prefix", in: &arguments)
+        var guardsMemory = false
+        if let index = arguments.firstIndex(of: "--guarded-memory") {
+            arguments.remove(at: index)
+            guardsMemory = true
+        }
         guard let path = arguments.first else { throw Failure(description: "missing the WAST script") }
-        try generateSpec(path: path, output: output, prefix: prefix)
+        try generateSpec(path: path, output: output, prefix: prefix, guardsMemory: guardsMemory)
     case "registry":
         let output = try option("--output", in: &arguments)
         try generateRegistry(output: output, prefixes: arguments)

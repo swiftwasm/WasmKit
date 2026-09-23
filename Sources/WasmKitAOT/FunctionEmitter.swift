@@ -38,6 +38,8 @@ struct FunctionEmitter: AnyInstructionVisitor {
     let compiled: Set<UInt32>
     /// Whether the code charges fuel the way the interpreter does; see `openFuelRegion`.
     let chargesFuel: Bool
+    /// Whether accesses are left to the engine's guard pages; see ``AOTGuardedMemory``.
+    let guardsMemory: Bool
     var binaryOffset: Int = 0
 
     private let type: FunctionType
@@ -130,11 +132,15 @@ struct FunctionEmitter: AnyInstructionVisitor {
         return "\(indent)if c.isStackExhausted(frameSize: \(frameSize + leafSlack)) { throw AOTOps.callStackExhausted() }"
     }
 
-    init(info: ModuleInfo, functionIndex: UInt32, compiled: Set<UInt32>, chargesFuel: Bool = false) {
+    init(
+        info: ModuleInfo, functionIndex: UInt32, compiled: Set<UInt32>, chargesFuel: Bool = false,
+        guardsMemory: Bool = false
+    ) {
         self.info = info
         self.functionIndex = functionIndex
         self.compiled = compiled
         self.chargesFuel = chargesFuel
+        self.guardsMemory = guardsMemory
         self.type = info.functionType(functionIndex)
         if let memory = info.memories.first {
             hasNativeMemory = !memory.isMemory64 && !memory.shared
@@ -329,6 +335,15 @@ struct FunctionEmitter: AnyInstructionVisitor {
                 if binding.reads == 0 {
                     lines[binding.line] = ""
                     for line in binding.writeLines { lines[line] = "" }
+                    continue
+                }
+                // Guarded accesses read only the base, which the engine that runs them keeps at
+                // one address for the memory's lifetime (see `AOTGuardedMemory`), so a body with
+                // no check left in it does not have to re-read `m` after a call or a grow.
+                if guardsMemory && !needsMemorySize {
+                    for line in binding.writeLines { lines[line] = "" }
+                    lines[binding.line] =
+                        "\(binding.indent)let m: \(binding.typeName) = \(binding.initializer)"
                     continue
                 }
             }
@@ -990,23 +1005,60 @@ struct FunctionEmitter: AnyInstructionVisitor {
         }
         let address = pop()
         let m = try memory()
-        push(temporary(t, convert("\(m).load(\(read(address)), offset: \(memarg.offset), as: \(storage).self)"), throwing: true))
+        let access = "\(read(address)), offset: \(memarg.offset), as: \(storage).self"
+        if isGuarded(offset: memarg.offset, width: Self.byteCount(of: storage)) {
+            push(temporary(t, convert("\(m).loadGuarded(\(access))")))
+        } else {
+            needsMemorySize = true
+            push(temporary(t, convert("\(m).load(\(access))"), throwing: true))
+        }
+    }
+
+    /// The bytes an access of `storage` touches.
+    private static func byteCount(of storage: String) -> UInt64 {
+        switch storage {
+        case "UInt8", "Int8": return 1
+        case "UInt16", "Int16": return 2
+        case "UInt32", "Int32": return 4
+        default: return 8
+        }
+    }
+
+    /// Whether an access still checks `m.size`, which decides whether `m` has to be re-read
+    /// after a call; see `patchDeclarations`.
+    private var needsMemorySize = false
+
+    /// Whether an access at a static `offset` of `width` bytes can be left to the guard pages.
+    ///
+    /// The guard region beyond the 4 GiB an `i32` address reaches is what makes a guarded access
+    /// safe, so an access that a large static offset could push past it keeps its software check.
+    private func isGuarded(offset: UInt64, width: UInt64) -> Bool {
+        guardsMemory && offset &+ width <= AOTGuardedMemory.offsetLimit
     }
 
     private mutating func emitStore(_ store: Instruction.Store, memarg: MemArg) throws(UnsupportedFeature) {
         let convert: (String) -> String
+        let width: UInt64
         switch store {
-        case .i32Store, .i64Store: convert = { $0 }
-        case .f32Store, .f64Store: convert = { "\($0).bitPattern" }
-        case .i32Store8, .i64Store8: convert = { "UInt8(truncatingIfNeeded: \($0))" }
-        case .i32Store16, .i64Store16: convert = { "UInt16(truncatingIfNeeded: \($0))" }
-        case .i64Store32: convert = { "UInt32(truncatingIfNeeded: \($0))" }
+        case .i32Store: (convert, width) = ({ $0 }, 4)
+        case .i64Store: (convert, width) = ({ $0 }, 8)
+        case .f32Store: (convert, width) = ({ "\($0).bitPattern" }, 4)
+        case .f64Store: (convert, width) = ({ "\($0).bitPattern" }, 8)
+        case .i32Store8, .i64Store8: (convert, width) = ({ "UInt8(truncatingIfNeeded: \($0))" }, 1)
+        case .i32Store16, .i64Store16: (convert, width) = ({ "UInt16(truncatingIfNeeded: \($0))" }, 2)
+        case .i64Store32: (convert, width) = ({ "UInt32(truncatingIfNeeded: \($0))" }, 4)
         default: throw UnsupportedFeature("store \(store)")
         }
         let value = pop()
         let address = pop()
         let m = try memory()
-        emit("try \(m).store(\(read(address)), offset: \(memarg.offset), \(convert(read(value))))")
+        let access = "\(read(address)), offset: \(memarg.offset), \(convert(read(value)))"
+        if isGuarded(offset: memarg.offset, width: width) {
+            emit("\(m).storeGuarded(\(access))")
+        } else {
+            needsMemorySize = true
+            emit("try \(m).store(\(access))")
+        }
     }
 
     // MARK: - Numeric instructions

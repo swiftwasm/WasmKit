@@ -44,6 +44,12 @@ package struct AOT: ParsableCommand {
     @Flag(help: "Charge fuel as the interpreter does, for an engine that meters fuel.")
     var fuel = false
 
+    @Flag(
+        help: """
+            Leave the bounds of memory accesses to the engine's guard pages instead of checking             them in software. Faster, but the code then only runs in an engine that reserves             them, which rules out a platform without mprotect, a sanitizer build and token             threading.
+            """)
+    var guardedMemory = false
+
     package init() {}
 
     package func run() throws {
@@ -62,7 +68,9 @@ package struct AOT: ParsableCommand {
         } else {
             selection = .automatic
         }
-        let result = try generateAOT(module: bytes, options: AOTOptions(name: name, selection: selection, chargesFuel: fuel))
+        let result = try generateAOT(
+            module: bytes,
+            options: AOTOptions(name: name, selection: selection, chargesFuel: fuel, guardsMemory: guardedMemory))
         let directory = URL(fileURLWithPath: outputDir)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(result.strippedModule).write(to: directory.appendingPathComponent("\(name).stripped.wasm"))

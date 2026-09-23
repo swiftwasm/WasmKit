@@ -45,16 +45,21 @@ public struct AOTOptions: Sendable {
     /// Whether the code charges fuel, for an engine with `EngineConfiguration.fuelMetering`. It
     /// charges exactly what the interpreter would.
     public var chargesFuel: Bool
+    /// Whether memory accesses are left to the engine's guard pages instead of checking their
+    /// bounds in software, which is faster but only runs in an engine that provides them; see
+    /// `AOTGuardedMemory` in WasmKit.
+    public var guardsMemory: Bool
 
     public init(
         name: String, selection: AOTSelection = .automatic, emitsImports: Bool = true,
-        bundlesStrippedModule: Bool = false, chargesFuel: Bool = false
+        bundlesStrippedModule: Bool = false, chargesFuel: Bool = false, guardsMemory: Bool = false
     ) {
         self.name = name
         self.selection = selection
         self.emitsImports = emitsImports
         self.bundlesStrippedModule = bundlesStrippedModule
         self.chargesFuel = chargesFuel
+        self.guardsMemory = guardsMemory
     }
 }
 
@@ -109,7 +114,9 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         frameSizes = [:]
         var failed: [(index: UInt32, reason: String)] = []
         for index in candidates where selected.contains(index) {
-            var emitter = FunctionEmitter(info: info, functionIndex: index, compiled: selected, chargesFuel: options.chargesFuel)
+            var emitter = FunctionEmitter(
+                info: info, functionIndex: index, compiled: selected, chargesFuel: options.chargesFuel,
+                guardsMemory: options.guardsMemory)
             do {
                 compiled[index] = try emitter.emit()
                 signatures.formUnion(emitter.indirectSignatures)
@@ -147,6 +154,7 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
     let source = SourceWriter.file(
         name: options.name, info: info, hash: hash, emitsImports: options.emitsImports,
         bundlesStrippedModule: options.bundlesStrippedModule, chargesFuel: options.chargesFuel,
+        guardsMemory: options.guardsMemory,
         functions: compiledIndices.map { ($0, compiled[$0]!) },
         dispatchers: FunctionEmitter.dispatchers(info: info, compiled: Set(compiledIndices), signatures: signatures)
     )
@@ -317,7 +325,7 @@ private func leb(_ value: UInt64) -> [UInt8] {
 enum SourceWriter {
     static func file(
         name: String, info: ModuleInfo, hash: UInt64, emitsImports: Bool, bundlesStrippedModule: Bool,
-        chargesFuel: Bool, functions: [(UInt32, String)], dispatchers: [String]
+        chargesFuel: Bool, guardsMemory: Bool, functions: [(UInt32, String)], dispatchers: [String]
     ) -> String {
         let namespace = "_\(name)Functions"
         var out = """
@@ -339,6 +347,7 @@ enum SourceWriter {
             public enum \(name): PrecompiledCode {
                 public static var moduleHash: UInt64 { 0x\(String(hash, radix: 16)) }
                 public static var chargesFuel: Bool { \(chargesFuel) }
+                public static var requiresGuardedMemory: Bool { \(guardsMemory) }
                 public static var functions: [PrecompiledFunction] {
                     _ = AOTABI.v1
                     return [

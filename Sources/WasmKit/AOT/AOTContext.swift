@@ -53,6 +53,32 @@ public struct AOTMemory {
         return base.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Int(truncatingIfNeeded: effective), as: T.self)
     }
 
+    /// Loads a `T` from `address + offset` without a software bounds check.
+    ///
+    /// Only emitted for code generated with `--guarded-memory`, which only loads into an engine
+    /// whose linear memory is a 4 GiB reservation followed by a guard region of at least
+    /// ``AOTGuardedMemory/offsetLimit`` bytes (see `AOTGuardedMemory`). A 32-bit address plus the
+    /// static offset the generator allows here always lands inside that reservation, so an access
+    /// out of the guest's memory reaches unmapped pages and faults; the trap guard turns the fault
+    /// into `memoryOutOfBounds`, which is the same trap the checked form throws.
+    @inlinable @inline(__always)
+    public func loadGuarded<T: FixedWidthInteger & BitwiseCopyable>(
+        _ address: UInt32, offset: UInt64, as type: T.Type
+    ) -> T {
+        let effective = UInt64(address) &+ offset
+        return base.unsafelyUnwrapped.loadUnaligned(fromByteOffset: Int(truncatingIfNeeded: effective), as: T.self)
+    }
+
+    /// Stores `value` at `address + offset` without a software bounds check; see
+    /// ``loadGuarded(_:offset:as:)``.
+    @inlinable @inline(__always)
+    public func storeGuarded<T: FixedWidthInteger & BitwiseCopyable>(
+        _ address: UInt32, offset: UInt64, _ value: T
+    ) {
+        let effective = UInt64(address) &+ offset
+        base.unsafelyUnwrapped.storeBytes(of: value, toByteOffset: Int(truncatingIfNeeded: effective), as: T.self)
+    }
+
     /// Stores `value` at `address + offset`, trapping when any of its bytes is out of bounds.
     @inlinable @inline(__always)
     public func store<T: FixedWidthInteger & BitwiseCopyable>(
@@ -259,12 +285,18 @@ public struct AOTContext {
     // MARK: - Memory
 
     /// Re-reads memory 0's base and size, which a call or `memory.grow` may have changed.
+    ///
+    /// Also points the trap guard back at this instance's memory: a call that ran code of another
+    /// instance left the guard watching that instance's reservation, and guarded accesses in the
+    /// code about to resume need faults in this one recognised (see
+    /// ``AOTMemory/loadGuarded(_:offset:as:)``).
     func refreshMemory() {
         let memories = instance.memories
         guard let memory = memories.first else { return }
         memory.withValue { memory in
             storage.pointee.memoryBase = memory.baseAddress
             storage.pointee.memorySize = UInt64(memory.boundsCheckLimit)
+            wasmkit_trap_guard_set_current_memory(memory.baseAddress, memory.trapGuardReservationSize)
         }
     }
 
@@ -434,6 +466,34 @@ extension Execution {
         }
     }
 
+    /// Enters native code from the host with the trap guard armed, so that an out-of-bounds
+    /// access in code generated with `--guarded-memory` raises a trap instead of faulting.
+    ///
+    /// Only the root of an execution needs this. Everywhere else native code runs inside the
+    /// guard the interpreter arms around its dispatch, and a nested activation of either tier
+    /// keeps it pointing at the right memory (see `AOTContext.refreshMemory`).
+    mutating func enterNativeRoot(_ function: EntityHandle<WasmFunctionEntity>, sp: Sp, caller: Sp) throws {
+        #if !$Embedded
+            if store.value.engine.configuration.memoryBoundsChecking == .mprotect {
+                var error: Error?
+                let trapped = withUnsafeMutablePointer(to: &self) { execution in
+                    var context = NativeRootContext(
+                        execution: execution, function: function, sp: sp, caller: caller)
+                    return withUnsafeMutablePointer(to: &context) { context in
+                        let trapped = wasmkit_trap_guard_run(
+                            wasmkitAOTNativeRootEntry, UnsafeMutableRawPointer(context))
+                        error = context.pointee.error
+                        return trapped
+                    }
+                }
+                if trapped { throw Trap(.memoryOutOfBounds) }
+                if let error { throw error }
+                return
+            }
+        #endif
+        try enterNative(function, sp: sp, caller: caller)
+    }
+
     /// Runs the precompiled body of `function` on a frame at `sp` whose arguments are in place,
     /// without the interpreter: for a call from the host or from native code of another instance.
     mutating func enterNative(_ function: EntityHandle<WasmFunctionEntity>, sp: Sp, caller: Sp) throws {
@@ -498,3 +558,28 @@ extension CodeBody {
         }
     }
 }
+
+#if !$Embedded
+
+    /// The arguments of ``Execution/enterNativeRoot(_:sp:caller:)``, which reaches native code
+    /// through a C function pointer and so cannot capture them.
+    private struct NativeRootContext {
+        let execution: UnsafeMutablePointer<Execution>
+        let function: EntityHandle<WasmFunctionEntity>
+        let sp: Sp
+        let caller: Sp
+        var error: Error?
+    }
+
+    private let wasmkitAOTNativeRootEntry: @convention(c) (UnsafeMutableRawPointer?) -> Void = { raw in
+        guard let raw else { return }
+        let context = raw.assumingMemoryBound(to: NativeRootContext.self)
+        do {
+            try context.pointee.execution.pointee.enterNative(
+                context.pointee.function, sp: context.pointee.sp, caller: context.pointee.caller)
+        } catch {
+            context.pointee.error = error
+        }
+    }
+
+#endif

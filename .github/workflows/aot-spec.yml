@@ -2,7 +2,8 @@ name: AOT spec tests
 
 # The per-PR test run compiles the modules of 54 core spec scripts ahead of time
 # (see Plugins/GenerateAOTSpecTests). This runs all of them, which takes a few
-# minutes to compile.
+# minutes to compile, once with the bounds of every memory access checked in
+# software and once with all of them left to the engine's guard pages.
 on:
   schedule:
     - cron: "0 3 * * *"
@@ -13,8 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: swift:6.3-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        guarded: ["0", "1"]
     env:
       WASMKIT_AOT_SPEC_FULL: "1"
+      WASMKIT_AOT_SPEC_GUARDED: ${{ matrix.guarded }}
     steps:
       - uses: actions/checkout@v6
       - run: ./Vendor/checkout-dependency --category default

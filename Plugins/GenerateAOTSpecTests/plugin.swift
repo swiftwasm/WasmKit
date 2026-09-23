@@ -7,6 +7,10 @@ import PackagePlugin
 /// `Tests/WasmKitTests/ExtraSuite/aot` and `ExtraSuite/fuel`, whose scripts check the exact fuel
 /// each run consumes. With `WASMKIT_AOT_SPEC_FULL=1` in the environment it is
 /// every core spec script, which takes a few minutes to compile.
+///
+/// The scripts in `guardedScripts` are compiled with `--guarded-memory`, so that both ways of
+/// bounding a memory access are exercised; `WASMKIT_AOT_SPEC_GUARDED=1` compiles every script
+/// that way.
 @main
 struct GenerateAOTSpecTests: BuildToolPlugin {
     static let coreScripts = [
@@ -20,6 +24,20 @@ struct GenerateAOTSpecTests: BuildToolPlugin {
         "table", "table_copy", "table_fill", "table_get", "table_grow", "table_init", "table_set",
         "table_size", "elem", "traps", "unreachable", "unwind",
     ]
+
+    /// The scripts compiled with `--guarded-memory`: the ones whose accesses go out of bounds,
+    /// where the guard pages and the trap guard have to produce the trap the script expects.
+    static let guardedScripts: Set<String> = [
+        "address", "align", "bulk", "endianness", "float_memory", "load", "memory", "memory_copy",
+        "memory_fill", "memory_grow", "memory_init", "memory_redundancy", "memory_size",
+        "memory_trap", "store", "traps",
+    ]
+
+    /// Whether `script` is compiled with the bounds of its accesses left to the guard pages.
+    func guardsMemory(_ script: URL) -> Bool {
+        if ProcessInfo.processInfo.environment["WASMKIT_AOT_SPEC_GUARDED"] == "1" { return true }
+        return Self.guardedScripts.contains(script.deletingPathExtension().lastPathComponent)
+    }
 
     func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {
         let root = context.package.directoryURL
@@ -51,7 +69,8 @@ struct GenerateAOTSpecTests: BuildToolPlugin {
                 .buildCommand(
                     displayName: "Compiling the modules of \(script.lastPathComponent) ahead of time",
                     executable: tool.url,
-                    arguments: ["spec", script.path, "--output", output.path, "--prefix", prefix],
+                    arguments: ["spec", script.path, "--output", output.path, "--prefix", prefix]
+                        + (guardsMemory(script) ? ["--guarded-memory"] : []),
                     inputFiles: [script],
                     outputFiles: [output]
                 ))

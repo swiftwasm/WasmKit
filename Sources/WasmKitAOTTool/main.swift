@@ -39,6 +39,7 @@ func run() throws {
 
     var selection = AOTSelection.automatic
     var chargesFuel = false
+    var guardsMemory = false
     if let optionsPath {
         let optionsURL = URL(fileURLWithPath: optionsPath)
         let data = try Data(contentsOf: optionsURL)
@@ -48,6 +49,7 @@ func run() throws {
         if let value = options["name"] as? String { name = value }
         if options["all"] as? Bool == true { selection = .all }
         if options["fuel"] as? Bool == true { chargesFuel = true }
+        if options["guardedMemory"] as? Bool == true { guardsMemory = true }
         if let value = options["functions"] as? [Int] { selection = .functions(Set(value.map(UInt32.init))) }
         if let value = options["namePrefix"] as? String { selection = .namePrefix(value) }
         if let value = options["profile"] as? String {
@@ -59,7 +61,9 @@ func run() throws {
     let bytes = try [UInt8](Data(contentsOf: input))
     let result = try generateAOT(
         module: bytes,
-        options: AOTOptions(name: typeName, selection: selection, bundlesStrippedModule: bundlesResource, chargesFuel: chargesFuel)
+        options: AOTOptions(
+            name: typeName, selection: selection, bundlesStrippedModule: bundlesResource,
+            chargesFuel: chargesFuel, guardsMemory: guardsMemory)
     )
     let directory = URL(fileURLWithPath: outputDirectory)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

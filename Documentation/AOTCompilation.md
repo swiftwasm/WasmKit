@@ -69,8 +69,26 @@ whichever tier runs a function.
 The plugin reads its options from an optional `Foo.aot.json` next to the module:
 
 ```json
-{"name": "Foo", "profile": "Foo.aotprofile", "all": false, "fuel": false, "functions": [3, 7], "namePrefix": "hot_"}
+{"name": "Foo", "profile": "Foo.aotprofile", "all": false, "fuel": false, "guardedMemory": false, "functions": [3, 7], "namePrefix": "hot_"}
 ```
+
+## Bounds checks
+
+By default every memory access in the generated code compares its address against the size of
+the memory, as the interpreter does. With `--guarded-memory` (`"guardedMemory": true`) it does
+not: the engine reserves the whole 4 GiB an `i32` address can reach, plus a 64 KiB guard region
+for static offsets, and leaves everything past the memory unmapped, so an out-of-bounds access
+faults and WasmKit turns the fault into the same `out of bounds memory access` trap. The base of
+such a memory never moves either, so the generated code reads it once per function instead of
+after every call.
+
+It is worth a lot -- on this x86-64 Linux machine, CoreMark went from 29,379 to about 34,900 and
+Dhrystone from 34.9 to about 61 million Dhrystones per second -- and it costs generality: the code
+only loads into an engine that reserves the address space, so `EngineConfiguration`
+must end up with `memoryBoundsChecking == .mprotect`, which rules out a platform without
+`mprotect`, a build under a sanitizer, and token threading. Instantiation fails with an
+explanatory error instead of running unsafely, and an access whose static offset reaches past the
+guard region keeps its software check.
 
 ## Fuel
 
@@ -95,7 +113,7 @@ and still wants the interpreter has to list `Interpreter`.
 
 On x86-64 Linux, a release build of an application running CoreMark was 334 KB smaller
 this way (1,425,136 bytes stripped against 1,758,720, plus a 547-byte stripped module against the
-7,771-byte original) and ran 9.8 times faster.
+7,771-byte original) and ran 10 times faster, or 12 with `--guarded-memory`.
 
 ## How it works
 
@@ -119,7 +137,7 @@ At instantiation each compiled function gets a two-instruction body, `callNative
 ordinary frame. Compiled functions call each other directly as Swift functions. Anything else
 they call runs through `AOTContext`, which starts a nested interpreter activation on the same
 stack. On the x86-64 Linux container a call from compiled into interpreted code costs about
-88 ns, a call the other way about 40 ns, and a call between compiled functions nothing more than
+78 ns, a call the other way about 40 ns, and a call between compiled functions nothing more than
 a Swift call.
 
 ## Not included

@@ -585,6 +585,9 @@ extension StoreAllocator {
     private func installPrecompiledCode(
         _ precompiled: PrecompiledModuleCode, instance: InternalInstance, engine: Engine
     ) throws {
+        if precompiled.requiresGuardedMemory {
+            try checkGuardedMemory(instance: instance, engine: engine)
+        }
         let functions = instance.functions
         #if Interpreter
             let trampoline = aotTrampoline(threadingModel: engine.configuration.threadingModel)
@@ -613,6 +616,28 @@ extension StoreAllocator {
             addresses[index] = (entity + valueOffset).assumingMemoryBound(to: UInt64.self)
         }
         instance.withValue { $0.aotGlobals = addresses.baseAddress }
+    }
+
+    /// Checks that memory 0 of `instance` is laid out the way code generated with
+    /// `--guarded-memory` needs; see ``AOTGuardedMemory``.
+    private func checkGuardedMemory(instance: InternalInstance, engine: Engine) throws {
+        // A module without a memory has no access to leave to the guard pages.
+        guard let memory = instance.memories.first else { return }
+        guard engine.configuration.memoryBoundsChecking == .mprotect else {
+            throw WasmKitError(
+                "the precompiled code leaves its bounds checks to guard pages, which this engine does not use"
+                    + " (EngineConfiguration.memoryBoundsChecking is software here, which happens without mprotect,"
+                    + " under a sanitizer, or with token threading); regenerate the code without --guarded-memory"
+            )
+        }
+        let reservation = memory.withValue { $0.trapGuardReservationSize }
+        guard reservation >= AOTGuardedMemory.requiredReservation else {
+            throw WasmKitError(
+                "the precompiled code leaves its bounds checks to guard pages, but memory 0 of this instance"
+                    + " reserves \(reservation) bytes instead of \(AOTGuardedMemory.requiredReservation);"
+                    + " regenerate the code without --guarded-memory"
+            )
+        }
     }
 
     #if Interpreter

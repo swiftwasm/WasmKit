@@ -16,6 +16,11 @@ struct AOTSpecTests {
         if let only = ProcessInfo.processInfo.environment["WASMKIT_AOT_SPEC_ONLY"], !script.wastPath.hasSuffix(only) {
             return
         }
+        // Code that leaves its bounds checks to guard pages only loads into an engine that
+        // reserves them, which this platform or build may not do.
+        if script.guardsMemory, Engine(configuration: EngineConfiguration()).configuration.memoryBoundsChecking != .mprotect {
+            return
+        }
         let modules = Dictionary(script.modules.map { ($0.hash, ($0.stripped, $0.code)) }, uniquingKeysWith: { a, _ in a })
         let lookup = PrecompiledLookup(modules: modules)
         var runner = try SpectestRunner(configuration: EngineConfiguration())
