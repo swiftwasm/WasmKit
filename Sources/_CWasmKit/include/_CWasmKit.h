@@ -118,6 +118,17 @@ int wasmkit_address_sanitizer_enabled(void);
 /// The lowest address of the calling thread's machine stack, or 0 where it cannot be found out.
 uintptr_t wasmkit_current_thread_stack_low(void);
 
+/// An address inside the calling function's frame.
+///
+/// This is how ahead-of-time compiled code finds out how much machine stack is left. Taking the
+/// address of a local would do as well, but it makes the Swift compiler protect that frame with a
+/// stack canary, which every compiled function would then pay for; this compiles to one
+/// instruction. Inlined into the caller, `__builtin_frame_address(0)` yields the caller's frame,
+/// which is what the check wants to know about.
+static inline uintptr_t wasmkit_frame_address(void) {
+    return (uintptr_t)__builtin_frame_address(0);
+}
+
 // MARK: - Swift Runtime Functions
 
 struct SwiftError;

@@ -124,9 +124,9 @@ public struct AOTContext {
     /// guard page below the stack before touching it, so the check accounts for the whole of it.
     @inlinable
     public func isStackExhausted(frameSize: UInt) -> Bool {
-        var probe: UInt8 = 0
-        let here = withUnsafeMutablePointer(to: &probe) { UInt(bitPattern: $0) }
-        return here &- frameSize < storage.pointee.nativeStackLimit || here < frameSize
+        // One compare: the limit is a stack address far from both ends of the address space, so
+        // adding a frame size to it cannot wrap.
+        return wasmkit_frame_address() < storage.pointee.nativeStackLimit &+ frameSize
     }
 
     /// Charges `cost` units of fuel for the region about to run, as the interpreter's

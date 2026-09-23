@@ -109,8 +109,10 @@ was not generated from.
 Wasm locals and operands become Swift locals, which the Swift compiler keeps in registers.
 Structured control flow maps onto labeled Swift statements. Arithmetic uses the wrapping
 operators, and every operation with Wasm-specific rules goes through the helpers the interpreter
-uses, so that no Swift runtime check can terminate the host where Wasm would trap. Every compiled
-function checks the machine stack on entry, so runaway recursion traps instead of overflowing it.
+uses, so that no Swift runtime check can terminate the host where Wasm would trap. The address of
+a global is read once per function rather than at every access. A compiled function checks the
+machine stack on entry, so runaway recursion traps instead of overflowing it; one that calls
+nothing cannot recurse, and the functions that can reserve room for it instead.
 
 At instantiation each compiled function gets a two-instruction body, `callNative` then
 `_return`, so every way the interpreter calls a function reaches the native code through an

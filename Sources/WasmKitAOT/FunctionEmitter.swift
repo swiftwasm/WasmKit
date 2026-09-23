@@ -107,8 +107,28 @@ struct FunctionEmitter: AnyInstructionVisitor {
     private let hasNativeMemory: Bool
     /// The line declaring `m`, the function's copy of `c.memory`.
     private var memoryDeclarationLine: Int?
+    /// The globals the body touches, whose addresses are loaded once in the prologue.
+    private var globalPointers: [UInt32] = []
     /// The `call_indirect` signatures this body uses, for which a dispatcher is emitted.
     private(set) var indirectSignatures: Set<FunctionType> = []
+    /// Whether the body calls anything. A function that calls nothing cannot be part of a cycle,
+    /// so it cannot recurse and does not have to check the machine stack; see `stackCheck`.
+    private(set) var isLeaf = true
+    /// An overestimate of the function's frame, filled in by `emit`.
+    private(set) var frameSizeEstimate = 0
+    private var stackCheckIndent = ""
+
+    /// The line `emit` leaves where the machine stack check goes.
+    static let stackCheckPlaceholder = "#__aot_stack_check__"
+
+    /// The check to put in a function's placeholder line, or nothing for a leaf function.
+    ///
+    /// A leaf function calls nothing, so it cannot recurse; its frame is covered by the check in
+    /// the caller, which reserves `leafSlack` on top of its own frame.
+    static func stackCheck(isLeaf: Bool, frameSize: Int, leafSlack: Int, indent: String = "        ") -> String {
+        guard !isLeaf else { return "" }
+        return "\(indent)if c.isStackExhausted(frameSize: \(frameSize + leafSlack)) { throw AOTOps.callStackExhausted() }"
+    }
 
     init(info: ModuleInfo, functionIndex: UInt32, compiled: Set<UInt32>, chargesFuel: Bool = false) {
         self.info = info
@@ -137,6 +157,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         }
         lines.append(header)
         let stackCheckLine = emit("")
+        self.stackCheckIndent = indent
         for (index, t) in localTypes.enumerated() {
             let initializer = index < type.parameters.count ? "a\(index)" : Self.zero(t)
             declare("l\(index)", type: t, initializer: initializer, isVariable: true)
@@ -161,9 +182,17 @@ struct FunctionEmitter: AnyInstructionVisitor {
         // Without optimization every named value has a stack slot, and a function with thousands
         // of them has a frame larger than the guard page below the stack; see
         // `AOTContext.isStackExhausted(frameSize:)`. Overestimate generously.
-        let frameSize = 4096 + 32 * bindings.count
-        lines[stackCheckLine] = "\(indent)if c.isStackExhausted(frameSize: \(frameSize)) { throw AOTOps.callStackExhausted() }"
+        frameSizeEstimate = 4096 + 32 * bindings.count
+        // Whether this function needs the check at all is decided once every function's frame is
+        // known (see `stackCheck`), so leave a placeholder.
+        lines[stackCheckLine] = Self.stackCheckPlaceholder
         patchDeclarations()
+        // The globals are only known once the body is emitted; their declarations belong in the
+        // prologue, right after the stack check.
+        let prologue = globalPointers.sorted().map {
+            "\(stackCheckIndent)let g\($0): UnsafeMutablePointer<UInt64> = c.global(\($0))"
+        }
+        lines.insert(contentsOf: prologue, at: stackCheckLine + 1)
         return lines.filter { !$0.isEmpty }.joined(separator: "\n") + "\n" + entryThunk() + "\n"
     }
 
@@ -234,6 +263,15 @@ struct FunctionEmitter: AnyInstructionVisitor {
     private mutating func emit(_ line: String) -> Int {
         lines.append(indent + line)
         return lines.count - 1
+    }
+
+    /// The name of the local holding the address of global `index`.
+    ///
+    /// The address of a global does not change once the instance exists, so reaching it costs
+    /// two loads in the prologue instead of two on every access.
+    private mutating func globalPointer(_ index: UInt32) -> String {
+        if !globalPointers.contains(index) { globalPointers.append(index) }
+        return "g\(index)"
     }
 
     private mutating func fresh(_ prefix: String) -> String {
@@ -766,6 +804,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
             emitReturn(pop(peek: type.results.count))
             markUnreachable()
         case .call(let index):
+            isLeaf = false
             let calleeType = info.functionType(index)
             for t in calleeType.parameters + calleeType.results { try Self.checkSupported(t) }
             let arguments = pop(calleeType.parameters.count)
@@ -777,6 +816,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
                     results: calleeType.results, throughFrame: true)
             }
         case .callIndirect(let typeIndex, let tableIndex):
+            isLeaf = false
             let calleeType = info.types[Int(typeIndex)]
             for t in calleeType.parameters + calleeType.results { try Self.checkSupported(t) }
             guard !info.isTable64(tableIndex) else { throw UnsupportedFeature("a 64-bit table") }
@@ -810,12 +850,13 @@ struct FunctionEmitter: AnyInstructionVisitor {
         case .globalGet(let index):
             let t = info.globalTypes[Int(index)].valueType
             try Self.checkSupported(t)
-            push(temporary(t, Self.fromSlot("c.global(\(index)).pointee", t)))
+            push(temporary(t, Self.fromSlot("\(globalPointer(index)).pointee", t)))
         case .globalSet(let index):
             let t = info.globalTypes[Int(index)].valueType
             try Self.checkSupported(t)
             let value = pop()
-            emit("c.global(\(index)).pointee = \(Self.toSlot(read(value), t))")
+            let pointer = globalPointer(index)
+            emit("\(pointer).pointee = \(Self.toSlot(read(value), t))")
         case .load(let load, let memarg):
             try emitLoad(load, memarg: memarg)
         case .store(let store, let memarg):
@@ -824,6 +865,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
             try requireMemory(memoryIndex)
             push(temporary(.i32, "c.memorySize()"))
         case .memoryGrow(let memoryIndex):
+            isLeaf = false
             try requireMemory(memoryIndex)
             let delta = pop()
             push(temporary(.i32, "c.memoryGrow(\(read(delta)))", throwing: true))

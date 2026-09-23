@@ -100,15 +100,21 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
     // only be kept when its body compiles. Iterate until no call target changes status.
     var selected = Set(candidates)
     var signatures: Set<FunctionType> = []
+    var leaves: Set<UInt32> = []
+    var frameSizes: [UInt32: Int] = [:]
     while true {
         compiled = [:]
         signatures = []
+        leaves = []
+        frameSizes = [:]
         var failed: [(index: UInt32, reason: String)] = []
         for index in candidates where selected.contains(index) {
             var emitter = FunctionEmitter(info: info, functionIndex: index, compiled: selected, chargesFuel: options.chargesFuel)
             do {
                 compiled[index] = try emitter.emit()
                 signatures.formUnion(emitter.indirectSignatures)
+                if emitter.isLeaf { leaves.insert(index) }
+                frameSizes[index] = emitter.frameSizeEstimate
             } catch {
                 failed.append((index, error.reason))
             }
@@ -116,6 +122,15 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         if failed.isEmpty { break }
         skipped += failed
         selected.subtract(failed.map(\.index))
+    }
+    // A function that calls nothing cannot recurse, so it does not check the machine stack; the
+    // functions that do reserve room for one such frame on top of their own.
+    let leafSlack = leaves.compactMap { frameSizes[$0] }.max() ?? 0
+    for (index, source) in compiled {
+        let check = FunctionEmitter.stackCheck(
+            isLeaf: leaves.contains(index), frameSize: frameSizes[index] ?? 0, leafSlack: leafSlack)
+        compiled[index] = source.split(separator: FunctionEmitter.stackCheckPlaceholder, omittingEmptySubsequences: false)
+            .joined(separator: check)
     }
 
     #if !Interpreter
