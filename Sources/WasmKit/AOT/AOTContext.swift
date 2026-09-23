@@ -194,24 +194,6 @@ public struct AOTContext {
         storage.pointee.globals.unsafelyUnwrapped[index]
     }
 
-    /// The value of `v128` global `index`.
-    ///
-    /// A `v128` global's storage is a `V128Storage`, whose `lo` is the word the address table
-    /// points at and whose `hi` is the word after it.
-    @inlinable @inline(__always)
-    public func globalVector(_ index: Int) -> AOTVector {
-        let storage = global(index)
-        return AOTVector(lo: storage[0], hi: storage[1])
-    }
-
-    /// Assigns `v128` global `index`; see ``globalVector(_:)``.
-    @inlinable @inline(__always)
-    public func setGlobalVector(_ index: Int, _ value: AOTVector) {
-        let storage = global(index)
-        storage[0] = value.lo
-        storage[1] = value.hi
-    }
-
     /// Whether a frame of up to `frameSize` bytes would reach past the machine stack native code
     /// may use.
     ///

@@ -12,6 +12,7 @@ add_wasmkit_library(WasmKit
   WasmKitError.swift
   ResourceLimiter.swift
   AOT/AOTContext.swift
+  AOT/AOTVector.swift
   AOT/AOTValidation.swift
   AOT/AOTOps.swift
   AOT/AOTProfiler.swift
