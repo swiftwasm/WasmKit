@@ -120,6 +120,15 @@ struct FunctionEmitter: AnyInstructionVisitor {
     private(set) var frameSizeEstimate = 0
     private var stackCheckIndent = ""
 
+    /// The most statements a compiled function may have and still be marked
+    /// `@inline(__always)`, which only functions that call nothing are.
+    ///
+    /// Measured on Dhrystone, in Dhrystones per second: 61 M with nothing marked, 63.4 M at 50,
+    /// 65.1 M at 100, 64.0 M at 150 and 59.3 M at 250, where inlining costs more in register
+    /// pressure and instruction cache than the call it removes. CoreMark has no function this
+    /// small and is unaffected.
+    static let inlineAlwaysLimit = 100
+
     /// The line `emit` leaves where the machine stack check goes.
     static let stackCheckPlaceholder = "#__aot_stack_check__"
 
@@ -157,11 +166,9 @@ struct FunctionEmitter: AnyInstructionVisitor {
         localTypes = type.parameters + code.locals
 
         let parameters = type.parameters.enumerated().map { ", _ a\($0.offset): \(Self.swiftType($0.element))" }.joined()
-        var header = "    static func f\(functionIndex)(_ c: AOTContext\(parameters)) throws\(Self.resultClause(type.results)) {"
-        if let name = info.names[functionIndex] {
-            header = "    // \(name)\n" + header
-        }
-        lines.append(header)
+        let signature = "    static func f\(functionIndex)(_ c: AOTContext\(parameters)) throws\(Self.resultClause(type.results)) {"
+        let headerLine = lines.count
+        lines.append(signature)
         let stackCheckLine = emit("")
         self.stackCheckIndent = indent
         for (index, t) in localTypes.enumerated() {
@@ -185,6 +192,17 @@ struct FunctionEmitter: AnyInstructionVisitor {
             throw UnsupportedFeature("the body could not be parsed: \(error)")
         }
         lines.append("    }")
+        // Swift's inliner leaves functions of this shape out of line, where clang inlines the
+        // same ones; asking for it is worth 7% on Dhrystone, and asking for it on larger
+        // functions costs more than that (see `inlineAlwaysLimit`).
+        var header = signature
+        if isLeaf, lines.filter({ !$0.isEmpty }).count <= Self.inlineAlwaysLimit {
+            header = "    @inline(__always)\n" + header
+        }
+        if let name = info.names[functionIndex] {
+            header = "    // \(name)\n" + header
+        }
+        lines[headerLine] = header
         // Without optimization every named value has a stack slot, and a function with thousands
         // of them has a frame larger than the guard page below the stack; see
         // `AOTContext.isStackExhausted(frameSize:)`. Overestimate generously.

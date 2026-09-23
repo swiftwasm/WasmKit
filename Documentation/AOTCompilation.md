@@ -128,7 +128,9 @@ Wasm locals and operands become Swift locals, which the Swift compiler keeps in 
 Structured control flow maps onto labeled Swift statements. Arithmetic uses the wrapping
 operators, and every operation with Wasm-specific rules goes through the helpers the interpreter
 uses, so that no Swift runtime check can terminate the host where Wasm would trap. The address of
-a global is read once per function rather than at every access. A compiled function checks the
+a global is read once per function rather than at every access. A function short enough that
+inlining it is worth more than the call it saves, and that calls nothing itself, is marked
+`@inline(__always)`. A compiled function checks the
 machine stack on entry, so runaway recursion traps instead of overflowing it; one that calls
 nothing cannot recurse, and the functions that can reserve room for it instead.
 
