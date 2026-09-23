@@ -36,7 +36,13 @@ struct GenerateAOTSpecTests: BuildToolPlugin {
     /// Whether `script` is compiled with the bounds of its accesses left to the guard pages.
     func guardsMemory(_ script: URL) -> Bool {
         if ProcessInfo.processInfo.environment["WASMKIT_AOT_SPEC_GUARDED"] == "1" { return true }
-        return Self.guardedScripts.contains(script.deletingPathExtension().lastPathComponent)
+        let name = script.deletingPathExtension().lastPathComponent
+        if name.hasPrefix("simd_") {
+            // The SIMD scripts that go out of bounds, where the guard pages have to produce the
+            // trap.
+            return ["load", "store", "address", "align", "lane"].contains { name.contains($0) }
+        }
+        return Self.guardedScripts.contains(name)
     }
 
     func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {
@@ -49,6 +55,11 @@ struct GenerateAOTSpecTests: BuildToolPlugin {
             scripts += names.filter { $0.hasSuffix(".wast") }.sorted().map { testsuite.appending(path: $0) }
         } else {
             scripts += Self.coreScripts.map { testsuite.appending(path: "\($0).wast") }
+            // Every SIMD script: they are what the generator's SIMD support has to get right, and
+            // there is no smaller subset of them that would say so.
+            let names = (try? fileManager.contentsOfDirectory(atPath: testsuite.path)) ?? []
+            scripts += names.filter { $0.hasPrefix("simd_") && $0.hasSuffix(".wast") }.sorted()
+                .map { testsuite.appending(path: $0) }
         }
         for directory in ["aot", "fuel"] {
             let extra = root.appending(path: "Tests/WasmKitTests/ExtraSuite/\(directory)")

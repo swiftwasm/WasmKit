@@ -12,10 +12,10 @@ struct GeneratorTests {
     static let wat = """
         (module
           (memory 1)
+          (tag $e)
           (func $aot_plain (export "plain") (param i32) (result i32)
             (i32.add (local.get 0) (i32.load (i32.const 0))))
-          (func $aot_simd (export "simd") (result i32)
-            (i32x4.extract_lane 0 (v128.const i32x4 1 2 3 4)))
+          (func $aot_throws (export "throws") (throw $e))
           (func $interpreted (export "interpreted") (result i32) (i32.const 7))
         )
         """
@@ -24,7 +24,7 @@ struct GeneratorTests {
         let result = try generateAOT(module: wat2wasm(Self.wat), options: AOTOptions(name: "M"))
         #expect(result.compiledFunctions == [0, 2])
         #expect(result.skippedFunctions.map(\.index) == [1])
-        #expect(result.skippedFunctions.first?.reason.contains("v128") == true)
+        #expect(result.skippedFunctions.first?.reason.contains("throw") == true)
     }
 
     @Test func selectsFunctionsByNamePrefix() throws {

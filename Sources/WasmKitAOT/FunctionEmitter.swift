@@ -45,7 +45,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     private let type: FunctionType
     private var localTypes: [ValueType] = []
 
-    private struct Operand {
+    struct Operand {
         let name: String
         let type: ValueType
     }
@@ -224,7 +224,6 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     private static func checkSupported(_ type: ValueType) throws(UnsupportedFeature) {
         switch type {
-        case .v128: throw UnsupportedFeature("v128 values")
         case .ref(let reference) where reference.heapType == .abstract(.exnRef):
             throw UnsupportedFeature("exnref values")
         default: break
@@ -237,7 +236,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         case .i64: return "UInt64"
         case .f32: return "Float"
         case .f64: return "Double"
-        case .v128: preconditionFailure("v128 is rejected before emission")
+        case .v128: return "AOTVector"
         case .ref: return "UInt64"
         }
     }
@@ -252,12 +251,54 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     /// The zero value of a local, which for a reference is null.
     private static func zero(_ type: ValueType) -> String {
-        if case .ref = type { return nullReference }
-        return "0"
+        switch type {
+        case .ref: return nullReference
+        case .v128: return "AOTVector.zero"
+        default: return "0"
+        }
     }
 
     /// The slot encoding of a null reference, as the interpreter stores it.
     private static let nullReference = "0x8000_0000_0000_0000"
+
+    /// The slot each of `types` starts at, as `FrameHeaderLayout` assigns them.
+    static func slotOffsets(of types: [ValueType]) -> [Int] {
+        var offsets: [Int] = []
+        var next = 0
+        for t in types {
+            offsets.append(next)
+            next += slotCount(t)
+        }
+        return offsets
+    }
+
+    /// The slots a value of `type` occupies, as `ValueType.stackSlotCount` counts them.
+    static func slotCount(_ type: ValueType) -> Int {
+        if case .v128 = type { return 2 }
+        return 1
+    }
+
+    /// The total slots `types` occupy.
+    static func slotCount(of types: [ValueType]) -> Int {
+        types.reduce(0) { $0 + slotCount($1) }
+    }
+
+    /// The Swift value held in the slots of a `type` value starting at `slots[offset]`.
+    static func readSlots(_ slots: String, _ offset: Int, _ type: ValueType) -> String {
+        if case .v128 = type {
+            return "AOTVector(lo: \(slots)[\(offset)], hi: \(slots)[\(offset + 1)])"
+        }
+        return fromSlot("\(slots)[\(offset)]", type)
+    }
+
+    /// The statements writing `value`, which must be a name rather than an expression with
+    /// effects, into the slots of a `type` value starting at `slots[offset]`.
+    static func writeSlots(_ slots: String, _ offset: Int, _ type: ValueType, _ value: String) -> [String] {
+        if case .v128 = type {
+            return ["\(slots)[\(offset)] = \(value).lo", "\(slots)[\(offset + 1)] = \(value).hi"]
+        }
+        return ["\(slots)[\(offset)] = \(toSlot(value, type))"]
+    }
 
     /// The Swift value of a 64-bit slot's contents.
     static func fromSlot(_ slot: String, _ type: ValueType) -> String {
@@ -284,7 +325,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     private var indent: String { String(repeating: "    ", count: indentLevel) }
 
     @discardableResult
-    private mutating func emit(_ line: String) -> Int {
+    mutating func emit(_ line: String) -> Int {
         lines.append(indent + line)
         return lines.count - 1
     }
@@ -323,17 +364,17 @@ struct FunctionEmitter: AnyInstructionVisitor {
     }
 
     /// Declares a temporary holding `expression` and returns it as an operand.
-    private mutating func temporary(_ type: ValueType, _ expression: String, throwing: Bool = false) -> Operand {
+    mutating func temporary(_ type: ValueType, _ expression: String, throwing: Bool = false) -> Operand {
         let name = fresh("t")
         declare(name, type: type, initializer: expression, isVariable: false, isThrowing: throwing)
         return Operand(name: name, type: type)
     }
 
-    private mutating func read(_ operand: Operand) -> String {
+    mutating func read(_ operand: Operand) -> String {
         read(operand.name)
     }
 
-    private mutating func read(_ name: String) -> String {
+    mutating func read(_ name: String) -> String {
         bindings[name]?.reads += 1
         return name
     }
@@ -420,11 +461,11 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     // MARK: - Stack
 
-    private mutating func push(_ operand: Operand) { stack.append(operand) }
+    mutating func push(_ operand: Operand) { stack.append(operand) }
 
-    private mutating func pop() -> Operand { stack.removeLast() }
+    mutating func pop() -> Operand { stack.removeLast() }
 
-    private mutating func pop(_ count: Int) -> [Operand] {
+    mutating func pop(_ count: Int) -> [Operand] {
         let values = Array(stack.suffix(count))
         stack.removeLast(count)
         return values
@@ -512,7 +553,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     // MARK: - Memory
 
-    private mutating func memory() throws(UnsupportedFeature) -> String {
+    mutating func memory() throws(UnsupportedFeature) -> String {
         guard hasNativeMemory else { throw UnsupportedFeature("memory other than a 32-bit, non-shared memory 0") }
         return read("m")
     }
@@ -539,7 +580,11 @@ struct FunctionEmitter: AnyInstructionVisitor {
         _ callee: String, arguments: [Operand], results: [ValueType], throughFrame: Bool
     ) {
         if throughFrame {
-            let writes = arguments.enumerated().map { "f[\($0.offset)] = \(Self.toSlot(read($0.element), $0.element.type))" }
+            let argumentOffsets = Self.slotOffsets(of: arguments.map(\.type))
+            var writes: [String] = []
+            for (index, argument) in arguments.enumerated() {
+                writes += Self.writeSlots("f", argumentOffsets[index], argument.type, read(argument))
+            }
             let closure = writes.isEmpty ? "{ _ in }" : "{ f in \(writes.joined(separator: "; ")) }"
             let call = "\(callee) \(closure)"
             if results.isEmpty {
@@ -547,8 +592,9 @@ struct FunctionEmitter: AnyInstructionVisitor {
             } else {
                 let frame = fresh("t")
                 declare(frame, typeName: "AOTFrame", initializer: call, isVariable: false, isThrowing: true)
+                let resultOffsets = Self.slotOffsets(of: results)
                 for (index, t) in results.enumerated() {
-                    push(temporary(t, Self.fromSlot("\(read(frame))[\(index)]", t)))
+                    push(temporary(t, Self.readSlots(read(frame), resultOffsets[index], t)))
                 }
             }
         } else {
@@ -592,9 +638,15 @@ struct FunctionEmitter: AnyInstructionVisitor {
         signatures.sorted { dispatcherName($0) < dispatcherName($1) }.map { type in
             let parameters = type.parameters.enumerated().map { ", _ a\($0.offset): \(swiftType($0.element))" }.joined()
             let arguments = (["c"] + type.parameters.indices.map { "a\($0)" }).joined(separator: ", ")
-            let writes = type.parameters.enumerated().map { "f[\($0.offset)] = \(toSlot("a\($0.offset)", $0.element))" }
+            let parameterOffsets = slotOffsets(of: type.parameters)
+            let writes = type.parameters.enumerated().flatMap {
+                writeSlots("f", parameterOffsets[$0.offset], $0.element, "a\($0.offset)")
+            }
             let closure = writes.isEmpty ? "{ _ in }" : "{ f in \(writes.joined(separator: "; ")) }"
-            let resultValues = type.results.enumerated().map { fromSlot("frame[\($0.offset)]", $0.element) }
+            let resultOffsets = slotOffsets(of: type.results)
+            let resultValues = type.results.enumerated().map {
+                readSlots("frame", resultOffsets[$0.offset], $0.element)
+            }
             var fallback: [String]
             let call = "try c.call(target, frameHeaderSize: \(frameHeaderSize(type))) \(closure)"
             switch resultValues.count {
@@ -626,9 +678,8 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     /// The size in slots of the frame header of a function of `type`, as `FrameHeaderLayout`
     /// computes it: the larger of the parameter and result areas, plus the three saved slots.
-    /// Every value native code handles takes one slot.
     static func frameHeaderSize(_ type: FunctionType) -> Int {
-        max(type.parameters.count, type.results.count) + 3
+        max(slotCount(of: type.parameters), slotCount(of: type.results)) + 3
     }
 
     // MARK: - Entry thunk
@@ -637,16 +688,22 @@ struct FunctionEmitter: AnyInstructionVisitor {
     /// slots `FrameHeaderLayout` assigns them.
     private func entryThunk() -> String {
         let size = Self.frameHeaderSize(type)
-        let arguments = type.parameters.enumerated().map { Self.fromSlot("frame[\($0.offset - size)]", $0.element) }
+        let paramOffsets = Self.slotOffsets(of: type.parameters)
+        let resultOffsets = Self.slotOffsets(of: type.results)
+        let arguments = type.parameters.enumerated().map {
+            Self.readSlots("frame", paramOffsets[$0.offset] - size, $0.element)
+        }
         let call = "try f\(functionIndex)(\((["c"] + arguments).joined(separator: ", ")))"
         var body: [String]
         switch type.results.count {
         case 0: body = [call]
-        case 1: body = ["let result = \(call)", "frame[\(-size)] = \(Self.toSlot("result", type.results[0]))"]
+        case 1:
+            body = ["let result = \(call)"]
+                + Self.writeSlots("frame", resultOffsets[0] - size, type.results[0], "result")
         default:
             body = ["let results = \(call)"]
             for (index, t) in type.results.enumerated() {
-                body.append("frame[\(index - size)] = \(Self.toSlot("results.\(index)", t))")
+                body += Self.writeSlots("frame", resultOffsets[index] - size, t, "results.\(index)")
             }
         }
         return """
@@ -883,13 +940,15 @@ struct FunctionEmitter: AnyInstructionVisitor {
         case .globalGet(let index):
             let t = info.globalTypes[Int(index)].valueType
             try Self.checkSupported(t)
-            push(temporary(t, Self.fromSlot("\(globalPointer(index)).pointee", t)))
+            // A `v128` global's storage is a `V128Storage`, two words at the address the table
+            // holds; see `AOTContext.global(_:)`.
+            push(temporary(t, Self.readSlots(globalPointer(index), 0, t)))
         case .globalSet(let index):
             let t = info.globalTypes[Int(index)].valueType
             try Self.checkSupported(t)
             let value = pop()
             let pointer = globalPointer(index)
-            emit("\(pointer).pointee = \(Self.toSlot(read(value), t))")
+            for line in Self.writeSlots(pointer, 0, t, read(value)) { emit(line) }
         case .load(let load, let memarg):
             try emitLoad(load, memarg: memarg)
         case .store(let store, let memarg):
@@ -997,6 +1056,16 @@ struct FunctionEmitter: AnyInstructionVisitor {
             let a = pop()
             let (t, expression, throwing) = Self.conversion(conversion, read(a))
             push(temporary(t, expression, throwing: throwing))
+        case .v128Const(let value):
+            emitVectorConst(value)
+        case .simd(let simd):
+            try emitSimd(simd)
+        case .simdLane(let instruction, let lane):
+            try emitSimdLane(instruction, lane: lane)
+        case .simdMemLane(let instruction, let memarg, let lane):
+            try emitSimdMemLane(instruction, memarg: memarg, lane: lane)
+        case .i8x16Shuffle(let lanes):
+            try emitShuffle(lanes)
         default:
             throw UnsupportedFeature("instruction \(instruction)")
         }
@@ -1019,7 +1088,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         case .i64Load16U: (t, storage, convert) = (.i64, "UInt16", { "UInt64(\($0))" })
         case .i64Load32S: (t, storage, convert) = (.i64, "Int32", { "UInt64(bitPattern: Int64(\($0)))" })
         case .i64Load32U: (t, storage, convert) = (.i64, "UInt32", { "UInt64(\($0))" })
-        default: throw UnsupportedFeature("load \(load)")
+        default: return try emitVectorLoad(load, memarg: memarg)
         }
         let address = pop()
         let m = try memory()
@@ -1044,13 +1113,13 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     /// Whether an access still checks `m.size`, which decides whether `m` has to be re-read
     /// after a call; see `patchDeclarations`.
-    private var needsMemorySize = false
+    var needsMemorySize = false
 
     /// Whether an access at a static `offset` of `width` bytes can be left to the guard pages.
     ///
     /// The guard region beyond the 4 GiB an `i32` address reaches is what makes a guarded access
     /// safe, so an access that a large static offset could push past it keeps its software check.
-    private func isGuarded(offset: UInt64, width: UInt64) -> Bool {
+    func isGuarded(offset: UInt64, width: UInt64) -> Bool {
         guardsMemory && offset &+ width <= AOTGuardedMemory.offsetLimit
     }
 
@@ -1065,7 +1134,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         case .i32Store8, .i64Store8: (convert, width) = ({ "UInt8(truncatingIfNeeded: \($0))" }, 1)
         case .i32Store16, .i64Store16: (convert, width) = ({ "UInt16(truncatingIfNeeded: \($0))" }, 2)
         case .i64Store32: (convert, width) = ({ "UInt32(truncatingIfNeeded: \($0))" }, 4)
-        default: throw UnsupportedFeature("store \(store)")
+        default: return try emitVectorStore(store, memarg: memarg)
         }
         let value = pop()
         let address = pop()

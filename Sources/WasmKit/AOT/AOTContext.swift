@@ -92,6 +92,59 @@ public struct AOTMemory {
     }
 }
 
+extension AOTMemory {
+    /// Loads the 16 bytes of a `v128` from `address + offset`, trapping when any of them is out
+    /// of bounds.
+    @inlinable @inline(__always)
+    public func loadVector(_ address: UInt32, offset: UInt64) throws -> AOTVector {
+        let effective = UInt64(address) &+ offset
+        guard _fastPath(effective &+ 16 <= size) else {
+            throw AOTOps.memoryOutOfBounds()
+        }
+        return loadVectorUnchecked(at: Int(truncatingIfNeeded: effective))
+    }
+
+    /// Stores the 16 bytes of a `v128` at `address + offset`, trapping when any of them is out of
+    /// bounds.
+    @inlinable @inline(__always)
+    public func storeVector(_ address: UInt32, offset: UInt64, _ value: AOTVector) throws {
+        let effective = UInt64(address) &+ offset
+        guard _fastPath(effective &+ 16 <= size) else {
+            throw AOTOps.memoryOutOfBounds()
+        }
+        storeVectorUnchecked(at: Int(truncatingIfNeeded: effective), value)
+    }
+
+    /// Loads a `v128` without a software bounds check; see ``loadGuarded(_:offset:as:)``.
+    @inlinable @inline(__always)
+    public func loadVectorGuarded(_ address: UInt32, offset: UInt64) -> AOTVector {
+        loadVectorUnchecked(at: Int(truncatingIfNeeded: UInt64(address) &+ offset))
+    }
+
+    /// Stores a `v128` without a software bounds check; see ``loadGuarded(_:offset:as:)``.
+    @inlinable @inline(__always)
+    public func storeVectorGuarded(_ address: UInt32, offset: UInt64, _ value: AOTVector) {
+        storeVectorUnchecked(at: Int(truncatingIfNeeded: UInt64(address) &+ offset), value)
+    }
+
+    /// The two words at `byteOffset`, which a guest's memory need not have aligned.
+    @inlinable @inline(__always)
+    func loadVectorUnchecked(at byteOffset: Int) -> AOTVector {
+        let base = base.unsafelyUnwrapped
+        return AOTVector(
+            lo: base.loadUnaligned(fromByteOffset: byteOffset, as: UInt64.self),
+            hi: base.loadUnaligned(fromByteOffset: byteOffset + 8, as: UInt64.self)
+        )
+    }
+
+    @inlinable @inline(__always)
+    func storeVectorUnchecked(at byteOffset: Int, _ value: AOTVector) {
+        let base = base.unsafelyUnwrapped
+        base.storeBytes(of: value.lo, toByteOffset: byteOffset, as: UInt64.self)
+        base.storeBytes(of: value.hi, toByteOffset: byteOffset + 8, as: UInt64.self)
+    }
+}
+
 /// The state a native body needs, set up by the `callNative` instruction that entered it.
 ///
 /// All fields have public types so that the inlinable accessors below can reach them from the
@@ -139,6 +192,24 @@ public struct AOTContext {
     @inlinable @inline(__always)
     public func global(_ index: Int) -> UnsafeMutablePointer<UInt64> {
         storage.pointee.globals.unsafelyUnwrapped[index]
+    }
+
+    /// The value of `v128` global `index`.
+    ///
+    /// A `v128` global's storage is a `V128Storage`, whose `lo` is the word the address table
+    /// points at and whose `hi` is the word after it.
+    @inlinable @inline(__always)
+    public func globalVector(_ index: Int) -> AOTVector {
+        let storage = global(index)
+        return AOTVector(lo: storage[0], hi: storage[1])
+    }
+
+    /// Assigns `v128` global `index`; see ``globalVector(_:)``.
+    @inlinable @inline(__always)
+    public func setGlobalVector(_ index: Int, _ value: AOTVector) {
+        let storage = global(index)
+        storage[0] = value.lo
+        storage[1] = value.hi
     }
 
     /// Whether a frame of up to `frameSize` bytes would reach past the machine stack native code

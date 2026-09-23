@@ -61,10 +61,24 @@ and slow to compile, so the generator does not compile everything by default:
   them.
 
 A function that uses something the generator does not compile yet stays in the interpreter and
-is reported: SIMD, exception handling instructions, tail calls, atomics, typed function
-references, memory64, and memories other than a non-shared memory 0. Compiled and interpreted
-functions call each other freely; traps, Wasm exceptions, memory growth and fuel behave the same
-whichever tier runs a function.
+is reported: the relaxed SIMD instructions, exception handling instructions, tail calls, atomics,
+typed function references, memory64, and memories other than a non-shared memory 0. Compiled and
+interpreted functions call each other freely; traps, Wasm exceptions, memory growth and fuel
+behave the same whichever tier runs a function.
+
+## SIMD
+
+A `v128` value becomes a Swift SIMD value, which the compiler keeps in a vector register, and a
+lane-wise instruction becomes the Swift expression for it, so the machine's vector instructions
+do the work. This is where compilation is worth the most, because the interpreter runs a SIMD
+instruction by moving lanes through an array one at a time -- slower than the same computation
+written scalar. On this x86-64 Linux machine, over 32 KiB buffers:
+
+| | interpreted | compiled |
+| --- | --- | --- |
+| dot product (`i32x4.dot_i16x8_s`) | 64 MB/s | 7,457 MB/s |
+| the same, one lane at a time | 370 MB/s | 5,857 MB/s |
+| rounding average (`i8x16.avgr_u`) | 96 MB/s | 17,107 MB/s |
 
 The plugin reads its options from an optional `Foo.aot.json` next to the module:
 
