@@ -40,6 +40,54 @@ Compiled 64 functions to Foo.swift
 
 and load the stripped module with `parseWasm(bytes: strippedBytes, precompiled: Foo.self)`.
 
+## Keeping compiled code across builds of the module
+
+The generated code is not tied to the exact module it was generated from. Pass any build of the
+module instead of the stripped one, and every function whose code did not change runs natively:
+
+```swift
+// Foo.swift was generated from last week's Foo.wasm; Foo.wasm has been edited and linked since.
+let module = try parseWasm(bytes: try Array(Data(contentsOf: fooURL)), precompiled: Foo.self)
+```
+
+This is meant for iterating on a guest without regenerating and recompiling large amounts of
+Swift each time: the hot code of a guest is usually the libraries it links -- the Swift standard
+library, libc, an allocator -- and those do not change when you edit your own code. Keep the
+generated Swift (check it in, or generate it from a pinned build of the module), load the current
+build, and regenerate when you choose to.
+
+A function runs natively when its body is the same as that of a compiled function, apart from
+what the linker fills in: function, global, type, table and segment indices, data addresses and
+function-table slots. Generated code reads those from a table filled in when the module is loaded,
+instead of having them as literals. It recognises a data address by the way `wasm-ld` writes it,
+padded to its full width, and relies on relinking keeping each body's size, which `wasm-ld` does;
+a module linked with `--compress-relocations`, or by a linker that writes relocated values
+minimally, only matches where nothing moved. Compiled functions call each other directly, so a
+function also stops running natively when one it calls directly changed: after an edit to `main`,
+its callers `__main_void` and `_start` run in the interpreter too. Everything that does not match
+runs in the interpreter, so the result is always the same, only more or less of it is fast.
+`module.precompiledFunctions` (in the `AOT` SPI) lists the functions that matched.
+
+In a C program built with wasi-sdk 34 (`qsort`, `snprintf`, `malloc`), with code generated from
+one build:
+
+| loaded build | native functions |
+| --- | --- |
+| the same build, or its stripped module | 71 of 71 |
+| `main` edited | 68 of 71 (`main`, `__main_void`, `_start`) |
+| `main` edited, a function and string data added | 68 of 72 (those, and the new function) |
+
+Reading data addresses from the table costs speed in code that reaches much data at fixed
+addresses: on Dhrystone, whose loop is mostly accesses to C globals, 55 million Dhrystones per
+second against 63 with the addresses as literals; CoreMark does not notice. Generate with
+`--fixed-data-addresses` (`"fixedDataAddresses": true`) to get the literals back, for a release
+build for example: indices are still read from the table, so a function that refers to no data
+still runs in later builds, but one that does only where its data did not move.
+
+Recognising functions costs time when the module is parsed: about 1 ms for this 175 KB module,
+and 36 ms on top of the 15 ms parse for a 31 MB Swift macro plugin with 452 compiled functions.
+The stripped module is not scanned, only checked against its listing (0.3 ms here).
+
 ## Which functions are compiled
 
 Compiled code is a few times larger than the Wasm it comes from (2.6x for CoreMark on x86-64)
@@ -83,7 +131,7 @@ written scalar. On this x86-64 Linux machine, over 32 KiB buffers:
 The plugin reads its options from an optional `Foo.aot.json` next to the module:
 
 ```json
-{"name": "Foo", "profile": "Foo.aotprofile", "all": false, "fuel": false, "guardedMemory": false, "functions": [3, 7], "namePrefix": "hot_"}
+{"name": "Foo", "profile": "Foo.aotprofile", "all": false, "fuel": false, "guardedMemory": false, "fixedDataAddresses": false, "functions": [3, 7], "namePrefix": "hot_"}
 ```
 
 ## Bounds checks
@@ -134,9 +182,15 @@ this way (1,425,136 bytes stripped against 1,758,720, plus a 547-byte stripped m
 The generator validates the module with WasmKit's own validator, compiles each selected body to
 a Swift function with typed parameters, and replaces the body in the module with a placeholder
 that traps. Everything else in the module, data segments included, is copied byte for byte, and a
-`wasmkit.aot` custom section marks it as stripped. The Swift type carries a hash of the stripped
-bytes, which `parseWasm(bytes:precompiled:)` checks, so the code never runs against a module it
-was not generated from.
+`wasmkit.aot` custom section marks it as stripped, names the generated code by a hash, and lists
+each compiled function's link-table values.
+
+Each compiled function is described by its shape: a hash of its type, its locals and its body with
+the values a linker fills in replaced by numbered holes, and a hash of what the code relies on
+about those values (the type of a called function or global, a table's element type, whether an
+offset is small enough for the guard pages). Loading any other module computes the same for each
+of its functions and runs the compiled code wherever both agree, with the module's own values in
+the instance's link table, which the code reads once per call.
 
 Wasm locals and operands become Swift locals, which the Swift compiler keeps in registers.
 Structured control flow maps onto labeled Swift statements. A guest's `switch` needs one more
@@ -147,7 +201,7 @@ shape and emits one Swift `switch`, with the arms in the order Wasm falls throug
 that still nests too deeply after that stays in the interpreter and is reported. Arithmetic uses the wrapping
 operators, and every operation with Wasm-specific rules goes through the helpers the interpreter
 uses, so that no Swift runtime check can terminate the host where Wasm would trap. The address of
-a global is read once per function rather than at every access. A function short enough that
+a global, like every other link-table value, is read once per function rather than at every access. A function short enough that
 inlining it is worth more than the call it saves, and that calls nothing itself, is marked
 `@inline(__always)`. A compiled function checks the
 machine stack on entry, so runaway recursion traps instead of overflowing it; one that calls
