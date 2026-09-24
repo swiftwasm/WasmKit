@@ -54,7 +54,7 @@ struct AOTRuntimeTests {
         static var chargesFuel: Bool { false }
         static func function(_ index: UInt32, links: Range<Int>, _ entry: @escaping AOTEntry) -> PrecompiledFunction {
             PrecompiledFunction(
-                index: index, shape: 0, linkage: linkage(index), links: links, directCalls: [], entry: entry)
+                index: index, shape: 0, size: 0, linkage: linkage(index), links: links, directCalls: [], entry: entry)
         }
         static var functions: [PrecompiledFunction] {
             _ = AOTABI.v2
@@ -99,7 +99,7 @@ struct AOTRuntimeTests {
         static var requiresGuardedMemory: Bool { true }
         static var functions: [PrecompiledFunction] {
             [
-                PrecompiledFunction(index: 8, shape: 0, linkage: linkage(8), links: 0..<0, directCalls: []) { c, frame in
+                PrecompiledFunction(index: 8, shape: 0, size: 0, linkage: linkage(8), links: 0..<0, directCalls: []) { c, frame in
                     let address = UInt32(truncatingIfNeeded: frame[-4])
                     frame[-4] = UInt64(c.memory.loadGuarded(address, offset: 0, as: UInt32.self))
                 }

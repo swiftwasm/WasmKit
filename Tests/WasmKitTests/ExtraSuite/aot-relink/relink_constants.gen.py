@@ -7,8 +7,7 @@ treats a padded constant or memory offset as a value to read from the module bei
 is what lets it run after the data moved. WAT always encodes minimally, so the modules here are
 assembled by hand: a baseline, and a later build whose data moved from 1024 to 2048 with decoy
 bytes left at 1024. Functions named `$aot_...` in the later build must run natively and compute
-with the new addresses; `$interp_mixed` uses the address once padded and once minimally, which the
-baseline did at the same value, so it must not.
+with the new addresses, and `$interp_edited`, whose code differs from the baseline's, must not.
 """
 
 
@@ -86,7 +85,7 @@ def words(*values):
     return b"".join(v.to_bytes(4, "little") for v in values)
 
 
-def functions(base, mixed_name, first=None):
+def functions(base, edited_name, first=None):
     f = [
         # An address as an operand...
         ("aot_load_const", const(base, True) + load(0, False)),
@@ -96,9 +95,11 @@ def functions(base, mixed_name, first=None):
         ("aot_same_twice", const(base, True) + load(0, False) + const(base, True) + load(4, False) + bytes([I32_ADD])),
         # A constant the compiler wrote, which stays a literal even where the data moved.
         ("aot_literal", const(1024, False)),
-        # The address once padded, once written minimally: at the baseline's address both are the
-        # same value, and so the same hole; after the move they are not.
-        (mixed_name, const(base, True) + load(0, False) + const(1024, False) + bytes([I32_ADD])),
+        # The address padded, and a constant the compiler wrote that equals it in the baseline: the
+        # constant stays a literal after the data moved.
+        ("aot_mixed", const(base, True) + load(0, False) + const(1024, False) + bytes([I32_ADD])),
+        # The address loaded with another offset in the later build: other code.
+        (edited_name, const(base, True) + load(4 if edited_name.startswith("aot") else 8, False)),
         # An `i64` address.
         ("aot_load_i64", bytes([I64_CONST]) + padded(base + 8, 10) + bytes([I32_WRAP]) + load(0, False)),
     ]
@@ -114,10 +115,10 @@ def binary_module(data):
     return "(module binary\n" + "\n".join(f'  "{line}"' for line in lines) + ")"
 
 
-baseline = module(1024, functions(1024, "aot_mixed"), [(1024, words(0x11111111, 0x22222222, 0x33333333))])
+baseline = module(1024, functions(1024, "aot_edited"), [(1024, words(0x11111111, 0x22222222, 0x33333333))])
 relinked = module(
     2048,
-    functions(2048, "interp_mixed", first=("interp_new", const(5, False))),
+    functions(2048, "interp_edited", first=("interp_new", const(5, False))),
     [(1024, words(0xDEAD0001, 0xDEAD0002, 0xDEAD0003)), (2048, words(0x44444444, 0x55555555, 0x66666666))],
 )
 
@@ -137,6 +138,7 @@ out = [
     f'(assert_return (invoke "aot_same_twice") {i32(0x33333333)})',
     f'(assert_return (invoke "aot_literal") {i32(1024)})',
     f'(assert_return (invoke "aot_mixed") {i32(0x11111111 + 1024)})',
+    f'(assert_return (invoke "aot_edited") {i32(0x22222222)})',
     f'(assert_return (invoke "aot_load_i64") {i32(0x33333333)})',
     "",
     ";; A later build: its data moved to 2048, and 1024 holds other bytes.",
@@ -146,7 +148,8 @@ out = [
     f'(assert_return (invoke "aot_load_offset") {i32(0x55555555)})',
     f'(assert_return (invoke "aot_same_twice") {i32(0x44444444 + 0x55555555)})',
     f'(assert_return (invoke "aot_literal") {i32(1024)})',
-    f'(assert_return (invoke "interp_mixed") {i32(0x44444444 + 1024)})',
+    f'(assert_return (invoke "aot_mixed") {i32(0x44444444 + 1024)})',
+    f'(assert_return (invoke "interp_edited") {i32(0x66666666)})',
     f'(assert_return (invoke "aot_load_i64") {i32(0x66666666)})',
 ]
 print("\n".join(out))

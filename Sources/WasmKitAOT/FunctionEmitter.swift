@@ -67,6 +67,9 @@ struct FunctionEmitter: InstructionVisitor {
     /// whose shape turned out to need a jump into an arm.
     let recognisesSwitches: Bool
     var binaryOffset: Int = 0
+    /// The byte offset of the instruction being emitted from the start of the body's
+    /// instructions, which is how the shape tells a constant the linker filled in.
+    var instructionPosition = 0
 
     let type: FunctionType
     var localTypes: [ValueType] = []
@@ -252,8 +255,11 @@ struct FunctionEmitter: InstructionVisitor {
         frames.append(Frame(kind: .function, label: "", params: [], results: type.results, resultVars: [], height: 0))
         openFuelRegion()
         var parser = ExpressionParser(code: code)
+        let start = parser.offset
         do {
-            while let visit = try parser.parse() {
+            while true {
+                instructionPosition = parser.offset - start
+                guard let visit = try parser.parse() else { break }
                 chargeFuelForOperator()
                 try visit(visitor: &self)
             }
@@ -456,7 +462,7 @@ struct FunctionEmitter: InstructionVisitor {
     /// a hole the module's linkage makes sure every module running the code agrees with it; see
     /// `AOTHole.offsetIsGuarded`.
     mutating func offset(_ memarg: MemArg) -> MemoryOffset {
-        guard let number = shape.number(of: AOTHole(kind: .offset, value: memarg.offset)) else {
+        guard let number = shape.number(at: instructionPosition) else {
             return MemoryOffset(text: "\(memarg.offset)", guardBound: memarg.offset)
         }
         let guardBound = AOTHole.offsetIsGuarded(memarg.offset) ? 0 : AOTGuardedMemory.offsetLimit

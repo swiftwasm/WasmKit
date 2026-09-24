@@ -12,12 +12,12 @@
 // Which immediates are holes:
 //
 // - every index into the module: functions, globals, types, tables, data and element segments;
-// - a constant or a memory offset whose value the body encodes padded, that is, as a LEB128
-//   longer than it needs. wasm-ld writes every relocated value padded to a fixed width, so that
-//   relinking changes no body's length, while compilers write their own constants minimally;
-//   padding is how an address or a function-table slot shows itself without relocation
-//   sections. Every occurrence of such a value is the same hole, padded or not, because the
-//   generator only sees values.
+// - a constant or a memory offset the body encodes padded, that is, as a LEB128 longer than it
+//   needs. wasm-ld writes every relocated value padded to a fixed width, so that relinking
+//   changes no body's length, while compilers write their own constants minimally; padding is
+//   how an address or a function-table slot shows itself without relocation sections. The same
+//   value written minimally elsewhere in the body is a constant of the program that happens to be
+//   equal, and stays a literal.
 //
 // Holes are numbered by the first occurrence of each distinct value of each kind, so a body
 // using one address twice has one hole, and matches only a body that also uses one address
@@ -68,10 +68,20 @@ public struct AOTFunctionShape: Sendable {
     /// The holes, in the order they are numbered.
     public let holes: [AOTHole]
     let numbers: [AOTHole: Int]
+    /// The hole of the constant or offset of the instruction at each position (its byte offset
+    /// from the start of the body's instructions) where the linker filled one in.
+    let sites: [Int: Int]
 
-    /// The number of `hole`, if the body has it.
+    /// The number of `hole`, if the body has it. Only meaningful for an index; whether a
+    /// constant or an offset is a hole depends on where it is, see `number(at:)`.
     public func number(of hole: AOTHole) -> Int? {
         numbers[hole]
+    }
+
+    /// The number of the hole of the constant or memory offset of the instruction at `position`
+    /// (its byte offset from the start of the body's instructions), if the linker filled it in.
+    public func number(at position: Int) -> Int? {
+        sites[position]
     }
 }
 
@@ -154,27 +164,6 @@ extension Module {
 
     static func aotShape(of code: Code, type: FunctionType, memoryKind: UInt64) throws -> AOTFunctionShape {
         let bytes = code.expression
-        // First the values the linker filled in: the constants and offsets encoded padded.
-        var paddedConstants: Set<AOTHole> = []
-        var paddedOffsets: Set<UInt64> = []
-        try forEachInstruction(of: code) { instruction, range in
-            switch instruction {
-            case .i32Const(let value):
-                if range.count - 1 > signedLEBLength(Int64(value)) {
-                    paddedConstants.insert(AOTHole(kind: .i32, value: UInt64(UInt32(bitPattern: value))))
-                }
-            case .i64Const(let value):
-                if range.count - 1 > signedLEBLength(value) {
-                    paddedConstants.insert(AOTHole(kind: .i64, value: UInt64(bitPattern: value)))
-                }
-            case .load(_, let memarg), .store(_, let memarg), .simdMemLane(_, let memarg, _):
-                if offsetIsPadded(bytes, range, memarg.offset) {
-                    paddedOffsets.insert(memarg.offset)
-                }
-            default: break
-            }
-        }
-
         var hasher = AOTShapeHasher()
         hasher.combine(memoryKind)
         hasher.combine(type)
@@ -183,7 +172,8 @@ extension Module {
 
         var holes: [AOTHole] = []
         var numbers: [AOTHole: Int] = [:]
-        func hole(_ kind: AOTHole.Kind, _ value: UInt64) {
+        var sites: [Int: Int] = [:]
+        func hole(_ kind: AOTHole.Kind, _ value: UInt64, at range: Range<Int>? = nil) {
             let hole = AOTHole(kind: kind, value: value)
             let number: Int
             if let existing = numbers[hole] {
@@ -193,6 +183,7 @@ extension Module {
                 numbers[hole] = number
                 holes.append(hole)
             }
+            if let range { sites[range.lowerBound - bytes.startIndex] = number }
             hasher.combine(UInt64(number))
         }
 
@@ -240,25 +231,23 @@ extension Module {
                 begin()
                 hole(.data, UInt64(data))
             case .i32Const(let value):
-                let value = UInt64(UInt32(bitPattern: value))
-                guard paddedConstants.contains(AOTHole(kind: .i32, value: value)) else { return }
+                guard range.count - 1 > signedLEBLength(Int64(value)) else { return }
                 begin()
-                hole(.i32, value)
+                hole(.i32, UInt64(UInt32(bitPattern: value)), at: range)
             case .i64Const(let value):
-                let value = UInt64(bitPattern: value)
-                guard paddedConstants.contains(AOTHole(kind: .i64, value: value)) else { return }
+                guard range.count - 1 > signedLEBLength(value) else { return }
                 begin()
-                hole(.i64, value)
+                hole(.i64, UInt64(bitPattern: value), at: range)
             case .load(_, let memarg), .store(_, let memarg):
-                guard paddedOffsets.contains(memarg.offset) else { return }
+                guard offsetIsPadded(bytes, range, memarg.offset) else { return }
                 begin()
                 hasher.combine(UInt64(memarg.align))
-                hole(.offset, memarg.offset)
+                hole(.offset, memarg.offset, at: range)
             case .simdMemLane(_, let memarg, let lane):
-                guard paddedOffsets.contains(memarg.offset) else { return }
+                guard offsetIsPadded(bytes, range, memarg.offset) else { return }
                 begin()
                 hasher.combine(UInt64(memarg.align))
-                hole(.offset, memarg.offset)
+                hole(.offset, memarg.offset, at: range)
                 hasher.combine(UInt64(lane))
             default:
                 break
@@ -266,7 +255,7 @@ extension Module {
         }
         hasher.combine(1)
         hasher.combine(bytes: bytes[runStart..<bytes.endIndex])
-        return AOTFunctionShape(key: hasher.value, holes: holes, numbers: numbers)
+        return AOTFunctionShape(key: hasher.value, holes: holes, numbers: numbers, sites: sites)
     }
 
     /// Calls `body` with each instruction of `code` and the indices of its bytes in

@@ -72,6 +72,10 @@ public struct PrecompiledFunction: Sendable {
     let index: UInt32
     /// The key of the function's shape; see `AOTFunctionShape`.
     let shape: UInt64
+    /// The size in bytes of the body's instructions. A linker keeps it when it links a function
+    /// again, since it writes what it fills in at a fixed width, so a body of another size is not
+    /// worth computing the shape of.
+    let size: Int
     /// What the code relies on about the values of its holes; see `Module.aotLinkage`.
     let linkage: UInt64
     /// The slots of the link table holding the values of its holes, in their order.
@@ -84,11 +88,12 @@ public struct PrecompiledFunction: Sendable {
 
     @_spi(AOT)
     public init(
-        index: UInt32, shape: UInt64, linkage: UInt64, links: Range<Int>, directCalls: [UInt32],
+        index: UInt32, shape: UInt64, size: Int, linkage: UInt64, links: Range<Int>, directCalls: [UInt32],
         entry: @escaping AOTEntry
     ) {
         self.index = index
         self.shape = shape
+        self.size = size
         self.linkage = linkage
         self.links = links
         self.directCalls = directCalls
@@ -163,9 +168,10 @@ struct PrecompiledModuleCode: Sendable {
         } else {
             var byShape: [UInt64: [Int]] = [:]
             for (i, descriptor) in descriptors.enumerated() { byShape[descriptor.shape, default: []].append(i) }
+            let sizes = Set(descriptors.map(\.size))
             let memoryKind = module.aotMemoryKind
             let importCount = UInt32(module.moduleImports.numberOfFunctions)
-            for (offset, function) in module.functions.enumerated() {
+            for (offset, function) in module.functions.enumerated() where sizes.contains(function.code.expression.count) {
                 // A body that does not parse is left to the translator to reject.
                 guard let shape = try? Module.aotShape(of: function.code, type: function.type, memoryKind: memoryKind),
                     let sameShape = byShape[shape.key]
@@ -203,8 +209,8 @@ struct PrecompiledModuleCode: Sendable {
 
         // Then give each function the first candidate still free, in order: a linker keeps the
         // order of the functions it links, so identical bodies tend to pair up with the baseline's
-        // in the same order. Functions whose holes are equal can share code, since their link-table
-        // values are the same. Where a callee ended up running other code than a direct call
+        // in the same order. When none is free, functions whose holes are equal can share code,
+        // since their link-table values are the same. Where a callee ended up running other code than a direct call
         // expects, the caller gives its code up and tries another, until nothing changes.
         var assigned: [UInt32: Int] = [:]
         var owners: [Int: [UInt32]] = [:]
@@ -212,11 +218,15 @@ struct PrecompiledModuleCode: Sendable {
         let order = candidates.keys.sorted()
         while true {
             for function in order where assigned[function] == nil {
-                for descriptor in candidates[function]! where !refused.contains([Int(function), descriptor]) {
-                    if let sharing = owners[descriptor], holes[sharing[0]]! != holes[function]! { continue }
-                    assigned[function] = descriptor
-                    owners[descriptor, default: []].append(function)
-                    break
+                let open = candidates[function]!.filter { !refused.contains([Int(function), $0]) }
+                // A free candidate first: sharing one that is taken would leave the free one,
+                // which a direct call may be expecting this function to run, unused.
+                let chosen =
+                    open.first { owners[$0] == nil }
+                    ?? open.first { holes[owners[$0]![0]]! == holes[function]! }
+                if let chosen {
+                    assigned[function] = chosen
+                    owners[chosen, default: []].append(function)
                 }
             }
             var dropped: [UInt32] = []

@@ -434,7 +434,7 @@ extension FunctionEmitter {
     mutating func visitI32Const(value: Int32) throws(UnsupportedFeature) {
         guard isReachable else { return }
         let bits = UInt64(UInt32(bitPattern: value))
-        if let number = shape.number(of: AOTHole(kind: .i32, value: bits)) {
+        if let number = shape.number(at: instructionPosition) {
             push(temporary(.i32, "UInt32(truncatingIfNeeded: \(hole(number)))"))
         } else {
             push(temporary(.i32, "0x\(String(bits, radix: 16))"))
@@ -444,7 +444,7 @@ extension FunctionEmitter {
     mutating func visitI64Const(value: Int64) throws(UnsupportedFeature) {
         guard isReachable else { return }
         let bits = UInt64(bitPattern: value)
-        if let number = shape.number(of: AOTHole(kind: .i64, value: bits)) {
+        if let number = shape.number(at: instructionPosition) {
             push(temporary(.i64, hole(number)))
         } else {
             push(temporary(.i64, "0x\(String(bits, radix: 16))"))

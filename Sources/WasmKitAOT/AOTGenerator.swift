@@ -190,7 +190,7 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
             throw AOTGeneratorError("function \(index) refers to something the module does not have")
         }
         return FunctionDescriptor(
-            index: index, shape: shape.key, linkage: linkage, links: links[index]!,
+            index: index, shape: shape.key, size: info.code(index).expression.count, linkage: linkage, links: links[index]!,
             directCalls: directCalls[index] ?? [], holes: shape.holes)
     }
     let identity = FunctionDescriptor.identity(
@@ -284,6 +284,7 @@ struct ModuleInfo {
 struct FunctionDescriptor {
     let index: UInt32
     let shape: UInt64
+    let size: Int
     let linkage: UInt64
     let links: Range<Int>
     let directCalls: [UInt32]
@@ -295,7 +296,7 @@ struct FunctionDescriptor {
     static func identity(of descriptors: [FunctionDescriptor], chargesFuel: Bool, guardsMemory: Bool) -> UInt64 {
         var words: [UInt64] = [chargesFuel ? 1 : 0, guardsMemory ? 1 : 0, UInt64(descriptors.count)]
         for d in descriptors {
-            words += [UInt64(d.index), d.shape, d.linkage, UInt64(d.links.lowerBound), UInt64(d.links.count)]
+            words += [UInt64(d.index), d.shape, UInt64(d.size), d.linkage, UInt64(d.links.lowerBound), UInt64(d.links.count)]
             words += [UInt64(d.directCalls.count)] + d.directCalls.map(UInt64.init)
         }
         return words.withUnsafeBytes { wasmKitAOTModuleHash($0) }
@@ -423,7 +424,7 @@ enum SourceWriter {
             let calls = d.directCalls.map(String.init).joined(separator: ", ")
             out += """
                             PrecompiledFunction(
-                                index: \(d.index), shape: 0x\(String(d.shape, radix: 16)), linkage: 0x\(String(d.linkage, radix: 16)),
+                                index: \(d.index), shape: 0x\(String(d.shape, radix: 16)), size: \(d.size), linkage: 0x\(String(d.linkage, radix: 16)),
                                 links: \(d.links.lowerBound)..<\(d.links.upperBound), directCalls: [\(calls)]
                             ) { try \(namespace).e\(d.index)($0, $1) },
 
