@@ -3,6 +3,7 @@ add_wasmkit_library(WasmKitAOT
   FunctionEmitter.swift
   Selection.swift
   VectorEmitter.swift
+  Visitor.swift
 )
 
 target_link_wasmkit_libraries(WasmKitAOT PUBLIC
