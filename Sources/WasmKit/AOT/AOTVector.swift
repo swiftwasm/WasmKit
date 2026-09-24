@@ -76,14 +76,38 @@ public struct AOTVector: Equatable, Sendable {
         all(lanes .!= V()) ? 1 : 0
     }
 
-    /// `i8x16.bitmask` and friends: the sign bit of each lane, lane 0 in the low bit.
+    /// `i8x16.bitmask`: the sign bit of each lane, lane 0 in the low bit.
+    ///
+    /// Written as a weighted sum of the sign bits rather than a loop over the lanes: a loop here
+    /// compiles to one extract per lane through memory, since the optimiser does not unroll it.
     @inlinable @inline(__always)
-    public static func bitmask<V: SIMD>(_ lanes: V) -> UInt32 where V.Scalar: FixedWidthInteger & SignedInteger {
-        var mask: UInt32 = 0
-        for index in 0..<V.scalarCount where lanes[index] < 0 {
-            mask |= 1 << UInt32(index)
-        }
-        return mask
+    public static func bitmask(_ lanes: SIMD16<Int8>) -> UInt32 {
+        let signs = SIMD16<UInt8>(truncatingIfNeeded: lanes) &>> SIMD16<UInt8>(repeating: 7)
+        let weights = SIMD8<UInt16>(1, 2, 4, 8, 16, 32, 64, 128)
+        let low = (SIMD8<UInt16>(truncatingIfNeeded: signs.lowHalf) &* weights).wrappedSum()
+        let high = (SIMD8<UInt16>(truncatingIfNeeded: signs.highHalf) &* weights).wrappedSum()
+        return UInt32(low) | (UInt32(high) << 8)
+    }
+
+    /// `i16x8.bitmask`; see ``bitmask(_:)-(SIMD16<Int8>)``.
+    @inlinable @inline(__always)
+    public static func bitmask(_ lanes: SIMD8<Int16>) -> UInt32 {
+        let signs = SIMD8<UInt16>(truncatingIfNeeded: lanes) &>> SIMD8<UInt16>(repeating: 15)
+        return UInt32((signs &* SIMD8<UInt16>(1, 2, 4, 8, 16, 32, 64, 128)).wrappedSum())
+    }
+
+    /// `i32x4.bitmask`; see ``bitmask(_:)-(SIMD16<Int8>)``.
+    @inlinable @inline(__always)
+    public static func bitmask(_ lanes: SIMD4<Int32>) -> UInt32 {
+        let signs = SIMD4<UInt32>(truncatingIfNeeded: lanes) &>> SIMD4<UInt32>(repeating: 31)
+        return (signs &* SIMD4<UInt32>(1, 2, 4, 8)).wrappedSum()
+    }
+
+    /// `i64x2.bitmask`; see ``bitmask(_:)-(SIMD16<Int8>)``.
+    @inlinable @inline(__always)
+    public static func bitmask(_ lanes: SIMD2<Int64>) -> UInt32 {
+        let signs = SIMD2<UInt64>(truncatingIfNeeded: lanes) &>> SIMD2<UInt64>(repeating: 63)
+        return UInt32(truncatingIfNeeded: (signs &* SIMD2<UInt64>(1, 2)).wrappedSum())
     }
 
     // MARK: - Lanes as a comparison produces them
@@ -199,26 +223,31 @@ public struct AOTVector: Equatable, Sendable {
         (a | b) &- ((a ^ b) &>> V(repeating: 1))
     }
 
-    /// `i8x16.popcnt`.
+    /// `i8x16.popcnt`, counted in the lanes themselves rather than one lane at a time.
     @inlinable @inline(__always)
     public static func popcnt(_ a: SIMD16<UInt8>) -> AOTVector {
-        var lanes = SIMD16<UInt8>()
-        for index in 0..<16 {
-            lanes[index] = UInt8(a[index].nonzeroBitCount)
-        }
-        return AOTVector(lanes: lanes)
+        var x = a &- ((a &>> SIMD16<UInt8>(repeating: 1)) & SIMD16<UInt8>(repeating: 0x55))
+        x =
+            (x & SIMD16<UInt8>(repeating: 0x33))
+            &+ ((x &>> SIMD16<UInt8>(repeating: 2)) & SIMD16<UInt8>(repeating: 0x33))
+        x = (x &+ (x &>> SIMD16<UInt8>(repeating: 4))) & SIMD16<UInt8>(repeating: 0x0f)
+        return AOTVector(lanes: x)
     }
 
     /// `i8x16.swizzle`: lane `i` of the result is lane `index[i]` of `a`, or zero where that is
     /// out of range.
     @inlinable @inline(__always)
     public static func swizzle(_ a: SIMD16<UInt8>, _ indices: SIMD16<UInt8>) -> AOTVector {
-        var lanes = SIMD16<UInt8>()
-        for lane in 0..<16 {
-            let index = indices[lane]
-            lanes[lane] = index < 16 ? a[Int(index)] : 0
-        }
-        return AOTVector(lanes: lanes)
+        // A lookup with a lane index only known at run time is a gather, which no portable Swift
+        // expression turns into the machine's byte-shuffle; the out-of-range lanes at least are a
+        // mask rather than a branch per lane.
+        let wrapped = indices & SIMD16<UInt8>(repeating: 15)
+        let gathered = SIMD16<UInt8>(
+            a[Int(wrapped[0])], a[Int(wrapped[1])], a[Int(wrapped[2])], a[Int(wrapped[3])],
+            a[Int(wrapped[4])], a[Int(wrapped[5])], a[Int(wrapped[6])], a[Int(wrapped[7])],
+            a[Int(wrapped[8])], a[Int(wrapped[9])], a[Int(wrapped[10])], a[Int(wrapped[11])],
+            a[Int(wrapped[12])], a[Int(wrapped[13])], a[Int(wrapped[14])], a[Int(wrapped[15])])
+        return AOTVector(lanes: gathered.replacing(with: SIMD16<UInt8>(), where: indices .> SIMD16<UInt8>(repeating: 15)))
     }
 
     // MARK: - Floating point
@@ -227,17 +256,19 @@ public struct AOTVector: Equatable, Sendable {
     /// does; `pointwiseMin` does neither.
     @inlinable @inline(__always)
     public static func min(_ a: SIMD4<Float>, _ b: SIMD4<Float>) -> AOTVector {
-        var lanes = SIMD4<Float>()
-        for index in 0..<4 { lanes[index] = AOTOps.f32Min(a[index], b[index]) }
-        return AOTVector(f32x4: lanes)
+        AOTVector(
+            f32x4: SIMD4<Float>(
+                AOTOps.f32Min(a[0], b[0]), AOTOps.f32Min(a[1], b[1]),
+                AOTOps.f32Min(a[2], b[2]), AOTOps.f32Min(a[3], b[3])))
     }
 
     /// `f32x4.max`; see ``min(_:_:)-(SIMD4<Float>,_)``.
     @inlinable @inline(__always)
     public static func max(_ a: SIMD4<Float>, _ b: SIMD4<Float>) -> AOTVector {
-        var lanes = SIMD4<Float>()
-        for index in 0..<4 { lanes[index] = AOTOps.f32Max(a[index], b[index]) }
-        return AOTVector(f32x4: lanes)
+        AOTVector(
+            f32x4: SIMD4<Float>(
+                AOTOps.f32Max(a[0], b[0]), AOTOps.f32Max(a[1], b[1]),
+                AOTOps.f32Max(a[2], b[2]), AOTOps.f32Max(a[3], b[3])))
     }
 
     /// `f64x2.min`; see ``min(_:_:)-(SIMD4<Float>,_)``.
@@ -257,17 +288,19 @@ public struct AOTVector: Equatable, Sendable {
     /// `i32x4.trunc_sat_f32x4_s`, lane-wise through the helper the interpreter uses.
     @inlinable @inline(__always)
     public static func truncSatS(_ a: SIMD4<Float>) -> AOTVector {
-        var lanes = SIMD4<UInt32>()
-        for index in 0..<4 { lanes[index] = AOTOps.i32TruncSatF32S(a[index]) }
-        return AOTVector(lanes: lanes)
+        AOTVector(
+            lanes: SIMD4<UInt32>(
+                AOTOps.i32TruncSatF32S(a[0]), AOTOps.i32TruncSatF32S(a[1]),
+                AOTOps.i32TruncSatF32S(a[2]), AOTOps.i32TruncSatF32S(a[3])))
     }
 
     /// `i32x4.trunc_sat_f32x4_u`.
     @inlinable @inline(__always)
     public static func truncSatU(_ a: SIMD4<Float>) -> AOTVector {
-        var lanes = SIMD4<UInt32>()
-        for index in 0..<4 { lanes[index] = AOTOps.i32TruncSatF32U(a[index]) }
-        return AOTVector(lanes: lanes)
+        AOTVector(
+            lanes: SIMD4<UInt32>(
+                AOTOps.i32TruncSatF32U(a[0]), AOTOps.i32TruncSatF32U(a[1]),
+                AOTOps.i32TruncSatF32U(a[2]), AOTOps.i32TruncSatF32U(a[3])))
     }
 
     /// `i32x4.trunc_sat_f64x2_s_zero`, whose upper two lanes are zero.
