@@ -153,7 +153,7 @@ extension AOTMemory {
 struct AOTContextStorage {
     @usableFromInline var memoryBase: UnsafeMutableRawPointer?
     @usableFromInline var memorySize: UInt64
-    /// The instance's link table; see `FunctionShape.swift`.
+    /// The link-table region of the function `callNative` entered; see `FunctionShape.swift`.
     @usableFromInline let links: UnsafeMutablePointer<UInt64>?
     /// Native code traps once the machine stack grows past this address.
     @usableFromInline let nativeStackLimit: UInt
@@ -188,24 +188,12 @@ public struct AOTContext {
         @inline(__always) get { AOTMemory(base: storage.pointee.memoryBase, size: storage.pointee.memorySize) }
     }
 
-    /// The instance's link table: in each slot, what the loaded module has where the code was
-    /// generated with a hole (see `FunctionShape.swift`).
+    /// The link-table region of the function `callNative` entered: in each slot, what the loaded
+    /// module has where the code was generated with a hole, then the regions of the functions it
+    /// calls directly (see `FunctionShape.swift`). The entry thunk passes it on to the function.
     @inlinable
     public var links: UnsafePointer<UInt64> {
         @inline(__always) get { UnsafePointer(storage.pointee.links.unsafelyUnwrapped) }
-    }
-
-    /// The value in slot `slot` of the link table.
-    @inlinable @inline(__always)
-    public func link(_ slot: Int) -> UInt64 {
-        storage.pointee.links.unsafelyUnwrapped[slot]
-    }
-
-    /// The storage of the global in slot `slot` of the link table, holding the value as a 64-bit
-    /// slot does (for a `v128`, its low half, followed by the high one).
-    @inlinable @inline(__always)
-    public func linkedGlobal(_ slot: Int) -> UnsafeMutablePointer<UInt64> {
-        UnsafeMutablePointer(bitPattern: UInt(link(slot))).unsafelyUnwrapped
     }
 
     /// Whether a frame of up to `frameSize` bytes would reach past the machine stack native code
@@ -301,6 +289,12 @@ public struct AOTContext {
         let entity = function.wasm
         guard entity.instance == instance, entity.hasNativeEntry else { return -1 }
         return Int(entity.nativeID)
+    }
+
+    /// The link-table region of `function`, for which ``precompiledIndex(of:)`` did not return
+    /// -1.
+    public func links(of function: AOTFunctionReference) -> UnsafePointer<UInt64> {
+        UnsafePointer(InternalFunction(bitPattern: function.bits).wasm.nativeLinks.unsafelyUnwrapped)
     }
 
     private func invoke(_ function: InternalFunction, frameHeaderSize: Int, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
@@ -520,7 +514,7 @@ extension Execution {
         var storage = AOTContextStorage(
             memoryBase: memoryBase,
             memorySize: UInt64(memorySize),
-            links: instance.aotLinks,
+            links: function.nativeLinks,
             nativeStackLimit: aotNativeStackLimit,
             fuel: store.value.remainingFuel.address,
             instanceBits: instance.bitPattern,

@@ -581,7 +581,7 @@ extension StoreAllocator {
     }
 
     /// Gives each precompiled function of `instance` the `callNative` trampoline as its body,
-    /// and the instance the link table its native code reads.
+    /// and its region of the link table its native code reads.
     private func installPrecompiledCode(
         _ precompiled: PrecompiledModuleCode, instance: InternalInstance, engine: Engine
     ) throws {
@@ -592,10 +592,37 @@ extension StoreAllocator {
         #if Interpreter
             let trampoline = aotTrampoline(threadingModel: engine.configuration.threadingModel)
         #endif
+        // One table for the instance, cut into a region per function: its holes, then the
+        // regions of its direct callees.
+        var offsets: [UInt32: Int] = [:]
+        var count = 0
+        for match in precompiled.matches {
+            offsets[match.function] = count
+            count += match.holes.count + match.callees.count
+        }
+        let table = iseqAllocator.allocateLinkTable(count: max(count, 1))
+        let base = table.baseAddress!
+        // A global is reached through the address of its value in this instance.
+        let globals = instance.globals
+        let valueOffset =
+            MemoryLayout<GlobalEntity>.offset(of: \GlobalEntity.rawStorage)!
+            + MemoryLayout<V128Storage>.offset(of: \V128Storage.lo)!
         for match in precompiled.matches {
             let index = Int(match.function)
             guard index < functions.count, functions[index].isWasm, functions[index].wasm.instance == instance else {
                 throw WasmKitError("precompiled code refers to function \(index), which the module does not define")
+            }
+            let region = base + offsets[match.function]!
+            for (number, hole) in match.holes.enumerated() {
+                if hole.kind == .global {
+                    let entity = UnsafeMutableRawPointer(bitPattern: globals[Int(hole.value)].bitPattern)!
+                    region[number] = UInt64(UInt(bitPattern: entity + valueOffset))
+                } else {
+                    region[number] = hole.value
+                }
+            }
+            for (number, callee) in match.callees.enumerated() {
+                region[match.holes.count + number] = UInt64(UInt(bitPattern: base + offsets[callee]!))
             }
             functions[index].wasm.withValue {
                 #if Interpreter
@@ -603,22 +630,9 @@ extension StoreAllocator {
                 #endif
                 $0.nativeEntry = match.entry
                 $0.nativeID = match.nativeID
+                $0.nativeLinks = region
             }
         }
-
-        guard !precompiled.links.isEmpty else { return }
-        let links = iseqAllocator.allocateLinkTable(count: precompiled.links.count)
-        _ = links.initialize(from: precompiled.links)
-        // A global is reached through the address of its value in this instance.
-        let globals = instance.globals
-        let valueOffset =
-            MemoryLayout<GlobalEntity>.offset(of: \GlobalEntity.rawStorage)!
-            + MemoryLayout<V128Storage>.offset(of: \V128Storage.lo)!
-        for slot in precompiled.globalSlots {
-            let entity = UnsafeMutableRawPointer(bitPattern: globals[Int(links[slot])].bitPattern)!
-            links[slot] = UInt64(UInt(bitPattern: entity + valueOffset))
-        }
-        instance.withValue { $0.aotLinks = links.baseAddress }
     }
 
     /// Checks that memory 0 of `instance` is laid out the way code generated with

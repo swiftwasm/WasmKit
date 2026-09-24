@@ -17,6 +17,22 @@ public enum AOTOps {
     @inline(never)
     public static func outOfFuel() -> Trap { Trap(.outOfFuel) }
 
+    // MARK: - Link table
+
+    /// The storage of a global, from the value of its slot in a link-table region: the value as a
+    /// 64-bit slot holds it (for a `v128`, its low half, followed by the high one).
+    @inlinable @inline(__always)
+    public static func global(_ slot: UInt64) -> UnsafeMutablePointer<UInt64> {
+        UnsafeMutablePointer(bitPattern: UInt(slot)).unsafelyUnwrapped
+    }
+
+    /// The link-table region of a function called directly, from the value of its slot in the
+    /// caller's region.
+    @inlinable @inline(__always)
+    public static func region(_ slot: UInt64) -> UnsafePointer<UInt64> {
+        UnsafePointer(bitPattern: UInt(slot)).unsafelyUnwrapped
+    }
+
     // MARK: - Values
 
     /// `1` for `true` and `0` for `false`, as Wasm comparisons produce them.

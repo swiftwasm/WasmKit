@@ -56,6 +56,18 @@
   (func $aot_copy_callees (export "copy_callees") (result i32)
     (table.init $spare $pieces (i32.const 1) (i32.const 0) (i32.const 2))
     (call_indirect $spare (type $unary) (i32.const 7) (i32.const 1)))
+  ;; The same code as `$aot_square` and `$aot_sum_squares`: a direct call may be satisfied by
+  ;; either copy of the callee.
+  (func $aot_square_again (param i32) (result i32) (i32.mul (local.get 0) (local.get 0)))
+  (func $aot_sum_squares_again (export "sum_squares_again") (param $n i32) (result i32)
+    (local $sum i32)
+    (block $done
+      (loop $next
+        (br_if $done (i32.eqz (local.get $n)))
+        (local.set $sum (i32.add (local.get $sum) (call $aot_square_again (local.get $n))))
+        (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+        (br $next)))
+    (local.get $sum))
   (func $user (param i32) (result i32) (i32.add (local.get 0) (i32.const 100)))
   (func $aot_calls_user (export "calls_user") (param i32) (result i32) (call $user (local.get 0)))
   (func $aot_calls_calls_user (export "calls_calls_user") (param i32) (result i32)
@@ -69,6 +81,7 @@
 (assert_return (invoke "ref_twice" (i32.const 3)) (i32.const 6))
 (assert_return (invoke "greeting") (i32.const 0x6c6c6568))
 (assert_return (invoke "copy_callees") (i32.const 49))
+(assert_return (invoke "sum_squares_again" (i32.const 4)) (i32.const 30))
 (assert_return (invoke "calls_user" (i32.const 1)) (i32.const 101))
 (assert_return (invoke "calls_calls_user" (i32.const 1)) (i32.const 102))
 
@@ -127,6 +140,20 @@
   (func $aot_twice_again (export "twice_again") (param i32) (result i32) (i32.add (local.get 0) (local.get 0)))
   (func $aot_twice (param i32) (result i32) (i32.add (local.get 0) (local.get 0)))
   (func $aot_square (param i32) (result i32) (i32.mul (local.get 0) (local.get 0)))
+  (func $aot_sum_squares_again (export "sum_squares_again") (param $n i32) (result i32)
+    (local $sum i32)
+    (block $done
+      (loop $next
+        (br_if $done (i32.eqz (local.get $n)))
+        (local.set $sum (i32.add (local.get $sum) (call $aot_square_again (local.get $n))))
+        (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+        (br $next)))
+    (local.get $sum))
+  (func $aot_square_again (param i32) (result i32) (i32.mul (local.get 0) (local.get 0)))
+  ;; Not in the baseline, but the same code as `$aot_calls_import` with another callee: it runs
+  ;; that code with a link-table region of its own.
+  (func $aot_calls_other_import (export "calls_other_import") (param i32) (result i32)
+    (call $mul10 (i32.add (local.get 0) (i32.const 3))))
   ;; Not in the baseline at all.
   (func $interp_new (export "new") (param i32 i32) (result i32) (i32.sub (local.get 0) (local.get 1)))
 )
@@ -144,3 +171,5 @@
 (assert_return (invoke "calls_user" (i32.const 1)) (i32.const 201))
 (assert_return (invoke "calls_calls_user" (i32.const 1)) (i32.const 202))
 (assert_return (invoke "new" (i32.const 5) (i32.const 3)) (i32.const 2))
+(assert_return (invoke "sum_squares_again" (i32.const 4)) (i32.const 30))
+(assert_return (invoke "calls_other_import" (i32.const 5)) (i32.const 80))

@@ -58,14 +58,14 @@ struct GeneratorTests {
 
     @Test func readsLinkedAddressesFromTheLinkTable() throws {
         let result = try generateAOT(module: Self.paddedAddress, options: AOTOptions(name: "M", selection: .all))
-        #expect(result.swiftSource.contains("links["))
+        #expect(result.swiftSource.contains("UInt32(truncatingIfNeeded: L[0])"))
         #expect(!result.swiftSource.contains("0x400"))
     }
 
     @Test func fixesDataAddressesOnRequest() throws {
         let result = try generateAOT(
             module: Self.paddedAddress, options: AOTOptions(name: "M", selection: .all, relocatesData: false))
-        #expect(!result.swiftSource.contains("links["))
+        #expect(!result.swiftSource.contains("L[0]"))
         #expect(result.swiftSource.contains("0x400"))
         #expect(result.swiftSource.contains("relocatesData: Bool { false }"))
     }

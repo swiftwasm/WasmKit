@@ -339,6 +339,8 @@ struct WasmFunctionEntity {
     var nativeEntry: AOTEntry?
     /// Which precompiled function `nativeEntry` is: its `PrecompiledFunction.index`.
     var nativeID: UInt32 = 0
+    /// This function's region of the link table, which `nativeEntry` reads its holes from.
+    var nativeLinks: UnsafeMutablePointer<UInt64>?
 
     init(index: FunctionIndex, type: InternedFuncType, code: InternalUncompiledCode, instance: InternalInstance) {
         self.type = type
@@ -469,4 +471,5 @@ extension EntityHandle<WasmFunctionEntity> {
     var nativeEntry: AOTEntry? { withValue { $0.nativeEntry } }
     var hasNativeEntry: Bool { withValue { $0.nativeEntry != nil } }
     var nativeID: UInt32 { withValue { $0.nativeID } }
+    var nativeLinks: UnsafeMutablePointer<UInt64>? { withValue { $0.nativeLinks } }
 }

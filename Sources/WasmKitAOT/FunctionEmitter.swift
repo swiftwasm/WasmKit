@@ -14,9 +14,10 @@
 // `_ = name` after its declaration.
 //
 // Nothing the linker fills in is written as a literal: every index into the module, and every
-// constant or offset the body's shape counts as relocated, is a hole read from the instance's link
-// table in the prologue (see `FunctionShape.swift` in WasmKit). That is what lets the code run
-// for the same function in another build of the module.
+// constant or offset the body's shape counts as relocated, is a hole read from the function's
+// region of the link table, `L`, which a generated function takes after the context unless its
+// body has no holes (see `FunctionShape.swift` in WasmKit). That is what lets the code run for the same function in
+// another build of the module, and for any number of identical functions.
 //
 // Generated code must never trip one of Swift's own checks (overflow, a failing conversion,
 // division by zero), because that terminates the host instead of raising a Wasm trap. Arithmetic
@@ -55,10 +56,17 @@ struct FunctionEmitter: InstructionVisitor {
     let functionIndex: UInt32
     /// The body's holes, which the code reads from the link table.
     let shape: AOTFunctionShape
-    /// The slot of the link table holding hole 0.
-    let linkBase: Int
     /// The functions compiled to Swift, which this one calls directly.
     let compiled: Set<UInt32>
+    /// The compiled functions that take a link-table region: those whose code reads it. See
+    /// `generateAOT`, which finds them.
+    let takesLinks: Set<UInt32>
+    /// Whether the emitted code reads its region: a hole, a global, or the region of a callee.
+    var readsLinks = false
+    /// The slots holding callee regions the code passes on, which the prologue loads once, like
+    /// the addresses of globals. Loaded at each call instead, they made each call in a loop start
+    /// with one more dependent load: 9% of Dhrystone with fixed data addresses, against 2%.
+    var usedRegions: Set<Int> = []
     /// Whether the code charges fuel the way the interpreter does; see `openFuelRegion`.
     let chargesFuel: Bool
     /// Whether accesses are left to the engine's guard pages; see ``AOTGuardedMemory``.
@@ -150,13 +158,11 @@ struct FunctionEmitter: InstructionVisitor {
     var counter = 0
     /// Whether the module's memory 0 is one native code can access.
     let hasNativeMemory: Bool
-    /// Whether the code reads a hole other than a global, for which the prologue loads the
-    /// address of the link table.
-    var readsLinks = false
     /// The holes that are globals the code reads or writes, whose addresses the prologue loads.
     var usedGlobals: Set<Int> = []
     /// The compiled functions this one calls directly, as pairs of the hole that designates the
-    /// callee and the callee's index; see `PrecompiledFunction.directCalls`.
+    /// callee and the callee's index; see `PrecompiledFunction.directCalls`. The region of the
+    /// n-th is in the slot after the holes and the n - 1 before it.
     var directCalls: [UInt32] = []
     /// The `call_indirect` signatures this body uses, for which a dispatcher is emitted.
     var indirectSignatures: Set<FunctionType> = []
@@ -214,13 +220,13 @@ struct FunctionEmitter: InstructionVisitor {
     }
 
     init(
-        info: ModuleInfo, functionIndex: UInt32, shape: AOTFunctionShape, linkBase: Int, compiled: Set<UInt32>,
-        chargesFuel: Bool = false, guardsMemory: Bool = false, recognisesSwitches: Bool = true
+        info: ModuleInfo, functionIndex: UInt32, shape: AOTFunctionShape, compiled: Set<UInt32>,
+        takesLinks: Set<UInt32>, chargesFuel: Bool = false, guardsMemory: Bool = false, recognisesSwitches: Bool = true
     ) {
         self.info = info
         self.functionIndex = functionIndex
         self.shape = shape
-        self.linkBase = linkBase
+        self.takesLinks = takesLinks
         self.compiled = compiled
         self.chargesFuel = chargesFuel
         self.guardsMemory = guardsMemory
@@ -241,7 +247,9 @@ struct FunctionEmitter: InstructionVisitor {
         localTypes = type.parameters + code.locals
 
         let parameters = type.parameters.enumerated().map { ", _ a\($0.offset): \(Self.swiftType($0.element))" }.joined()
-        let signature = "    static func f\(functionIndex)(_ c: AOTContext\(parameters)) throws\(Self.resultClause(type.results)) {"
+        let links = takesLinks.contains(functionIndex) ? ", _ L: UnsafePointer<UInt64>" : ""
+        let signature =
+            "    static func f\(functionIndex)(_ c: AOTContext\(links)\(parameters)) throws\(Self.resultClause(type.results)) {"
         let headerLine = lines.count
         lines.append(signature)
         let stackCheckLine = emit("")
@@ -301,9 +309,11 @@ struct FunctionEmitter: InstructionVisitor {
         // prologue, right after the stack check.
         let prologue =
             usedGlobals.sorted().map {
-                "\(Self.bodyIndent)let g\($0): UnsafeMutablePointer<UInt64> = c.linkedGlobal(\(linkBase + $0))"
+                "\(Self.bodyIndent)let g\($0): UnsafeMutablePointer<UInt64> = AOTOps.global(L[\($0)])"
             }
-            + (readsLinks ? ["\(Self.bodyIndent)let links: UnsafePointer<UInt64> = c.links"] : [])
+            + usedRegions.sorted().map {
+                "\(Self.bodyIndent)let r\($0): UnsafePointer<UInt64> = AOTOps.region(L[\($0)])"
+            }
         lines.insert(contentsOf: prologue, at: stackCheckLine + 1)
         return lines.filter { !$0.isEmpty }.joined(separator: "\n") + "\n" + entryThunk() + "\n"
     }
@@ -434,6 +444,7 @@ struct FunctionEmitter: InstructionVisitor {
     mutating func globalPointer(_ index: UInt32) throws(UnsupportedFeature) -> String {
         let number = try holeNumber(.global, UInt64(index))
         usedGlobals.insert(number)
+        readsLinks = true
         return "g\(number)"
     }
 
@@ -455,7 +466,20 @@ struct FunctionEmitter: InstructionVisitor {
     /// from a line that stays in the cache.
     mutating func hole(_ number: Int) -> String {
         readsLinks = true
-        return "links[\(linkBase + number)]"
+        return "L[\(number)]"
+    }
+
+    /// The leading arguments of a direct call to the compiled function `callee`, which hole
+    /// `number` designates: the context, and the callee's region if it takes one.
+    mutating func directCallArguments(hole number: Int, callee: UInt32) -> [String] {
+        var pair = 0
+        while pair < directCalls.count, directCalls[pair] != UInt32(number) { pair += 2 }
+        if pair == directCalls.count { directCalls += [UInt32(number), callee] }
+        guard takesLinks.contains(callee) else { return ["c"] }
+        readsLinks = true
+        let slot = shape.holes.count + pair / 2
+        usedRegions.insert(slot)
+        return ["c", "r\(slot)"]
     }
 
     /// An index into the module, as the `Int` the runtime takes, read from the link table.
@@ -761,7 +785,8 @@ struct FunctionEmitter: InstructionVisitor {
     // MARK: - Calls
 
     mutating func emitCall(
-        _ callee: String, arguments: [Operand], results: [ValueType], throughFrame: Bool
+        _ callee: String, arguments: [Operand], results: [ValueType], throughFrame: Bool,
+        leadingArguments: [String] = ["c"]
     ) {
         if throughFrame {
             let argumentOffsets = Self.slotOffsets(of: arguments.map(\.type))
@@ -782,7 +807,7 @@ struct FunctionEmitter: InstructionVisitor {
                 }
             }
         } else {
-            let call = "\(callee)(\((["c"] + arguments.map { read($0) }).joined(separator: ", ")))"
+            let call = "\(callee)(\((leadingArguments + arguments.map { read($0) }).joined(separator: ", ")))"
             switch results.count {
             case 0:
                 emit("try \(call)")
@@ -818,10 +843,12 @@ struct FunctionEmitter: InstructionVisitor {
 
     /// The dispatchers of `call_indirect`: a direct call when the target is compiled code of the
     /// same instance, a call through the runtime otherwise.
-    static func dispatchers(info: ModuleInfo, compiled: Set<UInt32>, signatures: Set<FunctionType>) -> [String] {
+    static func dispatchers(
+        info: ModuleInfo, compiled: Set<UInt32>, takesLinks: Set<UInt32>, signatures: Set<FunctionType>
+    ) -> [String] {
         signatures.sorted { dispatcherName($0) < dispatcherName($1) }.map { type in
             let parameters = type.parameters.enumerated().map { ", _ a\($0.offset): \(swiftType($0.element))" }.joined()
-            let arguments = (["c"] + type.parameters.indices.map { "a\($0)" }).joined(separator: ", ")
+            let parameterNames = type.parameters.indices.map { "a\($0)" }
             let parameterOffsets = slotOffsets(of: type.parameters)
             let writes = type.parameters.enumerated().flatMap {
                 writeSlots("f", parameterOffsets[$0.offset], $0.element, "a\($0.offset)")
@@ -845,6 +872,8 @@ struct FunctionEmitter: InstructionVisitor {
             } else {
                 body = ["switch c.precompiledIndex(of: target) {"]
                 for index in targets {
+                    let links = takesLinks.contains(index) ? ["c.links(of: target)"] : []
+                    let arguments = (["c"] + links + parameterNames).joined(separator: ", ")
                     body += ["case \(index): return try f\(index)(\(arguments))"]
                 }
                 body += ["default:"] + fallback.map { "    " + $0 }
@@ -877,7 +906,8 @@ struct FunctionEmitter: InstructionVisitor {
         let arguments = type.parameters.enumerated().map {
             Self.readSlots("frame", paramOffsets[$0.offset] - size, $0.element)
         }
-        let call = "try f\(functionIndex)(\((["c"] + arguments).joined(separator: ", ")))"
+        let links = takesLinks.contains(functionIndex) ? ["c.links"] : []
+        let call = "try f\(functionIndex)(\((["c"] + links + arguments).joined(separator: ", ")))"
         var body: [String]
         switch type.results.count {
         case 0: body = [call]

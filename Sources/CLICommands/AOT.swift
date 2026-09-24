@@ -68,6 +68,15 @@ package struct AOT: ParsableCommand {
             """)
     var fixedDataAddresses = false
 
+    @Option(
+        name: .customLong("match"),
+        help: """
+            Report how many functions of this module would run the compiled code: another build \
+            of the same module, or another module linking the same libraries. With \
+            `<module>,<profile>`, also the share of the profiled time they account for. Repeatable.
+            """)
+    var matchPaths: [String] = []
+
     package init() {}
 
     package func run() throws {
@@ -103,6 +112,27 @@ package struct AOT: ParsableCommand {
         print("Compiled \(result.compiledFunctions.count) functions to \(name).swift")
         for (index, reason) in result.skippedFunctions {
             print("  function \(index) stays in the interpreter: \(reason)")
+        }
+        for argument in matchPaths {
+            let parts = argument.split(separator: ",", maxSplits: 1).map(String.init)
+            let path = parts[0]
+            let other = try [UInt8](Data(contentsOf: URL(fileURLWithPath: path)))
+            let clock = ContinuousClock()
+            let start = clock.now
+            let matches = try result.matches(in: other)
+            let elapsed = start.duration(to: clock.now)
+            var line = "\(path): \(matches.count) functions would run the \(result.compiledFunctions.count) compiled ones"
+            let milliseconds = elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000
+            line += " (parsed and matched in \(milliseconds) ms)"
+            if parts.count > 1 {
+                let profile = try AOTProfile(text: String(contentsOfFile: parts[1], encoding: .utf8))
+                let native = Set(matches.map(\.function))
+                let total = profile.functions.values.reduce(0) { $0 + $1.selfTime }
+                let covered = profile.functions.filter { native.contains($0.key) }.values.reduce(0) { $0 + $1.selfTime }
+                let share = total == 0 ? 0 : Double(covered) / Double(total) * 100
+                line += ", covering \((share * 10).rounded() / 10)% of its profiled time"
+            }
+            print(line)
         }
     }
 

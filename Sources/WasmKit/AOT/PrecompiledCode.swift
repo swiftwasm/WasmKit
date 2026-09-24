@@ -9,8 +9,10 @@
 // The native code is not tied to the module it was generated from. Each function is identified by
 // its shape (see `FunctionShape.swift`), with the values a linker fills in read from a link table,
 // so `parseWasm(bytes:features:precompiled:)` runs it for every function of whatever module it is
-// given that has the shape of a precompiled one -- a later build of the same guest, above all,
-// whose libraries did not change. The stripped module, whose bodies cannot be recognised, lists
+// given that has the shape of a precompiled one -- a later build of the same guest, or another
+// guest linking the same libraries. Each function running native code has a region of the link
+// table of its own, which the code receives as a parameter, so one precompiled body serves any
+// number of identical functions. The stripped module, whose bodies cannot be recognised, lists
 // the functions and their link-table values instead.
 //
 // At instantiation each precompiled function gets a two-instruction body, `callNative` followed by
@@ -85,24 +87,25 @@ public struct PrecompiledFunction: Sendable {
     let size: Int
     /// What the code relies on about the values of its holes; see `Module.aotLinkage`.
     let linkage: UInt64
-    /// The slots of the link table holding the values of its holes, in their order.
-    let links: Range<Int>
+    /// How many holes the code reads.
+    let holes: Int
     /// The functions it calls directly as Swift functions: pairs of a hole number and the
     /// `index` of the precompiled callee. It only runs where each of those holes designates a
-    /// function running that callee.
+    /// function running that callee. The link-table region of the function holds its holes'
+    /// values, then the address of each such callee's region, in this order.
     let directCalls: [UInt32]
     let entry: AOTEntry
 
     @_spi(AOT)
     public init(
-        index: UInt32, shape: UInt64, size: Int, linkage: UInt64, links: Range<Int>, directCalls: [UInt32],
+        index: UInt32, shape: UInt64, size: Int, linkage: UInt64, holes: Int, directCalls: [UInt32],
         entry: @escaping AOTEntry
     ) {
         self.index = index
         self.shape = shape
         self.size = size
         self.linkage = linkage
-        self.links = links
+        self.holes = holes
         self.directCalls = directCalls
         self.entry = entry
     }
@@ -122,7 +125,7 @@ public enum AOTABI {
     case v2
 }
 
-/// The precompiled functions a module runs, and the values of their link tables.
+/// The precompiled functions a module runs, and the values of their link-table regions.
 struct PrecompiledModuleCode: Sendable {
     struct Match: Sendable {
         /// The index of the function in the module.
@@ -130,13 +133,14 @@ struct PrecompiledModuleCode: Sendable {
         let entry: AOTEntry
         /// The `PrecompiledFunction.index` of the code it runs.
         let nativeID: UInt32
+        /// The values of its holes here.
+        let holes: [AOTHole]
+        /// The functions whose regions its region points to, in the order of the code's
+        /// `directCalls`.
+        let callees: [UInt32]
     }
 
     let matches: [Match]
-    /// The link table's values; a slot in `globalSlots` holds a global index here and the
-    /// address of that global's storage in an instance.
-    let links: [UInt64]
-    let globalSlots: [Int]
     let chargesFuel: Bool
     let requiresGuardedMemory: Bool
 
@@ -146,137 +150,172 @@ struct PrecompiledModuleCode: Sendable {
         chargesFuel = code.chargesFuel
         requiresGuardedMemory = code.requiresGuardedMemory
         let descriptors = code.functions
-        var byIndex: [UInt32: Int] = [:]
-        for (i, descriptor) in descriptors.enumerated() { byIndex[descriptor.index] = i }
-
-        // The precompiled functions each function of the module could run, with its hole values.
-        var candidates: [UInt32: [Int]] = [:]
-        var holes: [UInt32: [AOTHole]] = [:]
-        func admits(_ descriptor: Int, _ functionHoles: [AOTHole]) -> Bool {
-            let expected = descriptors[descriptor]
-            return functionHoles.count == expected.links.count
-                && module.aotLinkage(of: functionHoles, guardsMemory: code.requiresGuardedMemory) == expected.linkage
-        }
-        let marker = module.customSections.first { $0.name == aotMarkerSectionName }
-        if let marker {
+        var listing: StrippedModuleListing?
+        if let marker = module.customSections.first(where: { $0.name == aotMarkerSectionName }) {
             // A stripped module: its bodies are placeholders, and the marker says which
             // precompiled function each one is.
-            let listing = try StrippedModuleListing(marker.bytes)
-            guard listing.identity == code.identity else {
+            listing = try StrippedModuleListing(marker.bytes)
+            guard listing?.identity == code.identity else {
                 throw WasmKitError("the module was stripped by `wasmkit aot` for other precompiled code than \(code)")
             }
-            for (function, functionHoles) in listing.functions {
-                guard let descriptor = byIndex[function], admits(descriptor, functionHoles) else {
-                    throw WasmKitError("the stripped module does not match its precompiled code \(code)")
-                }
-                candidates[function] = [descriptor]
-                holes[function] = functionHoles
-            }
-        } else {
-            var byShape: [UInt64: [Int]] = [:]
-            for (i, descriptor) in descriptors.enumerated() { byShape[descriptor.shape, default: []].append(i) }
-            let sizes = Set(descriptors.map(\.size))
-            let memoryKind = module.aotMemoryKind
-            let importCount = UInt32(module.moduleImports.numberOfFunctions)
-            for (offset, function) in module.functions.enumerated() where sizes.contains(function.code.expression.count) {
-                // A body that does not parse is left to the translator to reject.
-                guard
-                    let shape = try? Module.aotShape(
-                        of: function.code, type: function.type, memoryKind: memoryKind,
-                        relocatesData: code.relocatesData),
-                    let sameShape = byShape[shape.key]
-                else { continue }
-                let admitted = sameShape.filter { admits($0, shape.holes) }
-                if admitted.isEmpty { continue }
-                candidates[importCount + UInt32(offset)] = admitted
-                holes[importCount + UInt32(offset)] = shape.holes
-            }
         }
+        let assigned = try Self.assign(
+            descriptors, in: module, listing: listing, relocatesData: code.relocatesData,
+            guardsMemory: code.requiresGuardedMemory)
+        matches = assigned.map { function, index, holes in
+            let descriptor = descriptors[index]
+            let calls = descriptor.directCalls
+            let callees = stride(from: 0, to: calls.count - 1, by: 2).map {
+                UInt32(truncatingIfNeeded: holes[Int(calls[$0])].value)
+            }
+            return Match(
+                function: function, entry: descriptor.entry, nativeID: descriptor.index, holes: holes,
+                callees: callees)
+        }
+    }
 
-        // A direct call runs the callee's native code whatever the callee is here, so a function
-        // can only run code whose direct callees are what its call holes designate. First drop
-        // the candidates for which that cannot hold whatever else runs what.
-        func callee(of function: UInt32, _ hole: UInt32) -> UInt32 {
-            UInt32(truncatingIfNeeded: holes[function]![Int(hole)].value)
+    /// Partitions `descriptors` into classes of interchangeable code: the same shape and
+    /// linkage, and direct calls through the same holes to interchangeable code.
+    ///
+    /// Swift code is full of identical small functions, each compiled on its own. A function may
+    /// run any of them, and one calling it directly only needs it to run one equivalent to the
+    /// callee its code calls, not that very one.
+    static func equivalenceClasses(_ descriptors: [PrecompiledFunction], byIndex: [UInt32: Int]) -> [Int] {
+        func renumber<Key: Hashable>(_ keys: [Key]) -> [Int] {
+            var numbers: [Key: Int] = [:]
+            return keys.map { key in
+                if let number = numbers[key] { return number }
+                numbers[key] = numbers.count
+                return numbers.count - 1
+            }
         }
+        var classes = renumber(descriptors.map { [$0.shape, $0.linkage, UInt64($0.holes)] })
         while true {
-            var changed = false
-            for (function, list) in candidates {
-                let viable = list.filter { descriptor in
-                    let calls = descriptors[descriptor].directCalls
-                    return stride(from: 0, to: calls.count - 1, by: 2).allSatisfy { pair in
-                        let target = candidates[callee(of: function, calls[pair])] ?? []
-                        return target.contains { descriptors[$0].index == calls[pair + 1] }
+            let refined = renumber(
+                descriptors.enumerated().map { i, descriptor in
+                    var key = [classes[i]]
+                    let calls = descriptor.directCalls
+                    for pair in stride(from: 0, to: calls.count - 1, by: 2) {
+                        key += [Int(calls[pair]), byIndex[calls[pair + 1]].map { classes[$0] } ?? -1]
+                    }
+                    return key
+                })
+            // Refinement only ever splits classes, so an unchanged count means nothing moved.
+            if Set(refined).count == Set(classes).count { return refined }
+            classes = refined
+        }
+    }
+
+    /// Which precompiled function, of `descriptors`, each function of `module` runs, with the
+    /// values of its holes: from `listing` for a stripped module, by shape otherwise.
+    static func assign(
+        _ descriptors: [PrecompiledFunction], in module: Module, listing: StrippedModuleListing?,
+        relocatesData: Bool, guardsMemory: Bool
+    ) throws(WasmKitError) -> [(function: UInt32, descriptor: Int, holes: [AOTHole])] {
+            var byIndex: [UInt32: Int] = [:]
+            for (i, descriptor) in descriptors.enumerated() { byIndex[descriptor.index] = i }
+            let classes = equivalenceClasses(descriptors, byIndex: byIndex)
+            /// The class of the code a direct call expects, from its `PrecompiledFunction.index`.
+            func expectedClass(_ index: UInt32) -> Int { byIndex[index].map { classes[$0] } ?? -1 }
+
+            // The precompiled functions each function of the module could run, with its hole values.
+            var candidates: [UInt32: [Int]] = [:]
+            var holes: [UInt32: [AOTHole]] = [:]
+            func admits(_ descriptor: Int, _ functionHoles: [AOTHole]) -> Bool {
+                let expected = descriptors[descriptor]
+                return functionHoles.count == expected.holes
+                    && module.aotLinkage(of: functionHoles, guardsMemory: guardsMemory) == expected.linkage
+            }
+            if let listing {
+                // A stripped module: its bodies are placeholders, and the marker says which
+                // precompiled function each one is.
+                for (function, functionHoles) in listing.functions {
+                    guard let descriptor = byIndex[function], admits(descriptor, functionHoles) else {
+                        throw WasmKitError("the stripped module does not match its precompiled code")
+                    }
+                    candidates[function] = [descriptor]
+                    holes[function] = functionHoles
+                }
+            } else {
+                var byShape: [UInt64: [Int]] = [:]
+                for (i, descriptor) in descriptors.enumerated() { byShape[descriptor.shape, default: []].append(i) }
+                let sizes = Set(descriptors.map(\.size))
+                let memoryKind = module.aotMemoryKind
+                let importCount = UInt32(module.moduleImports.numberOfFunctions)
+                for (offset, function) in module.functions.enumerated() where sizes.contains(function.code.expression.count) {
+                    // A body that does not parse is left to the translator to reject.
+                    guard
+                        let shape = try? Module.aotShape(
+                            of: function.code, type: function.type, memoryKind: memoryKind,
+                            relocatesData: relocatesData),
+                        let sameShape = byShape[shape.key]
+                    else { continue }
+                    let admitted = sameShape.filter { admits($0, shape.holes) }
+                    if admitted.isEmpty { continue }
+                    candidates[importCount + UInt32(offset)] = admitted
+                    holes[importCount + UInt32(offset)] = shape.holes
+                }
+            }
+
+            // A direct call runs the callee's native code whatever the callee is here, so a function
+            // can only run code whose direct callees are what its call holes designate. First drop
+            // the candidates for which that cannot hold whatever else runs what.
+            func callee(of function: UInt32, _ hole: UInt32) -> UInt32 {
+                UInt32(truncatingIfNeeded: holes[function]![Int(hole)].value)
+            }
+            while true {
+                var changed = false
+                for (function, list) in candidates {
+                    let viable = list.filter { descriptor in
+                        let calls = descriptors[descriptor].directCalls
+                        return stride(from: 0, to: calls.count - 1, by: 2).allSatisfy { pair in
+                            let target = candidates[callee(of: function, calls[pair])] ?? []
+                            return target.contains { classes[$0] == expectedClass(calls[pair + 1]) }
+                        }
+                    }
+                    if viable.count != list.count {
+                        candidates[function] = viable.isEmpty ? nil : viable
+                        changed = true
                     }
                 }
-                if viable.count != list.count {
-                    candidates[function] = viable.isEmpty ? nil : viable
-                    changed = true
-                }
+                if !changed { break }
             }
-            if !changed { break }
-        }
 
-        // Then give each function the first candidate still free, in order: a linker keeps the
-        // order of the functions it links, so identical bodies tend to pair up with the baseline's
-        // in the same order. When none is free, functions whose holes are equal can share code,
-        // since their link-table values are the same. Where a callee ended up running other code than a direct call
-        // expects, the caller gives its code up and tries another, until nothing changes.
+            // Then give each function its first remaining candidate. Any number of functions can run
+        // the same code, each with its own link-table region, so the only thing that can make a
+        // choice wrong is a direct call: where a callee ended up running code that is not
+        // equivalent to what a direct call expects, the caller gives that candidate up and tries
+        // the next, until nothing changes.
         var assigned: [UInt32: Int] = [:]
-        var owners: [Int: [UInt32]] = [:]
         var refused: Set<[Int]> = []
         let order = candidates.keys.sorted()
         while true {
             for function in order where assigned[function] == nil {
-                let open = candidates[function]!.filter { !refused.contains([Int(function), $0]) }
-                // A free candidate first: sharing one that is taken would leave the free one,
-                // which a direct call may be expecting this function to run, unused.
-                let chosen =
-                    open.first { owners[$0] == nil }
-                    ?? open.first { holes[owners[$0]![0]]! == holes[function]! }
-                if let chosen {
+                if let chosen = candidates[function]!.first(where: { !refused.contains([Int(function), $0]) }) {
                     assigned[function] = chosen
-                    owners[chosen, default: []].append(function)
                 }
             }
             var dropped: [UInt32] = []
             for (function, descriptor) in assigned {
                 let calls = descriptors[descriptor].directCalls
                 for pair in stride(from: 0, to: calls.count - 1, by: 2) {
-                    let target = assigned[callee(of: function, calls[pair])].map { descriptors[$0].index }
-                    if target != calls[pair + 1] {
+                    let target = assigned[callee(of: function, calls[pair])].map { classes[$0] }
+                    if target != expectedClass(calls[pair + 1]) {
                         dropped.append(function)
                         break
                     }
                 }
             }
             if dropped.isEmpty { break }
-            if marker != nil {
+            if listing != nil {
                 // The placeholder bodies of a stripped module cannot run.
-                throw WasmKitError("the stripped module does not match its precompiled code \(code)")
+                throw WasmKitError("the stripped module does not match its precompiled code")
             }
             for function in dropped {
-                let descriptor = assigned.removeValue(forKey: function)!
-                refused.insert([Int(function), descriptor])
-                owners[descriptor]!.removeAll { $0 == function }
-                if owners[descriptor]!.isEmpty { owners[descriptor] = nil }
+                refused.insert([Int(function), assigned.removeValue(forKey: function)!])
             }
         }
-        var links = [UInt64](repeating: 0, count: descriptors.map(\.links.upperBound).max() ?? 0)
-        var globalSlots: Set<Int> = []
-        var matches: [Match] = []
-        for (function, index) in assigned.sorted(by: { $0.key < $1.key }) {
-            let descriptor = descriptors[index]
-            for (number, hole) in holes[function]!.enumerated() {
-                let slot = descriptor.links.lowerBound + number
-                links[slot] = hole.value
-                if hole.kind == .global { globalSlots.insert(slot) }
-            }
-            matches.append(Match(function: function, entry: descriptor.entry, nativeID: descriptor.index))
-        }
-        self.matches = matches
-        self.links = links
-        self.globalSlots = globalSlots.sorted()
+        return assigned.sorted { $0.key < $1.key }.map { ($0.key, $0.value, holes[$0.key]!) }
     }
 }
 
@@ -285,6 +324,20 @@ extension Module {
     @_spi(AOT)
     public var precompiledFunctions: [UInt32] {
         precompiled?.matches.map(\.function) ?? []
+    }
+
+    /// Which of `functions` each function of this module would run, as
+    /// `parseWasm(bytes:features:precompiled:)` decides for code with these functions: the index
+    /// of the function here, and the `PrecompiledFunction.index` it runs. For the generator, which
+    /// reports how much of its code other modules can use.
+    @_spi(AOT)
+    public func aotMatches(
+        _ functions: [PrecompiledFunction], relocatesData: Bool, guardsMemory: Bool
+    ) -> [(function: UInt32, precompiled: UInt32)] {
+        let assigned =
+            (try? PrecompiledModuleCode.assign(
+                functions, in: self, listing: nil, relocatesData: relocatesData, guardsMemory: guardsMemory)) ?? []
+        return assigned.map { ($0.function, functions[$0.descriptor].index) }
     }
 }
 

@@ -84,6 +84,27 @@ public struct AOTResult: Sendable {
     public var skippedFunctions: [(index: UInt32, reason: String)]
     /// Things the user should know about the selection.
     public var warnings: [String] = []
+    /// What the generated code says about each compiled function.
+    var descriptors: [FunctionDescriptor] = []
+    var relocatesData = true
+    var guardsMemory = false
+
+    /// Which compiled functions each function of `module` would run, the way loading it with the
+    /// generated code decides: the function's index in `module`, and the index of the compiled
+    /// function (in the module the code was generated from) it runs.
+    ///
+    /// This is how to find out, without compiling the code, how much of it another build of the
+    /// module -- or another module linking the same libraries -- can use.
+    public func matches(in module: [UInt8], features: WasmFeatureSet = .default) throws -> [(function: UInt32, compiled: UInt32)] {
+        let functions = descriptors.map { d in
+            PrecompiledFunction(
+                index: d.index, shape: d.shape, size: d.size, linkage: d.linkage, holes: d.holes.count,
+                directCalls: d.directCalls, entry: { _, _ in })
+        }
+        return try parseWasm(bytes: module, features: features)
+            .aotMatches(functions, relocatesData: relocatesData, guardsMemory: guardsMemory)
+            .map { ($0.function, $0.precompiled) }
+    }
 }
 
 /// An error that stops the generator.
@@ -120,6 +141,12 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         }
     }
     let candidates = candidateSet.filter { shapes[$0] != nil }.sorted()
+    // The functions whose code reads its link-table region, which alone take one as a parameter.
+    // Every function that does not gives swiftc the same function it would have without link
+    // tables: passing a region to all of them, even those reading nothing from it, changed its
+    // inlining enough to cost CoreMark 7%. Which code reads the table depends on which callees
+    // take a region, so start from every function with holes and narrow down.
+    var takesLinks = Set(candidates.filter { !shapes[$0]!.holes.isEmpty })
     // Which functions end up compiled decides how calls to them are emitted, and a function can
     // only be kept when its body compiles. Iterate until no call target changes status.
     var selected = Set(candidates)
@@ -127,26 +154,18 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
     var leaves: Set<UInt32> = []
     var frameSizes: [UInt32: Int] = [:]
     var directCalls: [UInt32: [UInt32]] = [:]
-    var links: [UInt32: Range<Int>] = [:]
     while true {
         compiled = [:]
         signatures = []
         leaves = []
         frameSizes = [:]
         directCalls = [:]
-        // Each function's holes get consecutive slots of the link table.
-        links = [:]
-        var slots = 0
-        for index in candidates where selected.contains(index) {
-            links[index] = slots..<(slots + shapes[index]!.holes.count)
-            slots += shapes[index]!.holes.count
-        }
+        var readers: Set<UInt32> = []
         var failed: [(index: UInt32, reason: String)] = []
         for index in candidates where selected.contains(index) {
             let shape = shapes[index]!
-            let linkBase = links[index]!.lowerBound
             var emitter = FunctionEmitter(
-                info: info, functionIndex: index, shape: shape, linkBase: linkBase, compiled: selected,
+                info: info, functionIndex: index, shape: shape, compiled: selected, takesLinks: takesLinks,
                 chargesFuel: options.chargesFuel, guardsMemory: options.guardsMemory)
             do {
                 do {
@@ -155,20 +174,25 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
                     // The body's `switch` turned out to need a jump into one of its arms, so it
                     // is compiled again with the chain of blocks left as it stands.
                     emitter = FunctionEmitter(
-                        info: info, functionIndex: index, shape: shape, linkBase: linkBase, compiled: selected,
+                        info: info, functionIndex: index, shape: shape, compiled: selected, takesLinks: takesLinks,
                         chargesFuel: options.chargesFuel, guardsMemory: options.guardsMemory,
                         recognisesSwitches: false)
                     compiled[index] = try emitter.emit()
                 }
                 signatures.formUnion(emitter.indirectSignatures)
                 directCalls[index] = emitter.directCalls
+                if emitter.readsLinks { readers.insert(index) }
                 if emitter.isLeaf { leaves.insert(index) }
                 frameSizes[index] = emitter.frameSizeEstimate
             } catch {
                 failed.append((index, error.reason))
             }
         }
-        if failed.isEmpty { break }
+        if failed.isEmpty {
+            if readers == takesLinks.intersection(selected) { break }
+            takesLinks = readers
+            continue
+        }
         skipped += failed
         selected.subtract(failed.map(\.index))
     }
@@ -197,7 +221,7 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
             throw AOTGeneratorError("function \(index) refers to something the module does not have")
         }
         return FunctionDescriptor(
-            index: index, shape: shape.key, size: info.code(index).expression.count, linkage: linkage, links: links[index]!,
+            index: index, shape: shape.key, size: info.code(index).expression.count, linkage: linkage,
             directCalls: directCalls[index] ?? [], holes: shape.holes)
     }
     let identity = FunctionDescriptor.identity(
@@ -209,12 +233,14 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         bundlesStrippedModule: options.bundlesStrippedModule, chargesFuel: options.chargesFuel,
         guardsMemory: options.guardsMemory, relocatesData: options.relocatesData,
         functions: descriptors.map { ($0, compiled[$0.index]!) },
-        dispatchers: FunctionEmitter.dispatchers(info: info, compiled: Set(compiledIndices), signatures: signatures)
+        dispatchers: FunctionEmitter.dispatchers(
+            info: info, compiled: Set(compiledIndices), takesLinks: takesLinks, signatures: signatures)
     )
     return AOTResult(
         strippedModule: stripped, swiftSource: source,
         compiledFunctions: compiledIndices, skippedFunctions: skipped.sorted { $0.index < $1.index },
-        warnings: warning.map { [$0] } ?? []
+        warnings: warning.map { [$0] } ?? [], descriptors: descriptors,
+        relocatesData: options.relocatesData, guardsMemory: options.guardsMemory
     )
 }
 
@@ -294,7 +320,6 @@ struct FunctionDescriptor {
     let shape: UInt64
     let size: Int
     let linkage: UInt64
-    let links: Range<Int>
     let directCalls: [UInt32]
     /// The hole values in the baseline module, which the stripped module lists.
     let holes: [AOTHole]
@@ -306,7 +331,7 @@ struct FunctionDescriptor {
     ) -> UInt64 {
         var words: [UInt64] = [chargesFuel ? 1 : 0, guardsMemory ? 1 : 0, relocatesData ? 1 : 0, UInt64(descriptors.count)]
         for d in descriptors {
-            words += [UInt64(d.index), d.shape, UInt64(d.size), d.linkage, UInt64(d.links.lowerBound), UInt64(d.links.count)]
+            words += [UInt64(d.index), d.shape, UInt64(d.size), d.linkage, UInt64(d.holes.count)]
             words += [UInt64(d.directCalls.count)] + d.directCalls.map(UInt64.init)
         }
         return words.withUnsafeBytes { wasmKitAOTModuleHash($0) }
@@ -437,7 +462,7 @@ enum SourceWriter {
             out += """
                             PrecompiledFunction(
                                 index: \(d.index), shape: 0x\(String(d.shape, radix: 16)), size: \(d.size), linkage: 0x\(String(d.linkage, radix: 16)),
-                                links: \(d.links.lowerBound)..<\(d.links.upperBound), directCalls: [\(calls)]
+                                holes: \(d.holes.count), directCalls: [\(calls)]
                             ) { try \(namespace).e\(d.index)($0, $1) },
 
                 """

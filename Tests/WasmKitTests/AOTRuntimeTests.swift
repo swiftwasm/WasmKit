@@ -52,40 +52,41 @@ struct AOTRuntimeTests {
     enum Handwritten: PrecompiledCode {
         static var identity: UInt64 { 1 }
         static var chargesFuel: Bool { false }
-        static func function(_ index: UInt32, links: Range<Int>, _ entry: @escaping AOTEntry) -> PrecompiledFunction {
+        static func function(_ index: UInt32, _ entry: @escaping AOTEntry) -> PrecompiledFunction {
             PrecompiledFunction(
-                index: index, shape: 0, size: 0, linkage: linkage(index), links: links, directCalls: [], entry: entry)
+                index: index, shape: 0, size: 0, linkage: linkage(index), holes: holes[index]!.count, directCalls: [],
+                entry: entry)
         }
         static var functions: [PrecompiledFunction] {
             _ = AOTABI.v2
             return [
-                function(1, links: 0..<0) { c, frame in
+                function(1) { c, frame in
                     // (i32, i32) -> i32: header size 5, parameters at -5 and -4, result at -5.
                     let a = UInt32(truncatingIfNeeded: frame[-5])
                     let b = UInt32(truncatingIfNeeded: frame[-4])
                     frame[-5] = UInt64(a &+ b)
                 },
-                function(3, links: 0..<3) { c, frame in
+                function(3) { c, frame in
                     // (i32) -> i32: header size 4, parameter and result at -4.
                     let x = UInt32(truncatingIfNeeded: frame[-4])
                     // $interp_double_and_grow (4) grows memory 0 to two pages.
                     let doubled = UInt32(
-                        truncatingIfNeeded: try c.call(Int(c.link(0)), frameHeaderSize: 4) { $0[0] = UInt64(x) }[0])
+                        truncatingIfNeeded: try c.call(Int(c.links[0]), frameHeaderSize: 4) { $0[0] = UInt64(x) }[0])
                     // Only in bounds once the memory has grown.
                     try c.memory.store(65536, offset: 100, doubled)
                     let stored = try c.memory.load(65536, offset: 100, as: UInt32.self)
-                    _ = try c.call(Int(c.link(1)), frameHeaderSize: 4) { $0[0] = UInt64(stored) }
-                    let g = UInt32(truncatingIfNeeded: c.linkedGlobal(2).pointee)
-                    c.linkedGlobal(2).pointee = UInt64(g &+ 1)
+                    _ = try c.call(Int(c.links[1]), frameHeaderSize: 4) { $0[0] = UInt64(stored) }
+                    let g = UInt32(truncatingIfNeeded: AOTOps.global(c.links[2]).pointee)
+                    AOTOps.global(c.links[2]).pointee = UInt64(g &+ 1)
                     frame[-4] = UInt64(stored &+ g &+ c.memorySize())
                 },
-                function(5, links: 3..<3) { c, frame in
+                function(5) { c, frame in
                     let a = UInt32(truncatingIfNeeded: frame[-5])
                     let b = UInt32(truncatingIfNeeded: frame[-4])
                     frame[-5] = UInt64(try AOTOps.i32DivS(a, b))
                 },
-                function(7, links: 3..<4) { c, frame in
-                    _ = try c.call(Int(c.link(3)), frameHeaderSize: 3) { _ in }
+                function(7) { c, frame in
+                    _ = try c.call(Int(c.links[0]), frameHeaderSize: 3) { _ in }
                 },
             ]
         }
@@ -99,7 +100,7 @@ struct AOTRuntimeTests {
         static var requiresGuardedMemory: Bool { true }
         static var functions: [PrecompiledFunction] {
             [
-                PrecompiledFunction(index: 8, shape: 0, size: 0, linkage: linkage(8), links: 0..<0, directCalls: []) { c, frame in
+                PrecompiledFunction(index: 8, shape: 0, size: 0, linkage: linkage(8), holes: 0, directCalls: []) { c, frame in
                     let address = UInt32(truncatingIfNeeded: frame[-4])
                     frame[-4] = UInt64(c.memory.loadGuarded(address, offset: 0, as: UInt32.self))
                 }

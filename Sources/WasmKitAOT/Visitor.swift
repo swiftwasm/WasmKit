@@ -230,8 +230,10 @@ extension FunctionEmitter {
         for t in calleeType.parameters + calleeType.results { try Self.checkSupported(t) }
         let arguments = pop(calleeType.parameters.count)
         if compiled.contains(functionIndex) {
-            directCalls += [UInt32(try holeNumber(.function, UInt64(functionIndex))), functionIndex]
-            emitCall("f\(functionIndex)", arguments: arguments, results: calleeType.results, throughFrame: false)
+            let leading = directCallArguments(hole: try holeNumber(.function, UInt64(functionIndex)), callee: functionIndex)
+            emitCall(
+                "f\(functionIndex)", arguments: arguments, results: calleeType.results, throughFrame: false,
+                leadingArguments: leading)
         } else {
             emitCall(
                 "c.call(\(try linkedIndex(.function, functionIndex)), frameHeaderSize: \(Self.frameHeaderSize(calleeType)))",
@@ -302,7 +304,7 @@ extension FunctionEmitter {
         let t = info.globalTypes[Int(globalIndex)].valueType
         try Self.checkSupported(t)
         // A `v128` global's storage is a `V128Storage`, two words at the address the link table
-        // holds; see `AOTContext.linkedGlobal(_:)`.
+        // holds; see `AOTOps.global(_:)`.
         push(temporary(t, Self.readSlots(try globalPointer(globalIndex), 0, t)))
     }
 

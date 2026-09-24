@@ -90,9 +90,6 @@ package struct InstanceEntity /* : ~Copyable */ {
 
     var instructionMapping: DebuggerInstructionMapping
 
-    /// The link table of the native code of functions `wasmkit aot` compiled (see
-    /// `FunctionShape.swift`); `nil` when it has no slots.
-    var aotLinks: UnsafeMutablePointer<UInt64>? = nil
 
     static var empty: InstanceEntity {
         InstanceEntity(
@@ -1332,7 +1329,6 @@ extension InternalInstance {
     var exports: [String: InternalExternalValue] { withValue { $0.exports } }
     var functionRefs: Set<InternalFunction> { withValue { $0.functionRefs } }
     var features: WasmFeatureSet { withValue { $0.features } }
-    var aotLinks: UnsafeMutablePointer<UInt64>? { withValue { $0.aotLinks } }
     var isDebuggable: Bool { withValue { $0.isDebuggable } }
 }
 
