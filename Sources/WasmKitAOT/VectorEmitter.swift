@@ -374,8 +374,10 @@ extension FunctionEmitter {
     mutating func emitShuffle(_ lanes: V128ShuffleMask) {
         let b = pop()
         let a = pop()
-        let left = read(a)
-        let right = read(b)
+        // An operand no lane comes from is not read, so that it is declared as unused rather than
+        // left for Swift to warn about.
+        let left = lanes.lanes.contains { $0 < 16 } ? read(a) : a.name
+        let right = lanes.lanes.contains { $0 >= 16 } ? read(b) : b.name
         let elements = lanes.lanes.map { lane in
             lane < 16 ? "\(left).i8x16[\(lane)]" : "\(right).i8x16[\(lane - 16)]"
         }
