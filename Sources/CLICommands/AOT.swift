@@ -38,6 +38,12 @@ package struct AOT: ParsableCommand {
     @Option(help: "Compile the hot functions of a profile recorded with `wasmkit run --aot-profile`.")
     var profile: String?
 
+    @Option(help: "The share of the profiled time the compiled functions should account for.")
+    var profileCoverage: Double = 0.95
+
+    @Option(help: "The most Wasm code, in bytes, that a profile may select.")
+    var profileCodeLimit: Int = 1 << 20
+
     @Flag(help: "Compile every function the generator supports, however large the module.")
     var all = false
 
@@ -50,6 +56,12 @@ package struct AOT: ParsableCommand {
             """)
     var guardedMemory = false
 
+    @Flag(
+        help: """
+            Compile every body's control flow as a state machine rather than nested statements.             Off by default, where only the bodies that nest deeper than Swift compiles are.
+            """)
+    var flattenControlFlow = false
+
     package init() {}
 
     package func run() throws {
@@ -58,7 +70,9 @@ package struct AOT: ParsableCommand {
         let name = self.name ?? Self.typeName(from: url.deletingPathExtension().lastPathComponent)
         let selection: AOTSelection
         if let profile {
-            selection = .profile(try AOTProfile(text: String(contentsOfFile: profile, encoding: .utf8)))
+            selection = .profile(
+                try AOTProfile(text: String(contentsOfFile: profile, encoding: .utf8)),
+                coverage: profileCoverage, codeSizeLimit: profileCodeLimit)
         } else if let namePrefix {
             selection = .namePrefix(namePrefix)
         } else if !functions.isEmpty {
@@ -70,7 +84,8 @@ package struct AOT: ParsableCommand {
         }
         let result = try generateAOT(
             module: bytes,
-            options: AOTOptions(name: name, selection: selection, chargesFuel: fuel, guardsMemory: guardedMemory))
+            options: AOTOptions(name: name, selection: selection, chargesFuel: fuel, guardsMemory: guardedMemory,
+                flattensControlFlow: flattenControlFlow ? true : nil))
         let directory = URL(fileURLWithPath: outputDir)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(result.strippedModule).write(to: directory.appendingPathComponent("\(name).stripped.wasm"))

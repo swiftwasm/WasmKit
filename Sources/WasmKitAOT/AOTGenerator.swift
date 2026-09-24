@@ -49,10 +49,14 @@ public struct AOTOptions: Sendable {
     /// bounds in software, which is faster but only runs in an engine that provides them; see
     /// `AOTGuardedMemory` in WasmKit.
     public var guardsMemory: Bool
+    /// Whether a body's control flow becomes a state machine rather than nested statements.
+    /// `nil`, the default, flattens only the bodies that nest deeper than Swift compiles.
+    public var flattensControlFlow: Bool?
 
     public init(
         name: String, selection: AOTSelection = .automatic, emitsImports: Bool = true,
-        bundlesStrippedModule: Bool = false, chargesFuel: Bool = false, guardsMemory: Bool = false
+        bundlesStrippedModule: Bool = false, chargesFuel: Bool = false, guardsMemory: Bool = false,
+        flattensControlFlow: Bool? = nil
     ) {
         self.name = name
         self.selection = selection
@@ -60,6 +64,7 @@ public struct AOTOptions: Sendable {
         self.bundlesStrippedModule = bundlesStrippedModule
         self.chargesFuel = chargesFuel
         self.guardsMemory = guardsMemory
+        self.flattensControlFlow = flattensControlFlow
     }
 }
 
@@ -116,7 +121,7 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         for index in candidates where selected.contains(index) {
             var emitter = FunctionEmitter(
                 info: info, functionIndex: index, compiled: selected, chargesFuel: options.chargesFuel,
-                guardsMemory: options.guardsMemory)
+                guardsMemory: options.guardsMemory, flattens: options.flattensControlFlow)
             do {
                 compiled[index] = try emitter.emit()
                 signatures.formUnion(emitter.indirectSignatures)

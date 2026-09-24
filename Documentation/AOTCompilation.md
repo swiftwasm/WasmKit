@@ -139,7 +139,11 @@ bytes, which `parseWasm(bytes:precompiled:)` checks, so the code never runs agai
 was not generated from.
 
 Wasm locals and operands become Swift locals, which the Swift compiler keeps in registers.
-Structured control flow maps onto labeled Swift statements. Arithmetic uses the wrapping
+Structured control flow maps onto labeled Swift statements, except where it cannot: Wasm nests a
+block per arm of a `br_table`, so a guest's switch over a few hundred cases nests deeper than the
+256 levels Swift accepts. Such a body is compiled as a state machine instead -- a loop over a
+switch on the state a branch left behind -- which `--flatten-control-flow` asks for in every body,
+mostly to test the path. Arithmetic uses the wrapping
 operators, and every operation with Wasm-specific rules goes through the helpers the interpreter
 uses, so that no Swift runtime check can terminate the host where Wasm would trap. The address of
 a global is read once per function rather than at every access. A function short enough that
