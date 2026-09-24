@@ -47,6 +47,29 @@ struct GeneratorTests {
         #expect(throws: WasmKitError.self) { _ = try parseWasm(bytes: result.strippedModule) }
     }
 
+    /// A module whose one function loads from an address written the way wasm-ld writes a
+    /// relocation, padded to five bytes: `i32.const 1024` as `0x80 0x88 0x80 0x80 0x00`.
+    static let paddedAddress: [UInt8] =
+        [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]
+        + [0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f]  // type () -> i32
+        + [0x03, 0x02, 0x01, 0x00]  // one function
+        + [0x05, 0x03, 0x01, 0x00, 0x01]  // memory 1
+        + [0x0a, 0x0d, 0x01, 0x0b, 0x00, 0x41, 0x80, 0x88, 0x80, 0x80, 0x00, 0x28, 0x02, 0x00, 0x0b]
+
+    @Test func readsLinkedAddressesFromTheLinkTable() throws {
+        let result = try generateAOT(module: Self.paddedAddress, options: AOTOptions(name: "M", selection: .all))
+        #expect(result.swiftSource.contains("links["))
+        #expect(!result.swiftSource.contains("0x400"))
+    }
+
+    @Test func fixesDataAddressesOnRequest() throws {
+        let result = try generateAOT(
+            module: Self.paddedAddress, options: AOTOptions(name: "M", selection: .all, relocatesData: false))
+        #expect(!result.swiftSource.contains("links["))
+        #expect(result.swiftSource.contains("0x400"))
+        #expect(result.swiftSource.contains("relocatesData: Bool { false }"))
+    }
+
     @Test func selectsHotFunctionsAndTheirHotCallees() throws {
         let wat = """
             (module

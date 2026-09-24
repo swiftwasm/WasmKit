@@ -150,8 +150,9 @@ struct FunctionEmitter: InstructionVisitor {
     var counter = 0
     /// Whether the module's memory 0 is one native code can access.
     let hasNativeMemory: Bool
-    /// The holes the emitted code reads, which the prologue loads.
-    var usedHoles: Set<Int> = []
+    /// Whether the code reads a hole other than a global, for which the prologue loads the
+    /// address of the link table.
+    var readsLinks = false
     /// The holes that are globals the code reads or writes, whose addresses the prologue loads.
     var usedGlobals: Set<Int> = []
     /// The compiled functions this one calls directly, as pairs of the hole that designates the
@@ -302,7 +303,7 @@ struct FunctionEmitter: InstructionVisitor {
             usedGlobals.sorted().map {
                 "\(Self.bodyIndent)let g\($0): UnsafeMutablePointer<UInt64> = c.linkedGlobal(\(linkBase + $0))"
             }
-            + usedHoles.sorted().map { "\(Self.bodyIndent)let k\($0): UInt64 = c.link(\(linkBase + $0))" }
+            + (readsLinks ? ["\(Self.bodyIndent)let links: UnsafePointer<UInt64> = c.links"] : [])
         lines.insert(contentsOf: prologue, at: stackCheckLine + 1)
         return lines.filter { !$0.isEmpty }.joined(separator: "\n") + "\n" + entryThunk() + "\n"
     }
@@ -445,10 +446,16 @@ struct FunctionEmitter: InstructionVisitor {
         return number
     }
 
-    /// The name of the local holding the value of hole `number`.
+    /// The value of hole `number`, read where it is used.
+    ///
+    /// Not once in the prologue, as the address of a global is: a function reaching data at
+    /// linked addresses has dozens of these, and holding them all from the prologue on made
+    /// swiftc spill them around a hot loop -- 558 stack accesses in Dhrystone's `main` against
+    /// 214 with literals, and 12% of its speed. A load where the value is needed costs one load
+    /// from a line that stays in the cache.
     mutating func hole(_ number: Int) -> String {
-        usedHoles.insert(number)
-        return "k\(number)"
+        readsLinks = true
+        return "links[\(linkBase + number)]"
     }
 
     /// An index into the module, as the `Int` the runtime takes, read from the link table.

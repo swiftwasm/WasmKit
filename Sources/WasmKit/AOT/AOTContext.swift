@@ -188,8 +188,14 @@ public struct AOTContext {
         @inline(__always) get { AOTMemory(base: storage.pointee.memoryBase, size: storage.pointee.memorySize) }
     }
 
-    /// The value in slot `slot` of the link table: what the loaded module has where the code
-    /// was generated with a hole (see `FunctionShape.swift`).
+    /// The instance's link table: in each slot, what the loaded module has where the code was
+    /// generated with a hole (see `FunctionShape.swift`).
+    @inlinable
+    public var links: UnsafePointer<UInt64> {
+        @inline(__always) get { UnsafePointer(storage.pointee.links.unsafelyUnwrapped) }
+    }
+
+    /// The value in slot `slot` of the link table.
     @inlinable @inline(__always)
     public func link(_ slot: Int) -> UInt64 {
         storage.pointee.links.unsafelyUnwrapped[slot]

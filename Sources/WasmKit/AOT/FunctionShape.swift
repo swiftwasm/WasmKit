@@ -17,7 +17,9 @@
 //   changes no body's length, while compilers write their own constants minimally; padding is
 //   how an address or a function-table slot shows itself without relocation sections. The same
 //   value written minimally elsewhere in the body is a constant of the program that happens to be
-//   equal, and stays a literal.
+//   equal, and stays a literal. Code generated with `--fixed-data-addresses` keeps these as
+//   literals too, which is faster where code reaches much data at fixed addresses, at the price
+//   of matching only where that data did not move.
 //
 // Holes are numbered by the first occurrence of each distinct value of each kind, so a body
 // using one address twice has one hole, and matches only a body that also uses one address
@@ -152,17 +154,23 @@ extension Module {
     }
 
     /// The shape of defined function `index` (imports included in the numbering).
+    ///
+    /// With `relocatesData` off, the constants and offsets a linker filled in are part of the
+    /// shape rather than holes.
     @_spi(AOT)
-    public func aotShape(ofFunction index: UInt32) throws -> AOTFunctionShape {
+    public func aotShape(ofFunction index: UInt32, relocatesData: Bool = true) throws -> AOTFunctionShape {
         let definedIndex = Int(index) - moduleImports.numberOfFunctions
         guard definedIndex >= 0, definedIndex < functions.count else {
             throw WasmKitError("function \(index) is not defined by the module")
         }
         let function = functions[definedIndex]
-        return try Self.aotShape(of: function.code, type: function.type, memoryKind: aotMemoryKind)
+        return try Self.aotShape(
+            of: function.code, type: function.type, memoryKind: aotMemoryKind, relocatesData: relocatesData)
     }
 
-    static func aotShape(of code: Code, type: FunctionType, memoryKind: UInt64) throws -> AOTFunctionShape {
+    static func aotShape(
+        of code: Code, type: FunctionType, memoryKind: UInt64, relocatesData: Bool
+    ) throws -> AOTFunctionShape {
         let bytes = code.expression
         var hasher = AOTShapeHasher()
         hasher.combine(memoryKind)
@@ -231,20 +239,20 @@ extension Module {
                 begin()
                 hole(.data, UInt64(data))
             case .i32Const(let value):
-                guard range.count - 1 > signedLEBLength(Int64(value)) else { return }
+                guard relocatesData, range.count - 1 > signedLEBLength(Int64(value)) else { return }
                 begin()
                 hole(.i32, UInt64(UInt32(bitPattern: value)), at: range)
             case .i64Const(let value):
-                guard range.count - 1 > signedLEBLength(value) else { return }
+                guard relocatesData, range.count - 1 > signedLEBLength(value) else { return }
                 begin()
                 hole(.i64, UInt64(bitPattern: value), at: range)
             case .load(_, let memarg), .store(_, let memarg):
-                guard offsetIsPadded(bytes, range, memarg.offset) else { return }
+                guard relocatesData, offsetIsPadded(bytes, range, memarg.offset) else { return }
                 begin()
                 hasher.combine(UInt64(memarg.align))
                 hole(.offset, memarg.offset, at: range)
             case .simdMemLane(_, let memarg, let lane):
-                guard offsetIsPadded(bytes, range, memarg.offset) else { return }
+                guard relocatesData, offsetIsPadded(bytes, range, memarg.offset) else { return }
                 begin()
                 hasher.combine(UInt64(memarg.align))
                 hole(.offset, memarg.offset, at: range)

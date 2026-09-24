@@ -37,6 +37,9 @@ public protocol PrecompiledCode {
     /// engine's linear-memory reservation. Such code only runs in an engine that provides them;
     /// see ``AOTGuardedMemory``.
     static var requiresGuardedMemory: Bool { get }
+    /// Whether the code reads the data addresses a linker fills in from the link table, so that
+    /// it still runs where the data moved (see `FunctionShape.swift`).
+    static var relocatesData: Bool { get }
     /// The native bodies, one per precompiled function.
     static var functions: [PrecompiledFunction] { get }
 }
@@ -45,6 +48,10 @@ extension PrecompiledCode {
     /// Checking every access in software, which is what code generated without
     /// `--guarded-memory` does and what any engine can run.
     public static var requiresGuardedMemory: Bool { false }
+
+    /// Reading data addresses from the link table, which is what code generated without
+    /// `--fixed-data-addresses` does.
+    public static var relocatesData: Bool { true }
 }
 
 /// What code generated with `--guarded-memory` needs of the engine it runs in.
@@ -173,7 +180,10 @@ struct PrecompiledModuleCode: Sendable {
             let importCount = UInt32(module.moduleImports.numberOfFunctions)
             for (offset, function) in module.functions.enumerated() where sizes.contains(function.code.expression.count) {
                 // A body that does not parse is left to the translator to reject.
-                guard let shape = try? Module.aotShape(of: function.code, type: function.type, memoryKind: memoryKind),
+                guard
+                    let shape = try? Module.aotShape(
+                        of: function.code, type: function.type, memoryKind: memoryKind,
+                        relocatesData: code.relocatesData),
                     let sameShape = byShape[shape.key]
                 else { continue }
                 let admitted = sameShape.filter { admits($0, shape.holes) }

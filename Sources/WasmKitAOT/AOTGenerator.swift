@@ -51,10 +51,16 @@ public struct AOTOptions: Sendable {
     /// bounds in software, which is faster but only runs in an engine that provides them; see
     /// `AOTGuardedMemory` in WasmKit.
     public var guardsMemory: Bool
+    /// Whether data addresses the linker filled in are read from the link table, so that a
+    /// function referring to data still runs natively in a later build where the data moved.
+    /// Off, they are literals, which is faster where code reaches much data at fixed addresses
+    /// (12% on Dhrystone), and such a function only runs natively where its data stayed put.
+    public var relocatesData: Bool
 
     public init(
         name: String, selection: AOTSelection = .automatic, emitsImports: Bool = true,
-        bundlesStrippedModule: Bool = false, chargesFuel: Bool = false, guardsMemory: Bool = false
+        bundlesStrippedModule: Bool = false, chargesFuel: Bool = false, guardsMemory: Bool = false,
+        relocatesData: Bool = true
     ) {
         self.name = name
         self.selection = selection
@@ -62,6 +68,7 @@ public struct AOTOptions: Sendable {
         self.bundlesStrippedModule = bundlesStrippedModule
         self.chargesFuel = chargesFuel
         self.guardsMemory = guardsMemory
+        self.relocatesData = relocatesData
     }
 }
 
@@ -107,7 +114,7 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
     var shapes: [UInt32: AOTFunctionShape] = [:]
     for index in candidateSet {
         do {
-            shapes[index] = try module.aotShape(ofFunction: index)
+            shapes[index] = try module.aotShape(ofFunction: index, relocatesData: options.relocatesData)
         } catch {
             skipped.append((index, "its body could not be parsed: \(error)"))
         }
@@ -194,12 +201,13 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
             directCalls: directCalls[index] ?? [], holes: shape.holes)
     }
     let identity = FunctionDescriptor.identity(
-        of: descriptors, chargesFuel: options.chargesFuel, guardsMemory: options.guardsMemory)
+        of: descriptors, chargesFuel: options.chargesFuel, guardsMemory: options.guardsMemory,
+        relocatesData: options.relocatesData)
     let stripped = try strip(bytes, descriptors: descriptors, identity: identity, info: info)
     let source = SourceWriter.file(
         name: options.name, info: info, identity: identity, emitsImports: options.emitsImports,
         bundlesStrippedModule: options.bundlesStrippedModule, chargesFuel: options.chargesFuel,
-        guardsMemory: options.guardsMemory,
+        guardsMemory: options.guardsMemory, relocatesData: options.relocatesData,
         functions: descriptors.map { ($0, compiled[$0.index]!) },
         dispatchers: FunctionEmitter.dispatchers(info: info, compiled: Set(compiledIndices), signatures: signatures)
     )
@@ -293,8 +301,10 @@ struct FunctionDescriptor {
 
     /// A hash of everything the code promises about itself, which names it in the stripped
     /// module.
-    static func identity(of descriptors: [FunctionDescriptor], chargesFuel: Bool, guardsMemory: Bool) -> UInt64 {
-        var words: [UInt64] = [chargesFuel ? 1 : 0, guardsMemory ? 1 : 0, UInt64(descriptors.count)]
+    static func identity(
+        of descriptors: [FunctionDescriptor], chargesFuel: Bool, guardsMemory: Bool, relocatesData: Bool
+    ) -> UInt64 {
+        var words: [UInt64] = [chargesFuel ? 1 : 0, guardsMemory ? 1 : 0, relocatesData ? 1 : 0, UInt64(descriptors.count)]
         for d in descriptors {
             words += [UInt64(d.index), d.shape, UInt64(d.size), d.linkage, UInt64(d.links.lowerBound), UInt64(d.links.count)]
             words += [UInt64(d.directCalls.count)] + d.directCalls.map(UInt64.init)
@@ -389,7 +399,8 @@ private func leb(_ value: UInt64) -> [UInt8] {
 enum SourceWriter {
     static func file(
         name: String, info: ModuleInfo, identity: UInt64, emitsImports: Bool, bundlesStrippedModule: Bool,
-        chargesFuel: Bool, guardsMemory: Bool, functions: [(FunctionDescriptor, String)], dispatchers: [String]
+        chargesFuel: Bool, guardsMemory: Bool, relocatesData: Bool, functions: [(FunctionDescriptor, String)],
+        dispatchers: [String]
     ) -> String {
         let namespace = "_\(name)Functions"
         var out = """
@@ -413,6 +424,7 @@ enum SourceWriter {
                 public static var identity: UInt64 { 0x\(String(identity, radix: 16)) }
                 public static var chargesFuel: Bool { \(chargesFuel) }
                 public static var requiresGuardedMemory: Bool { \(guardsMemory) }
+                public static var relocatesData: Bool { \(relocatesData) }
                 public static var functions: [PrecompiledFunction] {
                     _ = AOTABI.v2
                     return [
