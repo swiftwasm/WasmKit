@@ -130,3 +130,23 @@
 ;; Data and element segment initialization happens at instantiation and is deliberately not
 ;; charged: a guest cannot use it to do unmetered work, because its sizes are fixed by the module.
 (assert_fuel 0 (module (memory 1) (data (i32.const 0) "hello world")))
+
+;; The SIMD operators are priced like any other: one unit each, whatever the lane count, and the
+;; two halves of a `v128` in a frame or a local are not billed separately. Compiled code charges
+;; from the same model (see `Documentation/AOTCompilation.md`), so these also pin that the two
+;; tiers agree about a SIMD guest's fuel. Each number counts the start function as well as the
+;; function it calls.
+
+;; 2 constants + 1 call in the start function, 2 `local.get` + 1 `i32x4.add` in the callee.
+(assert_fuel 6 (module (func $f (param v128 v128) (result v128)
+  (i32x4.add (local.get 0) (local.get 1))) (func $s (drop (call $f (v128.const i32x4 0 0 0 0)
+  (v128.const i32x4 0 0 0 0)))) (start $s)))
+
+;; 1 call, then `v128.const` and `i32x4.extract_lane`; the `drop` is free.
+(assert_fuel 3 (module (func $f (result i32)
+  (i32x4.extract_lane 0 (v128.const i32x4 1 2 3 4))) (func $s (drop (call $f))) (start $s)))
+
+;; 1 constant + 1 call, then 2 `local.get`, a `v128.load` and a `v128.store`.
+(assert_fuel 6 (module (memory 1) (func $f (param i32)
+  (v128.store (local.get 0) (v128.load (local.get 0)))) (func $s (call $f (i32.const 0)))
+  (start $s)))

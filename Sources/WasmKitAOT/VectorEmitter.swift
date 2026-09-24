@@ -297,7 +297,7 @@ extension FunctionEmitter {
         case .f32x4Div: vectorFloatBinary("f32x4", "f32x4", "/")
         case .f32x4Neg: vectorUnary { "AOTVector(lanes: \($0).i32x4 ^ SIMD4<UInt32>(repeating: 0x8000_0000))" }
         case .f32x4Abs: vectorUnary { "AOTVector(lanes: \($0).i32x4 & SIMD4<UInt32>(repeating: 0x7fff_ffff))" }
-        case .f32x4Sqrt: vectorUnary { "AOTVector(f32x4: \($0).f32x4.squareRoot())" }
+        case .f32x4Sqrt: vectorUnary { "AOTVector.squareRoot(\($0).f32x4)" }
         case .f32x4Ceil: vectorUnary { "AOTVector(f32x4: \($0).f32x4.rounded(.up))" }
         case .f32x4Floor: vectorUnary { "AOTVector(f32x4: \($0).f32x4.rounded(.down))" }
         case .f32x4Trunc: vectorUnary { "AOTVector(f32x4: \($0).f32x4.rounded(.towardZero))" }
@@ -312,7 +312,7 @@ extension FunctionEmitter {
         case .f64x2Div: vectorFloatBinary("f64x2", "f64x2", "/")
         case .f64x2Neg: vectorUnary { "AOTVector(lanes: \($0).i64x2 ^ SIMD2<UInt64>(repeating: 0x8000_0000_0000_0000))" }
         case .f64x2Abs: vectorUnary { "AOTVector(lanes: \($0).i64x2 & SIMD2<UInt64>(repeating: 0x7fff_ffff_ffff_ffff))" }
-        case .f64x2Sqrt: vectorUnary { "AOTVector(f64x2: \($0).f64x2.squareRoot())" }
+        case .f64x2Sqrt: vectorUnary { "AOTVector.squareRoot(\($0).f64x2)" }
         case .f64x2Ceil: vectorUnary { "AOTVector(f64x2: \($0).f64x2.rounded(.up))" }
         case .f64x2Floor: vectorUnary { "AOTVector(f64x2: \($0).f64x2.rounded(.down))" }
         case .f64x2Trunc: vectorUnary { "AOTVector(f64x2: \($0).f64x2.rounded(.towardZero))" }

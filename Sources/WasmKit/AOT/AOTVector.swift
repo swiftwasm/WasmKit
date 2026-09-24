@@ -71,9 +71,26 @@ public struct AOTVector: Equatable, Sendable {
     public var anyTrue: UInt32 { any(i64x2 .!= SIMD2<UInt64>()) ? 1 : 0 }
 
     /// `i8x16.all_true` and friends: whether every lane of `lanes` is nonzero.
+    ///
+    /// The smallest lane, unsigned, is zero exactly when some lane is: one horizontal minimum,
+    /// where `all(_:)` over a `SIMDMask` compiles to a test per lane and `any(_:)` to a branch.
     @inlinable @inline(__always)
-    public static func allTrue<V: SIMD>(_ lanes: V) -> UInt32 where V.Scalar: FixedWidthInteger {
-        all(lanes .!= V()) ? 1 : 0
+    public static func allTrue<V: SIMD>(_ lanes: V) -> UInt32
+    where V.Scalar: FixedWidthInteger & UnsignedInteger {
+        lanes.min() != 0 ? 1 : 0
+    }
+
+    /// The shift that moves a lane's top bit into its low bit.
+    @inlinable @inline(__always)
+    static func topBit<V: SIMD>(of type: V.Type) -> V where V.Scalar: FixedWidthInteger {
+        V(repeating: V.Scalar(V.Scalar.bitWidth - 1))
+    }
+
+    /// All ones in the lanes where `a` is negative and zero in the rest, which is what the
+    /// branch-free forms below select with.
+    @inlinable @inline(__always)
+    static func signMask<V: SIMD>(_ a: V) -> V where V.Scalar: FixedWidthInteger & SignedInteger {
+        a &>> topBit(of: V.self)
     }
 
     /// `i8x16.bitmask`: the sign bit of each lane, lane 0 in the low bit.
@@ -171,45 +188,59 @@ public struct AOTVector: Equatable, Sendable {
     /// representable value, as Wasm defines it.
     @inlinable @inline(__always)
     public static func abs<V: SIMD>(_ a: V) -> V where V.Scalar: FixedWidthInteger & SignedInteger {
-        a.replacing(with: V() &- a, where: a .< V())
+        let sign = signMask(a)
+        return (a ^ sign) &- sign
     }
 
     // MARK: - Saturating arithmetic
 
     /// `i8x16.add_sat_u` and `i16x8.add_sat_u`.
+    ///
+    /// These four spread the overflow over the lane and select with it, rather than asking
+    /// `replacing(with:where:)`: a `SIMDMask` here compiles to a test and a store per lane.
     @inlinable @inline(__always)
-    public static func addSat<V: SIMD>(_ a: V, _ b: V) -> V where V.Scalar: FixedWidthInteger & UnsignedInteger {
+    public static func addSat<V: SIMD>(_ a: V, _ b: V) -> V
+    where V.Scalar: FixedWidthInteger & UnsignedInteger {
         let sum = a &+ b
-        // Unsigned addition overflowed exactly when the sum came out below either operand.
-        return sum.replacing(with: V(repeating: .max), where: sum .< a)
+        // The carry out of the lane's top bit, then all ones in the lanes that carried.
+        let carry = ((a & b) | ((a | b) & ~sum)) &>> topBit(of: V.self)
+        return sum | (V() &- carry)
     }
 
     /// `i8x16.sub_sat_u` and `i16x8.sub_sat_u`.
     @inlinable @inline(__always)
-    public static func subSat<V: SIMD>(_ a: V, _ b: V) -> V where V.Scalar: FixedWidthInteger & UnsignedInteger {
-        (a &- b).replacing(with: V(), where: a .< b)
+    public static func subSat<V: SIMD>(_ a: V, _ b: V) -> V
+    where V.Scalar: FixedWidthInteger & UnsignedInteger {
+        let difference = a &- b
+        let borrow = ((~a & b) | ((~a | b) & difference)) &>> topBit(of: V.self)
+        return difference & ~(V() &- borrow)
     }
 
     /// `i8x16.add_sat_s` and `i16x8.add_sat_s`.
     @inlinable @inline(__always)
-    public static func addSat<V: SIMD>(_ a: V, _ b: V) -> V where V.Scalar: FixedWidthInteger & SignedInteger {
+    public static func addSat<V: SIMD>(_ a: V, _ b: V) -> V
+    where V.Scalar: FixedWidthInteger & SignedInteger {
         let sum = a &+ b
-        // Signed addition overflowed when both operands differ in sign from the sum.
-        return sum.replacing(with: saturation(of: a), where: ((a ^ sum) & (b ^ sum)) .< V())
+        // Signed addition overflowed where both operands differ in sign from the sum.
+        let overflow = signMask((a ^ sum) & (b ^ sum))
+        return (sum & ~overflow) | (saturation(of: a) & overflow)
     }
 
     /// `i8x16.sub_sat_s` and `i16x8.sub_sat_s`.
     @inlinable @inline(__always)
-    public static func subSat<V: SIMD>(_ a: V, _ b: V) -> V where V.Scalar: FixedWidthInteger & SignedInteger {
+    public static func subSat<V: SIMD>(_ a: V, _ b: V) -> V
+    where V.Scalar: FixedWidthInteger & SignedInteger {
         let difference = a &- b
-        return difference.replacing(with: saturation(of: a), where: ((a ^ b) & (a ^ difference)) .< V())
+        let overflow = signMask((a ^ b) & (a ^ difference))
+        return (difference & ~overflow) | (saturation(of: a) & overflow)
     }
 
     /// The bound a lane saturates to when an operation on `a` overflows: the largest value where
     /// `a` is positive, the smallest where it is negative.
     @inlinable @inline(__always)
     static func saturation<V: SIMD>(of a: V) -> V where V.Scalar: FixedWidthInteger & SignedInteger {
-        V(repeating: .max).replacing(with: V(repeating: .min), where: a .< V())
+        // `~max` is `min`, so flipping `max` by the sign gives the right bound either way.
+        signMask(a) ^ V(repeating: .max)
     }
 
     /// `i8x16.avgr_u` and `i16x8.avgr_u`: the average rounded up.
@@ -281,6 +312,20 @@ public struct AOTVector: Equatable, Sendable {
     @inlinable @inline(__always)
     public static func max(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> AOTVector {
         AOTVector(f64x2: SIMD2<Double>(AOTOps.f64Max(a[0], b[0]), AOTOps.f64Max(a[1], b[1])))
+    }
+
+    /// `f32x4.sqrt`, whose lanes are named for the same reason `min` names them.
+    @inlinable @inline(__always)
+    public static func squareRoot(_ a: SIMD4<Float>) -> AOTVector {
+        AOTVector(
+            f32x4: SIMD4<Float>(
+                a[0].squareRoot(), a[1].squareRoot(), a[2].squareRoot(), a[3].squareRoot()))
+    }
+
+    /// `f64x2.sqrt`.
+    @inlinable @inline(__always)
+    public static func squareRoot(_ a: SIMD2<Double>) -> AOTVector {
+        AOTVector(f64x2: SIMD2<Double>(a[0].squareRoot(), a[1].squareRoot()))
     }
 
     // MARK: - Float to integer
