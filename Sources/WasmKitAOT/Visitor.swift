@@ -10,6 +10,8 @@
 // does, and the operators that generate no code give the unit back here.
 
 import WasmParser
+
+@_spi(AOT) import WasmKit
 import WasmTypes
 
 extension FunctionEmitter {
@@ -228,11 +230,12 @@ extension FunctionEmitter {
         for t in calleeType.parameters + calleeType.results { try Self.checkSupported(t) }
         let arguments = pop(calleeType.parameters.count)
         if compiled.contains(functionIndex) {
+            directCalls += [UInt32(try holeNumber(.function, UInt64(functionIndex))), functionIndex]
             emitCall("f\(functionIndex)", arguments: arguments, results: calleeType.results, throughFrame: false)
         } else {
             emitCall(
-                "c.call(\(functionIndex), frameHeaderSize: \(Self.frameHeaderSize(calleeType)))", arguments: arguments,
-                results: calleeType.results, throughFrame: true)
+                "c.call(\(try linkedIndex(.function, functionIndex)), frameHeaderSize: \(Self.frameHeaderSize(calleeType)))",
+                arguments: arguments, results: calleeType.results, throughFrame: true)
         }
     }
 
@@ -247,7 +250,8 @@ extension FunctionEmitter {
         let target = fresh("t")
         declare(
             target, typeName: "AOTFunctionReference",
-            initializer: "c.resolveIndirect(table: \(tableIndex), typeIndex: \(typeIndex), element: UInt64(\(read(element))))",
+            initializer:
+                "c.resolveIndirect(table: \(try linkedIndex(.table, tableIndex)), typeIndex: \(try linkedIndex(.type, typeIndex)), element: UInt64(\(read(element))))",
             isVariable: false, isThrowing: true)
         indirectSignatures.insert(calleeType)
         emitCall(
@@ -297,9 +301,9 @@ extension FunctionEmitter {
         guard isReachable else { return }
         let t = info.globalTypes[Int(globalIndex)].valueType
         try Self.checkSupported(t)
-        // A `v128` global's storage is a `V128Storage`, two words at the address the table
-        // holds; see `AOTContext.global(_:)`.
-        push(temporary(t, Self.readSlots(globalPointer(globalIndex), 0, t)))
+        // A `v128` global's storage is a `V128Storage`, two words at the address the link table
+        // holds; see `AOTContext.linkedGlobal(_:)`.
+        push(temporary(t, Self.readSlots(try globalPointer(globalIndex), 0, t)))
     }
 
     mutating func visitGlobalSet(globalIndex: UInt32) throws(UnsupportedFeature) {
@@ -307,7 +311,7 @@ extension FunctionEmitter {
         let t = info.globalTypes[Int(globalIndex)].valueType
         try Self.checkSupported(t)
         let value = pop()
-        let pointer = globalPointer(globalIndex)
+        let pointer = try globalPointer(globalIndex)
         for line in Self.writeSlots(pointer, 0, t, read(value)) { emit(line) }
     }
 
@@ -358,19 +362,19 @@ extension FunctionEmitter {
         try requireMemory(0)
         let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
         _ = pop(3)
-        emit("try c.memoryInit(segment: \(dataIndex), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
+        emit("try c.memoryInit(segment: \(try linkedIndex(.data, dataIndex)), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
     }
 
     mutating func visitDataDrop(dataIndex: UInt32) throws(UnsupportedFeature) {
         guard isReachable else { return }
-        emit("c.dataDrop(segment: \(dataIndex))")
+        emit("c.dataDrop(segment: \(try linkedIndex(.data, dataIndex)))")
     }
 
     mutating func visitTableGet(table: UInt32) throws(UnsupportedFeature) {
         guard isReachable else { return }
         try requireTable32(table)
         let element = pop()
-        push(temporary(.ref(info.tables[Int(table)].elementType), "c.tableGet(\(table), \(read(element)))", throwing: true))
+        push(temporary(.ref(info.tables[Int(table)].elementType), "c.tableGet(\(try linkedIndex(.table, table)), \(read(element)))", throwing: true))
     }
 
     mutating func visitTableSet(table: UInt32) throws(UnsupportedFeature) {
@@ -378,13 +382,13 @@ extension FunctionEmitter {
         try requireTable32(table)
         let value = pop()
         let element = pop()
-        emit("try c.tableSet(\(table), \(read(element)), \(read(value)))")
+        emit("try c.tableSet(\(try linkedIndex(.table, table)), \(read(element)), \(read(value)))")
     }
 
     mutating func visitTableSize(table: UInt32) throws(UnsupportedFeature) {
         guard isReachable else { return }
         try requireTable32(table)
-        push(temporary(.i32, "c.tableSize(\(table))"))
+        push(temporary(.i32, "c.tableSize(\(try linkedIndex(.table, table)))"))
     }
 
     mutating func visitTableGrow(table: UInt32) throws(UnsupportedFeature) {
@@ -392,7 +396,7 @@ extension FunctionEmitter {
         try requireTable32(table)
         let delta = pop()
         let value = pop()
-        push(temporary(.i32, "c.tableGrow(\(table), \(read(value)), \(read(delta)))", throwing: true))
+        push(temporary(.i32, "c.tableGrow(\(try linkedIndex(.table, table)), \(read(value)), \(read(delta)))", throwing: true))
     }
 
     mutating func visitTableFill(table: UInt32) throws(UnsupportedFeature) {
@@ -400,7 +404,7 @@ extension FunctionEmitter {
         try requireTable32(table)
         let (destination, value, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
         _ = pop(3)
-        emit("try c.tableFill(\(table), destination: \(read(destination)), value: \(read(value)), count: \(read(count)))")
+        emit("try c.tableFill(\(try linkedIndex(.table, table)), destination: \(read(destination)), value: \(read(value)), count: \(read(count)))")
     }
 
     mutating func visitTableCopy(dstTable: UInt32, srcTable: UInt32) throws(UnsupportedFeature) {
@@ -410,7 +414,7 @@ extension FunctionEmitter {
         let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
         _ = pop(3)
         emit(
-            "try c.tableCopy(destinationTable: \(dstTable), sourceTable: \(srcTable), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))"
+            "try c.tableCopy(destinationTable: \(try linkedIndex(.table, dstTable)), sourceTable: \(try linkedIndex(.table, srcTable)), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))"
         )
     }
 
@@ -419,22 +423,32 @@ extension FunctionEmitter {
         try requireTable32(table)
         let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
         _ = pop(3)
-        emit("try c.tableInit(\(table), segment: \(elemIndex), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
+        emit("try c.tableInit(\(try linkedIndex(.table, table)), segment: \(try linkedIndex(.element, elemIndex)), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
     }
 
     mutating func visitElemDrop(elemIndex: UInt32) throws(UnsupportedFeature) {
         guard isReachable else { return }
-        emit("c.elemDrop(segment: \(elemIndex))")
+        emit("c.elemDrop(segment: \(try linkedIndex(.element, elemIndex)))")
     }
 
     mutating func visitI32Const(value: Int32) throws(UnsupportedFeature) {
         guard isReachable else { return }
-        push(temporary(.i32, "0x\(String(UInt32(bitPattern: value), radix: 16))"))
+        let bits = UInt64(UInt32(bitPattern: value))
+        if let number = shape.number(of: AOTHole(kind: .i32, value: bits)) {
+            push(temporary(.i32, "UInt32(truncatingIfNeeded: \(hole(number)))"))
+        } else {
+            push(temporary(.i32, "0x\(String(bits, radix: 16))"))
+        }
     }
 
     mutating func visitI64Const(value: Int64) throws(UnsupportedFeature) {
         guard isReachable else { return }
-        push(temporary(.i64, "0x\(String(UInt64(bitPattern: value), radix: 16))"))
+        let bits = UInt64(bitPattern: value)
+        if let number = shape.number(of: AOTHole(kind: .i64, value: bits)) {
+            push(temporary(.i64, hole(number)))
+        } else {
+            push(temporary(.i64, "0x\(String(bits, radix: 16))"))
+        }
     }
 
     mutating func visitF32Const(value: IEEE754.Float32) throws(UnsupportedFeature) {
@@ -461,7 +475,7 @@ extension FunctionEmitter {
 
     mutating func visitRefFunc(functionIndex: UInt32) throws(UnsupportedFeature) {
         guard isReachable else { return }
-        push(temporary(.ref(.funcRef), "c.refFunc(\(functionIndex))"))
+        push(temporary(.ref(.funcRef), "c.refFunc(\(try linkedIndex(.function, functionIndex)))"))
     }
 
     mutating func visitI32Eqz() throws(UnsupportedFeature) {

@@ -109,7 +109,7 @@ public struct ExpressionParser {
     /// A parsed instruction ready to be dispatched to a visitor.
     public struct Visit {
         @usableFromInline
-        let instruction: Instruction
+        package let instruction: Instruction
         @usableFromInline
         let offset: Int
 

@@ -36,9 +36,9 @@ class ISeqAllocator {
         return UnsafeBufferPointer(buffer)
     }
 
-    /// Allocates a table of addresses that lives as long as the store.
-    func allocateAddressTable(count: Int) -> UnsafeMutableBufferPointer<UnsafeMutablePointer<UInt64>> {
-        let buffer = UnsafeMutableBufferPointer<UnsafeMutablePointer<UInt64>>.allocate(capacity: count)
+    /// Allocates the link table of precompiled code, which lives as long as the store.
+    func allocateLinkTable(count: Int) -> UnsafeMutableBufferPointer<UInt64> {
+        let buffer = UnsafeMutableBufferPointer<UInt64>.allocate(capacity: count)
         self.buffers.append(UnsafeMutableRawBufferPointer(buffer))
         return buffer
     }

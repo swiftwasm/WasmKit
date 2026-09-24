@@ -337,6 +337,8 @@ struct WasmFunctionEntity {
     /// The precompiled native body, for a function `wasmkit aot` compiled ahead of time. Its
     /// `code` is then the `callNative` trampoline that runs it.
     var nativeEntry: AOTEntry?
+    /// Which precompiled function `nativeEntry` is: its `PrecompiledFunction.index`.
+    var nativeID: UInt32 = 0
 
     init(index: FunctionIndex, type: InternedFuncType, code: InternalUncompiledCode, instance: InternalInstance) {
         self.type = type
@@ -466,4 +468,5 @@ extension EntityHandle<WasmFunctionEntity> {
     var code: CodeBody { withValue { $0.code } }
     var nativeEntry: AOTEntry? { withValue { $0.nativeEntry } }
     var hasNativeEntry: Bool { withValue { $0.nativeEntry != nil } }
+    var nativeID: UInt32 { withValue { $0.nativeID } }
 }

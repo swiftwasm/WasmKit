@@ -394,8 +394,9 @@ extension FunctionEmitter {
         switch load {
         case .v128Load:
             let address = pop()
-            let access = "\(read(address)), offset: \(memarg.offset)"
-            if isGuarded(offset: memarg.offset, width: 16) {
+            let offset = offset(memarg)
+            let access = "\(read(address)), offset: \(offset.text)"
+            if isGuarded(offset: offset, width: 16) {
                 pushVector("\(m).loadVectorGuarded(\(access))")
             } else {
                 needsMemorySize = true
@@ -431,7 +432,7 @@ extension FunctionEmitter {
         }
         let address = pop()
         let (expression, throwing) = scalarLoad(
-            m, read(address), offset: memarg.offset, storage: widening.storage, width: widening.width)
+            m, read(address), offset: offset(memarg), storage: widening.storage, width: widening.width)
         push(temporary(.v128, widening.build(expression), throwing: throwing))
     }
 
@@ -442,8 +443,9 @@ extension FunctionEmitter {
         case .v128Store:
             let value = pop()
             let address = pop()
-            let access = "\(read(address)), offset: \(memarg.offset), \(read(value))"
-            if isGuarded(offset: memarg.offset, width: 16) {
+            let offset = offset(memarg)
+            let access = "\(read(address)), offset: \(offset.text), \(read(value))"
+            if isGuarded(offset: offset, width: 16) {
                 emit("\(m).storeVectorGuarded(\(access))")
             } else {
                 needsMemorySize = true
@@ -478,7 +480,7 @@ extension FunctionEmitter {
         let address = pop()
         if isLoad {
             let (expression, throwing) = scalarLoad(
-                m, read(address), offset: memarg.offset, storage: storage, width: width)
+                m, read(address), offset: offset(memarg), storage: storage, width: width)
             push(
                 temporary(
                     .v128,
@@ -486,7 +488,7 @@ extension FunctionEmitter {
                     throwing: throwing))
         } else {
             emitScalarStore(
-                m, read(address), offset: memarg.offset, "\(read(vector)).\(view)[\(lane)]", width: width)
+                m, read(address), offset: offset(memarg), "\(read(vector)).\(view)[\(lane)]", width: width)
         }
     }
 }

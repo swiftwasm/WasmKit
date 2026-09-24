@@ -5,8 +5,8 @@ import WAT
 
 /// The runtime side of ahead-of-time compiled functions, driven by native bodies written by hand
 /// the way `wasmkit aot` generates them: the stripped module keeps a trapping placeholder for each
-/// precompiled function, and the native body reads its parameters from, and writes its results
-/// to, the slots `FrameHeaderLayout` assigns them.
+/// precompiled function and lists its link-table values, and the native body reads its parameters
+/// from, and writes its results to, the slots `FrameHeaderLayout` assigns them.
 @Suite
 struct AOTRuntimeTests {
     /// Function indices in `wat`: 0 is the imported `host.log`.
@@ -29,41 +29,63 @@ struct AOTRuntimeTests {
         )
         """
 
+    /// The holes of each precompiled function, as the stripped module lists them.
+    static let holes: [UInt32: [AOTHole]] = [
+        1: [],
+        // $interp_double_and_grow, $log and $g.
+        3: [AOTHole(kind: .function, value: 4), AOTHole(kind: .function, value: 0), AOTHole(kind: .global, value: 0)],
+        5: [],
+        // $interp_trap.
+        7: [AOTHole(kind: .function, value: 6)],
+        8: [],
+    ]
+
+    /// What each function's code relies on about its holes, as the generator would have
+    /// computed it from the original module.
+    static func linkage(_ index: UInt32) -> UInt64 {
+        let module = try! parseWasm(bytes: try! wat2wasm(wat))
+        return module.aotLinkage(of: holes[index]!, guardsMemory: false)!
+    }
+
     /// The native bodies of `$aot_add` (1), `$aot_calls_interp` (3), `$aot_div` (5) and
     /// `$aot_calls_trap` (7).
     enum Handwritten: PrecompiledCode {
-        nonisolated(unsafe) static var hash: UInt64 = 0
-        static var moduleHash: UInt64 { hash }
+        static var identity: UInt64 { 1 }
         static var chargesFuel: Bool { false }
+        static func function(_ index: UInt32, links: Range<Int>, _ entry: @escaping AOTEntry) -> PrecompiledFunction {
+            PrecompiledFunction(
+                index: index, shape: 0, linkage: linkage(index), links: links, directCalls: [], entry: entry)
+        }
         static var functions: [PrecompiledFunction] {
-            _ = AOTABI.v1
+            _ = AOTABI.v2
             return [
-                PrecompiledFunction(index: 1) { c, frame in
+                function(1, links: 0..<0) { c, frame in
                     // (i32, i32) -> i32: header size 5, parameters at -5 and -4, result at -5.
                     let a = UInt32(truncatingIfNeeded: frame[-5])
                     let b = UInt32(truncatingIfNeeded: frame[-4])
                     frame[-5] = UInt64(a &+ b)
                 },
-                PrecompiledFunction(index: 3) { c, frame in
+                function(3, links: 0..<3) { c, frame in
                     // (i32) -> i32: header size 4, parameter and result at -4.
                     let x = UInt32(truncatingIfNeeded: frame[-4])
                     // $interp_double_and_grow (4) grows memory 0 to two pages.
-                    let doubled = UInt32(truncatingIfNeeded: try c.call(4, frameHeaderSize: 4) { $0[0] = UInt64(x) }[0])
+                    let doubled = UInt32(
+                        truncatingIfNeeded: try c.call(Int(c.link(0)), frameHeaderSize: 4) { $0[0] = UInt64(x) }[0])
                     // Only in bounds once the memory has grown.
                     try c.memory.store(65536, offset: 100, doubled)
                     let stored = try c.memory.load(65536, offset: 100, as: UInt32.self)
-                    _ = try c.call(0, frameHeaderSize: 4) { $0[0] = UInt64(stored) }
-                    let g = UInt32(truncatingIfNeeded: c.global(0).pointee)
-                    c.global(0).pointee = UInt64(g &+ 1)
+                    _ = try c.call(Int(c.link(1)), frameHeaderSize: 4) { $0[0] = UInt64(stored) }
+                    let g = UInt32(truncatingIfNeeded: c.linkedGlobal(2).pointee)
+                    c.linkedGlobal(2).pointee = UInt64(g &+ 1)
                     frame[-4] = UInt64(stored &+ g &+ c.memorySize())
                 },
-                PrecompiledFunction(index: 5) { c, frame in
+                function(5, links: 3..<3) { c, frame in
                     let a = UInt32(truncatingIfNeeded: frame[-5])
                     let b = UInt32(truncatingIfNeeded: frame[-4])
                     frame[-5] = UInt64(try AOTOps.i32DivS(a, b))
                 },
-                PrecompiledFunction(index: 7) { c, frame in
-                    _ = try c.call(6, frameHeaderSize: 3) { _ in }
+                function(7, links: 3..<4) { c, frame in
+                    _ = try c.call(Int(c.link(3)), frameHeaderSize: 3) { _ in }
                 },
             ]
         }
@@ -72,13 +94,12 @@ struct AOTRuntimeTests {
     /// The native body of `$aot_guarded` (8), which loads without a software bounds check the
     /// way code generated with `--guarded-memory` does.
     enum Guarded: PrecompiledCode {
-        nonisolated(unsafe) static var hash: UInt64 = 0
-        static var moduleHash: UInt64 { hash }
+        static var identity: UInt64 { 2 }
         static var chargesFuel: Bool { false }
         static var requiresGuardedMemory: Bool { true }
         static var functions: [PrecompiledFunction] {
             [
-                PrecompiledFunction(index: 8) { c, frame in
+                PrecompiledFunction(index: 8, shape: 0, linkage: linkage(8), links: 0..<0, directCalls: []) { c, frame in
                     let address = UInt32(truncatingIfNeeded: frame[-4])
                     frame[-4] = UInt64(c.memory.loadGuarded(address, offset: 0, as: UInt32.self))
                 }
@@ -86,19 +107,22 @@ struct AOTRuntimeTests {
         }
     }
 
-    /// The module with the `wasmkit.aot` marker section appended, as `wasmkit aot` writes it.
-    static func strippedModule() throws -> [UInt8] {
+    /// The module with the `wasmkit.aot` section appended, as `wasmkit aot` writes it for the code
+    /// named `identity` with `functions`.
+    static func strippedModule(identity: UInt64, functions: [UInt32]) throws -> [UInt8] {
         var bytes = try wat2wasm(wat)
         let name = Array("wasmkit.aot".utf8)
-        let payload: [UInt8] = [1]
+        let payload = StrippedModuleListing(identity: identity, functions: functions.map { ($0, holes[$0]!) }).bytes
         bytes += [0, UInt8(1 + name.count + payload.count), UInt8(name.count)] + name + payload
         return bytes
     }
 
+    static func strippedModule() throws -> [UInt8] {
+        try strippedModule(identity: Handwritten.identity, functions: [1, 3, 5, 7])
+    }
+
     static func instantiate(logged: @escaping (UInt32) -> Void = { _ in }) throws -> (Store, Instance) {
-        let bytes = try strippedModule()
-        Handwritten.hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
-        let module = try parseWasm(bytes: bytes, precompiled: Handwritten.self)
+        let module = try parseWasm(bytes: try strippedModule(), precompiled: Handwritten.self)
         let store = Store(engine: Engine())
         let log = Function(store: store, parameters: [.i32]) { _, arguments in
             logged(arguments[0].i32)
@@ -147,8 +171,7 @@ struct AOTRuntimeTests {
     }
 
     static func instantiateGuarded(configuration: EngineConfiguration = EngineConfiguration()) throws -> Instance {
-        let bytes = try strippedModule()
-        Guarded.hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
+        let bytes = try strippedModule(identity: Guarded.identity, functions: [8])
         let module = try parseWasm(bytes: bytes, precompiled: Guarded.self)
         let store = Store(engine: Engine(configuration: configuration))
         let log = Function(store: store, parameters: [.i32]) { _, _ in [] }
@@ -175,10 +198,8 @@ struct AOTRuntimeTests {
         #expect(error.description.contains("guard pages"))
     }
 
-    @Test func rejectsModuleThatDoesNotMatch() throws {
-        var bytes = try Self.strippedModule()
-        Handwritten.hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
-        bytes[bytes.count - 1] = 2
+    @Test func rejectsStrippedModuleOfOtherCode() throws {
+        let bytes = try Self.strippedModule(identity: Guarded.identity, functions: [1, 3, 5, 7])
         #expect(throws: WasmKitError.self) {
             _ = try parseWasm(bytes: bytes, precompiled: Handwritten.self)
         }

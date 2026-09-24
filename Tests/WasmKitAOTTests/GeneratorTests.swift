@@ -36,8 +36,13 @@ struct GeneratorTests {
 
     @Test func strippedModuleIsPairedWithItsCode() throws {
         let result = try generateAOT(module: wat2wasm(Self.wat), options: AOTOptions(name: "M"))
-        let hash = result.strippedModule.withUnsafeBytes { wasmKitAOTModuleHash($0) }
-        #expect(result.swiftSource.contains("moduleHash: UInt64 { 0x\(String(hash, radix: 16)) }"))
+        // The stripped module's `wasmkit.aot` section names the code by its identity.
+        let identity = try #require(
+            result.swiftSource.firstRange(of: "identity: UInt64 { 0x").map { range in
+                UInt64(result.swiftSource[range.upperBound...].prefix { $0.isHexDigit }, radix: 16)
+            } ?? nil)
+        let identityBytes = (0..<8).map { UInt8(truncatingIfNeeded: identity >> (8 * UInt64($0))) }
+        #expect(result.strippedModule.firstRange(of: identityBytes) != nil)
         // Its placeholder bodies trap, so it refuses to load without the precompiled code.
         #expect(throws: WasmKitError.self) { _ = try parseWasm(bytes: result.strippedModule) }
     }

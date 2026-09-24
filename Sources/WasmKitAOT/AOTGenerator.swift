@@ -3,9 +3,11 @@
 // Given a module, it compiles the bodies of the selected functions to Swift and writes two
 // artifacts: the Swift source, and the module with those bodies replaced by a placeholder that
 // traps (the "stripped" module). Everything else in the module, data segments included, is copied
-// byte for byte, so the runtime keeps loading it with its ordinary parser. The Swift source pairs
-// with the stripped module through a hash of its bytes; see `PrecompiledCode` in WasmKit for the
-// runtime side.
+// byte for byte, so the runtime keeps loading it with its ordinary parser. The Swift source runs
+// with the stripped module, whose `wasmkit.aot` section names it by its identity, and with any
+// other build of the module, function by function: each compiled function is described by its
+// shape, and reads whatever a linker fills in from a link table (see `FunctionShape.swift` and
+// `PrecompiledCode` in WasmKit for the runtime side).
 //
 // A function whose body uses something the generator does not compile yet is left to the
 // interpreter, which is why supporting an instruction is a performance question rather than a
@@ -88,7 +90,8 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
     // The runtime never sees the bodies that get compiled, so validate them here, with the same
     // validator the interpreter uses: its translator, which validates a body only when the
     // function is first called.
-    try parseWasm(bytes: bytes, features: features).validateAllFunctionBodies()
+    let module = try parseWasm(bytes: bytes, features: features)
+    try module.validateAllFunctionBodies()
 
     let info = try ModuleInfo(bytes: bytes, features: features)
     var compiled: [UInt32: String] = [:]
@@ -101,23 +104,43 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         let selection = AOTSelection.all
     #endif
     let (candidateSet, warning) = selection.candidates(in: info)
-    let candidates = candidateSet.sorted()
+    var shapes: [UInt32: AOTFunctionShape] = [:]
+    for index in candidateSet {
+        do {
+            shapes[index] = try module.aotShape(ofFunction: index)
+        } catch {
+            skipped.append((index, "its body could not be parsed: \(error)"))
+        }
+    }
+    let candidates = candidateSet.filter { shapes[$0] != nil }.sorted()
     // Which functions end up compiled decides how calls to them are emitted, and a function can
     // only be kept when its body compiles. Iterate until no call target changes status.
     var selected = Set(candidates)
     var signatures: Set<FunctionType> = []
     var leaves: Set<UInt32> = []
     var frameSizes: [UInt32: Int] = [:]
+    var directCalls: [UInt32: [UInt32]] = [:]
+    var links: [UInt32: Range<Int>] = [:]
     while true {
         compiled = [:]
         signatures = []
         leaves = []
         frameSizes = [:]
+        directCalls = [:]
+        // Each function's holes get consecutive slots of the link table.
+        links = [:]
+        var slots = 0
+        for index in candidates where selected.contains(index) {
+            links[index] = slots..<(slots + shapes[index]!.holes.count)
+            slots += shapes[index]!.holes.count
+        }
         var failed: [(index: UInt32, reason: String)] = []
         for index in candidates where selected.contains(index) {
+            let shape = shapes[index]!
+            let linkBase = links[index]!.lowerBound
             var emitter = FunctionEmitter(
-                info: info, functionIndex: index, compiled: selected, chargesFuel: options.chargesFuel,
-                guardsMemory: options.guardsMemory)
+                info: info, functionIndex: index, shape: shape, linkBase: linkBase, compiled: selected,
+                chargesFuel: options.chargesFuel, guardsMemory: options.guardsMemory)
             do {
                 do {
                     compiled[index] = try emitter.emit()
@@ -125,12 +148,13 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
                     // The body's `switch` turned out to need a jump into one of its arms, so it
                     // is compiled again with the chain of blocks left as it stands.
                     emitter = FunctionEmitter(
-                        info: info, functionIndex: index, compiled: selected,
+                        info: info, functionIndex: index, shape: shape, linkBase: linkBase, compiled: selected,
                         chargesFuel: options.chargesFuel, guardsMemory: options.guardsMemory,
                         recognisesSwitches: false)
                     compiled[index] = try emitter.emit()
                 }
                 signatures.formUnion(emitter.indirectSignatures)
+                directCalls[index] = emitter.directCalls
                 if emitter.isLeaf { leaves.insert(index) }
                 frameSizes[index] = emitter.frameSizeEstimate
             } catch {
@@ -160,13 +184,23 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         }
     #endif
     let compiledIndices = compiled.keys.sorted()
-    let stripped = try strip(bytes, compiled: Set(compiledIndices), info: info)
-    let hash = stripped.withUnsafeBytes { wasmKitAOTModuleHash($0) }
+    let descriptors = try compiledIndices.map { index in
+        let shape = shapes[index]!
+        guard let linkage = module.aotLinkage(of: shape.holes, guardsMemory: options.guardsMemory) else {
+            throw AOTGeneratorError("function \(index) refers to something the module does not have")
+        }
+        return FunctionDescriptor(
+            index: index, shape: shape.key, linkage: linkage, links: links[index]!,
+            directCalls: directCalls[index] ?? [], holes: shape.holes)
+    }
+    let identity = FunctionDescriptor.identity(
+        of: descriptors, chargesFuel: options.chargesFuel, guardsMemory: options.guardsMemory)
+    let stripped = try strip(bytes, descriptors: descriptors, identity: identity, info: info)
     let source = SourceWriter.file(
-        name: options.name, info: info, hash: hash, emitsImports: options.emitsImports,
+        name: options.name, info: info, identity: identity, emitsImports: options.emitsImports,
         bundlesStrippedModule: options.bundlesStrippedModule, chargesFuel: options.chargesFuel,
         guardsMemory: options.guardsMemory,
-        functions: compiledIndices.map { ($0, compiled[$0]!) },
+        functions: descriptors.map { ($0, compiled[$0.index]!) },
         dispatchers: FunctionEmitter.dispatchers(info: info, compiled: Set(compiledIndices), signatures: signatures)
     )
     return AOTResult(
@@ -246,13 +280,37 @@ struct ModuleInfo {
     }
 }
 
+/// What the generated code says about one compiled function; see `PrecompiledFunction`.
+struct FunctionDescriptor {
+    let index: UInt32
+    let shape: UInt64
+    let linkage: UInt64
+    let links: Range<Int>
+    let directCalls: [UInt32]
+    /// The hole values in the baseline module, which the stripped module lists.
+    let holes: [AOTHole]
+
+    /// A hash of everything the code promises about itself, which names it in the stripped
+    /// module.
+    static func identity(of descriptors: [FunctionDescriptor], chargesFuel: Bool, guardsMemory: Bool) -> UInt64 {
+        var words: [UInt64] = [chargesFuel ? 1 : 0, guardsMemory ? 1 : 0, UInt64(descriptors.count)]
+        for d in descriptors {
+            words += [UInt64(d.index), d.shape, d.linkage, UInt64(d.links.lowerBound), UInt64(d.links.count)]
+            words += [UInt64(d.directCalls.count)] + d.directCalls.map(UInt64.init)
+        }
+        return words.withUnsafeBytes { wasmKitAOTModuleHash($0) }
+    }
+}
+
 // MARK: - Stripping
 
 /// The body a compiled function gets in the stripped module: no locals, `unreachable`, `end`.
 private let placeholderBody: [UInt8] = [0x00, 0x00, 0x0B]
 
-/// Replaces the bodies of `compiled` with the placeholder and appends the `wasmkit.aot` section.
-func strip(_ bytes: [UInt8], compiled: Set<UInt32>, info: ModuleInfo) throws -> [UInt8] {
+/// Replaces the bodies of the described functions with the placeholder and appends the
+/// `wasmkit.aot` section, which lists them with their hole values.
+func strip(_ bytes: [UInt8], descriptors: [FunctionDescriptor], identity: UInt64, info: ModuleInfo) throws -> [UInt8] {
+    let compiled = Set(descriptors.map(\.index))
     var reader = ByteReader(bytes: bytes, offset: 8)
     var output = Array(bytes[0..<8])
     while !reader.isAtEnd {
@@ -281,9 +339,9 @@ func strip(_ bytes: [UInt8], compiled: Set<UInt32>, info: ModuleInfo) throws -> 
         }
         reader.offset = contentStart + size
     }
-    // The marker: format version 1, then the number of compiled functions.
     let name = Array("wasmkit.aot".utf8)
-    let payload = leb(UInt64(name.count)) + name + [1] + leb(UInt64(compiled.count))
+    let listing = StrippedModuleListing(identity: identity, functions: descriptors.map { ($0.index, $0.holes) })
+    let payload = leb(UInt64(name.count)) + name + listing.bytes
     output += [0] + leb(UInt64(payload.count)) + payload
     return output
 }
@@ -329,15 +387,16 @@ private func leb(_ value: UInt64) -> [UInt8] {
 
 enum SourceWriter {
     static func file(
-        name: String, info: ModuleInfo, hash: UInt64, emitsImports: Bool, bundlesStrippedModule: Bool,
-        chargesFuel: Bool, guardsMemory: Bool, functions: [(UInt32, String)], dispatchers: [String]
+        name: String, info: ModuleInfo, identity: UInt64, emitsImports: Bool, bundlesStrippedModule: Bool,
+        chargesFuel: Bool, guardsMemory: Bool, functions: [(FunctionDescriptor, String)], dispatchers: [String]
     ) -> String {
         let namespace = "_\(name)Functions"
         var out = """
             // Generated by `wasmkit aot`. Do not edit.
             //
             // \(functions.count) of \(info.definedFunctionIndices.count) functions are compiled to Swift; the rest run in the
-            // interpreter. Load the stripped module generated alongside with `\(name).module(bytes:)`.
+            // interpreter. Load the stripped module generated alongside, or any other build of the module,
+            // with `\(name).module(bytes:)`.
 
 
             """
@@ -350,24 +409,32 @@ enum SourceWriter {
         }
         out += """
             public enum \(name): PrecompiledCode {
-                public static var moduleHash: UInt64 { 0x\(String(hash, radix: 16)) }
+                public static var identity: UInt64 { 0x\(String(identity, radix: 16)) }
                 public static var chargesFuel: Bool { \(chargesFuel) }
                 public static var requiresGuardedMemory: Bool { \(guardsMemory) }
                 public static var functions: [PrecompiledFunction] {
-                    _ = AOTABI.v1
+                    _ = AOTABI.v2
                     return [
 
             """
-        for (index, _) in functions {
+        for (d, _) in functions {
             // A closure literal rather than the function itself, which Swift 5 mode would warn
             // about converting to `@Sendable`.
-            out += "            PrecompiledFunction(index: \(index)) { try \(namespace).e\(index)($0, $1) },\n"
+            let calls = d.directCalls.map(String.init).joined(separator: ", ")
+            out += """
+                            PrecompiledFunction(
+                                index: \(d.index), shape: 0x\(String(d.shape, radix: 16)), linkage: 0x\(String(d.linkage, radix: 16)),
+                                links: \(d.links.lowerBound)..<\(d.links.upperBound), directCalls: [\(calls)]
+                            ) { try \(namespace).e\(d.index)($0, $1) },
+
+                """
         }
         out += """
                     ]
                 }
 
-                /// Parses the stripped module generated together with this code.
+                /// Parses the stripped module generated together with this code, or another build of
+                /// the module, whose unchanged functions then run this code.
                 public static func module(bytes: [UInt8]) throws -> Module {
                     try parseWasm(bytes: bytes, precompiled: \(name).self)
                 }

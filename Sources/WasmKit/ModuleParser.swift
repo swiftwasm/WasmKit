@@ -8,25 +8,24 @@ public func parseWasm(bytes: [UInt8], features: WasmFeatureSet = .default) throw
     return module
 }
 
-/// Parse a module stripped by `wasmkit aot` together with the native code generated for it.
+/// Parse a module together with native code `wasmkit aot` generated for its functions.
 ///
-/// The functions `precompiled` provides run as native code; the rest of the module behaves as if
-/// it had been loaded with ``parseWasm(bytes:features:)``.
+/// Every function of the module that has the shape of a function `precompiled` provides runs as
+/// that native code; the rest of the module behaves as if it had been loaded with
+/// ``parseWasm(bytes:features:)``. The module can be the stripped module `wasmkit aot` wrote
+/// together with the code, or any build of the module: a later build, after its own code was
+/// edited and it was linked again, still runs the functions that did not change natively.
 ///
 /// - Parameters:
-///   - bytes: The stripped module `wasmkit aot` wrote, byte for byte.
-///   - precompiled: The type `wasmkit aot` generated from the same module.
-/// - Throws: When `bytes` is not the module `precompiled` was generated from.
+///   - bytes: The module.
+///   - precompiled: The type `wasmkit aot` generated.
+/// - Throws: When `bytes` is a stripped module generated together with other code.
 public func parseWasm<Code: PrecompiledCode>(
     bytes: [UInt8], features: WasmFeatureSet = .default, precompiled: Code.Type
 ) throws(WasmKitError) -> Module {
-    let hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
-    guard hash == precompiled.moduleHash else {
-        throw WasmKitError("the precompiled code \(precompiled) was generated from a different module")
-    }
     let parser = Parser(bytes: bytes, features: features)
     var module = try parseModule(parser: parser, features: features, allowsPrecompiledCode: true)
-    module.precompiled = PrecompiledModuleCode(precompiled)
+    module.precompiled = try PrecompiledModuleCode(precompiled, module: module)
     return module
 }
 

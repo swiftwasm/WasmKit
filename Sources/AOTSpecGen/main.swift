@@ -7,7 +7,9 @@
 //
 // Every function the generator supports is compiled, except in a script under a directory named
 // `aot`, where only functions named `$aot_...` are, so that the script exercises calls between
-// compiled and interpreted code.
+// compiled and interpreted code. In a script under `aot-relink`, only the first module with
+// `$aot_...` functions (the baseline) gets code; each later one is loaded whole with the
+// baseline's code, and exactly its functions named `$aot_...` must then run natively.
 
 import Foundation
 import WAT
@@ -42,7 +44,7 @@ func modules(in path: String, features: WasmFeatureSet) throws -> [(bytes: [UInt
                 result.append((bytes, try? wat.encode(options: EncodeOptions(nameSection: true))))
             }
         case .binary(let bytes):
-            result.append((bytes, nil))
+            result.append((bytes, bytes))
         case .quote(let text):
             if let bytes = try? wat2wasm(String(decoding: text, as: UTF8.self)) {
                 result.append((bytes, nil))
@@ -65,10 +67,25 @@ func modules(in path: String, features: WasmFeatureSet) throws -> [(bytes: [UInt
     return result
 }
 
+/// The names of the functions of `bytes`, from its name section.
+func functionNames(_ bytes: [UInt8], features: WasmFeatureSet) -> [UInt32: String] {
+    var parser = Parser(bytes: bytes, features: features)
+    while let payload = try? parser.parseNext() {
+        guard case .customSection(let section) = payload, section.name == "name" else { continue }
+        var names = NameSectionParser(stream: StaticByteStreamSource(bytes: section.bytes))
+        for case .functions(let functions) in (try? names.parseAll()) ?? [] {
+            return functions
+        }
+    }
+    return [:]
+}
+
 func generateSpec(path: String, output: String, prefix: String, guardsMemory: Bool) throws {
     let rootPath = URL(fileURLWithPath: path).deletingLastPathComponent().path
     let features = spectestFeatures(rootPath: rootPath)
     let isMixed = URL(fileURLWithPath: rootPath).lastPathComponent == "aot"
+    let isRelink = URL(fileURLWithPath: rootPath).lastPathComponent == "aot-relink"
+    var baseline: String?
     var entries: [String] = []
     var sources: [String] = []
     var seen: Set<UInt64> = []
@@ -78,6 +95,18 @@ func generateSpec(path: String, output: String, prefix: String, guardsMemory: Bo
         let hash = bytes.withUnsafeBytes { wasmKitAOTModuleHash($0) }
         guard seen.insert(hash).inserted else { continue }
         let name = "\(prefix)_M\(entries.count)"
+        if isRelink {
+            let names = named.map { functionNames($0, features: features) } ?? [:]
+            let native = names.filter { $0.value.hasPrefix("aot_") }.keys.sorted()
+            if native.isEmpty { continue }
+            if let baseline {
+                let list = native.map(String.init).joined(separator: ", ")
+                entries.append(
+                    "        (0x\(String(hash, radix: 16)), \"\(Data(bytes).base64EncodedString())\", \(baseline).self, [\(list)]),")
+                continue
+            }
+            baseline = name
+        }
         var selection = AOTSelection.all
         if isMixed {
             guard let named,
@@ -94,7 +123,8 @@ func generateSpec(path: String, output: String, prefix: String, guardsMemory: Bo
                     guardsMemory: guardsMemory)),
             !result.compiledFunctions.isEmpty
         else { continue }
-        entries.append("        (0x\(String(hash, radix: 16)), \"\(Data(result.strippedModule).base64EncodedString())\", \(name).self),")
+        entries.append(
+            "        (0x\(String(hash, radix: 16)), \"\(Data(result.strippedModule).base64EncodedString())\", \(name).self, nil),")
         sources.append(result.swiftSource)
     }
     let file = """
@@ -106,8 +136,10 @@ func generateSpec(path: String, output: String, prefix: String, guardsMemory: Bo
             static let wastPath = "\(path)"
             /// Whether the code leaves its bounds checks to the engine's guard pages.
             static let guardsMemory = \(guardsMemory)
-            /// The hash of each original module, its stripped module in base64, and its code.
-            nonisolated(unsafe) static let modules: [(hash: UInt64, stripped: String, code: any PrecompiledCode.Type)] = [
+            /// The hash of each original module, the module to load in its place in base64 (its
+            /// stripped module, or itself for a later build of a baseline), its code, and the
+            /// functions that must then run natively, where that is checked.
+            nonisolated(unsafe) static let modules: [AOTSpecModule] = [
         \(entries.joined(separator: "\n"))
             ]
         }
@@ -123,8 +155,10 @@ func generateRegistry(output: String, prefixes: [String]) throws {
 
         @_spi(AOT) import WasmKit
 
+        typealias AOTSpecModule = (hash: UInt64, bytes: String, code: any PrecompiledCode.Type, native: [UInt32]?)
+
         enum AOTSpecRegistry {
-            nonisolated(unsafe) static let scripts: [(wastPath: String, guardsMemory: Bool, modules: [(hash: UInt64, stripped: String, code: any PrecompiledCode.Type)])] = [
+            nonisolated(unsafe) static let scripts: [(wastPath: String, guardsMemory: Bool, modules: [AOTSpecModule])] = [
         \(prefixes.map { "        (\($0).wastPath, \($0).guardsMemory, \($0).modules)," }.joined(separator: "\n"))
             ]
         }

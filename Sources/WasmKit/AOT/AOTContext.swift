@@ -153,8 +153,8 @@ extension AOTMemory {
 struct AOTContextStorage {
     @usableFromInline var memoryBase: UnsafeMutableRawPointer?
     @usableFromInline var memorySize: UInt64
-    /// The address of the low 64 bits of each global of the instance.
-    @usableFromInline let globals: UnsafeMutablePointer<UnsafeMutablePointer<UInt64>>?
+    /// The instance's link table; see `FunctionShape.swift`.
+    @usableFromInline let links: UnsafeMutablePointer<UInt64>?
     /// Native code traps once the machine stack grows past this address.
     @usableFromInline let nativeStackLimit: UInt
     /// The store's remaining fuel, which code generated with `--fuel` charges.
@@ -188,10 +188,18 @@ public struct AOTContext {
         @inline(__always) get { AOTMemory(base: storage.pointee.memoryBase, size: storage.pointee.memorySize) }
     }
 
-    /// The storage of global `index` (not `v128`), holding the value as a 64-bit slot does.
+    /// The value in slot `slot` of the link table: what the loaded module has where the code
+    /// was generated with a hole (see `FunctionShape.swift`).
     @inlinable @inline(__always)
-    public func global(_ index: Int) -> UnsafeMutablePointer<UInt64> {
-        storage.pointee.globals.unsafelyUnwrapped[index]
+    public func link(_ slot: Int) -> UInt64 {
+        storage.pointee.links.unsafelyUnwrapped[slot]
+    }
+
+    /// The storage of the global in slot `slot` of the link table, holding the value as a 64-bit
+    /// slot does (for a `v128`, its low half, followed by the high one).
+    @inlinable @inline(__always)
+    public func linkedGlobal(_ slot: Int) -> UnsafeMutablePointer<UInt64> {
+        UnsafeMutablePointer(bitPattern: UInt(link(slot))).unsafelyUnwrapped
     }
 
     /// Whether a frame of up to `frameSize` bytes would reach past the machine stack native code
@@ -279,14 +287,14 @@ public struct AOTContext {
         return AOTFunctionReference(bits: rawBitPattern)
     }
 
-    /// The index of `function` when it is native code of this instance, which the caller can
-    /// then call directly; `-1` otherwise.
+    /// Which precompiled function `function` runs (its `PrecompiledFunction.index`) when it is
+    /// native code of this instance, which the caller can then call directly; `-1` otherwise.
     public func precompiledIndex(of function: AOTFunctionReference) -> Int {
         let function = InternalFunction(bitPattern: function.bits)
         guard function.isWasm else { return -1 }
         let entity = function.wasm
         guard entity.instance == instance, entity.hasNativeEntry else { return -1 }
-        return Int(entity.index)
+        return Int(entity.nativeID)
     }
 
     private func invoke(_ function: InternalFunction, frameHeaderSize: Int, _ writeArguments: (AOTFrame) -> Void) throws -> AOTFrame {
@@ -506,7 +514,7 @@ extension Execution {
         var storage = AOTContextStorage(
             memoryBase: memoryBase,
             memorySize: UInt64(memorySize),
-            globals: instance.aotGlobals,
+            links: instance.aotLinks,
             nativeStackLimit: aotNativeStackLimit,
             fuel: store.value.remainingFuel.address,
             instanceBits: instance.bitPattern,

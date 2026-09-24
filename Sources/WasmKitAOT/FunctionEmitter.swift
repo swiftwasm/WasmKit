@@ -13,6 +13,11 @@
 // becomes `_ = expression`, a variable never reassigned becomes a `let`, and one never read gets a
 // `_ = name` after its declaration.
 //
+// Nothing the linker fills in is written as a literal: every index into the module, and every
+// constant or offset the body's shape counts as relocated, is a hole read from the instance's link
+// table in the prologue (see `FunctionShape.swift` in WasmKit). That is what lets the code run
+// for the same function in another build of the module.
+//
 // Generated code must never trip one of Swift's own checks (overflow, a failing conversion,
 // division by zero), because that terminates the host instead of raising a Wasm trap. Arithmetic
 // is written with the wrapping operators, and everything with Wasm-specific rules goes through
@@ -48,6 +53,10 @@ struct FunctionEmitter: InstructionVisitor {
 
     let info: ModuleInfo
     let functionIndex: UInt32
+    /// The body's holes, which the code reads from the link table.
+    let shape: AOTFunctionShape
+    /// The slot of the link table holding hole 0.
+    let linkBase: Int
     /// The functions compiled to Swift, which this one calls directly.
     let compiled: Set<UInt32>
     /// Whether the code charges fuel the way the interpreter does; see `openFuelRegion`.
@@ -138,8 +147,13 @@ struct FunctionEmitter: InstructionVisitor {
     var counter = 0
     /// Whether the module's memory 0 is one native code can access.
     let hasNativeMemory: Bool
-    /// The globals the body touches, whose addresses are loaded once in the prologue.
-    var globalPointers: [UInt32] = []
+    /// The holes the emitted code reads, which the prologue loads.
+    var usedHoles: Set<Int> = []
+    /// The holes that are globals the code reads or writes, whose addresses the prologue loads.
+    var usedGlobals: Set<Int> = []
+    /// The compiled functions this one calls directly, as pairs of the hole that designates the
+    /// callee and the callee's index; see `PrecompiledFunction.directCalls`.
+    var directCalls: [UInt32] = []
     /// The `call_indirect` signatures this body uses, for which a dispatcher is emitted.
     var indirectSignatures: Set<FunctionType> = []
     /// Whether the body calls anything. A function that calls nothing cannot be part of a cycle,
@@ -196,11 +210,13 @@ struct FunctionEmitter: InstructionVisitor {
     }
 
     init(
-        info: ModuleInfo, functionIndex: UInt32, compiled: Set<UInt32>, chargesFuel: Bool = false,
-        guardsMemory: Bool = false, recognisesSwitches: Bool = true
+        info: ModuleInfo, functionIndex: UInt32, shape: AOTFunctionShape, linkBase: Int, compiled: Set<UInt32>,
+        chargesFuel: Bool = false, guardsMemory: Bool = false, recognisesSwitches: Bool = true
     ) {
         self.info = info
         self.functionIndex = functionIndex
+        self.shape = shape
+        self.linkBase = linkBase
         self.compiled = compiled
         self.chargesFuel = chargesFuel
         self.guardsMemory = guardsMemory
@@ -274,11 +290,13 @@ struct FunctionEmitter: InstructionVisitor {
         // known (see `stackCheck`), so leave a placeholder.
         lines[stackCheckLine] = Self.stackCheckPlaceholder
         patchDeclarations()
-        // The globals are only known once the body is emitted; their declarations belong in the
+        // The holes are only known once the body is emitted; their declarations belong in the
         // prologue, right after the stack check.
-        let prologue = globalPointers.sorted().map {
-            "\(Self.bodyIndent)let g\($0): UnsafeMutablePointer<UInt64> = c.global(\($0))"
-        }
+        let prologue =
+            usedGlobals.sorted().map {
+                "\(Self.bodyIndent)let g\($0): UnsafeMutablePointer<UInt64> = c.linkedGlobal(\(linkBase + $0))"
+            }
+            + usedHoles.sorted().map { "\(Self.bodyIndent)let k\($0): UInt64 = c.link(\(linkBase + $0))" }
         lines.insert(contentsOf: prologue, at: stackCheckLine + 1)
         return lines.filter { !$0.isEmpty }.joined(separator: "\n") + "\n" + entryThunk() + "\n"
     }
@@ -405,10 +423,44 @@ struct FunctionEmitter: InstructionVisitor {
     /// The name of the local holding the address of global `index`.
     ///
     /// The address of a global does not change once the instance exists, so reaching it costs
-    /// two loads in the prologue instead of two on every access.
-    mutating func globalPointer(_ index: UInt32) -> String {
-        if !globalPointers.contains(index) { globalPointers.append(index) }
-        return "g\(index)"
+    /// a load in the prologue instead of one on every access.
+    mutating func globalPointer(_ index: UInt32) throws(UnsupportedFeature) -> String {
+        let number = try holeNumber(.global, UInt64(index))
+        usedGlobals.insert(number)
+        return "g\(number)"
+    }
+
+    /// The number of the hole of `kind` with `value` in the baseline module.
+    func holeNumber(_ kind: AOTHole.Kind, _ value: UInt64) throws(UnsupportedFeature) -> Int {
+        guard let number = shape.number(of: AOTHole(kind: kind, value: value)) else {
+            // The shape counts every index as a hole, so this is a bug, not a limitation.
+            throw UnsupportedFeature("no link-table slot for \(kind) \(value)")
+        }
+        return number
+    }
+
+    /// The name of the local holding the value of hole `number`.
+    mutating func hole(_ number: Int) -> String {
+        usedHoles.insert(number)
+        return "k\(number)"
+    }
+
+    /// An index into the module, as the `Int` the runtime takes, read from the link table.
+    mutating func linkedIndex(_ kind: AOTHole.Kind, _ index: UInt32) throws(UnsupportedFeature) -> String {
+        "Int(truncatingIfNeeded: \(hole(try holeNumber(kind, UInt64(index)))))"
+    }
+
+    /// The static offset of a memory access: a literal, or a hole when the linker filled it in.
+    ///
+    /// Whether the access is left to the guard pages is decided from the baseline value, and for
+    /// a hole the module's linkage makes sure every module running the code agrees with it; see
+    /// `AOTHole.offsetIsGuarded`.
+    mutating func offset(_ memarg: MemArg) -> MemoryOffset {
+        guard let number = shape.number(of: AOTHole(kind: .offset, value: memarg.offset)) else {
+            return MemoryOffset(text: "\(memarg.offset)", guardBound: memarg.offset)
+        }
+        let guardBound = AOTHole.offsetIsGuarded(memarg.offset) ? 0 : AOTGuardedMemory.offsetLimit
+        return MemoryOffset(text: hole(number), guardBound: guardBound)
     }
 
     mutating func fresh(_ prefix: String) -> String {
@@ -940,7 +992,7 @@ struct FunctionEmitter: InstructionVisitor {
         let address = pop()
         let m = try memory()
         let (expression, throwing) = scalarLoad(
-            m, read(address), offset: memarg.offset, storage: storage,
+            m, read(address), offset: offset(memarg), storage: storage,
             width: Self.byteCount(of: storage))
         push(temporary(t, convert(expression), throwing: throwing))
     }
@@ -948,9 +1000,9 @@ struct FunctionEmitter: InstructionVisitor {
     /// A load of `width` bytes as `storage`, left to the guard pages where it may be, and whether
     /// the expression it returns can throw.
     mutating func scalarLoad(
-        _ memory: String, _ address: String, offset: UInt64, storage: String, width: UInt64
+        _ memory: String, _ address: String, offset: MemoryOffset, storage: String, width: UInt64
     ) -> (expression: String, throwing: Bool) {
-        let access = "\(address), offset: \(offset), as: \(storage).self"
+        let access = "\(address), offset: \(offset.text), as: \(storage).self"
         if isGuarded(offset: offset, width: width) {
             return ("\(memory).loadGuarded(\(access))", false)
         }
@@ -960,9 +1012,9 @@ struct FunctionEmitter: InstructionVisitor {
 
     /// A store of `width` bytes, left to the guard pages where it may be.
     mutating func emitScalarStore(
-        _ memory: String, _ address: String, offset: UInt64, _ value: String, width: UInt64
+        _ memory: String, _ address: String, offset: MemoryOffset, _ value: String, width: UInt64
     ) {
-        let access = "\(address), offset: \(offset), \(value)"
+        let access = "\(address), offset: \(offset.text), \(value)"
         if isGuarded(offset: offset, width: width) {
             emit("\(memory).storeGuarded(\(access))")
         } else {
@@ -989,8 +1041,8 @@ struct FunctionEmitter: InstructionVisitor {
     ///
     /// The guard region beyond the 4 GiB an `i32` address reaches is what makes a guarded access
     /// safe, so an access that a large static offset could push past it keeps its software check.
-    func isGuarded(offset: UInt64, width: UInt64) -> Bool {
-        guardsMemory && offset &+ width <= AOTGuardedMemory.offsetLimit
+    func isGuarded(offset: MemoryOffset, width: UInt64) -> Bool {
+        guardsMemory && offset.guardBound &+ width <= AOTGuardedMemory.offsetLimit
     }
 
     mutating func emitStore(_ store: Instruction.Store, memarg: MemArg) throws(UnsupportedFeature) {
@@ -1009,7 +1061,7 @@ struct FunctionEmitter: InstructionVisitor {
         let value = pop()
         let address = pop()
         let m = try memory()
-        emitScalarStore(m, read(address), offset: memarg.offset, convert(read(value)), width: width)
+        emitScalarStore(m, read(address), offset: offset(memarg), convert(read(value)), width: width)
     }
 
     // MARK: - Numeric instructions
@@ -1151,4 +1203,11 @@ struct FunctionEmitter: InstructionVisitor {
         case .i64TruncSatF64U: return (.i64, "AOTOps.i64TruncSatF64U(\(a))", false)
         }
     }
+}
+
+/// The static offset of a memory access as emitted, and the value that decides whether the
+/// access may be left to the guard pages.
+struct MemoryOffset {
+    let text: String
+    let guardBound: UInt64
 }

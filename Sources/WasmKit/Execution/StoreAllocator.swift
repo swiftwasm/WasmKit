@@ -581,7 +581,7 @@ extension StoreAllocator {
     }
 
     /// Gives each precompiled function of `instance` the `callNative` trampoline as its body,
-    /// and the instance the table of global addresses native code reads globals through.
+    /// and the instance the link table its native code reads.
     private func installPrecompiledCode(
         _ precompiled: PrecompiledModuleCode, instance: InternalInstance, engine: Engine
     ) throws {
@@ -592,30 +592,33 @@ extension StoreAllocator {
         #if Interpreter
             let trampoline = aotTrampoline(threadingModel: engine.configuration.threadingModel)
         #endif
-        for (index, entry) in precompiled.entries {
-            guard Int(index) < functions.count, functions[Int(index)].isWasm,
-                functions[Int(index)].wasm.instance == instance
-            else {
+        for match in precompiled.matches {
+            let index = Int(match.function)
+            guard index < functions.count, functions[index].isWasm, functions[index].wasm.instance == instance else {
                 throw WasmKitError("precompiled code refers to function \(index), which the module does not define")
             }
-            functions[Int(index)].wasm.withValue {
+            functions[index].wasm.withValue {
                 #if Interpreter
                     $0.code = .compiled(trampoline)
                 #endif
-                $0.nativeEntry = entry
+                $0.nativeEntry = match.entry
+                $0.nativeID = match.nativeID
             }
         }
 
+        guard !precompiled.links.isEmpty else { return }
+        let links = iseqAllocator.allocateLinkTable(count: precompiled.links.count)
+        _ = links.initialize(from: precompiled.links)
+        // A global is reached through the address of its value in this instance.
         let globals = instance.globals
-        let addresses = iseqAllocator.allocateAddressTable(count: globals.count)
         let valueOffset =
             MemoryLayout<GlobalEntity>.offset(of: \GlobalEntity.rawStorage)!
             + MemoryLayout<V128Storage>.offset(of: \V128Storage.lo)!
-        for (index, global) in globals.enumerated() {
-            let entity = UnsafeMutableRawPointer(bitPattern: global.bitPattern)!
-            addresses[index] = (entity + valueOffset).assumingMemoryBound(to: UInt64.self)
+        for slot in precompiled.globalSlots {
+            let entity = UnsafeMutableRawPointer(bitPattern: globals[Int(links[slot])].bitPattern)!
+            links[slot] = UInt64(UInt(bitPattern: entity + valueOffset))
         }
-        instance.withValue { $0.aotGlobals = addresses.baseAddress }
+        instance.withValue { $0.aotLinks = links.baseAddress }
     }
 
     /// Checks that memory 0 of `instance` is laid out the way code generated with

@@ -4,8 +4,9 @@ import PackagePlugin
 /// Compiles the modules of a set of WAST scripts ahead of time, for `WasmKitAOTSpecTests`.
 ///
 /// By default the set is the core spec scripts that exercise what the generator compiles, plus
-/// `Tests/WasmKitTests/ExtraSuite/aot` and `ExtraSuite/fuel`, whose scripts check the exact fuel
-/// each run consumes. With `WASMKIT_AOT_SPEC_FULL=1` in the environment it is
+/// `Tests/WasmKitTests/ExtraSuite/aot`, `ExtraSuite/aot-relink`, whose scripts load later builds
+/// of a module with the code of the first, and `ExtraSuite/fuel`, whose scripts check the exact
+/// fuel each run consumes. With `WASMKIT_AOT_SPEC_FULL=1` in the environment it is
 /// every core spec script, which takes a few minutes to compile.
 ///
 /// The scripts in `guardedScripts` are compiled with `--guarded-memory`, so that both ways of
@@ -31,6 +32,8 @@ struct GenerateAOTSpecTests: BuildToolPlugin {
         "address", "align", "bulk", "endianness", "float_memory", "load", "memory", "memory_copy",
         "memory_fill", "memory_grow", "memory_init", "memory_redundancy", "memory_size",
         "memory_trap", "store", "traps",
+        // Where the offsets the linker filled in are left to the guard pages.
+        "relink_constants",
     ]
 
     /// Whether `script` is compiled with the bounds of its accesses left to the guard pages.
@@ -61,7 +64,7 @@ struct GenerateAOTSpecTests: BuildToolPlugin {
             scripts += names.filter { $0.hasPrefix("simd_") && $0.hasSuffix(".wast") }.sorted()
                 .map { testsuite.appending(path: $0) }
         }
-        for directory in ["aot", "fuel"] {
+        for directory in ["aot", "aot-relink", "fuel"] {
             let extra = root.appending(path: "Tests/WasmKitTests/ExtraSuite/\(directory)")
             let names = (try? fileManager.contentsOfDirectory(atPath: extra.path)) ?? []
             scripts += names.filter { $0.hasSuffix(".wast") }.sorted().map { extra.appending(path: $0) }

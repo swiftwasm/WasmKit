@@ -32,6 +32,7 @@ struct SpectestTests {
             Self.projectDir.appendingPathComponent("Tests/WasmKitTests/ExtraSuite/function-references").path,
             Self.projectDir.appendingPathComponent("Tests/WasmKitTests/ExtraSuite/fuel").path,
             Self.projectDir.appendingPathComponent("Tests/WasmKitTests/ExtraSuite/aot").path,
+            Self.projectDir.appendingPathComponent("Tests/WasmKitTests/ExtraSuite/aot-relink").path,
         ]
         if sharedMemorySupported {
             paths.append(Self.testsuite.appendingPathComponent("proposals/threads").path)
