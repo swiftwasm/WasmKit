@@ -50,7 +50,7 @@ private struct NestingCounter: AnyInstructionVisitor {
     }
 }
 
-struct FunctionEmitter: AnyInstructionVisitor {
+struct FunctionEmitter: InstructionVisitor {
     typealias VisitorError = UnsupportedFeature
 
     let info: ModuleInfo
@@ -66,15 +66,15 @@ struct FunctionEmitter: AnyInstructionVisitor {
     let flattens: Bool
     var binaryOffset: Int = 0
 
-    private let type: FunctionType
-    private var localTypes: [ValueType] = []
+    let type: FunctionType
+    var localTypes: [ValueType] = []
 
     struct Operand {
         let name: String
         let type: ValueType
     }
 
-    private struct Frame {
+    struct Frame {
         enum Kind { case function, block, loop, ifThen, ifElse }
         var kind: Kind
         var label: String
@@ -109,16 +109,16 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     /// A stretch of code charged for up front: a function body, a loop body or an arm of an
     /// `if`, as the interpreter's translator defines them.
-    private struct FuelRegion {
+    struct FuelRegion {
         /// The line that charges the region, written once its cost is known.
         let line: Int
         let indent: String
         var cost: UInt64 = 0
     }
-    private var fuelRegions: [FuelRegion] = []
+    var fuelRegions: [FuelRegion] = []
 
     /// A declared name, and what patching its declaration needs.
-    private struct Binding {
+    struct Binding {
         var line: Int
         var indent: String
         var isVariable: Bool
@@ -136,35 +136,35 @@ struct FunctionEmitter: AnyInstructionVisitor {
         var inState = false
     }
 
-    private var lines: [String] = []
-    private var indentLevel = 2
-    private var stack: [Operand] = []
-    private var frames: [Frame] = []
-    private var bindings: [String: Binding] = [:]
-    private var counter = 0
+    var lines: [String] = []
+    var indentLevel = 2
+    var stack: [Operand] = []
+    var frames: [Frame] = []
+    var bindings: [String: Binding] = [:]
+    var counter = 0
     /// Whether the module's memory 0 is one native code can access.
-    private let hasNativeMemory: Bool
+    let hasNativeMemory: Bool
     /// The line declaring `m`, the function's copy of `c.memory`.
-    private var memoryDeclarationLine: Int?
+    var memoryDeclarationLine: Int?
     /// The globals the body touches, whose addresses are loaded once in the prologue.
-    private var globalPointers: [UInt32] = []
+    var globalPointers: [UInt32] = []
     /// The `call_indirect` signatures this body uses, for which a dispatcher is emitted.
-    private(set) var indirectSignatures: Set<FunctionType> = []
+    var indirectSignatures: Set<FunctionType> = []
     /// Whether the body calls anything. A function that calls nothing cannot be part of a cycle,
     /// so it cannot recurse and does not have to check the machine stack; see `stackCheck`.
-    private(set) var isLeaf = true
+    var isLeaf = true
     /// An overestimate of the function's frame, filled in by `emit`.
-    private(set) var frameSizeEstimate = 0
-    private var stackCheckIndent = ""
+    var frameSizeEstimate = 0
+    var stackCheckIndent = ""
     /// The states of the flattened form, as the line each one starts at, in emission order.
-    private var segments: [(state: Int, line: Int)] = []
+    var segments: [(state: Int, line: Int)] = []
     /// The next state number to hand out.
-    private var stateCount = 0
+    var stateCount = 0
     /// Whether the prologue is still being emitted, where a declaration is already at the
     /// function's scope and needs no hoisting.
-    private var inPrologue = true
+    var inPrologue = true
     /// The declarations hoisted out of the states, in the order they were made.
-    private var hoisted: [String] = []
+    var hoisted: [String] = []
 
     /// The deepest block nesting a body may have and still be compiled.
     ///
@@ -264,6 +264,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         var parser = ExpressionParser(code: code)
         do {
             while let visit = try parser.parse() {
+                chargeFuelForOperator()
                 try visit(visitor: &self)
             }
         } catch let error as UnsupportedFeature {
@@ -313,7 +314,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     /// The body as a state machine: what the states share declared at the function's scope, then
     /// a loop that dispatches on the state a branch left behind.
-    private func flattenedBody(prologue: [String]) -> String {
+    func flattenedBody(prologue: [String]) -> String {
         // Everything before the first state is the prologue the states share.
         let bodyStart = segments.first?.line ?? lines.count - 1
         var out = lines[0..<bodyStart].filter { !$0.isEmpty }
@@ -352,7 +353,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     // MARK: - Types
 
-    private static func checkSupported(_ type: ValueType) throws(UnsupportedFeature) {
+    static func checkSupported(_ type: ValueType) throws(UnsupportedFeature) {
         switch type {
         case .ref(let reference) where reference.heapType == .abstract(.exnRef):
             throw UnsupportedFeature("exnref values")
@@ -380,7 +381,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     }
 
     /// The zero value of a local, which for a reference is null.
-    private static func zero(_ type: ValueType) -> String {
+    static func zero(_ type: ValueType) -> String {
         switch type {
         case .ref: return nullReference
         case .v128: return "AOTVector.zero"
@@ -389,7 +390,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     }
 
     /// The slot encoding of a null reference, as the interpreter stores it.
-    private static let nullReference = "0x8000_0000_0000_0000"
+    static let nullReference = "0x8000_0000_0000_0000"
 
     /// The slot each of `types` starts at, as `FrameHeaderLayout` assigns them.
     static func slotOffsets(of types: [ValueType]) -> [Int] {
@@ -453,18 +454,18 @@ struct FunctionEmitter: AnyInstructionVisitor {
     // MARK: - States of the flattened form
 
     /// Hands out a state number.
-    private mutating func newState() -> Int {
+    mutating func newState() -> Int {
         stateCount += 1
         return stateCount - 1
     }
 
     /// Starts emitting into `state`, whose lines run from here.
-    private mutating func startState(_ state: Int) {
+    mutating func startState(_ state: Int) {
         segments.append((state, lines.count))
     }
 
     /// Goes to `state`, ending the lines emitted so far.
-    private mutating func go(to state: Int) {
+    mutating func go(to state: Int) {
         emit("s = \(state); continue D")
     }
 
@@ -475,7 +476,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     /// Wasm nests a block per arm of a `br_table`, so a guest's switch over a thousand cases is a
     /// thousand levels deep, and indenting all of it puts more whitespace in the file than code:
     /// one function of a Swift macro plugin came out 120 MB, 99% of it spaces.
-    private var indent: String { String(repeating: "    ", count: min(indentLevel, Self.indentLimit)) }
+    var indent: String { String(repeating: "    ", count: min(indentLevel, Self.indentLimit)) }
 
     /// The deepest indentation the emitter writes. Beyond this the nesting is still there, it
     /// just stops being shown.
@@ -491,18 +492,18 @@ struct FunctionEmitter: AnyInstructionVisitor {
     ///
     /// The address of a global does not change once the instance exists, so reaching it costs
     /// two loads in the prologue instead of two on every access.
-    private mutating func globalPointer(_ index: UInt32) -> String {
+    mutating func globalPointer(_ index: UInt32) -> String {
         if !globalPointers.contains(index) { globalPointers.append(index) }
         return "g\(index)"
     }
 
-    private mutating func fresh(_ prefix: String) -> String {
+    mutating func fresh(_ prefix: String) -> String {
         counter += 1
         return "\(prefix)\(counter)"
     }
 
     @discardableResult
-    private mutating func declare(
+    mutating func declare(
         _ name: String, type: ValueType, initializer: String, isVariable: Bool, isThrowing: Bool = false
     ) -> Int {
         declare(
@@ -511,7 +512,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     }
 
     @discardableResult
-    private mutating func declare(
+    mutating func declare(
         _ name: String, typeName: String, initializer: String, isVariable: Bool,
         isThrowing: Bool = false, zero: String? = nil
     ) -> Int {
@@ -539,14 +540,14 @@ struct FunctionEmitter: AnyInstructionVisitor {
         return name
     }
 
-    private mutating func assign(_ name: String, _ value: String) {
+    mutating func assign(_ name: String, _ value: String) {
         let line = emit("\(name) = \(value)")
         bindings[name]?.writes += 1
         bindings[name]?.writeLines.append(line)
     }
 
     /// Writes the declarations out now that it is known how each name was used.
-    private mutating func patchDeclarations() {
+    mutating func patchDeclarations() {
         for (name, binding) in bindings {
             let value = (binding.isThrowing ? "try " : "") + binding.initializer
             if name == "m" {
@@ -598,7 +599,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     /// A branch condition: whether `operand` is nonzero, hidden from Swift's constant folding
     /// (see `AOTOps.opaque`).
-    private mutating func condition(_ operand: Operand) -> String {
+    mutating func condition(_ operand: Operand) -> String {
         "AOTOps.opaque(\(read(operand))) != 0"
     }
 
@@ -610,14 +611,14 @@ struct FunctionEmitter: AnyInstructionVisitor {
     // head (see `FuelRegion` in `Translator.swift`).
 
     /// Starts a region at the current position.
-    private mutating func openFuelRegion() {
+    mutating func openFuelRegion() {
         guard chargesFuel else { return }
         let line = emit("")
         fuelRegions.append(FuelRegion(line: line, indent: indent))
     }
 
     /// Ends the current region and writes its charge.
-    private mutating func closeFuelRegion() {
+    mutating func closeFuelRegion() {
         guard chargesFuel, let region = fuelRegions.popLast() else { return }
         if region.cost > 0 {
             lines[region.line] = "\(region.indent)try c.consumeFuel(\(region.cost))"
@@ -626,12 +627,20 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     /// Prices `instruction` at one unit in the current region, before it is emitted: an `if`
     /// belongs to the region that evaluates its condition, not to the arm it guards.
-    private mutating func chargeFuel(for instruction: Instruction) {
+    /// Charges the unit an operator costs. Called once per operator, before it is visited.
+    mutating func chargeFuelForOperator() {
         guard chargesFuel, isReachable, !fuelRegions.isEmpty else { return }
-        switch instruction {
-        case .unreachable, .nop, .block, .loop, .else, .end, .return, .drop: return
-        default: fuelRegions[fuelRegions.count - 1].cost += 1
-        }
+        fuelRegions[fuelRegions.count - 1].cost += 1
+    }
+
+    /// Gives back the unit ``chargeFuelForOperator()`` charged, for an operator that generates no
+    /// code: `nop`, `drop`, `block`, `loop`, `unreachable`, `return`, `else` and `end`.
+    ///
+    /// Call it first in the visit method, before anything that opens or closes a region or
+    /// changes reachability, so that the refund lands in the region the charge did.
+    mutating func refundFuelForFreeOperator() {
+        guard chargesFuel, isReachable, !fuelRegions.isEmpty else { return }
+        fuelRegions[fuelRegions.count - 1].cost -= 1
     }
 
     // MARK: - Stack
@@ -646,16 +655,16 @@ struct FunctionEmitter: AnyInstructionVisitor {
         return values
     }
 
-    private var isReachable: Bool { frames[frames.count - 1].reachable }
+    var isReachable: Bool { frames[frames.count - 1].reachable }
 
-    private mutating func markUnreachable() {
+    mutating func markUnreachable() {
         frames[frames.count - 1].reachable = false
         stack.removeLast(stack.count - frames[frames.count - 1].height)
     }
 
     // MARK: - Control flow
 
-    private func blockSignature(_ blockType: BlockType) -> (params: [ValueType], results: [ValueType]) {
+    func blockSignature(_ blockType: BlockType) -> (params: [ValueType], results: [ValueType]) {
         switch blockType {
         case .empty: return ([], [])
         case .type(let type): return ([], [type])
@@ -665,20 +674,20 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     /// Enters a construct in dead code: nothing inside it is emitted.
     /// Refuses a body that nests deeper than Swift compiles; see ``nestingLimit``.
-    private func checkNesting() throws(UnsupportedFeature) {
+    func checkNesting() throws(UnsupportedFeature) {
         guard frames.count < Self.nestingLimit else {
             throw UnsupportedFeature("blocks nested more than \(Self.nestingLimit) deep")
         }
     }
 
-    private mutating func enterDeadFrame(_ kind: Frame.Kind) {
+    mutating func enterDeadFrame(_ kind: Frame.Kind) {
         var frame = Frame(kind: kind, label: "", params: [], results: [], resultVars: [], height: stack.count)
         frame.reachable = false
         frame.isLive = false
         frames.append(frame)
     }
 
-    private mutating func declareResultVariables(_ results: [ValueType]) throws(UnsupportedFeature) -> [String] {
+    mutating func declareResultVariables(_ results: [ValueType]) throws(UnsupportedFeature) -> [String] {
         var names: [String] = []
         for t in results {
             try Self.checkSupported(t)
@@ -690,7 +699,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     }
 
     /// Emits the transfer of the top operands to `frames[index]` and the jump there.
-    private mutating func emitBranch(to index: Int) {
+    mutating func emitBranch(to index: Int) {
         let target = frames[index]
         switch target.kind {
         case .function:
@@ -712,11 +721,11 @@ struct FunctionEmitter: AnyInstructionVisitor {
     }
 
     /// The top `count` operands, left on the stack.
-    private func pop(peek count: Int) -> [Operand] {
+    func pop(peek count: Int) -> [Operand] {
         Array(stack.suffix(count))
     }
 
-    private mutating func emitReturn(_ values: [Operand]) {
+    mutating func emitReturn(_ values: [Operand]) {
         let names = values.map { read($0) }
         switch names.count {
         case 0: emit("return")
@@ -726,7 +735,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     }
 
     /// Assigns the construct's results from the top of the stack when its end is reachable.
-    private mutating func assignFallthroughResults(of frame: Frame) {
+    mutating func assignFallthroughResults(of frame: Frame) {
         let values = pop(peek: frame.results.count)
         for (variable, value) in zip(frame.resultVars, values) {
             assign(variable, read(value))
@@ -740,25 +749,25 @@ struct FunctionEmitter: AnyInstructionVisitor {
         return read("m")
     }
 
-    private mutating func requireMemory(_ index: UInt32) throws(UnsupportedFeature) {
+    mutating func requireMemory(_ index: UInt32) throws(UnsupportedFeature) {
         guard index == 0, hasNativeMemory else {
             throw UnsupportedFeature("memory other than a 32-bit, non-shared memory 0")
         }
     }
 
-    private func requireTable32(_ index: UInt32) throws(UnsupportedFeature) {
+    func requireTable32(_ index: UInt32) throws(UnsupportedFeature) {
         guard !info.isTable64(index) else { throw UnsupportedFeature("a 64-bit table") }
     }
 
     /// Refreshes `m` after anything that may have grown or moved the memory.
-    private mutating func refreshMemory() {
+    mutating func refreshMemory() {
         guard hasNativeMemory else { return }
         assign("m", "c.memory")
     }
 
     // MARK: - Calls
 
-    private mutating func emitCall(
+    mutating func emitCall(
         _ callee: String, arguments: [Operand], results: [ValueType], throughFrame: Bool
     ) {
         if throughFrame {
@@ -868,7 +877,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     /// The function `callNative` calls: parameters from the frame, results back into it, at the
     /// slots `FrameHeaderLayout` assigns them.
-    private func entryThunk() -> String {
+    func entryThunk() -> String {
         let size = Self.frameHeaderSize(type)
         let paramOffsets = Self.slotOffsets(of: type.parameters)
         let resultOffsets = Self.slotOffsets(of: type.results)
@@ -898,120 +907,8 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     // MARK: - Instructions
 
-    mutating func visit(_ instruction: Instruction) throws(UnsupportedFeature) {
-        chargeFuel(for: instruction)
-        // Control instructions are tracked even in dead code, to match `else` and `end`.
-        switch instruction {
-        case .block(let blockType):
-            if !flattens { try checkNesting() }
-            guard isReachable else { return enterDeadFrame(.block) }
-            let (params, results) = blockSignature(blockType)
-            let resultVars = try declareResultVariables(results)
-            let label = fresh("B")
-            var frame = Frame(kind: .block, label: label, params: params, results: results, resultVars: resultVars, height: stack.count - params.count)
-            if flattens {
-                // The block itself emits nothing: what it is, to the code inside it, is the state
-                // its end is, which a branch out of it goes to.
-                frame.endState = newState()
-            } else {
-                emit("\(label): do {")
-                indentLevel += 1
-            }
-            frames.append(frame)
-            return
-        case .loop(let blockType):
-            if !flattens { try checkNesting() }
-            guard isReachable else { return enterDeadFrame(.loop) }
-            let (params, results) = blockSignature(blockType)
-            let arguments = pop(params.count)
-            var paramVars: [String] = []
-            for (t, argument) in zip(params, arguments) {
-                let name = fresh("q")
-                declare(name, type: t, initializer: read(argument), isVariable: true)
-                paramVars.append(name)
-            }
-            let resultVars = try declareResultVariables(results)
-            let label = fresh("L")
-            var frame = Frame(kind: .loop, label: label, params: params, results: results, resultVars: resultVars, height: stack.count)
-            if flattens {
-                frame.headState = newState()
-                frame.endState = newState()
-                go(to: frame.headState)
-                startState(frame.headState)
-            } else {
-                emit("\(label): while true {")
-                indentLevel += 1
-            }
-            frame.paramVars = paramVars
-            frame.hasFuelRegion = chargesFuel
-            frames.append(frame)
-            for (t, variable) in zip(params, paramVars) {
-                push(temporary(t, read(variable)))
-            }
-            // Every iteration is charged, which is what bounds a guest that loops without calling.
-            openFuelRegion()
-            return
-        case .if(let blockType):
-            if !flattens { try checkNesting() }
-            guard isReachable else { return enterDeadFrame(.ifThen) }
-            let (params, results) = blockSignature(blockType)
-            let condition = pop()
-            let arguments = pop(params.count)
-            let resultVars = try declareResultVariables(results)
-            let label = fresh("B")
-            var frame = Frame(kind: .ifThen, label: label, params: params, results: results, resultVars: resultVars, height: stack.count)
-            if flattens {
-                let thenState = newState()
-                frame.elseState = newState()
-                frame.endState = newState()
-                emit("if \(self.condition(condition)) { s = \(thenState); continue D }")
-                go(to: frame.elseState)
-                startState(thenState)
-            } else {
-                emit("\(label): if \(self.condition(condition)) {")
-                indentLevel += 1
-            }
-            frame.ifParams = arguments
-            frame.hasFuelRegion = chargesFuel
-            frames.append(frame)
-            arguments.forEach { push($0) }
-            openFuelRegion()
-            return
-        case .else:
-            var frame = frames.removeLast()
-            guard frame.isLive else {
-                frames.append(frame)
-                return
-            }
-            if frame.reachable { assignFallthroughResults(of: frame) }
-            frame.thenFellThrough = frame.reachable
-            if frame.hasFuelRegion { closeFuelRegion() }
-            if flattens {
-                if frame.reachable { go(to: frame.endState) }
-                startState(frame.elseState)
-            } else {
-                indentLevel -= 1
-                emit("} else {")
-                indentLevel += 1
-            }
-            stack.removeLast(stack.count - frame.height)
-            frame.ifParams.forEach { push($0) }
-            frame.kind = .ifElse
-            frame.reachable = true
-            frames.append(frame)
-            if frame.hasFuelRegion { openFuelRegion() }
-            return
-        case .end:
-            try endFrame()
-            return
-        default:
-            break
-        }
-        guard isReachable else { return }
-        try visitStraightLine(instruction)
-    }
 
-    private mutating func endFrame() throws(UnsupportedFeature) {
+    mutating func endFrame() throws(UnsupportedFeature) {
         let frame = frames.removeLast()
         guard frame.isLive else { return }
         if frame.hasFuelRegion || frame.kind == .function { closeFuelRegion() }
@@ -1089,226 +986,8 @@ struct FunctionEmitter: AnyInstructionVisitor {
         }
     }
 
-    private mutating func visitStraightLine(_ instruction: Instruction) throws(UnsupportedFeature) {
-        switch instruction {
-        case .unreachable:
-            emit("throw AOTOps.unreachable()")
-            markUnreachable()
-        case .nop:
-            break
-        case .br(let depth):
-            emitBranch(to: frames.count - 1 - Int(depth))
-            markUnreachable()
-        case .brIf(let depth):
-            let condition = pop()
-            emit("if \(self.condition(condition)) {")
-            indentLevel += 1
-            emitBranch(to: frames.count - 1 - Int(depth))
-            indentLevel -= 1
-            emit("}")
-        case .brTable(let targets):
-            let index = pop()
-            emit("switch AOTOps.opaque(\(read(index))) {")
-            var casesByDepth: [UInt32: [Int]] = [:]
-            var order: [UInt32] = []
-            for (value, depth) in targets.labelIndices.enumerated() {
-                if casesByDepth[depth] == nil { order.append(depth) }
-                casesByDepth[depth, default: []].append(value)
-            }
-            for depth in order where depth != targets.defaultIndex {
-                emit("case \(casesByDepth[depth]!.map(String.init).joined(separator: ", ")):")
-                indentLevel += 1
-                emitBranch(to: frames.count - 1 - Int(depth))
-                indentLevel -= 1
-            }
-            emit("default:")
-            indentLevel += 1
-            emitBranch(to: frames.count - 1 - Int(targets.defaultIndex))
-            indentLevel -= 1
-            emit("}")
-            markUnreachable()
-        case .return:
-            emitReturn(pop(peek: type.results.count))
-            markUnreachable()
-        case .call(let index):
-            isLeaf = false
-            let calleeType = info.functionType(index)
-            for t in calleeType.parameters + calleeType.results { try Self.checkSupported(t) }
-            let arguments = pop(calleeType.parameters.count)
-            if compiled.contains(index) {
-                emitCall("f\(index)", arguments: arguments, results: calleeType.results, throughFrame: false)
-            } else {
-                emitCall(
-                    "c.call(\(index), frameHeaderSize: \(Self.frameHeaderSize(calleeType)))", arguments: arguments,
-                    results: calleeType.results, throughFrame: true)
-            }
-        case .callIndirect(let typeIndex, let tableIndex):
-            isLeaf = false
-            let calleeType = info.types[Int(typeIndex)]
-            for t in calleeType.parameters + calleeType.results { try Self.checkSupported(t) }
-            guard !info.isTable64(tableIndex) else { throw UnsupportedFeature("a 64-bit table") }
-            let element = pop()
-            let arguments = pop(calleeType.parameters.count)
-            let target = fresh("t")
-            declare(
-                target, typeName: "AOTFunctionReference",
-                initializer: "c.resolveIndirect(table: \(tableIndex), typeIndex: \(typeIndex), element: UInt64(\(read(element))))",
-                isVariable: false, isThrowing: true)
-            indirectSignatures.insert(calleeType)
-            emitCall(
-                "\(Self.dispatcherName(calleeType))", arguments: [Operand(name: target, type: .i32)] + arguments,
-                results: calleeType.results, throughFrame: false)
-        case .drop:
-            _ = pop()
-        case .select, .typedSelect:
-            let condition = pop()
-            let b = pop()
-            let a = pop()
-            push(temporary(a.type, "\(self.condition(condition)) ? \(read(a)) : \(read(b))"))
-        case .localGet(let index):
-            push(temporary(localTypes[Int(index)], read("l\(index)")))
-        case .localSet(let index):
-            let value = pop()
-            assign("l\(index)", read(value))
-        case .localTee(let index):
-            let value = pop()
-            assign("l\(index)", read(value))
-            push(value)
-        case .globalGet(let index):
-            let t = info.globalTypes[Int(index)].valueType
-            try Self.checkSupported(t)
-            // A `v128` global's storage is a `V128Storage`, two words at the address the table
-            // holds; see `AOTContext.global(_:)`.
-            push(temporary(t, Self.readSlots(globalPointer(index), 0, t)))
-        case .globalSet(let index):
-            let t = info.globalTypes[Int(index)].valueType
-            try Self.checkSupported(t)
-            let value = pop()
-            let pointer = globalPointer(index)
-            for line in Self.writeSlots(pointer, 0, t, read(value)) { emit(line) }
-        case .load(let load, let memarg):
-            try emitLoad(load, memarg: memarg)
-        case .store(let store, let memarg):
-            try emitStore(store, memarg: memarg)
-        case .memorySize(let memoryIndex):
-            try requireMemory(memoryIndex)
-            push(temporary(.i32, "c.memorySize()"))
-        case .memoryGrow(let memoryIndex):
-            isLeaf = false
-            try requireMemory(memoryIndex)
-            let delta = pop()
-            push(temporary(.i32, "c.memoryGrow(\(read(delta)))", throwing: true))
-            refreshMemory()
-        case .memoryFill(let memoryIndex):
-            try requireMemory(memoryIndex)
-            let (destination, value, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
-            _ = pop(3)
-            emit("try c.memoryFill(destination: \(read(destination)), value: \(read(value)), count: \(read(count)))")
-        case .memoryCopy(let destinationMemory, let sourceMemory):
-            try requireMemory(destinationMemory)
-            try requireMemory(sourceMemory)
-            let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
-            _ = pop(3)
-            emit("try c.memoryCopy(destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
-        case .memoryInit(let dataIndex):
-            try requireMemory(0)
-            let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
-            _ = pop(3)
-            emit("try c.memoryInit(segment: \(dataIndex), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
-        case .dataDrop(let dataIndex):
-            emit("c.dataDrop(segment: \(dataIndex))")
-        case .tableGet(let table):
-            try requireTable32(table)
-            let element = pop()
-            push(temporary(.ref(info.tables[Int(table)].elementType), "c.tableGet(\(table), \(read(element)))", throwing: true))
-        case .tableSet(let table):
-            try requireTable32(table)
-            let value = pop()
-            let element = pop()
-            emit("try c.tableSet(\(table), \(read(element)), \(read(value)))")
-        case .tableSize(let table):
-            try requireTable32(table)
-            push(temporary(.i32, "c.tableSize(\(table))"))
-        case .tableGrow(let table):
-            try requireTable32(table)
-            let delta = pop()
-            let value = pop()
-            push(temporary(.i32, "c.tableGrow(\(table), \(read(value)), \(read(delta)))", throwing: true))
-        case .tableFill(let table):
-            try requireTable32(table)
-            let (destination, value, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
-            _ = pop(3)
-            emit("try c.tableFill(\(table), destination: \(read(destination)), value: \(read(value)), count: \(read(count)))")
-        case .tableCopy(let destinationTable, let sourceTable):
-            try requireTable32(destinationTable)
-            try requireTable32(sourceTable)
-            let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
-            _ = pop(3)
-            emit(
-                "try c.tableCopy(destinationTable: \(destinationTable), sourceTable: \(sourceTable), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))"
-            )
-        case .tableInit(let elementIndex, let table):
-            try requireTable32(table)
-            let (destination, source, count) = (stack[stack.count - 3], stack[stack.count - 2], stack[stack.count - 1])
-            _ = pop(3)
-            emit("try c.tableInit(\(table), segment: \(elementIndex), destination: \(read(destination)), source: \(read(source)), count: \(read(count)))")
-        case .elemDrop(let elementIndex):
-            emit("c.elemDrop(segment: \(elementIndex))")
-        case .i32Const(let value):
-            push(temporary(.i32, "0x\(String(UInt32(bitPattern: value), radix: 16))"))
-        case .i64Const(let value):
-            push(temporary(.i64, "0x\(String(UInt64(bitPattern: value), radix: 16))"))
-        case .f32Const(let value):
-            push(temporary(.f32, "Float(bitPattern: 0x\(String(value.bitPattern, radix: 16)))"))
-        case .f64Const(let value):
-            push(temporary(.f64, "Double(bitPattern: 0x\(String(value.bitPattern, radix: 16)))"))
-        case .refNull(let heapType):
-            if heapType == .abstract(.exnRef) { throw UnsupportedFeature("exnref values") }
-            push(temporary(.ref(ReferenceType(isNullable: true, heapType: heapType)), Self.nullReference))
-        case .refIsNull:
-            let value = pop()
-            push(temporary(.i32, "AOTOps.bool(\(read(value)) & \(Self.nullReference) != 0)"))
-        case .refFunc(let index):
-            push(temporary(.ref(.funcRef), "c.refFunc(\(index))"))
-        case .i32Eqz:
-            let a = pop()
-            push(temporary(.i32, "AOTOps.bool(\(read(a)) == 0)"))
-        case .i64Eqz:
-            let a = pop()
-            push(temporary(.i32, "AOTOps.bool(\(read(a)) == 0)"))
-        case .cmp(let cmp):
-            let b = pop()
-            let a = pop()
-            push(temporary(.i32, "AOTOps.bool(\(Self.comparison(cmp, read(a), read(b))))"))
-        case .unary(let unary):
-            let a = pop()
-            let (t, expression) = Self.unary(unary, read(a))
-            push(temporary(t, expression))
-        case .binary(let binary):
-            let b = pop()
-            let a = pop()
-            let (t, expression, throwing) = Self.binary(binary, read(a), read(b))
-            push(temporary(t, expression, throwing: throwing))
-        case .conversion(let conversion):
-            let a = pop()
-            let (t, expression, throwing) = Self.conversion(conversion, read(a))
-            push(temporary(t, expression, throwing: throwing))
-        case .v128Const(let value):
-            emitVectorConst(value)
-        case .simd(let simd):
-            try emitSimd(simd)
-        case .simdLane(let instruction, let lane):
-            try emitSimdLane(instruction, lane: lane)
-        case .simdMemLane(let instruction, let memarg, let lane):
-            try emitSimdMemLane(instruction, memarg: memarg, lane: lane)
-        case .i8x16Shuffle(let lanes):
-            try emitShuffle(lanes)
-        default:
-            throw UnsupportedFeature("instruction \(instruction)")
-        }
-    }
 
-    private mutating func emitLoad(_ load: Instruction.Load, memarg: MemArg) throws(UnsupportedFeature) {
+    mutating func emitLoad(_ load: Instruction.Load, memarg: MemArg) throws(UnsupportedFeature) {
         let (t, storage, convert): (ValueType, String, (String) -> String)
         switch load {
         case .i32Load: (t, storage, convert) = (.i32, "UInt32", { $0 })
@@ -1339,7 +1018,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
     }
 
     /// The bytes an access of `storage` touches.
-    private static func byteCount(of storage: String) -> UInt64 {
+    static func byteCount(of storage: String) -> UInt64 {
         switch storage {
         case "UInt8", "Int8": return 1
         case "UInt16", "Int16": return 2
@@ -1360,7 +1039,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         guardsMemory && offset &+ width <= AOTGuardedMemory.offsetLimit
     }
 
-    private mutating func emitStore(_ store: Instruction.Store, memarg: MemArg) throws(UnsupportedFeature) {
+    mutating func emitStore(_ store: Instruction.Store, memarg: MemArg) throws(UnsupportedFeature) {
         let convert: (String) -> String
         let width: UInt64
         switch store {
@@ -1387,7 +1066,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
 
     // MARK: - Numeric instructions
 
-    private static func comparison(_ cmp: Instruction.Cmp, _ a: String, _ b: String) -> String {
+    static func comparison(_ cmp: Instruction.Cmp, _ a: String, _ b: String) -> String {
         func signed32(_ op: String) -> String { "Int32(bitPattern: \(a)) \(op) Int32(bitPattern: \(b))" }
         func signed64(_ op: String) -> String { "Int64(bitPattern: \(a)) \(op) Int64(bitPattern: \(b))" }
         switch cmp {
@@ -1408,7 +1087,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         }
     }
 
-    private static func unary(_ unary: Instruction.Unary, _ a: String) -> (ValueType, String) {
+    static func unary(_ unary: Instruction.Unary, _ a: String) -> (ValueType, String) {
         switch unary {
         case .i32Clz: return (.i32, "UInt32(\(a).leadingZeroBitCount)")
         case .i32Ctz: return (.i32, "UInt32(\(a).trailingZeroBitCount)")
@@ -1438,7 +1117,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         }
     }
 
-    private static func binary(_ binary: Instruction.Binary, _ a: String, _ b: String) -> (ValueType, String, Bool) {
+    static func binary(_ binary: Instruction.Binary, _ a: String, _ b: String) -> (ValueType, String, Bool) {
         switch binary {
         case .i32Add: return (.i32, "\(a) &+ \(b)", false)
         case .i32Sub: return (.i32, "\(a) &- \(b)", false)
@@ -1487,7 +1166,7 @@ struct FunctionEmitter: AnyInstructionVisitor {
         }
     }
 
-    private static func conversion(_ conversion: Instruction.Conversion, _ a: String) -> (ValueType, String, Bool) {
+    static func conversion(_ conversion: Instruction.Conversion, _ a: String) -> (ValueType, String, Bool) {
         switch conversion {
         case .i32WrapI64: return (.i32, "UInt32(truncatingIfNeeded: \(a))", false)
         case .i32TruncF32S: return (.i32, "AOTOps.i32TruncF32S(\(a))", true)
