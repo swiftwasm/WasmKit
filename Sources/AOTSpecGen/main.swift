@@ -2,9 +2,7 @@
 // through code `wasmkit aot` compiled. Used by the `GenerateAOTSpecTests` build plugin.
 //
 //     AOTSpecGen spec <file.wast> --output <file.swift> --prefix <TypePrefix> [--guarded-memory]
-//
-// `WASMKIT_AOT_SPEC_FLATTEN=1` compiles every body's control flow as a state machine, which is
-// otherwise only what the bodies too deeply nested for Swift get.
+
 //     AOTSpecGen registry --output <file.swift> <TypePrefix>...
 //
 // Every function the generator supports is compiled, except in a script under a directory named
@@ -93,9 +91,7 @@ func generateSpec(path: String, output: String, prefix: String, guardsMemory: Bo
                 module: bytes, features: features,
                 options: AOTOptions(
                     name: name, selection: selection, emitsImports: false, chargesFuel: chargesFuel,
-                    guardsMemory: guardsMemory,
-                    flattensControlFlow: ProcessInfo.processInfo.environment["WASMKIT_AOT_SPEC_FLATTEN"] == "1"
-                        ? true : nil)),
+                    guardsMemory: guardsMemory)),
             !result.compiledFunctions.isEmpty
         else { continue }
         entries.append("        (0x\(String(hash, radix: 16)), \"\(Data(result.strippedModule).base64EncodedString())\", \(name).self),")

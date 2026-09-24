@@ -26,27 +26,19 @@ import WasmTypes
 /// A function body uses something the generator does not compile; it stays in the interpreter.
 struct UnsupportedFeature: Error {
     let reason: String
-    init(_ reason: String) { self.reason = reason }
-}
+    /// Whether the body could be compiled by emitting it again without recognising a `switch`:
+    /// its shape turned out to need a jump into one of the arms, which Swift has no statement
+    /// for.
+    let retryPlainly: Bool
 
-/// Counts how deeply a body's constructs nest, for ``FunctionEmitter/flattens(_:)``.
-private struct NestingCounter: AnyInstructionVisitor {
-    typealias VisitorError = UnsupportedFeature
-    var binaryOffset = 0
-    // The body itself is a frame, as it is to the emitter, so that both count the same way.
-    var depth = 1
-    var deepest = 1
+    init(_ reason: String) {
+        self.reason = reason
+        self.retryPlainly = false
+    }
 
-    mutating func visit(_ instruction: Instruction) throws(UnsupportedFeature) {
-        switch instruction {
-        case .block, .loop, .if:
-            depth += 1
-            deepest = max(deepest, depth)
-        case .end:
-            depth -= 1
-        default:
-            break
-        }
+    init(reason: String, retryPlainly: Bool) {
+        self.reason = reason
+        self.retryPlainly = retryPlainly
     }
 }
 
@@ -61,9 +53,9 @@ struct FunctionEmitter: InstructionVisitor {
     let chargesFuel: Bool
     /// Whether accesses are left to the engine's guard pages; see ``AOTGuardedMemory``.
     let guardsMemory: Bool
-    /// Whether the body's control flow becomes a state machine rather than nested statements;
-    /// see ``flattens(_:)``.
-    let flattens: Bool
+    /// Whether a chain of blocks that is a guest's `switch` is emitted as one; off for a body
+    /// whose shape turned out to need a jump into an arm.
+    let recognisesSwitches: Bool
     var binaryOffset: Int = 0
 
     let type: FunctionType
@@ -98,13 +90,15 @@ struct FunctionEmitter: InstructionVisitor {
         var ifParams: [Operand] = []
         /// Whether the construct opened a fuel region of its own.
         var hasFuelRegion = false
-        /// The state the construct's end is, when control flow is flattened: what a branch out
-        /// of it and its fallthrough both go to.
-        var endState = 0
-        /// The state an `if` takes when its condition is false.
-        var elseState = 0
-        /// The state a `loop` starts over from.
-        var headState = 0
+        /// The line the construct's opening statement is on, so that a chain of blocks that
+        /// turns out to be a `switch` can take its statements back.
+        var startLine = 0
+        /// Whether the block is one of those a recognised `switch` is made of.
+        var isSwitchBlock = false
+        /// Whether the block is the outermost of those, whose end closes the switch.
+        var closesSwitch = false
+        /// The `br_table` values that pick this block's end, which is one arm of the switch.
+        var switchValues: [Int] = []
     }
 
     /// A stretch of code charged for up front: a function body, a loop body or an arm of an
@@ -117,6 +111,11 @@ struct FunctionEmitter: InstructionVisitor {
     }
     var fuelRegions: [FuelRegion] = []
 
+    /// The line without its leading spaces.
+    func trimmedIndent(_ line: String) -> String {
+        String(line.drop(while: { $0 == " " }))
+    }
+
     /// A declared name, and what patching its declaration needs.
     struct Binding {
         var line: Int
@@ -128,12 +127,6 @@ struct FunctionEmitter: InstructionVisitor {
         var reads = 0
         var writes = 0
         var writeLines: [Int] = []
-        /// The value the name starts as, when the declaration has to move to the function's
-        /// scope because the flattened form reads it in another state. Nil where there is no
-        /// such value, which keeps the declaration where it is.
-        var zero: String?
-        /// Whether the declaration is inside a state rather than in the prologue.
-        var inState = false
     }
 
     var lines: [String] = []
@@ -156,15 +149,17 @@ struct FunctionEmitter: InstructionVisitor {
     /// An overestimate of the function's frame, filled in by `emit`.
     var frameSizeEstimate = 0
     var stackCheckIndent = ""
+    /// The label of the `switch` a recognised chain of blocks became.
+    var switchLabel = ""
+    /// Whether an arm of that switch is open, and the line its statements start at, so that the
+    /// next arm knows to close it and whether it had any.
+    var switchArmIsOpen = false
+    var switchArmStart = 0
+
     /// The states of the flattened form, as the line each one starts at, in emission order.
     var segments: [(state: Int, line: Int)] = []
     /// The next state number to hand out.
     var stateCount = 0
-    /// Whether the prologue is still being emitted, where a declaration is already at the
-    /// function's scope and needs no hoisting.
-    var inPrologue = true
-    /// The declarations hoisted out of the states, in the order they were made.
-    var hoisted: [String] = []
 
     /// The deepest block nesting a body may have and still be compiled.
     ///
@@ -202,28 +197,16 @@ struct FunctionEmitter: InstructionVisitor {
         return "\(indent)if c.isStackExhausted(frameSize: \(frameSize + leafSlack)) { throw AOTOps.callStackExhausted() }"
     }
 
-    /// Whether a body's control flow has to be flattened: Swift rejects source whose structures
-    /// nest deeper than 256, and Wasm nests a block per arm of a `br_table`, so a guest's switch
-    /// over a few hundred cases cannot be nested statements at all.
-    static func flattens(_ code: Code) -> Bool {
-        var counter = NestingCounter()
-        var parser = ExpressionParser(code: code)
-        while let visit = try? parser.parse() {
-            try? visit(visitor: &counter)
-        }
-        return counter.deepest > nestingLimit
-    }
-
     init(
         info: ModuleInfo, functionIndex: UInt32, compiled: Set<UInt32>, chargesFuel: Bool = false,
-        guardsMemory: Bool = false, flattens: Bool? = nil
+        guardsMemory: Bool = false, recognisesSwitches: Bool = true
     ) {
         self.info = info
         self.functionIndex = functionIndex
         self.compiled = compiled
         self.chargesFuel = chargesFuel
         self.guardsMemory = guardsMemory
-        self.flattens = flattens ?? Self.flattens(info.code(functionIndex))
+        self.recognisesSwitches = recognisesSwitches
         self.type = info.functionType(functionIndex)
         if let memory = info.memories.first {
             hasNativeMemory = !memory.isMemory64 && !memory.shared
@@ -253,12 +236,6 @@ struct FunctionEmitter: InstructionVisitor {
             memoryDeclarationLine = declare("m", typeName: "AOTMemory", initializer: "c.memory", isVariable: true)
         }
 
-        inPrologue = false
-        if flattens {
-            // The states live inside a loop and a switch, so their lines sit two levels deeper.
-            indentLevel = 4
-            startState(newState())
-        }
         frames.append(Frame(kind: .function, label: "", params: [], results: type.results, resultVars: [], height: 0))
         openFuelRegion()
         var parser = ExpressionParser(code: code)
@@ -305,50 +282,8 @@ struct FunctionEmitter: InstructionVisitor {
         let prologue = globalPointers.sorted().map {
             "\(stackCheckIndent)let g\($0): UnsafeMutablePointer<UInt64> = c.global(\($0))"
         }
-        if flattens {
-            return flattenedBody(prologue: prologue) + "\n" + entryThunk() + "\n"
-        }
         lines.insert(contentsOf: prologue, at: stackCheckLine + 1)
         return lines.filter { !$0.isEmpty }.joined(separator: "\n") + "\n" + entryThunk() + "\n"
-    }
-
-    /// The body as a state machine: what the states share declared at the function's scope, then
-    /// a loop that dispatches on the state a branch left behind.
-    func flattenedBody(prologue: [String]) -> String {
-        // Everything before the first state is the prologue the states share.
-        let bodyStart = segments.first?.line ?? lines.count - 1
-        var out = lines[0..<bodyStart].filter { !$0.isEmpty }
-        out += prologue
-        out += hoisted
-        // A body whose control flow never left the first state needs no state machine: nothing
-        // ever branches, so the lines are the body.
-        guard stateCount > 1 else {
-            out += lines[bodyStart...].filter { !$0.isEmpty }
-            return out.joined(separator: "\n")
-        }
-        out.append("        var s: Int = 0")
-        out.append("        D: while true {")
-        out.append("            switch s {")
-        var written: Set<Int> = []
-        for (index, segment) in segments.enumerated() {
-            let end = index + 1 < segments.count ? segments[index + 1].line : lines.count - 1
-            let body = lines[segment.line..<end].filter { !$0.isEmpty }
-            written.insert(segment.state)
-            out.append("            case \(segment.state):")
-            // A state with nothing in it is one no branch can reach, because every construct's
-            // end emits its own transition.
-            out += body.isEmpty ? ["                throw AOTOps.unreachable()"] : body
-        }
-        for state in 0..<stateCount where !written.contains(state) {
-            out.append("            case \(state):")
-            out.append("                throw AOTOps.unreachable()")
-        }
-        out.append("            default:")
-        out.append("                throw AOTOps.unreachable()")
-        out.append("            }")
-        out.append("        }")
-        out.append("    }")
-        return out.joined(separator: "\n")
     }
 
     // MARK: - Types
@@ -451,24 +386,6 @@ struct FunctionEmitter: InstructionVisitor {
         }
     }
 
-    // MARK: - States of the flattened form
-
-    /// Hands out a state number.
-    mutating func newState() -> Int {
-        stateCount += 1
-        return stateCount - 1
-    }
-
-    /// Starts emitting into `state`, whose lines run from here.
-    mutating func startState(_ state: Int) {
-        segments.append((state, lines.count))
-    }
-
-    /// Goes to `state`, ending the lines emitted so far.
-    mutating func go(to state: Int) {
-        emit("s = \(state); continue D")
-    }
-
     // MARK: - Lines and names
 
     /// The indentation of the next line, which stops deepening past ``indentLimit``.
@@ -508,18 +425,18 @@ struct FunctionEmitter: InstructionVisitor {
     ) -> Int {
         declare(
             name, typeName: Self.swiftType(type), initializer: initializer, isVariable: isVariable,
-            isThrowing: isThrowing, zero: Self.zero(type))
+            isThrowing: isThrowing)
     }
 
     @discardableResult
     mutating func declare(
         _ name: String, typeName: String, initializer: String, isVariable: Bool,
-        isThrowing: Bool = false, zero: String? = nil
+        isThrowing: Bool = false
     ) -> Int {
         let line = emit("")
         bindings[name] = Binding(
             line: line, indent: indent, isVariable: isVariable, typeName: typeName,
-            initializer: initializer, isThrowing: isThrowing, zero: zero, inState: !inPrologue
+            initializer: initializer, isThrowing: isThrowing
         )
         return line
     }
@@ -566,21 +483,6 @@ struct FunctionEmitter: InstructionVisitor {
                         "\(binding.indent)let m: \(binding.typeName) = \(binding.initializer)"
                     continue
                 }
-            }
-            // A value the flattened form defines in one state and reads in another cannot be
-            // declared inside a state at all, so its declaration moves to the function's scope
-            // and what is left where it was is the assignment.
-            // Written counts as well as read: a block's result is assigned in the state that
-            // branches and read in the state branched to, and one that nothing reads still has
-            // to exist for the assignment.
-            if flattens, binding.inState, binding.reads > 0 || binding.writes > 0, let zero = binding.zero {
-                hoisted.append(
-                    "        var \(name): \(binding.typeName) = \(zero)"
-                        + (binding.reads == 0 ? "; _ = \(name)" : ""))
-                // The assignment stays even where it repeats the starting value, so that the
-                // name is always written somewhere and Swift does not ask for a `let`.
-                lines[binding.line] = "\(binding.indent)\(name) = \(value)"
-                continue
             }
             if !binding.isVariable {
                 // An unread temporary keeps its type: without it a literal would be an `Int`.
@@ -675,9 +577,30 @@ struct FunctionEmitter: InstructionVisitor {
     /// Enters a construct in dead code: nothing inside it is emitted.
     /// Refuses a body that nests deeper than Swift compiles; see ``nestingLimit``.
     func checkNesting() throws(UnsupportedFeature) {
-        guard frames.count < Self.nestingLimit else {
+        // A chain of blocks holding nothing but the next one is one `switch` in the end, so what
+        // Swift will see is the depth without it.
+        guard frames.count - max(0, pendingChain() - 1) < Self.nestingLimit else {
             throw UnsupportedFeature("blocks nested more than \(Self.nestingLimit) deep")
         }
+    }
+
+    /// How many of the innermost frames are blocks that hold nothing but the next one, which is
+    /// the chain a `br_table` would turn into a `switch`; see `recogniseSwitch`.
+    func pendingChain() -> Int {
+        guard recognisesSwitches else { return 0 }
+        var count = 0
+        var child = frames.count - 1
+        while child >= 1 {
+            let frame = frames[child]
+            guard frame.kind == .block, frame.results.isEmpty, frame.params.isEmpty,
+                !frame.isSwitchBlock, !frame.branchedTo
+            else { break }
+            count += 1
+            let parent = frames[child - 1]
+            guard parent.kind == .block, parent.startLine + 1 == frame.startLine else { break }
+            child -= 1
+        }
+        return count
     }
 
     mutating func enterDeadFrame(_ kind: Frame.Kind) {
@@ -699,7 +622,7 @@ struct FunctionEmitter: InstructionVisitor {
     }
 
     /// Emits the transfer of the top operands to `frames[index]` and the jump there.
-    mutating func emitBranch(to index: Int) {
+    mutating func emitBranch(to index: Int) throws(UnsupportedFeature) {
         let target = frames[index]
         switch target.kind {
         case .function:
@@ -709,14 +632,23 @@ struct FunctionEmitter: InstructionVisitor {
             for (variable, value) in zip(target.paramVars, values) {
                 assign(variable, read(value))
             }
-            if flattens { go(to: target.headState) } else { emit("continue \(target.label)") }
+            emit("continue \(target.label)")
         case .block, .ifThen, .ifElse:
             let values = pop(peek: target.results.count)
             for (variable, value) in zip(target.resultVars, values) {
                 assign(variable, read(value))
             }
             frames[index].branchedTo = true
-            if flattens { go(to: target.endState) } else { emit("break \(target.label)") }
+            if target.isSwitchBlock {
+                guard target.closesSwitch else {
+                    // A branch into an arm of the switch, which Swift has no jump for. The
+                    // generator compiles the body again without recognising the switch.
+                    throw UnsupportedFeature(reason: "a branch into an arm of a switch", retryPlainly: true)
+                }
+                emit("break \(switchLabel)")
+            } else {
+                emit("break \(target.label)")
+            }
         }
     }
 
@@ -917,63 +849,68 @@ struct FunctionEmitter: InstructionVisitor {
         case .function:
             if frame.reachable { emitReturn(pop(peek: frame.results.count)) }
             return
-        case .block:
-            if frame.reachable { assignFallthroughResults(of: frame) }
-            if flattens {
-                if frame.reachable { go(to: frame.endState) }
-                startState(frame.endState)
-            } else {
+        case .block where frame.isSwitchBlock:
+            // The arm that lived in this block is over: it falls through to the next one where
+            // its code reaches the block's end, which is what Wasm does here too.
+            if switchArmIsOpen {
+                if !lines[switchArmStart...].contains(where: { !$0.isEmpty }) {
+                    emit("break \(switchLabel)")
+                } else if frame.reachable {
+                    emit("fallthrough")
+                }
+                indentLevel -= 1
+                switchArmIsOpen = false
+            }
+            if frame.closesSwitch {
+                emit("default:")
+                indentLevel += 1
+                emit("break \(switchLabel)")
                 indentLevel -= 1
                 emit("}")
+            } else {
+                emit("case \(frame.switchValues.map(String.init).joined(separator: ", ")):")
+                indentLevel += 1
+                switchArmIsOpen = true
+                switchArmStart = lines.count
             }
+            reachableAfter = frame.reachable || frame.branchedTo
+        case .block where !frame.isSwitchBlock && frames.count >= Self.nestingLimit:
+            // The chain of blocks this one is in looked like a `switch` when the nesting was
+            // checked, and was not one, so what is left nests deeper than Swift compiles.
+            throw UnsupportedFeature("blocks nested more than \(Self.nestingLimit) deep")
+        case .block:
+            if frame.reachable { assignFallthroughResults(of: frame) }
+            indentLevel -= 1
+            emit("}")
             reachableAfter = frame.reachable || frame.branchedTo
         case .loop:
             if frame.reachable {
                 assignFallthroughResults(of: frame)
-                if flattens { go(to: frame.endState) } else { emit("break \(frame.label)") }
+                emit("break \(frame.label)")
             }
-            if flattens {
-                startState(frame.endState)
-            } else {
-                indentLevel -= 1
-                emit("}")
-            }
+            indentLevel -= 1
+            emit("}")
             reachableAfter = frame.reachable
         case .ifThen:
             if frame.reachable { assignFallthroughResults(of: frame) }
-            if flattens {
-                if frame.reachable { go(to: frame.endState) }
-                // Without an `else`, the parameters are the results on the false path.
-                startState(frame.elseState)
+            indentLevel -= 1
+            if frame.results.isEmpty {
+                emit("}")
+            } else {
+                // Without an `else`, the parameters are the results.
+                emit("} else {")
+                indentLevel += 1
                 for (variable, value) in zip(frame.resultVars, frame.ifParams) {
                     assign(variable, read(value))
                 }
-                go(to: frame.endState)
-                startState(frame.endState)
-            } else {
                 indentLevel -= 1
-                if frame.results.isEmpty {
-                    emit("}")
-                } else {
-                    emit("} else {")
-                    indentLevel += 1
-                    for (variable, value) in zip(frame.resultVars, frame.ifParams) {
-                        assign(variable, read(value))
-                    }
-                    indentLevel -= 1
-                    emit("}")
-                }
+                emit("}")
             }
             reachableAfter = true
         case .ifElse:
             if frame.reachable { assignFallthroughResults(of: frame) }
-            if flattens {
-                if frame.reachable { go(to: frame.endState) }
-                startState(frame.endState)
-            } else {
-                indentLevel -= 1
-                emit("}")
-            }
+            indentLevel -= 1
+            emit("}")
             reachableAfter = frame.thenFellThrough || frame.reachable || frame.branchedTo
         }
         stack.removeLast(stack.count - frame.height)

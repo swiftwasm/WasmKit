@@ -17,27 +17,21 @@ extension FunctionEmitter {
 
     mutating func visitBlock(blockType: BlockType) throws(UnsupportedFeature) {
         refundFuelForFreeOperator()
-        if !flattens { try checkNesting() }
+        try checkNesting()
         guard isReachable else { return enterDeadFrame(.block) }
         let (params, results) = blockSignature(blockType)
         let resultVars = try declareResultVariables(results)
         let label = fresh("B")
         var frame = Frame(kind: .block, label: label, params: params, results: results, resultVars: resultVars, height: stack.count - params.count)
-        if flattens {
-            // The block itself emits nothing: what it is, to the code inside it, is the state
-            // its end is, which a branch out of it goes to.
-            frame.endState = newState()
-        } else {
-            emit("\(label): do {")
-            indentLevel += 1
-        }
+        frame.startLine = emit("\(label): do {")
+        indentLevel += 1
         frames.append(frame)
         return
     }
 
     mutating func visitLoop(blockType: BlockType) throws(UnsupportedFeature) {
         refundFuelForFreeOperator()
-        if !flattens { try checkNesting() }
+        try checkNesting()
         guard isReachable else { return enterDeadFrame(.loop) }
         let (params, results) = blockSignature(blockType)
         let arguments = pop(params.count)
@@ -50,15 +44,8 @@ extension FunctionEmitter {
         let resultVars = try declareResultVariables(results)
         let label = fresh("L")
         var frame = Frame(kind: .loop, label: label, params: params, results: results, resultVars: resultVars, height: stack.count)
-        if flattens {
-            frame.headState = newState()
-            frame.endState = newState()
-            go(to: frame.headState)
-            startState(frame.headState)
-        } else {
-            emit("\(label): while true {")
-            indentLevel += 1
-        }
+        emit("\(label): while true {")
+        indentLevel += 1
         frame.paramVars = paramVars
         frame.hasFuelRegion = chargesFuel
         frames.append(frame)
@@ -71,7 +58,7 @@ extension FunctionEmitter {
     }
 
     mutating func visitIf(blockType: BlockType) throws(UnsupportedFeature) {
-        if !flattens { try checkNesting() }
+        try checkNesting()
         guard isReachable else { return enterDeadFrame(.ifThen) }
         let (params, results) = blockSignature(blockType)
         let condition = pop()
@@ -79,17 +66,8 @@ extension FunctionEmitter {
         let resultVars = try declareResultVariables(results)
         let label = fresh("B")
         var frame = Frame(kind: .ifThen, label: label, params: params, results: results, resultVars: resultVars, height: stack.count)
-        if flattens {
-            let thenState = newState()
-            frame.elseState = newState()
-            frame.endState = newState()
-            emit("if \(self.condition(condition)) { s = \(thenState); continue D }")
-            go(to: frame.elseState)
-            startState(thenState)
-        } else {
-            emit("\(label): if \(self.condition(condition)) {")
-            indentLevel += 1
-        }
+        emit("\(label): if \(self.condition(condition)) {")
+        indentLevel += 1
         frame.ifParams = arguments
         frame.hasFuelRegion = chargesFuel
         frames.append(frame)
@@ -108,14 +86,9 @@ extension FunctionEmitter {
         if frame.reachable { assignFallthroughResults(of: frame) }
         frame.thenFellThrough = frame.reachable
         if frame.hasFuelRegion { closeFuelRegion() }
-        if flattens {
-            if frame.reachable { go(to: frame.endState) }
-            startState(frame.elseState)
-        } else {
-            indentLevel -= 1
-            emit("} else {")
-            indentLevel += 1
-        }
+        indentLevel -= 1
+        emit("} else {")
+        indentLevel += 1
         stack.removeLast(stack.count - frame.height)
         frame.ifParams.forEach { push($0) }
         frame.kind = .ifElse
@@ -144,7 +117,7 @@ extension FunctionEmitter {
 
     mutating func visitBr(relativeDepth: UInt32) throws(UnsupportedFeature) {
         guard isReachable else { return }
-        emitBranch(to: frames.count - 1 - Int(relativeDepth))
+        try emitBranch(to: frames.count - 1 - Int(relativeDepth))
         markUnreachable()
     }
 
@@ -153,7 +126,7 @@ extension FunctionEmitter {
         let condition = pop()
         emit("if \(self.condition(condition)) {")
         indentLevel += 1
-        emitBranch(to: frames.count - 1 - Int(relativeDepth))
+        try emitBranch(to: frames.count - 1 - Int(relativeDepth))
         indentLevel -= 1
         emit("}")
     }
@@ -161,6 +134,11 @@ extension FunctionEmitter {
     mutating func visitBrTable(targets: BrTable) throws(UnsupportedFeature) {
         guard isReachable else { return }
         let index = pop()
+        // A guest's `switch` arrives as a chain of blocks that exist only to be the arms'
+        // labels, with this `br_table` innermost; recognising that shape and emitting one Swift
+        // `switch` keeps the body structured, where lowering the chain as it stands would nest a
+        // level per arm.
+        if recogniseSwitch(targets: targets, index: index) { return }
         emit("switch AOTOps.opaque(\(read(index))) {")
         var casesByDepth: [UInt32: [Int]] = [:]
         var order: [UInt32] = []
@@ -171,15 +149,74 @@ extension FunctionEmitter {
         for depth in order where depth != targets.defaultIndex {
             emit("case \(casesByDepth[depth]!.map(String.init).joined(separator: ", ")):")
             indentLevel += 1
-            emitBranch(to: frames.count - 1 - Int(depth))
+            try emitBranch(to: frames.count - 1 - Int(depth))
             indentLevel -= 1
         }
         emit("default:")
         indentLevel += 1
-        emitBranch(to: frames.count - 1 - Int(targets.defaultIndex))
+        try emitBranch(to: frames.count - 1 - Int(targets.defaultIndex))
         indentLevel -= 1
         emit("}")
         markUnreachable()
+    }
+
+    /// Turns the enclosing chain of blocks into one `switch`, if that is what it is: blocks that
+    /// hold nothing but the next one, every one of them an arm this `br_table` picks.
+    ///
+    /// Returns whether it did. The blocks have emitted their `do {` statements by now, which is
+    /// why they are taken back here rather than predicted: it costs one line each and the arms'
+    /// code has not started.
+    mutating func recogniseSwitch(targets: BrTable, index: Operand) -> Bool {
+        guard recognisesSwitches else { return false }
+        // Innermost first, the blocks that hold nothing but the next one. The innermost holds
+        // this `br_table` and whatever computed its index, which is why it is not required to be
+        // empty and the others are.
+        let length = pendingChain()
+        let chain = Array(((frames.count - length)..<frames.count).reversed())
+        // One arm per block, the outermost closing the switch: fewer than three blocks is not
+        // worth recognising, and is not what a switch looks like.
+        guard chain.count >= 3 else { return false }
+        // Every arm has to be a case the table picks, or Swift has no label to give it.
+        var values: [Int: [Int]] = [:]
+        for (value, depth) in targets.labelIndices.enumerated() {
+            values[Int(depth), default: []].append(value)
+        }
+        let arms = chain.count - 1
+        guard (0..<arms).allSatisfy({ values[$0] != nil }),
+            values.keys.allSatisfy({ $0 < chain.count }),
+            Int(targets.defaultIndex) == chain.count - 1
+        else { return false }
+
+        // Take the blocks' statements back and put a switch in their place.
+        let innermost = frames[chain[0]].startLine
+        for frame in chain { lines[frames[frame].startLine] = "" }
+        indentLevel -= chain.count
+        // The index was computed while the blocks were still open, so it is indented for a depth
+        // that no longer exists.
+        for line in (innermost + 1)..<lines.count where !lines[line].isEmpty {
+            lines[line] = indent + trimmedIndent(lines[line])
+        }
+        // A declaration is written out at the end from the indent it recorded, so that has to
+        // move as well.
+        var moved: [String] = []
+        for (name, binding) in bindings {
+            if binding.line > innermost { moved.append(name) }
+        }
+        let armIndent = indent
+        for name in moved { bindings[name]?.indent = armIndent }
+        for (depth, frame) in chain.enumerated() {
+            frames[frame].isSwitchBlock = true
+            frames[frame].switchValues = values[depth] ?? []
+            // The table reaches every one of them, which is what makes the code after each
+            // block's end reachable.
+            frames[frame].branchedTo = true
+        }
+        frames[chain[chain.count - 1]].closesSwitch = true
+        switchLabel = fresh("S")
+        emit("\(switchLabel): switch AOTOps.opaque(\(read(index))) {")
+        indentLevel += 1
+        markUnreachable()
+        return true
     }
 
     mutating func visitReturn() throws(UnsupportedFeature) {

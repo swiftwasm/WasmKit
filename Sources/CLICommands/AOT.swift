@@ -56,12 +56,6 @@ package struct AOT: ParsableCommand {
             """)
     var guardedMemory = false
 
-    @Flag(
-        help: """
-            Compile every body's control flow as a state machine rather than nested statements.             Off by default, where only the bodies that nest deeper than Swift compiles are.
-            """)
-    var flattenControlFlow = false
-
     package init() {}
 
     package func run() throws {
@@ -84,8 +78,7 @@ package struct AOT: ParsableCommand {
         }
         let result = try generateAOT(
             module: bytes,
-            options: AOTOptions(name: name, selection: selection, chargesFuel: fuel, guardsMemory: guardedMemory,
-                flattensControlFlow: flattenControlFlow ? true : nil))
+            options: AOTOptions(name: name, selection: selection, chargesFuel: fuel, guardsMemory: guardedMemory))
         let directory = URL(fileURLWithPath: outputDir)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(result.strippedModule).write(to: directory.appendingPathComponent("\(name).stripped.wasm"))
