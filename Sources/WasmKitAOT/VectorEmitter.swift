@@ -343,7 +343,7 @@ extension FunctionEmitter {
 
     // MARK: - Lanes
 
-    mutating func emitSimdLane(_ instruction: Instruction.SimdLane, lane: UInt8) throws(UnsupportedFeature) {
+    mutating func emitSimdLane(_ instruction: Instruction.SimdLane, lane: UInt8) {
         switch instruction {
         case .i8x16ExtractLaneS: vectorTest(.i32) { "UInt32(bitPattern: Int32(\($0).i8x16s[\(lane)]))" }
         case .i8x16ExtractLaneU: vectorTest(.i32) { "UInt32(\($0).i8x16[\(lane)])" }
@@ -371,7 +371,7 @@ extension FunctionEmitter {
 
     /// `i8x16.shuffle`, whose lanes are immediates: written out lane by lane, which the compiler
     /// turns back into a single shuffle.
-    mutating func emitShuffle(_ lanes: V128ShuffleMask) throws(UnsupportedFeature) {
+    mutating func emitShuffle(_ lanes: V128ShuffleMask) {
         let b = pop()
         let a = pop()
         let left = read(a)
@@ -383,19 +383,6 @@ extension FunctionEmitter {
     }
 
     // MARK: - Memory
-
-    /// A load of `width` bytes as `storage`, left to the guard pages where it may be, and whether
-    /// the expression it returns can throw.
-    mutating func vectorScalarLoad(
-        _ memory: String, _ address: String, offset: UInt64, storage: String, width: UInt64
-    ) -> (expression: String, throwing: Bool) {
-        let access = "\(address), offset: \(offset), as: \(storage).self"
-        if isGuarded(offset: offset, width: width) {
-            return ("\(memory).loadGuarded(\(access))", false)
-        }
-        needsMemorySize = true
-        return ("\(memory).load(\(access))", true)
-    }
 
     /// The `v128` loads, reached from `emitLoad` for the kinds it does not handle itself.
     mutating func emitVectorLoad(_ load: Instruction.Load, memarg: MemArg) throws(UnsupportedFeature) {
@@ -441,7 +428,7 @@ extension FunctionEmitter {
             throw UnsupportedFeature("load \(load)")
         }
         let address = pop()
-        let (expression, throwing) = vectorScalarLoad(
+        let (expression, throwing) = scalarLoad(
             m, read(address), offset: memarg.offset, storage: widening.storage, width: widening.width)
         push(temporary(.v128, widening.build(expression), throwing: throwing))
     }
@@ -488,7 +475,7 @@ extension FunctionEmitter {
         let vector = pop()
         let address = pop()
         if isLoad {
-            let (expression, throwing) = vectorScalarLoad(
+            let (expression, throwing) = scalarLoad(
                 m, read(address), offset: memarg.offset, storage: storage, width: width)
             push(
                 temporary(
@@ -496,14 +483,8 @@ extension FunctionEmitter {
                     "AOTVector.replacingLane(\(read(vector)).\(view), \(lane), \(expression))",
                     throwing: throwing))
         } else {
-            let value = "\(read(vector)).\(view)[\(lane)]"
-            let access = "\(read(address)), offset: \(memarg.offset), \(value)"
-            if isGuarded(offset: memarg.offset, width: width) {
-                emit("\(m).storeGuarded(\(access))")
-            } else {
-                needsMemorySize = true
-                emit("try \(m).store(\(access))")
-            }
+            emitScalarStore(
+                m, read(address), offset: memarg.offset, "\(read(vector)).\(view)[\(lane)]", width: width)
         }
     }
 }

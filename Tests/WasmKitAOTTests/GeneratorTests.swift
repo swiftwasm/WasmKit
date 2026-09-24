@@ -24,7 +24,7 @@ struct GeneratorTests {
         let result = try generateAOT(module: wat2wasm(Self.wat), options: AOTOptions(name: "M"))
         #expect(result.compiledFunctions == [0, 2])
         #expect(result.skippedFunctions.map(\.index) == [1])
-        #expect(result.skippedFunctions.first?.reason.contains("throw") == true)
+        #expect(result.skippedFunctions.first?.reason.contains("exception") == true)
     }
 
     @Test func selectsFunctionsByNamePrefix() throws {

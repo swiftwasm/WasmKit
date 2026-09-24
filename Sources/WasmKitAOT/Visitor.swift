@@ -26,7 +26,6 @@ extension FunctionEmitter {
         frame.startLine = emit("\(label): do {")
         indentLevel += 1
         frames.append(frame)
-        return
     }
 
     mutating func visitLoop(blockType: BlockType) throws(UnsupportedFeature) {
@@ -54,7 +53,6 @@ extension FunctionEmitter {
         }
         // Every iteration is charged, which is what bounds a guest that loops without calling.
         openFuelRegion()
-        return
     }
 
     mutating func visitIf(blockType: BlockType) throws(UnsupportedFeature) {
@@ -73,7 +71,6 @@ extension FunctionEmitter {
         frames.append(frame)
         arguments.forEach { push($0) }
         openFuelRegion()
-        return
     }
 
     mutating func visitElse() throws(UnsupportedFeature) {
@@ -95,13 +92,11 @@ extension FunctionEmitter {
         frame.reachable = true
         frames.append(frame)
         if frame.hasFuelRegion { openFuelRegion() }
-        return
     }
 
     mutating func visitEnd() throws(UnsupportedFeature) {
         refundFuelForFreeOperator()
         try endFrame()
-        return
     }
 
     mutating func visitUnreachable() throws(UnsupportedFeature) {
@@ -274,12 +269,10 @@ extension FunctionEmitter {
         push(temporary(a.type, "\(self.condition(condition)) ? \(read(a)) : \(read(b))"))
     }
 
+    /// `select` with its type written out, which changes nothing here: the operands already have
+    /// the Swift type they were pushed with.
     mutating func visitTypedSelect(type: ValueType) throws(UnsupportedFeature) {
-        guard isReachable else { return }
-        let condition = pop()
-        let b = pop()
-        let a = pop()
-        push(temporary(a.type, "\(self.condition(condition)) ? \(read(a)) : \(read(b))"))
+        try visitSelect()
     }
 
     mutating func visitLocalGet(localIndex: UInt32) throws(UnsupportedFeature) {
@@ -524,7 +517,7 @@ extension FunctionEmitter {
 
     mutating func visitSimdLane(_ instruction: Instruction.SimdLane, lane: UInt8) throws(UnsupportedFeature) {
         guard isReachable else { return }
-        try emitSimdLane(instruction, lane: lane)
+        emitSimdLane(instruction, lane: lane)
     }
 
     mutating func visitSimdMemLane(_ instruction: Instruction.SimdMemLane, memarg: MemArg, lane: UInt8) throws(UnsupportedFeature) {
@@ -534,262 +527,85 @@ extension FunctionEmitter {
 
     mutating func visitI8x16Shuffle(lanes: V128ShuffleMask) throws(UnsupportedFeature) {
         guard isReachable else { return }
-        try emitShuffle(lanes)
+        emitShuffle(lanes)
     }
 
     // MARK: - Instructions left to the interpreter
+    //
+    // One reason per proposal rather than per instruction: the reason is reported as "function
+    // <n> stays in the interpreter: <reason>", where what matters is which proposal to reach
+    // for next, not which of its instructions the body happened to use first.
 
-    mutating func visitThrow(tagIndex: UInt32) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("throw")
-    }
+    // The exception-handling instructions.
+    mutating func visitThrow(tagIndex: UInt32) throws(UnsupportedFeature) { throw UnsupportedFeature.exceptions }
+    mutating func visitThrowRef() throws(UnsupportedFeature) { throw UnsupportedFeature.exceptions }
+    mutating func visitTryTable(blockType: BlockType, tryCatch: TryCatch) throws(UnsupportedFeature) { throw UnsupportedFeature.exceptions }
 
-    mutating func visitThrowRef() throws(UnsupportedFeature) {
-        throw UnsupportedFeature("throw ref")
-    }
+    // The tail calls, which Swift has no statement for.
+    mutating func visitReturnCall(functionIndex: UInt32) throws(UnsupportedFeature) { throw UnsupportedFeature.tailCalls }
+    mutating func visitReturnCallIndirect(typeIndex: UInt32, tableIndex: UInt32) throws(UnsupportedFeature) { throw UnsupportedFeature.tailCalls }
+    mutating func visitReturnCallRef(typeIndex: UInt32) throws(UnsupportedFeature) { throw UnsupportedFeature.tailCalls }
 
-    mutating func visitReturnCall(functionIndex: UInt32) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("return call")
-    }
+    // The typed function reference instructions.
+    mutating func visitCallRef(typeIndex: UInt32) throws(UnsupportedFeature) { throw UnsupportedFeature.functionReferences }
+    mutating func visitRefAsNonNull() throws(UnsupportedFeature) { throw UnsupportedFeature.functionReferences }
+    mutating func visitBrOnNull(relativeDepth: UInt32) throws(UnsupportedFeature) { throw UnsupportedFeature.functionReferences }
+    mutating func visitBrOnNonNull(relativeDepth: UInt32) throws(UnsupportedFeature) { throw UnsupportedFeature.functionReferences }
 
-    mutating func visitReturnCallIndirect(typeIndex: UInt32, tableIndex: UInt32) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("return call indirect")
-    }
-
-    mutating func visitCallRef(typeIndex: UInt32) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("call ref")
-    }
-
-    mutating func visitReturnCallRef(typeIndex: UInt32) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("return call ref")
-    }
-
-    mutating func visitTryTable(blockType: BlockType, tryCatch: TryCatch) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("try table")
-    }
-
-    mutating func visitRefAsNonNull() throws(UnsupportedFeature) {
-        throw UnsupportedFeature("ref as non null")
-    }
-
-    mutating func visitBrOnNull(relativeDepth: UInt32) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("br on null")
-    }
-
-    mutating func visitBrOnNonNull(relativeDepth: UInt32) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("br on non null")
-    }
-
-    mutating func visitAtomicFence() throws(UnsupportedFeature) {
-        throw UnsupportedFeature("atomic fence")
-    }
-
-    mutating func visitMemoryAtomicNotify(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("memory atomic notify")
-    }
-
-    mutating func visitMemoryAtomicWait32(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("memory atomic wait32")
-    }
-
-    mutating func visitMemoryAtomicWait64(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("memory atomic wait64")
-    }
-
-    mutating func visitI32AtomicRmwAdd(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw add")
-    }
-
-    mutating func visitI64AtomicRmwAdd(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw add")
-    }
-
-    mutating func visitI32AtomicRmw8AddU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw8add u")
-    }
-
-    mutating func visitI32AtomicRmw16AddU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw16add u")
-    }
-
-    mutating func visitI64AtomicRmw8AddU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw8add u")
-    }
-
-    mutating func visitI64AtomicRmw16AddU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw16add u")
-    }
-
-    mutating func visitI64AtomicRmw32AddU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw32add u")
-    }
-
-    mutating func visitI32AtomicRmwSub(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw sub")
-    }
-
-    mutating func visitI64AtomicRmwSub(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw sub")
-    }
-
-    mutating func visitI32AtomicRmw8SubU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw8sub u")
-    }
-
-    mutating func visitI32AtomicRmw16SubU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw16sub u")
-    }
-
-    mutating func visitI64AtomicRmw8SubU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw8sub u")
-    }
-
-    mutating func visitI64AtomicRmw16SubU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw16sub u")
-    }
-
-    mutating func visitI64AtomicRmw32SubU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw32sub u")
-    }
-
-    mutating func visitI32AtomicRmwAnd(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw and")
-    }
-
-    mutating func visitI64AtomicRmwAnd(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw and")
-    }
-
-    mutating func visitI32AtomicRmw8AndU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw8and u")
-    }
-
-    mutating func visitI32AtomicRmw16AndU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw16and u")
-    }
-
-    mutating func visitI64AtomicRmw8AndU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw8and u")
-    }
-
-    mutating func visitI64AtomicRmw16AndU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw16and u")
-    }
-
-    mutating func visitI64AtomicRmw32AndU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw32and u")
-    }
-
-    mutating func visitI32AtomicRmwOr(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw or")
-    }
-
-    mutating func visitI64AtomicRmwOr(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw or")
-    }
-
-    mutating func visitI32AtomicRmw8OrU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw8or u")
-    }
-
-    mutating func visitI32AtomicRmw16OrU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw16or u")
-    }
-
-    mutating func visitI64AtomicRmw8OrU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw8or u")
-    }
-
-    mutating func visitI64AtomicRmw16OrU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw16or u")
-    }
-
-    mutating func visitI64AtomicRmw32OrU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw32or u")
-    }
-
-    mutating func visitI32AtomicRmwXor(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw xor")
-    }
-
-    mutating func visitI64AtomicRmwXor(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw xor")
-    }
-
-    mutating func visitI32AtomicRmw8XorU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw8xor u")
-    }
-
-    mutating func visitI32AtomicRmw16XorU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw16xor u")
-    }
-
-    mutating func visitI64AtomicRmw8XorU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw8xor u")
-    }
-
-    mutating func visitI64AtomicRmw16XorU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw16xor u")
-    }
-
-    mutating func visitI64AtomicRmw32XorU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw32xor u")
-    }
-
-    mutating func visitI32AtomicRmwXchg(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw xchg")
-    }
-
-    mutating func visitI64AtomicRmwXchg(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw xchg")
-    }
-
-    mutating func visitI32AtomicRmw8XchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw8xchg u")
-    }
-
-    mutating func visitI32AtomicRmw16XchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw16xchg u")
-    }
-
-    mutating func visitI64AtomicRmw8XchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw8xchg u")
-    }
-
-    mutating func visitI64AtomicRmw16XchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw16xchg u")
-    }
-
-    mutating func visitI64AtomicRmw32XchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw32xchg u")
-    }
-
-    mutating func visitI32AtomicRmwCmpxchg(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw cmpxchg")
-    }
-
-    mutating func visitI64AtomicRmwCmpxchg(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw cmpxchg")
-    }
-
-    mutating func visitI32AtomicRmw8CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw8cmpxchg u")
-    }
-
-    mutating func visitI32AtomicRmw16CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i32atomic rmw16cmpxchg u")
-    }
-
-    mutating func visitI64AtomicRmw8CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw8cmpxchg u")
-    }
-
-    mutating func visitI64AtomicRmw16CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw16cmpxchg u")
-    }
-
-    mutating func visitI64AtomicRmw32CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) {
-        throw UnsupportedFeature("i64atomic rmw32cmpxchg u")
-    }
+    // The threads proposal's atomic accesses.
+    mutating func visitAtomicFence() throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitMemoryAtomicNotify(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitMemoryAtomicWait32(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitMemoryAtomicWait64(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmwAdd(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmwAdd(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw8AddU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw16AddU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw8AddU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw16AddU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw32AddU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmwSub(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmwSub(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw8SubU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw16SubU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw8SubU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw16SubU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw32SubU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmwAnd(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmwAnd(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw8AndU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw16AndU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw8AndU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw16AndU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw32AndU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmwOr(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmwOr(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw8OrU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw16OrU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw8OrU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw16OrU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw32OrU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmwXor(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmwXor(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw8XorU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw16XorU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw8XorU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw16XorU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw32XorU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmwXchg(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmwXchg(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw8XchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw16XchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw8XchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw16XchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw32XchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmwCmpxchg(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmwCmpxchg(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw8CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI32AtomicRmw16CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw8CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw16CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
+    mutating func visitI64AtomicRmw32CmpxchgU(memarg: MemArg) throws(UnsupportedFeature) { throw UnsupportedFeature.atomics }
 
     /// An opcode `WasmParser` does not know: it reports the error itself.
     mutating func visitUnknown(_ opcode: [UInt8]) throws(UnsupportedFeature) -> Bool { false }

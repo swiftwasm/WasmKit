@@ -52,7 +52,10 @@ package struct AOT: ParsableCommand {
 
     @Flag(
         help: """
-            Leave the bounds of memory accesses to the engine's guard pages instead of checking             them in software. Faster, but the code then only runs in an engine that reserves             them, which rules out a platform without mprotect, a sanitizer build and token             threading.
+            Leave the bounds of memory accesses to the engine's guard pages instead of checking \
+            them in software. Faster, but the code then only runs in an engine that reserves \
+            them, which rules out a platform without mprotect, a sanitizer build and token \
+            threading.
             """)
     var guardedMemory = false
 

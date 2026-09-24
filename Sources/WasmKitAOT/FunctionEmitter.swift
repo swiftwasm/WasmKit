@@ -31,15 +31,16 @@ struct UnsupportedFeature: Error {
     /// for.
     let retryPlainly: Bool
 
-    init(_ reason: String) {
-        self.reason = reason
-        self.retryPlainly = false
-    }
-
-    init(reason: String, retryPlainly: Bool) {
+    init(_ reason: String, retryPlainly: Bool = false) {
         self.reason = reason
         self.retryPlainly = retryPlainly
     }
+
+    // The proposals the generator compiles nothing of; see `Visitor.swift`.
+    static let exceptions = UnsupportedFeature("an exception-handling instruction")
+    static let tailCalls = UnsupportedFeature("a tail call")
+    static let functionReferences = UnsupportedFeature("a typed function reference instruction")
+    static let atomics = UnsupportedFeature("an atomic memory access")
 }
 
 struct FunctionEmitter: InstructionVisitor {
@@ -137,8 +138,6 @@ struct FunctionEmitter: InstructionVisitor {
     var counter = 0
     /// Whether the module's memory 0 is one native code can access.
     let hasNativeMemory: Bool
-    /// The line declaring `m`, the function's copy of `c.memory`.
-    var memoryDeclarationLine: Int?
     /// The globals the body touches, whose addresses are loaded once in the prologue.
     var globalPointers: [UInt32] = []
     /// The `call_indirect` signatures this body uses, for which a dispatcher is emitted.
@@ -148,7 +147,6 @@ struct FunctionEmitter: InstructionVisitor {
     var isLeaf = true
     /// An overestimate of the function's frame, filled in by `emit`.
     var frameSizeEstimate = 0
-    var stackCheckIndent = ""
     /// The label of the `switch` a recognised chain of blocks became.
     var switchLabel = ""
     /// Whether an arm of that switch is open, and the line its statements start at, so that the
@@ -156,18 +154,14 @@ struct FunctionEmitter: InstructionVisitor {
     var switchArmIsOpen = false
     var switchArmStart = 0
 
-    /// The states of the flattened form, as the line each one starts at, in emission order.
-    var segments: [(state: Int, line: Int)] = []
-    /// The next state number to hand out.
-    var stateCount = 0
-
     /// The deepest block nesting a body may have and still be compiled.
     ///
     /// Swift rejects source whose structures nest more than 256 deep, and Wasm nests a block per
     /// arm of a `br_table`, so a guest's switch over a few hundred cases would produce Swift that
     /// does not compile at all. The limit leaves room for the levels the emitter adds around the
-    /// body. Flattening such a function into a loop over a state variable would compile, and is
-    /// the way to support it if one ever turns up hot.
+    /// body. The shape this comes from in practice is a guest's switch, which `recogniseSwitch`
+    /// takes back to one level; a body that nests this deeply for any other reason stays in the
+    /// interpreter.
     static let nestingLimit = 192
 
     /// The most named values a body may have and still be compiled; see `emit()`.
@@ -188,13 +182,17 @@ struct FunctionEmitter: InstructionVisitor {
     /// The line `emit` leaves where the machine stack check goes.
     static let stackCheckPlaceholder = "#__aot_stack_check__"
 
+    /// The indentation of a statement at the top level of a function body, which is where the
+    /// prologue the emitter writes by hand goes.
+    static let bodyIndent = "        "
+
     /// The check to put in a function's placeholder line, or nothing for a leaf function.
     ///
     /// A leaf function calls nothing, so it cannot recurse; its frame is covered by the check in
     /// the caller, which reserves `leafSlack` on top of its own frame.
-    static func stackCheck(isLeaf: Bool, frameSize: Int, leafSlack: Int, indent: String = "        ") -> String {
+    static func stackCheck(isLeaf: Bool, frameSize: Int, leafSlack: Int) -> String {
         guard !isLeaf else { return "" }
-        return "\(indent)if c.isStackExhausted(frameSize: \(frameSize + leafSlack)) { throw AOTOps.callStackExhausted() }"
+        return "\(bodyIndent)if c.isStackExhausted(frameSize: \(frameSize + leafSlack)) { throw AOTOps.callStackExhausted() }"
     }
 
     init(
@@ -227,13 +225,12 @@ struct FunctionEmitter: InstructionVisitor {
         let headerLine = lines.count
         lines.append(signature)
         let stackCheckLine = emit("")
-        self.stackCheckIndent = indent
         for (index, t) in localTypes.enumerated() {
             let initializer = index < type.parameters.count ? "a\(index)" : Self.zero(t)
             declare("l\(index)", type: t, initializer: initializer, isVariable: true)
         }
         if hasNativeMemory {
-            memoryDeclarationLine = declare("m", typeName: "AOTMemory", initializer: "c.memory", isVariable: true)
+            declare("m", typeName: "AOTMemory", initializer: "c.memory", isVariable: true)
         }
 
         frames.append(Frame(kind: .function, label: "", params: [], results: type.results, resultVars: [], height: 0))
@@ -280,7 +277,7 @@ struct FunctionEmitter: InstructionVisitor {
         // The globals are only known once the body is emitted; their declarations belong in the
         // prologue, right after the stack check.
         let prologue = globalPointers.sorted().map {
-            "\(stackCheckIndent)let g\($0): UnsafeMutablePointer<UInt64> = c.global(\($0))"
+            "\(Self.bodyIndent)let g\($0): UnsafeMutablePointer<UInt64> = c.global(\($0))"
         }
         lines.insert(contentsOf: prologue, at: stackCheckLine + 1)
         return lines.filter { !$0.isEmpty }.joined(separator: "\n") + "\n" + entryThunk() + "\n"
@@ -574,7 +571,6 @@ struct FunctionEmitter: InstructionVisitor {
         }
     }
 
-    /// Enters a construct in dead code: nothing inside it is emitted.
     /// Refuses a body that nests deeper than Swift compiles; see ``nestingLimit``.
     func checkNesting() throws(UnsupportedFeature) {
         // A chain of blocks holding nothing but the next one is one `switch` in the end, so what
@@ -643,7 +639,7 @@ struct FunctionEmitter: InstructionVisitor {
                 guard target.closesSwitch else {
                     // A branch into an arm of the switch, which Swift has no jump for. The
                     // generator compiles the body again without recognising the switch.
-                    throw UnsupportedFeature(reason: "a branch into an arm of a switch", retryPlainly: true)
+                    throw UnsupportedFeature("a branch into an arm of a switch", retryPlainly: true)
                 }
                 emit("break \(switchLabel)")
             } else {
@@ -839,7 +835,6 @@ struct FunctionEmitter: InstructionVisitor {
 
     // MARK: - Instructions
 
-
     mutating func endFrame() throws(UnsupportedFeature) {
         let frame = frames.removeLast()
         guard frame.isLive else { return }
@@ -923,7 +918,6 @@ struct FunctionEmitter: InstructionVisitor {
         }
     }
 
-
     mutating func emitLoad(_ load: Instruction.Load, memarg: MemArg) throws(UnsupportedFeature) {
         let (t, storage, convert): (ValueType, String, (String) -> String)
         switch load {
@@ -945,12 +939,35 @@ struct FunctionEmitter: InstructionVisitor {
         }
         let address = pop()
         let m = try memory()
-        let access = "\(read(address)), offset: \(memarg.offset), as: \(storage).self"
-        if isGuarded(offset: memarg.offset, width: Self.byteCount(of: storage)) {
-            push(temporary(t, convert("\(m).loadGuarded(\(access))")))
+        let (expression, throwing) = scalarLoad(
+            m, read(address), offset: memarg.offset, storage: storage,
+            width: Self.byteCount(of: storage))
+        push(temporary(t, convert(expression), throwing: throwing))
+    }
+
+    /// A load of `width` bytes as `storage`, left to the guard pages where it may be, and whether
+    /// the expression it returns can throw.
+    mutating func scalarLoad(
+        _ memory: String, _ address: String, offset: UInt64, storage: String, width: UInt64
+    ) -> (expression: String, throwing: Bool) {
+        let access = "\(address), offset: \(offset), as: \(storage).self"
+        if isGuarded(offset: offset, width: width) {
+            return ("\(memory).loadGuarded(\(access))", false)
+        }
+        needsMemorySize = true
+        return ("\(memory).load(\(access))", true)
+    }
+
+    /// A store of `width` bytes, left to the guard pages where it may be.
+    mutating func emitScalarStore(
+        _ memory: String, _ address: String, offset: UInt64, _ value: String, width: UInt64
+    ) {
+        let access = "\(address), offset: \(offset), \(value)"
+        if isGuarded(offset: offset, width: width) {
+            emit("\(memory).storeGuarded(\(access))")
         } else {
             needsMemorySize = true
-            push(temporary(t, convert("\(m).load(\(access))"), throwing: true))
+            emit("try \(memory).store(\(access))")
         }
     }
 
@@ -992,13 +1009,7 @@ struct FunctionEmitter: InstructionVisitor {
         let value = pop()
         let address = pop()
         let m = try memory()
-        let access = "\(read(address)), offset: \(memarg.offset), \(convert(read(value)))"
-        if isGuarded(offset: memarg.offset, width: width) {
-            emit("\(m).storeGuarded(\(access))")
-        } else {
-            needsMemorySize = true
-            emit("try \(m).store(\(access))")
-        }
+        emitScalarStore(m, read(address), offset: memarg.offset, convert(read(value)), width: width)
     }
 
     // MARK: - Numeric instructions

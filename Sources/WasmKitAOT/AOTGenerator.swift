@@ -86,8 +86,9 @@ public struct AOTGeneratorError: Error, CustomStringConvertible {
 /// Compiles functions of `bytes` ahead of time into Swift.
 public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .default, options: AOTOptions) throws -> AOTResult {
     // The runtime never sees the bodies that get compiled, so validate them here, with the same
-    // validator the interpreter uses.
-    try validateFunctionBodies(of: parseWasm(bytes: bytes, features: features))
+    // validator the interpreter uses: its translator, which validates a body only when the
+    // function is first called.
+    try parseWasm(bytes: bytes, features: features).validateAllFunctionBodies()
 
     let info = try ModuleInfo(bytes: bytes, features: features)
     var compiled: [UInt32: String] = [:]
@@ -120,7 +121,7 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
             do {
                 do {
                     compiled[index] = try emitter.emit()
-                } catch let error as UnsupportedFeature where error.retryPlainly {
+                } catch let error where error.retryPlainly {
                     // The body's `switch` turned out to need a jump into one of its arms, so it
                     // is compiled again with the chain of blocks left as it stands.
                     emitter = FunctionEmitter(
@@ -173,12 +174,6 @@ public func generateAOT(module bytes: [UInt8], features: WasmFeatureSet = .defau
         compiledFunctions: compiledIndices, skippedFunctions: skipped.sorted { $0.index < $1.index },
         warnings: warning.map { [$0] } ?? []
     )
-}
-
-/// Validates every function body with the interpreter's translator, which is also its validator
-/// and is compiled even without the Interpreter trait.
-private func validateFunctionBodies(of module: Module) throws {
-    try module.validateAllFunctionBodies()
 }
 
 /// What the generator needs to know about the module, read with WasmParser.

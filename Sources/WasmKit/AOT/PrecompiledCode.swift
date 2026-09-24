@@ -35,7 +35,8 @@ public protocol PrecompiledCode {
 }
 
 extension PrecompiledCode {
-    /// Code generated before this option existed checks every access in software.
+    /// Checking every access in software, which is what code generated without
+    /// `--guarded-memory` does and what any engine can run.
     public static var requiresGuardedMemory: Bool { false }
 }
 
