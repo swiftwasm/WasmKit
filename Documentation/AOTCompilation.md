@@ -40,32 +40,59 @@ Compiled 64 functions to Foo.swift
 
 and load the stripped module with `parseWasm(bytes: strippedBytes, precompiled: Foo.self)`.
 
-## Keeping compiled code across builds of the module
+## Running compiled code in other modules
 
-The generated code is not tied to the exact module it was generated from. Pass any build of the
-module instead of the stripped one, and every function whose code did not change runs natively:
+The generated code is not tied to the exact module it was generated from. Pass another module
+instead of the stripped one, and every function of it whose code is the same as a compiled
+function runs natively:
 
 ```swift
-// Foo.swift was generated from last week's Foo.wasm; Foo.wasm has been edited and linked since.
-let module = try parseWasm(bytes: try Array(Data(contentsOf: fooURL)), precompiled: Foo.self)
+// Foo.swift was generated from one build of a module; this is another one.
+let module = try parseWasm(bytes: try Array(Data(contentsOf: otherURL)), precompiled: Foo.self)
 ```
 
-This is meant for iterating on a guest without regenerating and recompiling large amounts of
-Swift each time: the hot code of a guest is usually the libraries it links -- the Swift standard
-library, libc, an allocator -- and those do not change when you edit your own code. Keep the
-generated Swift (check it in, or generate it from a pinned build of the module), load the current
-build, and regenerate when you choose to.
+The hot code of a guest is mostly the libraries it links -- the Swift standard library,
+swift-syntax, libc, an allocator -- so the other module can be:
+
+- a later build of the same guest, after you edited your own code and linked again, which saves
+  regenerating and recompiling large amounts of Swift while you iterate;
+- another guest linking the same libraries. Swift macro plugins are the case in point: plugins
+  built with the same toolchain against the same swift-syntax share nearly all of their hot
+  code, so an application that hosts several of them can ship the code generated for one.
+
+Measured on macro plugins built with the same toolchain and swift-syntax, each profiled over 50
+expansions of one of its macros:
+
+| code generated from | loaded plugin | functions running it | share of that plugin's time |
+| --- | --- | --- | --- |
+| TestingMacros (738 functions, profile) | TestingMacros | 9,874 | 95.5% |
+| TestingMacros | MMIOMacros | 13,032 | 94.6% |
+| MMIOMacros (373 functions, profile) | MMIOMacros | 3,827 | 94.6% |
+| MMIOMacros | TestingMacros | 3,324 | 75.2% |
+
+Plugins built against another swift-syntax version, or with another toolchain, share little
+beyond libc and parts of the standard library (under 1% of the time here), because the code
+itself differs. `wasmkit aot` reports what to expect before you compile anything:
+
+```console
+$ wasmkit aot TestingMacros.wasm --profile testing.aotprofile \
+    --match MMIOMacros.wasm,mmio.aotprofile
+Compiled 738 functions to TestingMacros.swift
+MMIOMacros.wasm: 13032 functions would run the 738 compiled ones (parsed and matched in 218 ms), covering 94.6% of its profiled time
+```
 
 A function runs natively when its body is the same as that of a compiled function, apart from
 what the linker fills in: function, global, type, table and segment indices, data addresses and
-function-table slots. Generated code reads those from a table filled in when the module is loaded,
-instead of having them as literals. It recognises a data address by the way `wasm-ld` writes it,
-padded to its full width, and relies on relinking keeping each body's size, which `wasm-ld` does;
-a module linked with `--compress-relocations`, or by a linker that writes relocated values
-minimally, only matches where nothing moved. Compiled functions call each other directly, so a
-function also stops running natively when one it calls directly changed: after an edit to `main`,
-its callers `__main_void` and `_start` run in the interpreter too. Everything that does not match
-runs in the interpreter, so the result is always the same, only more or less of it is fast.
+function-table slots. Generated code reads those from the function's own region of a table
+filled in when the module is loaded, instead of having them as literals, so one compiled function
+also serves any number of identical functions -- Swift code has many: outlined copies, value
+witnesses, thunks. Data addresses are recognised by the way `wasm-ld` writes them, padded to
+their full width, and only bodies of the size of a compiled one are looked at, which `wasm-ld`
+also keeps; a module linked with `--compress-relocations`, or by a linker that writes relocated
+values minimally, matches less. Compiled functions call each other directly, so a function also
+stops running natively when one it calls directly is different: after an edit to `main`, its
+callers `__main_void` and `_start` run in the interpreter too. Everything that does not match runs
+in the interpreter, so the result is always the same, only more or less of it is fast.
 `module.precompiledFunctions` (in the `AOT` SPI) lists the functions that matched.
 
 In a C program built with wasi-sdk 34 (`qsort`, `snprintf`, `malloc`), with code generated from
@@ -80,13 +107,14 @@ one build:
 Reading data addresses from the table costs speed in code that reaches much data at fixed
 addresses: on Dhrystone, whose loop is mostly accesses to C globals, 55 million Dhrystones per
 second against 63 with the addresses as literals; CoreMark does not notice. Generate with
-`--fixed-data-addresses` (`"fixedDataAddresses": true`) to get the literals back, for a release
-build for example: indices are still read from the table, so a function that refers to no data
-still runs in later builds, but one that does only where its data did not move.
+`--fixed-data-addresses` (`"fixedDataAddresses": true`) to get the literals back: indices are
+still read from the table, so a function that refers to no data still matches elsewhere, but one
+that does only where its data is at the same address, which rules out other plugins.
 
-Recognising functions costs time when the module is parsed: about 1 ms for this 175 KB module,
-and 36 ms on top of the 15 ms parse for a 31 MB Swift macro plugin with 452 compiled functions.
-The stripped module is not scanned, only checked against its listing (0.3 ms here).
+Recognising functions costs time when the module is parsed, which the `--match` report shows:
+about 1 ms for the 175 KB C program, and with the 738 functions compiled from TestingMacros, 138
+ms to parse and match TestingMacros itself (48 MB) and 218 ms for MMIOMacros (99 MB). The
+stripped module is not scanned, only checked against its listing.
 
 ## Which functions are compiled
 
@@ -189,8 +217,9 @@ Each compiled function is described by its shape: a hash of its type, its locals
 the values a linker fills in replaced by numbered holes, and a hash of what the code relies on
 about those values (the type of a called function or global, a table's element type, whether an
 offset is small enough for the guard pages). Loading any other module computes the same for each
-of its functions and runs the compiled code wherever both agree, with the module's own values in
-the instance's link table, which the code reads once per call.
+of its functions and runs the compiled code wherever both agree, with the function's own values
+in its region of the instance's link table, which every compiled function takes as a parameter
+and passes on, for the callee's region, in a direct call.
 
 Wasm locals and operands become Swift locals, which the Swift compiler keeps in registers.
 Structured control flow maps onto labeled Swift statements. A guest's `switch` needs one more
