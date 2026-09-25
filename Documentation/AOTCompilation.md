@@ -70,9 +70,17 @@ expansions of one of its macros:
 | MMIOMacros (373 functions, profile) | MMIOMacros | 3,827 | 94.6% |
 | MMIOMacros | TestingMacros | 3,324 | 75.2% |
 
-Plugins built against another swift-syntax version, or with another toolchain, share little
-beyond libc and parts of the standard library (under 1% of the time here), because the code
-itself differs. `wasmkit aot` reports what to expect before you compile anything:
+What breaks this is building the plugins differently. FoundationMacros, built with `-Osize` and
+rewritten after linking (its code carries none of the padded indices `wasm-ld` writes, and has no
+name section), shares 22% of the shapes of TestingMacros' swift-syntax code and 44% even of its
+libc, which comes out of the same SDK archive, and under 1% of its time runs the code generated
+from TestingMacros. So build the plugins that should share code with the same toolchain and
+flags, and do not post-process them with `wasm-opt`: it re-optimizes every function with the rest
+of the module in view and writes every index minimally, which leaves nothing to tell a data
+address from a constant. A module transformed that way still runs its own code, from its
+stripped module or when it is loaded unchanged.
+
+`wasmkit aot` reports what to expect before you compile anything:
 
 ```console
 $ wasmkit aot TestingMacros.wasm --profile testing.aotprofile \
