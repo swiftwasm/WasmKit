@@ -444,8 +444,12 @@ extension Execution {
         case 730: return try self.execute_refAsNonNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 731: return self.execute_brIfNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 732: return self.execute_brIfNotNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 733: return self.execute_selectMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 734: return self.execute_selectSharedMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 733: return self.execute_refI31(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 734: return try self.execute_i31GetS(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 735: return try self.execute_i31GetU(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 736: return self.execute_refEq(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 737: return self.execute_selectMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 738: return self.execute_selectSharedMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -7180,6 +7184,38 @@ extension Execution {
         let immediate = Instruction.BrIfOperand.load(from: &pc.pointee)
         let next: CodeSlot
         (pc.pointee, next) = self.brIfNotNull(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_refI31") @inline(__always)
+    mutating func execute_refI31(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.RefI31Operand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        self.refI31(sp: sp.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i31GetS") @inline(__always)
+    mutating func execute_i31GetS(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.I31GetSOperand.load(from: &pc.pointee)
+        try self.i31GetS(sp: sp.pointee, immediate: immediate)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i31GetU") @inline(__always)
+    mutating func execute_i31GetU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.I31GetUOperand.load(from: &pc.pointee)
+        try self.i31GetU(sp: sp.pointee, immediate: immediate)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_refEq") @inline(__always)
+    mutating func execute_refEq(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.RefEqOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        self.refEq(sp: sp.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_selectMemory") @inline(__always)

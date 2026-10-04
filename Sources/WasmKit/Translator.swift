@@ -6597,7 +6597,66 @@ extension InstructionTranslator {
         throw WasmKitError("\(name) is not supported yet")
     }
 
-    mutating func visitRefEq() throws(WasmKitError) -> Output { try gcInstructionNotSupported("ref.eq") }
+    /// Rejects a GC instruction unless the module was parsed with that feature.
+    private func requireGC(_ instruction: String) throws(WasmKitError) {
+        guard module.features.contains(.gc) else {
+            throw WasmKitError("\(instruction) requires the gc feature")
+        }
+    }
+
+    private static let eqRef = ValueType.ref(ReferenceType(isNullable: true, heapType: .abstract(.eq)))
+    private static let i31Ref = ValueType.ref(ReferenceType(isNullable: true, heapType: .abstract(.i31)))
+
+    mutating func visitRefEq() throws(WasmKitError) -> Output {
+        try requireGC("ref.eq")
+        try pop2PushEmit((Self.eqRef, Self.eqRef), .i32) { operands, result in
+            .refEq(Instruction.RefEqOperand(lhs: operands.1, rhs: operands.0, result: result))
+        }
+    }
+    mutating func visitRefI31() throws(WasmKitError) -> Output {
+        try requireGC("ref.i31")
+        try popPushEmit(.i32, .ref(ReferenceType(isNullable: false, heapType: .abstract(.i31)))) { value, result in
+            .refI31(Instruction.RefI31Operand(value: LVReg(value), result: LVReg(result)))
+        }
+    }
+    mutating func visitI31GetS() throws(WasmKitError) -> Output {
+        try requireGC("i31.get_s")
+        try popPushEmit(Self.i31Ref, .i32) { value, result in
+            .i31GetS(Instruction.I31GetSOperand(value: LVReg(value), result: LVReg(result)))
+        }
+    }
+    mutating func visitI31GetU() throws(WasmKitError) -> Output {
+        try requireGC("i31.get_u")
+        try popPushEmit(Self.i31Ref, .i32) { value, result in
+            .i31GetU(Instruction.I31GetUOperand(value: LVReg(value), result: LVReg(result)))
+        }
+    }
+
+    /// Moves the reference on top of the stack from the hierarchy of `from` to
+    /// the one of `to`, keeping its nullability. The value's bits stay the same.
+    private mutating func convertReference(from: AbstractHeapType, to: AbstractHeapType) throws(WasmKitError) {
+        let operandType = ValueType.ref(ReferenceType(isNullable: true, heapType: .abstract(from)))
+        guard try checkBeforePop(typeHint: operandType) else {
+            // Unreachable code with an empty stack: the result is as specific as possible.
+            _ = valueStack.push(.ref(ReferenceType(isNullable: false, heapType: .abstract(to))))
+            return
+        }
+        iseqBuilder.resetLastEmission()
+        let (type, source) = try valueStack.popRef()
+        if let type {
+            guard type.heapType.isSubtype(of: .abstract(from)) else {
+                throw WasmKitError("type mismatch: expected \(operandType) but got \(type)")
+            }
+        }
+        let result = ValueType.ref(ReferenceType(isNullable: type?.isNullable ?? false, heapType: .abstract(to)))
+        switch source {
+        case .local(let index): valueStack.pushLocal(index, type: result)
+        case .const(let value, _): valueStack.pushConst(value, type: result)
+        // A popped stack slot is the slot the next push takes.
+        case .vreg: _ = valueStack.push(result)
+        }
+    }
+
     mutating func visitStructNew(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("struct.new") }
     mutating func visitStructNewDefault(typeIndex: UInt32) throws(WasmKitError) -> Output {
         try gcInstructionNotSupported("struct.new_default")
@@ -6652,9 +6711,12 @@ extension InstructionTranslator {
     mutating func visitBrOnCastFail(cast: BrOnCast) throws(WasmKitError) -> Output {
         try gcInstructionNotSupported("br_on_cast_fail")
     }
-    mutating func visitAnyConvertExtern() throws(WasmKitError) -> Output { try gcInstructionNotSupported("any.convert_extern") }
-    mutating func visitExternConvertAny() throws(WasmKitError) -> Output { try gcInstructionNotSupported("extern.convert_any") }
-    mutating func visitRefI31() throws(WasmKitError) -> Output { try gcInstructionNotSupported("ref.i31") }
-    mutating func visitI31GetS() throws(WasmKitError) -> Output { try gcInstructionNotSupported("i31.get_s") }
-    mutating func visitI31GetU() throws(WasmKitError) -> Output { try gcInstructionNotSupported("i31.get_u") }
+    mutating func visitAnyConvertExtern() throws(WasmKitError) -> Output {
+        try requireGC("any.convert_extern")
+        try convertReference(from: .externRef, to: .any)
+    }
+    mutating func visitExternConvertAny() throws(WasmKitError) -> Output {
+        try requireGC("extern.convert_any")
+        try convertReference(from: .any, to: .externRef)
+    }
 }

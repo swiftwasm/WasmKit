@@ -197,6 +197,16 @@ extension WasmTypes.Reference {
         case .exception(let address):
             guard type.heapType.isSubtype(of: .exnRef) else { return false }
             return address != nil ? type.heapType == .exnRef : type.isNullable
+        case .any(let reference):
+            guard type.heapType.topType == .any else { return false }
+            guard let reference else { return type.isNullable }
+            if reference.i31 != nil {
+                return HeapType.abstract(.i31).isSubtype(of: type.heapType)
+            }
+            // An internalized host value is an `anyref` and nothing more specific.
+            return type.heapType == .abstract(.any)
+        case .externalized:
+            return type.heapType == .externRef
         }
     }
 

@@ -502,7 +502,8 @@ extension WASTRunContext {
         guard let function = instance.exportedFunction(name: call.name) else {
             throw SpectestError("function \(call.name) not exported")
         }
-        let args = try call.args.map { arg -> Value in
+        let parameters = function.type.parameters
+        let args = try call.args.enumerated().map { index, arg -> Value in
             switch arg {
             case .i32(let value): return .i32(value)
             case .i64(let value): return .i64(value)
@@ -511,19 +512,22 @@ extension WASTRunContext {
             case .v128(let value): return .v128(value)
             case .refNull(let heapType):
                 switch heapType {
-                case .abstract(.funcRef): return .ref(.function(nil))
-                case .abstract(.externRef): return .ref(.extern(nil))
-                case .abstract(.exnRef): return .ref(.exception(nil))
-                case .concrete:
-                    throw SpectestError("concrete ref.null is not supported yet")
+                case .abstract(.funcRef), .abstract(.noFunc): return .ref(.function(nil))
+                case .abstract(.externRef), .abstract(.noExtern): return .ref(.extern(nil))
+                case .abstract(.exnRef), .abstract(.noExn): return .ref(.exception(nil))
                 case .abstract(.any), .abstract(.eq), .abstract(.i31), .abstract(.structRef), .abstract(.arrayRef),
-                    .abstract(.noneRef), .abstract(.noExtern), .abstract(.noFunc), .abstract(.noExn):
-                    throw SpectestError("ref.null \(heapType) is not supported yet")
+                    .abstract(.noneRef):
+                    return .ref(.any(nil))
+                case .concrete:
+                    // The index is the module's, so take the null the parameter's type expects.
+                    guard index < parameters.count, case .ref(let parameterType) = parameters[index] else {
+                        throw SpectestError("ref.null of a concrete type for a non-reference parameter")
+                    }
+                    return .ref(parameterType.nullReference)
                 }
             case .refExtern(let value): return .ref(.extern(Int(value)))
             case .refFunc(let value): return .ref(.function(Int(value)))
-            case .refHost:
-                throw SpectestError("ref.host is not supported yet")
+            case .refHost(let value): return .ref(.any(AnyRef(internalizing: Int(value))))
             }
         }
         return try function.invoke(args)
@@ -670,14 +674,27 @@ extension Value {
             return rhs.map { lhs == $0 } ?? true
         case (.ref(.function(let lhs?)), .refFunc(let rhs)):
             return rhs.map { lhs == $0 } ?? true
-        case (.ref(.extern(nil)), .refNull(.abstract(.externRef))),
-            (.ref(.function(nil)), .refNull(.abstract(.funcRef))),
+        case (.ref(.externalized), .refExtern(nil)):
+            return true
+        case (.ref(.extern(nil)), .refNull(.abstract(.externRef))), (.ref(.extern(nil)), .refNull(.abstract(.noExtern))),
+            (.ref(.function(nil)), .refNull(.abstract(.funcRef))), (.ref(.function(nil)), .refNull(.abstract(.noFunc))),
             (.ref(.function(nil)), .refNull(.concrete)),
-            (.ref(.exception(nil)), .refNull(.abstract(.exnRef))),
+            (.ref(.exception(nil)), .refNull(.abstract(.exnRef))), (.ref(.exception(nil)), .refNull(.abstract(.noExn))),
+            (.ref(.any(nil)), .refNull(.abstract(.any))), (.ref(.any(nil)), .refNull(.abstract(.eq))),
+            (.ref(.any(nil)), .refNull(.abstract(.i31))), (.ref(.any(nil)), .refNull(.abstract(.structRef))),
+            (.ref(.any(nil)), .refNull(.abstract(.arrayRef))), (.ref(.any(nil)), .refNull(.abstract(.noneRef))),
+            (.ref(.any(nil)), .refNull(.concrete)),
             (.ref(.extern(nil)), .refNull(nil)),
             (.ref(.function(nil)), .refNull(nil)),
-            (.ref(.exception(nil)), .refNull(nil)):
+            (.ref(.exception(nil)), .refNull(nil)),
+            (.ref(.any(nil)), .refNull(nil)):
             return true
+        case (.ref(.any(.some)), .refAny):
+            return true
+        case (.ref(.any(let reference?)), .refI31), (.ref(.any(let reference?)), .refEq):
+            return reference.i31 != nil
+        case (.ref(.any(let reference?)), .refHost(let value)):
+            return reference.internalizedValue == Int(value)
         case (_, .either(let candidates)):
             // Relaxed-SIMD non-determinism: match if the actual equals any candidate.
             return candidates.contains { self.isTestEquivalent(to: $0) }

@@ -35,8 +35,7 @@ package enum UnsupportedSpectests {
         // Garbage collection
         [
             "array.wast", "array_copy.wast", "array_fill.wast", "array_init_data.wast", "array_init_elem.wast",
-            "array_new_data.wast", "array_new_elem.wast", "extern.wast", "ref_cast.wast", "ref_null.wast",
-            "ref_test.wast",
+            "array_new_data.wast", "array_new_elem.wast", "ref_cast.wast", "ref_test.wast",
         ]
         + ["annotations.wast"]
 
@@ -64,18 +63,11 @@ package enum UnsupportedSpectests {
             275: garbageCollection,  // `structref` and `arrayref`, in a module that must be invalid
         ],
         "i31.wast": [
-            1: garbageCollection,  // `ref.i31` and `(ref i31)`
-            33: garbageCollection,  // A `(ref.i31)` result, which the WAST parser does not read
-            61: garbageCollection,  // A table of `i31ref`
-            128: garbageCollection,  // A table of `(ref i31)` initialized from an imported global
-            140: garbageCollection,  // A global of `i31ref` initialized from an imported global
-            150: garbageCollection,  // Globals of `anyref` holding `i31ref` values
-            168: garbageCollection,  // A table of `anyref` holding `i31ref` values
+            150: garbageCollection,  // Uses `ref.cast`
+            168: garbageCollection,  // Uses `ref.cast`
         ],
         "ref_eq.wast": [
-            1: garbageCollection,  // Struct types and `eqref`
-            121: garbageCollection,  // `(ref any)`, in a module that must be invalid
-            129: garbageCollection,  // `(ref null any)`, in a module that must be invalid
+            1: garbageCollection  // Uses `struct.new_default` and `array.new_default`
         ],
         "struct.wast": [
             3: garbageCollection,  // Struct types
@@ -108,6 +100,9 @@ package enum UnsupportedSpectests {
             492: garbageCollection,  // Uses `ref.test`
             515: garbageCollection,  // Uses `ref.test`
             525: garbageCollection,  // Uses `ref.test`
+        ],
+        "extern.wast": [
+            1: garbageCollection  // Uses `struct.new_default` and `array.new_default`
         ],
     ]
 

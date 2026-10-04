@@ -346,32 +346,33 @@ struct TableEntity: ~Copyable {
     /// The raw slot value for a reference, where `0` is always null.
     ///
     /// A function address is a live `EntityHandle` pointer and so is never `0`,
-    /// which leaves `0` free to mean null without any encoding. An extern or
-    /// exception address is an embedder-chosen integer and `0` is a valid one --
-    /// the spec suite stores `(ref.extern 0)` -- so those are biased by one.
-    /// ``UntypedValue`` already reserves the top bit for null, so a valid
-    /// address is below `1 << 63` and the bias cannot wrap onto `0`.
+    /// which leaves `0` free to mean null without any encoding. An exception
+    /// address is an index from `0`, so it is biased by one. A reference of the
+    /// internal or external hierarchy is stored as ``UntypedValue`` encodes it,
+    /// which is never `0` for a non-null one.
     static func rawValue(_ reference: Reference) -> Int {
         switch reference {
         case .function(let address):
             return address ?? 0
-        case .extern(let address), .exception(let address):
+        case .exception(let address):
             return address.map { $0 &+ 1 } ?? 0
+        case .extern(nil), .any(nil):
+            return 0
+        case .extern, .any, .externalized:
+            return Int(truncatingIfNeeded: UntypedValue(.ref(reference)).storage)
         }
     }
 
     /// Rebuilds a typed reference from a raw slot, using the table's element type.
     static func reference(_ raw: Int, type: ReferenceType) -> Reference {
-        switch type.heapType {
-        case .abstract(.externRef):
-            return .extern(raw == 0 ? nil : raw &- 1)
-        case .abstract(.exnRef):
-            return .exception(raw == 0 ? nil : raw &- 1)
-        case .abstract(.funcRef), .concrete:
+        switch type.heapType.topType {
+        case .funcRef:
             return .function(raw == 0 ? nil : raw)
-        case .abstract(.any), .abstract(.eq), .abstract(.i31), .abstract(.structRef), .abstract(.arrayRef),
-            .abstract(.noneRef), .abstract(.noExtern), .abstract(.noFunc), .abstract(.noExn):
-            preconditionFailure("GC reference type \(type) is not supported yet")
+        case .exnRef:
+            return .exception(raw == 0 ? nil : raw &- 1)
+        default:
+            let value = raw == 0 ? UntypedValue.nullReference : UntypedValue(storage: UInt64(UInt(bitPattern: raw)))
+            return value.asReference(type)
         }
     }
 

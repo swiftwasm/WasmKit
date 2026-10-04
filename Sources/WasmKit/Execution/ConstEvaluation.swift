@@ -3,27 +3,32 @@ import WasmParser
 protocol ConstEvaluationContextProtocol {
     func functionRef(_ index: FunctionIndex) throws -> Reference
     func globalValue(_ index: GlobalIndex) throws -> Value
+    /// Maps the module's type indices to canonical type IDs.
+    var canonicalizer: TypeCanonicalizer { get }
 }
 
 struct ConstEvaluationContext: ConstEvaluationContextProtocol {
     let functions: ImmutableArray<InternalFunction>
     /// The globals a constant expression may read, which depends on where it appears.
     var globals: [InternalGlobal]
+    let canonicalizer: TypeCanonicalizer
     let onFunctionReferenced: ((InternalFunction) -> Void)?
 
     init(
         functions: ImmutableArray<InternalFunction>,
         globals: [InternalGlobal],
+        canonicalizer: TypeCanonicalizer,
         onFunctionReferenced: ((InternalFunction) -> Void)? = nil
     ) {
         self.functions = functions
         self.globals = globals
+        self.canonicalizer = canonicalizer
         self.onFunctionReferenced = onFunctionReferenced
     }
 
     /// A context for element and data segment offsets, which may read every global.
     init(instance: InternalInstance) {
-        self.init(functions: instance.functions, globals: Array(instance.globals))
+        self.init(functions: instance.functions, globals: Array(instance.globals), canonicalizer: instance.typeCanonicalizer)
     }
 
     func functionRef(_ index: FunctionIndex) throws -> Reference {
@@ -68,14 +73,20 @@ extension ConstExpression {
             case .globalGet(let globalIndex):
                 stack.append(try context.globalValue(globalIndex))
             case .refNull(let type):
-                switch type {
-                case .abstract(.externRef): stack.append(.ref(.extern(nil)))
-                case .abstract(.funcRef), .concrete: stack.append(.ref(.function(nil)))
-                case .abstract(.exnRef): stack.append(.ref(.exception(nil)))
-                case .abstract(.any), .abstract(.eq), .abstract(.i31), .abstract(.structRef), .abstract(.arrayRef),
-                    .abstract(.noneRef), .abstract(.noExtern), .abstract(.noFunc), .abstract(.noExn):
+                let type = ReferenceType(isNullable: true, heapType: try context.canonicalizer.canonicalize(type))
+                stack.append(.ref(UntypedValue.nullReference.asReference(type)))
+            case .refI31:
+                guard case .i32(let value) = stack.popLast() else {
                     throw WasmKitError(message: .illegalConstExpressionInstruction(constInst))
                 }
+                stack.append(.ref(.any(AnyRef(i31: value))))
+            case .anyConvertExtern, .externConvertAny:
+                guard case .ref(let reference) = stack.popLast() else {
+                    throw WasmKitError(message: .illegalConstExpressionInstruction(constInst))
+                }
+                // The conversions keep the reference's bits.
+                let type = ReferenceType(isNullable: true, heapType: constInst == .anyConvertExtern ? .abstract(.any) : .externRef)
+                stack.append(.ref(UntypedValue(.ref(reference)).asReference(type)))
             case .refFunc(let functionIndex):
                 stack.append(.ref(try context.functionRef(functionIndex)))
             case .binary(let op):
@@ -186,6 +197,13 @@ extension ConstExpression {
                 stack.append(context.globalTypes[Int(index)].valueType)
             case .refNull(let heapType):
                 stack.append(.ref(ReferenceType(isNullable: true, heapType: try context.canonicalizer.canonicalize(heapType))))
+            case .refI31:
+                guard stack.popLast() != nil else { return nil }
+                stack.append(.ref(ReferenceType(isNullable: false, heapType: .abstract(.i31))))
+            case .anyConvertExtern, .externConvertAny:
+                guard case .ref(let operand) = stack.popLast() else { return nil }
+                let target: HeapType = instruction == .anyConvertExtern ? .abstract(.any) : .externRef
+                stack.append(.ref(ReferenceType(isNullable: operand.isNullable, heapType: target)))
             case .refFunc(let index):
                 guard Int(index) < context.functions.count else { return nil }
                 let function = context.functions[Int(index)]

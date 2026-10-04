@@ -19,7 +19,30 @@ extension HeapType {
     }
 }
 
+extension HeapType {
+    /// The abstract type at the top of the heap type's hierarchy: `func`,
+    /// `extern`, `exn` or `any`.
+    var topType: AbstractHeapType {
+        switch self {
+        case .abstract(.funcRef), .abstract(.noFunc): return .funcRef
+        case .abstract(.externRef), .abstract(.noExtern): return .externRef
+        case .abstract(.exnRef), .abstract(.noExn): return .exnRef
+        case .abstract(.any), .abstract(.eq), .abstract(.i31), .abstract(.structRef), .abstract(.arrayRef),
+            .abstract(.noneRef):
+            return .any
+        case .concrete(let id):
+            guard case .function = TypeRegistry.shared.subType(id).body else { return .any }
+            return .funcRef
+        }
+    }
+}
+
 extension ReferenceType {
+    /// The null reference of the canonical type.
+    package var nullReference: Reference {
+        UntypedValue.nullReference.asReference(self)
+    }
+
     func isSubtype(of other: ReferenceType) -> Bool {
         if self == other { return true }
         guard other.isNullable || !isNullable else { return false }

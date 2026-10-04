@@ -2391,6 +2391,14 @@ enum Instruction {
     case brIfNull(Instruction.BrIfOperand)
     /// Conditional pc-relative branch if the condition is not a null reference
     case brIfNotNull(Instruction.BrIfOperand)
+    /// WebAssembly Core Instruction `ref.i31`
+    case refI31(Instruction.RefI31Operand)
+    /// WebAssembly Core Instruction `i31.get_s`
+    case i31GetS(Instruction.I31GetSOperand)
+    /// WebAssembly Core Instruction `i31.get_u`
+    case i31GetU(Instruction.I31GetUOperand)
+    /// WebAssembly Core Instruction `ref.eq`
+    case refEq(Instruction.RefEqOperand)
     /// Point the current memory registers at the given memory of the current instance.
     /// 
     /// Emitted around an instruction that accesses a memory other than 0 (multi-memory);
@@ -3636,6 +3644,70 @@ extension Instruction {
         }
     }
 
+    struct RefI31Operand: InstructionImmediate {
+        var value: LVReg
+        var result: LVReg
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            #if _endian(little)
+                let word0 = pc.read(UInt64.self)
+                let value = LVReg(storage: Int32(truncatingIfNeeded: word0))
+                let result = LVReg(storage: Int32(truncatingIfNeeded: word0 >> 32))
+                return Self(value: value, result: result)
+            #else
+                let (value, result) = pc.read((LVReg, LVReg).self)
+                return Self(value: value, result: result)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.value, $0.result) as (LVReg, LVReg), to: CodeSlot.self) }
+        }
+    }
+
+    struct I31GetSOperand: InstructionImmediate {
+        var value: LVReg
+        var result: LVReg
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (value, result) = pc.read((LVReg, LVReg).self)
+            return Self(value: value, result: result)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.value, $0.result) as (LVReg, LVReg), to: CodeSlot.self) }
+        }
+    }
+
+    struct I31GetUOperand: InstructionImmediate {
+        var value: LVReg
+        var result: LVReg
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (value, result) = pc.read((LVReg, LVReg).self)
+            return Self(value: value, result: result)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.value, $0.result) as (LVReg, LVReg), to: CodeSlot.self) }
+        }
+    }
+
+    struct RefEqOperand: InstructionImmediate {
+        var lhs: VReg
+        var rhs: VReg
+        var result: VReg
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            #if _endian(little)
+                let word0 = pc.read(UInt64.self)
+                let lhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+                let rhs = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+                let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 32))
+                return Self(lhs: lhs, rhs: rhs, result: result)
+            #else
+                let (lhs, rhs, result, _, _) = pc.read((VReg, VReg, VReg, UInt8, UInt8).self)
+                return Self(lhs: lhs, rhs: rhs, result: result)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.lhs, $0.rhs, $0.result, 0, 0) as (VReg, VReg, VReg, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
     struct SelectMemoryOperand: InstructionImmediate {
         var memory: UInt32
         @inline(__always) static func load(from pc: inout Pc) -> Self {
@@ -4397,6 +4469,10 @@ extension Instruction {
         case .refAsNonNull(let immediate): return immediate
         case .brIfNull(let immediate): return immediate
         case .brIfNotNull(let immediate): return immediate
+        case .refI31(let immediate): return immediate
+        case .i31GetS(let immediate): return immediate
+        case .i31GetU(let immediate): return immediate
+        case .refEq(let immediate): return immediate
         case .selectMemory(let immediate): return immediate
         case .selectSharedMemory(let immediate): return immediate
         default: return nil
@@ -5131,6 +5207,10 @@ extension Instruction {
         case .refAsNonNull(let immediate): immediate.emit(to: emit)
         case .brIfNull(let immediate): immediate.emit(to: emit)
         case .brIfNotNull(let immediate): immediate.emit(to: emit)
+        case .refI31(let immediate): immediate.emit(to: emit)
+        case .i31GetS(let immediate): immediate.emit(to: emit)
+        case .i31GetU(let immediate): immediate.emit(to: emit)
+        case .refEq(let immediate): immediate.emit(to: emit)
         case .selectMemory(let immediate): immediate.emit(to: emit)
         case .selectSharedMemory(let immediate): immediate.emit(to: emit)
         default: return
@@ -5876,8 +5956,12 @@ extension Instruction {
         case .refAsNonNull: return 730
         case .brIfNull: return 731
         case .brIfNotNull: return 732
-        case .selectMemory: return 733
-        default: return 734  // .selectSharedMemory
+        case .refI31: return 733
+        case .i31GetS: return 734
+        case .i31GetU: return 735
+        case .refEq: return 736
+        case .selectMemory: return 737
+        default: return 738  // .selectSharedMemory
         }
     }
 }
@@ -6625,8 +6709,12 @@ extension Instruction {
         case 730: return .refAsNonNull(Instruction.RefAsNonNullOperand.load(from: &pc))
         case 731: return .brIfNull(Instruction.BrIfOperand.load(from: &pc))
         case 732: return .brIfNotNull(Instruction.BrIfOperand.load(from: &pc))
-        case 733: return .selectMemory(Instruction.SelectMemoryOperand.load(from: &pc))
-        case 734: return .selectSharedMemory(Instruction.SelectSharedMemoryOperand.load(from: &pc))
+        case 733: return .refI31(Instruction.RefI31Operand.load(from: &pc))
+        case 734: return .i31GetS(Instruction.I31GetSOperand.load(from: &pc))
+        case 735: return .i31GetU(Instruction.I31GetUOperand.load(from: &pc))
+        case 736: return .refEq(Instruction.RefEqOperand.load(from: &pc))
+        case 737: return .selectMemory(Instruction.SelectMemoryOperand.load(from: &pc))
+        case 738: return .selectSharedMemory(Instruction.SelectSharedMemoryOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -7374,8 +7462,12 @@ extension Instruction {
         case 730: return "refAsNonNull"
         case 731: return "brIfNull"
         case 732: return "brIfNotNull"
-        case 733: return "selectMemory"
-        case 734: return "selectSharedMemory"
+        case 733: return "refI31"
+        case 734: return "i31GetS"
+        case 735: return "i31GetU"
+        case 736: return "refEq"
+        case 737: return "selectMemory"
+        case 738: return "selectSharedMemory"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

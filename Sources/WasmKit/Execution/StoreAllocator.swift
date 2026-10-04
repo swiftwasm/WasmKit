@@ -389,6 +389,7 @@ extension StoreAllocator {
         var constEvalContext = ConstEvaluationContext(
             functions: functions,
             globals: importedGlobals,
+            canonicalizer: canonicalizer,
             onFunctionReferenced: { function in
                 functionRefs.insert(function)
             }
