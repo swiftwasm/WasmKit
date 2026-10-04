@@ -72,3 +72,19 @@ extension Array where Element == ValueType {
         return zip(self, other).allSatisfy { $0.isSubtype(of: $1) }
     }
 }
+
+extension StorageType {
+    /// The type of the value a field of this storage holds on the stack: a
+    /// packed field is read and written as an `i32`.
+    var unpacked: ValueType {
+        switch self {
+        case .value(let type): return type
+        case .packed: return .i32
+        }
+    }
+
+    var isPacked: Bool {
+        guard case .packed = self else { return false }
+        return true
+    }
+}

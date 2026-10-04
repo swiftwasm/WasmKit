@@ -1885,6 +1885,131 @@ extension VMGen {
                 $0.field(name: "rhs", type: .VReg)
                 $0.field(name: "result", type: .VReg)
             },
+            Instruction(
+                name: "structNew",
+                documentation: "WebAssembly Core Instruction `struct.new`. The field values are consecutive from `operands`.",
+                mayThrow: true
+            ) {
+                $0.field(name: "typeID", type: .UInt32)
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+            },
+            Instruction(name: "structNewDefault", documentation: "WebAssembly Core Instruction `struct.new_default`", mayThrow: true) {
+                $0.field(name: "typeID", type: .UInt32)
+                $0.field(name: "result", type: .VReg)
+            },
+            Instruction(
+                name: "structGet",
+                documentation: "WebAssembly Core Instruction `struct.get`, `struct.get_s` or `struct.get_u`. See `GCFieldAccess`.",
+                mayThrow: true
+            ) {
+                $0.field(name: "object", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+                $0.field(name: "field", type: .UInt32)
+            },
+            Instruction(name: "structSet", documentation: "WebAssembly Core Instruction `struct.set`. See `GCFieldAccess`.", mayThrow: true) {
+                $0.field(name: "object", type: .VReg)
+                $0.field(name: "value", type: .VReg)
+                $0.field(name: "field", type: .UInt32)
+            },
+            Instruction(
+                name: "arrayNew",
+                documentation: "WebAssembly Core Instruction `array.new`. The operands are the value then the length.",
+                mayThrow: true
+            ) {
+                $0.field(name: "typeID", type: .UInt32)
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+            },
+            Instruction(name: "arrayNewDefault", documentation: "WebAssembly Core Instruction `array.new_default`", mayThrow: true) {
+                $0.field(name: "typeID", type: .UInt32)
+                $0.field(name: "length", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+            },
+            Instruction(
+                name: "arrayNewFixed",
+                documentation: "WebAssembly Core Instruction `array.new_fixed`. The elements are consecutive from `operands`.",
+                mayThrow: true
+            ) {
+                $0.field(name: "typeID", type: .UInt32)
+                $0.field(name: "count", type: .UInt32)
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+            },
+            Instruction(
+                name: "arrayNewData",
+                documentation: "WebAssembly Core Instruction `array.new_data`. The operands are the offset then the length.",
+                mayThrow: true
+            ) {
+                $0.field(name: "typeID", type: .UInt32)
+                $0.field(name: "segmentIndex", type: .UInt32)
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+            },
+            Instruction(
+                name: "arrayNewElem",
+                documentation: "WebAssembly Core Instruction `array.new_elem`. The operands are the offset then the length.",
+                mayThrow: true
+            ) {
+                $0.field(name: "typeID", type: .UInt32)
+                $0.field(name: "segmentIndex", type: .UInt32)
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+            },
+            Instruction(
+                name: "arrayGet",
+                documentation: "WebAssembly Core Instruction `array.get`, `array.get_s` or `array.get_u`. The operands are the array then the index.",
+                mayThrow: true
+            ) {
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+                $0.field(name: "element", type: .UInt8)
+            },
+            Instruction(
+                name: "arraySet",
+                documentation: "WebAssembly Core Instruction `array.set`. The operands are the array, the index, then the value.",
+                mayThrow: true
+            ) {
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "element", type: .UInt8)
+            },
+            Instruction(name: "arrayLen", documentation: "WebAssembly Core Instruction `array.len`", mayThrow: true) {
+                $0.field(name: "array", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+            },
+            Instruction(
+                name: "arrayFill",
+                documentation: "WebAssembly Core Instruction `array.fill`. The operands are the array, the offset, the value, then the length.",
+                mayThrow: true
+            ) {
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "element", type: .UInt8)
+            },
+            Instruction(
+                name: "arrayCopy",
+                documentation: "WebAssembly Core Instruction `array.copy`. The operands are the destination array and offset, the source array and offset, then the length.",
+                mayThrow: true
+            ) {
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "element", type: .UInt8)
+            },
+            Instruction(
+                name: "arrayInitData",
+                documentation: "WebAssembly Core Instruction `array.init_data`. The operands are the array, the destination offset, the source offset, then the length.",
+                mayThrow: true
+            ) {
+                $0.field(name: "segmentIndex", type: .UInt32)
+                $0.field(name: "operands", type: .VReg)
+                $0.field(name: "element", type: .UInt8)
+            },
+            Instruction(
+                name: "arrayInitElem",
+                documentation: "WebAssembly Core Instruction `array.init_elem`. The operands are the array, the destination offset, the source offset, then the length.",
+                mayThrow: true
+            ) {
+                $0.field(name: "segmentIndex", type: .UInt32)
+                $0.field(name: "operands", type: .VReg)
+            },
         ]
         // Multi-memory
         instructions += [

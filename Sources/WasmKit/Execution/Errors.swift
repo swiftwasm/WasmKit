@@ -128,6 +128,8 @@ package enum TrapReason: Error, CustomStringConvertible, Sendable {
     case arrayOutOfBounds
     /// `ref.cast` was given a reference that is not of the target type.
     case castFailure
+    /// An allocation needed the GC heap to grow beyond its limit.
+    case outOfGCHeapMemory
 
     /// The description of the trap reason.
     package var description: String {
@@ -164,6 +166,8 @@ package enum TrapReason: Error, CustomStringConvertible, Sendable {
             return "out of bounds array access"
         case .castFailure:
             return "cast failure"
+        case .outOfGCHeapMemory:
+            return "out of GC heap memory"
         case .indirectCallToNull(let elementIndex):
             return "indirect call to null element (uninitialized element \(elementIndex))"
         case .typeMismatchCall(let actual, let expected):

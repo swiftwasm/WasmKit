@@ -6657,49 +6657,251 @@ extension InstructionTranslator {
         }
     }
 
-    mutating func visitStructNew(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("struct.new") }
+    /// The canonical ID and definition of the struct type at `typeIndex`.
+    private func structType(_ typeIndex: TypeIndex) throws(WasmKitError) -> (id: UInt32, type: StructType) {
+        guard case .structType(let type) = try module.definedType(typeIndex).body else {
+            throw WasmKitError("type mismatch: type \(typeIndex) is not a struct type")
+        }
+        return (try module.typeCanonicalizer.canonicalID(of: typeIndex).id, type)
+    }
+
+    /// The canonical ID and element of the array type at `typeIndex`.
+    private func arrayType(_ typeIndex: TypeIndex) throws(WasmKitError) -> (id: UInt32, element: FieldType) {
+        guard case .arrayType(let type) = try module.definedType(typeIndex).body else {
+            throw WasmKitError("type mismatch: type \(typeIndex) is not an array type")
+        }
+        return (try module.typeCanonicalizer.canonicalID(of: typeIndex).id, type.element)
+    }
+
+    private func field(_ fieldIndex: UInt32, of type: StructType) throws(WasmKitError) -> FieldType {
+        guard Int(fieldIndex) < type.fields.count else {
+            throw WasmKitError(message: .indexOutOfBounds("field", fieldIndex, max: type.fields.count))
+        }
+        return type.fields[Int(fieldIndex)]
+    }
+
+    private static func reference(to id: UInt32, isNullable: Bool) -> ValueType {
+        .ref(ReferenceType(isNullable: isNullable, heapType: .concrete(typeIndex: id)))
+    }
+
+    /// Pops operands of the given types, last one first, into consecutive slots,
+    /// and returns the slot of the first one, or `nil` if the stack is
+    /// unreachable and polymorphic.
+    private mutating func popOperandsOnStack(_ types: [ValueType]) throws(WasmKitError) -> VReg? {
+        var hasAll = true
+        for type in types.reversed() {
+            if try popOnStackOperand(type) == nil {
+                hasAll = false
+            }
+        }
+        guard hasAll else { return nil }
+        return VReg(slotIndex: stackLayout.stackRegBaseSlotIndex + valueStack.slotHeight)
+    }
+
+    private static func requireMutable(_ field: FieldType) throws(WasmKitError) {
+        guard field.isMutable else {
+            throw WasmKitError("immutable field")
+        }
+    }
+
+    /// Requires an array element that `array.new_data` and `array.init_data` can read from bytes.
+    private static func requireNumericOrVector(_ element: FieldType) throws(WasmKitError) {
+        if case .value(.ref) = element.storage {
+            throw WasmKitError("type mismatch: array element is a reference")
+        }
+    }
+
+    /// Requires that the elements of segment `elemIndex` fit an array element.
+    private func requireElements(_ elemIndex: ElementIndex, fit element: FieldType) throws(WasmKitError) {
+        let segmentType = try module.elementType(elemIndex)
+        guard case .value(let elementType) = element.storage, ValueType.ref(segmentType).isSubtype(of: elementType) else {
+            throw WasmKitError("type mismatch: element segment \(elemIndex) does not fit the array")
+        }
+    }
+
+    mutating func visitStructNew(typeIndex: UInt32) throws(WasmKitError) -> Output {
+        try requireGC("struct.new")
+        let (id, type) = try structType(typeIndex)
+        let operands = try popOperandsOnStack(type.fields.map(\.storage.unpacked))
+        let result = valueStack.push(Self.reference(to: id, isNullable: false))
+        guard let operands else { return }
+        emit(.structNew(Instruction.StructNewOperand(typeID: id, operands: operands, result: result)))
+    }
     mutating func visitStructNewDefault(typeIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("struct.new_default")
+        try requireGC("struct.new_default")
+        let (id, type) = try structType(typeIndex)
+        guard type.fields.allSatisfy(\.storage.unpacked.isDefaultable) else {
+            throw WasmKitError("type mismatch: a field of struct \(typeIndex) has no default value")
+        }
+        pushEmit(Self.reference(to: id, isNullable: false), { .structNewDefault(Instruction.StructNewDefaultOperand(typeID: id, result: $0)) })
+    }
+    private mutating func visitStructGet(typeIndex: UInt32, fieldIndex: UInt32, signed: Bool?) throws(WasmKitError) {
+        try requireGC("struct.get")
+        let (id, type) = try structType(typeIndex)
+        let field = try field(fieldIndex, of: type)
+        guard field.storage.isPacked == (signed != nil) else {
+            throw WasmKitError("type mismatch: packed field needs struct.get_s or struct.get_u, and only a packed one may use them")
+        }
+        let layout = StructLayout(type).fields[Int(fieldIndex)]
+        let access = GCFieldAccess(offset: layout.offset, storage: layout.storage, signed: signed ?? false)
+        try popPushEmit(Self.reference(to: id, isNullable: true), field.storage.unpacked) { object, result in
+            .structGet(Instruction.StructGetOperand(object: object, result: result, field: access.structField))
+        }
     }
     mutating func visitStructGet(typeIndex: UInt32, fieldIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("struct.get")
+        try visitStructGet(typeIndex: typeIndex, fieldIndex: fieldIndex, signed: nil)
     }
     mutating func visitStructGetS(typeIndex: UInt32, fieldIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("struct.get_s")
+        try visitStructGet(typeIndex: typeIndex, fieldIndex: fieldIndex, signed: true)
     }
     mutating func visitStructGetU(typeIndex: UInt32, fieldIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("struct.get_u")
+        try visitStructGet(typeIndex: typeIndex, fieldIndex: fieldIndex, signed: false)
     }
     mutating func visitStructSet(typeIndex: UInt32, fieldIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("struct.set")
+        try requireGC("struct.set")
+        let (id, type) = try structType(typeIndex)
+        let field = try field(fieldIndex, of: type)
+        try Self.requireMutable(field)
+        let layout = StructLayout(type).fields[Int(fieldIndex)]
+        let access = GCFieldAccess(offset: layout.offset, storage: layout.storage)
+        let value = try popVRegOperand(field.storage.unpacked)
+        let object = try popVRegOperand(Self.reference(to: id, isNullable: true))
+        guard let value, let object else { return }
+        emit(.structSet(Instruction.StructSetOperand(object: object, value: value, field: access.structField)))
     }
-    mutating func visitArrayNew(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.new") }
+    mutating func visitArrayNew(typeIndex: UInt32) throws(WasmKitError) -> Output {
+        try requireGC("array.new")
+        let (id, element) = try arrayType(typeIndex)
+        let operands = try popOperandsOnStack([element.storage.unpacked, .i32])
+        let result = valueStack.push(Self.reference(to: id, isNullable: false))
+        guard let operands else { return }
+        emit(.arrayNew(Instruction.ArrayNewOperand(typeID: id, operands: operands, result: result)))
+    }
     mutating func visitArrayNewDefault(typeIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("array.new_default")
+        try requireGC("array.new_default")
+        let (id, element) = try arrayType(typeIndex)
+        guard element.storage.unpacked.isDefaultable else {
+            throw WasmKitError("type mismatch: the elements of array \(typeIndex) have no default value")
+        }
+        try popPushEmit(.i32, Self.reference(to: id, isNullable: false)) { length, result in
+            .arrayNewDefault(Instruction.ArrayNewDefaultOperand(typeID: id, length: length, result: result))
+        }
     }
     mutating func visitArrayNewFixed(typeIndex: UInt32, size: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("array.new_fixed")
+        try requireGC("array.new_fixed")
+        let (id, element) = try arrayType(typeIndex)
+        // Each operand is a slot of the frame, so a count beyond the frame's size cannot validate.
+        guard size <= UInt32(VReg.maxSlotIndex) else {
+            throw WasmKitError("array.new_fixed of \(size) elements is too large for the interpreter")
+        }
+        let operands = try popOperandsOnStack(Array(repeating: element.storage.unpacked, count: Int(size)))
+        let result = valueStack.push(Self.reference(to: id, isNullable: false))
+        guard let operands else { return }
+        emit(.arrayNewFixed(Instruction.ArrayNewFixedOperand(typeID: id, count: size, operands: operands, result: result)))
     }
     mutating func visitArrayNewData(typeIndex: UInt32, dataIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("array.new_data")
+        try requireGC("array.new_data")
+        let (id, element) = try arrayType(typeIndex)
+        try Self.requireNumericOrVector(element)
+        try validator.validateDataSegment(dataIndex)
+        let operands = try popOperandsOnStack([.i32, .i32])
+        let result = valueStack.push(Self.reference(to: id, isNullable: false))
+        guard let operands else { return }
+        emit(.arrayNewData(Instruction.ArrayNewDataOperand(typeID: id, segmentIndex: dataIndex, operands: operands, result: result)))
     }
     mutating func visitArrayNewElem(typeIndex: UInt32, elemIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("array.new_elem")
+        try requireGC("array.new_elem")
+        let (id, element) = try arrayType(typeIndex)
+        try requireElements(elemIndex, fit: element)
+        let operands = try popOperandsOnStack([.i32, .i32])
+        let result = valueStack.push(Self.reference(to: id, isNullable: false))
+        guard let operands else { return }
+        emit(.arrayNewElem(Instruction.ArrayNewElemOperand(typeID: id, segmentIndex: elemIndex, operands: operands, result: result)))
     }
-    mutating func visitArrayGet(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.get") }
-    mutating func visitArrayGetS(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.get_s") }
-    mutating func visitArrayGetU(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.get_u") }
-    mutating func visitArraySet(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.set") }
-    mutating func visitArrayLen() throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.len") }
-    mutating func visitArrayFill(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.fill") }
+    private mutating func visitArrayGet(typeIndex: UInt32, signed: Bool?) throws(WasmKitError) {
+        try requireGC("array.get")
+        let (id, element) = try arrayType(typeIndex)
+        guard element.storage.isPacked == (signed != nil) else {
+            throw WasmKitError("type mismatch: packed element needs array.get_s or array.get_u, and only a packed one may use them")
+        }
+        let access = GCFieldAccess(storage: FieldStorage(element.storage), signed: signed ?? false)
+        let operands = try popOperandsOnStack([Self.reference(to: id, isNullable: true), .i32])
+        let result = valueStack.push(element.storage.unpacked)
+        guard let operands else { return }
+        emit(.arrayGet(Instruction.ArrayGetOperand(operands: operands, result: result, element: access.arrayElement)))
+    }
+    mutating func visitArrayGet(typeIndex: UInt32) throws(WasmKitError) -> Output {
+        try visitArrayGet(typeIndex: typeIndex, signed: nil)
+    }
+    mutating func visitArrayGetS(typeIndex: UInt32) throws(WasmKitError) -> Output {
+        try visitArrayGet(typeIndex: typeIndex, signed: true)
+    }
+    mutating func visitArrayGetU(typeIndex: UInt32) throws(WasmKitError) -> Output {
+        try visitArrayGet(typeIndex: typeIndex, signed: false)
+    }
+    mutating func visitArraySet(typeIndex: UInt32) throws(WasmKitError) -> Output {
+        try requireGC("array.set")
+        let (id, element) = try arrayType(typeIndex)
+        try Self.requireMutable(element)
+        let access = GCFieldAccess(storage: FieldStorage(element.storage))
+        guard let operands = try popOperandsOnStack([Self.reference(to: id, isNullable: true), .i32, element.storage.unpacked]) else { return }
+        emit(.arraySet(Instruction.ArraySetOperand(operands: operands, element: access.arrayElement)))
+    }
+    mutating func visitArrayLen() throws(WasmKitError) -> Output {
+        try requireGC("array.len")
+        try popPushEmit(.ref(ReferenceType(isNullable: true, heapType: .abstract(.arrayRef))), .i32) { array, result in
+            .arrayLen(Instruction.ArrayLenOperand(array: array, result: result))
+        }
+    }
+    mutating func visitArrayFill(typeIndex: UInt32) throws(WasmKitError) -> Output {
+        try requireGC("array.fill")
+        let (id, element) = try arrayType(typeIndex)
+        try Self.requireMutable(element)
+        let access = GCFieldAccess(storage: FieldStorage(element.storage))
+        guard let operands = try popOperandsOnStack([Self.reference(to: id, isNullable: true), .i32, element.storage.unpacked, .i32]) else {
+            return
+        }
+        emit(.arrayFill(Instruction.ArrayFillOperand(operands: operands, element: access.arrayElement)))
+    }
     mutating func visitArrayCopy(dstType: UInt32, srcType: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("array.copy")
+        try requireGC("array.copy")
+        let (destinationID, destination) = try arrayType(dstType)
+        let (sourceID, source) = try arrayType(srcType)
+        try Self.requireMutable(destination)
+        let fits: Bool
+        switch (source.storage, destination.storage) {
+        case (.packed(let sourcePacked), .packed(let destinationPacked)): fits = sourcePacked == destinationPacked
+        case (.value(let sourceValue), .value(let destinationValue)): fits = sourceValue.isSubtype(of: destinationValue)
+        default: fits = false
+        }
+        guard fits else {
+            throw WasmKitError("type mismatch: array \(srcType) cannot be copied to array \(dstType)")
+        }
+        let access = GCFieldAccess(storage: FieldStorage(destination.storage))
+        guard
+            let operands = try popOperandsOnStack([
+                Self.reference(to: destinationID, isNullable: true), .i32, Self.reference(to: sourceID, isNullable: true), .i32, .i32,
+            ])
+        else { return }
+        emit(.arrayCopy(Instruction.ArrayCopyOperand(operands: operands, element: access.arrayElement)))
     }
     mutating func visitArrayInitData(typeIndex: UInt32, dataIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("array.init_data")
+        try requireGC("array.init_data")
+        let (id, element) = try arrayType(typeIndex)
+        try Self.requireMutable(element)
+        try Self.requireNumericOrVector(element)
+        try validator.validateDataSegment(dataIndex)
+        let access = GCFieldAccess(storage: FieldStorage(element.storage))
+        guard let operands = try popOperandsOnStack([Self.reference(to: id, isNullable: true), .i32, .i32, .i32]) else { return }
+        emit(.arrayInitData(Instruction.ArrayInitDataOperand(segmentIndex: dataIndex, operands: operands, element: access.arrayElement)))
     }
     mutating func visitArrayInitElem(typeIndex: UInt32, elemIndex: UInt32) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("array.init_elem")
+        try requireGC("array.init_elem")
+        let (id, element) = try arrayType(typeIndex)
+        try Self.requireMutable(element)
+        try requireElements(elemIndex, fit: element)
+        guard let operands = try popOperandsOnStack([Self.reference(to: id, isNullable: true), .i32, .i32, .i32]) else { return }
+        emit(.arrayInitElem(Instruction.ArrayInitElemOperand(segmentIndex: elemIndex, operands: operands)))
     }
     mutating func visitRefTest(_: WasmParser.Instruction.RefTest, heapType: HeapType) throws(WasmKitError) -> Output {
         try gcInstructionNotSupported("ref.test")

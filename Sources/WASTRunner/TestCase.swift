@@ -418,7 +418,7 @@ extension WASTRunContext {
             }
         case .assertReturn(let execute, let expected):
             let actual = try wastExecute(execute: execute)
-            guard actual.isTestEquivalent(to: expected) else {
+            guard actual.isTestEquivalent(to: expected, kindOf: store.kind(of:)) else {
                 return .failed("invoke result mismatch: expected: \(expected), actual: \(actual)")
             }
             return .passed
@@ -604,7 +604,9 @@ extension WASTRunContext {
 }
 
 extension Value {
-    func isTestEquivalent(to value: WASTExpectValue) -> Bool {
+    /// - Parameter kindOf: The abstract heap type of an internal reference: `i31`,
+    ///   `struct`, `array`, or `nil` for an internalized host value.
+    func isTestEquivalent(to value: WASTExpectValue, kindOf: (AnyRef) -> AbstractHeapType?) -> Bool {
         switch (self, value) {
         case (.i32(let lhs), .i32(let rhs)):
             return lhs == rhs
@@ -691,13 +693,19 @@ extension Value {
             return true
         case (.ref(.any(.some)), .refAny):
             return true
-        case (.ref(.any(let reference?)), .refI31), (.ref(.any(let reference?)), .refEq):
-            return reference.i31 != nil
+        case (.ref(.any(let reference?)), .refI31):
+            return kindOf(reference) == .i31
+        case (.ref(.any(let reference?)), .refStruct):
+            return kindOf(reference) == .structRef
+        case (.ref(.any(let reference?)), .refArray):
+            return kindOf(reference) == .arrayRef
+        case (.ref(.any(let reference?)), .refEq):
+            return kindOf(reference) != nil
         case (.ref(.any(let reference?)), .refHost(let value)):
             return reference.internalizedValue == Int(value)
         case (_, .either(let candidates)):
             // Relaxed-SIMD non-determinism: match if the actual equals any candidate.
-            return candidates.contains { self.isTestEquivalent(to: $0) }
+            return candidates.contains { self.isTestEquivalent(to: $0, kindOf: kindOf) }
         default:
             return false
         }
@@ -705,13 +713,13 @@ extension Value {
 }
 
 extension Array where Element == Value {
-    func isTestEquivalent(to arrayOfValues: [WASTExpectValue]) -> Bool {
+    func isTestEquivalent(to arrayOfValues: [WASTExpectValue], kindOf: (AnyRef) -> AbstractHeapType?) -> Bool {
         guard count == arrayOfValues.count else {
             return false
         }
 
         for (i, value) in enumerated() {
-            if !value.isTestEquivalent(to: arrayOfValues[i]) {
+            if !value.isTestEquivalent(to: arrayOfValues[i], kindOf: kindOf) {
                 return false
             }
         }

@@ -176,6 +176,11 @@ public struct EngineConfiguration: Sendable {
     /// never metered, which is why this lives on the engine rather than on the store.
     public var fuelMetering: Bool
 
+    /// The largest size in bytes the GC heap of a store may grow to, where the
+    /// structs and arrays of the WebAssembly GC proposal live. An allocation
+    /// that needs more traps. Capped at 4 GiB. (Default: 1 GiB)
+    public var maxGCHeapSize: Int = 1 << 30
+
     /// FIXME: Make it public once we add mprotect-based bounds checking with JIT.
     /// Extra reserved bytes after the 4 GiB wasm32 address space for future
     /// unchecked constant-offset accesses in JIT code.

@@ -33,60 +33,15 @@ package enum UnsupportedSpectests {
     /// Files with nothing WasmKit can run.
     package static let files: [String] =
         // Garbage collection
-        [
-            "array.wast", "array_copy.wast", "array_fill.wast", "array_init_data.wast", "array_init_elem.wast",
-            "array_new_data.wast", "array_new_elem.wast", "ref_cast.wast", "ref_test.wast",
-        ]
+        ["ref_cast.wast", "ref_test.wast"]
         + ["annotations.wast"]
 
     /// Directives to skip in the other files, by the line they start on. Skipping a module also
     /// skips the directives that use it.
     package static let directives: [String: [Int: String]] = [
-        "br_on_cast.wast": [
-            3: garbageCollection,  // Struct and array types
-            104: garbageCollection,  // Subtypes of struct types
-            211: garbageCollection,  // A struct type
-            225: garbageCollection,  // A struct type, in a module that must be invalid
-            234: garbageCollection,  // A struct type, in a module that must be invalid
-            243: garbageCollection,  // A struct type, in a module that must be invalid
-            252: garbageCollection,  // `eqref` and `anyref`, in a module that must be invalid
-            260: garbageCollection,  // `structref` and `arrayref`, in a module that must be invalid
-        ],
-        "br_on_cast_fail.wast": [
-            3: garbageCollection,  // Struct and array types
-            104: garbageCollection,  // Subtypes of struct types
-            226: garbageCollection,  // A struct type
-            240: garbageCollection,  // A struct type, in a module that must be invalid
-            249: garbageCollection,  // A struct type, in a module that must be invalid
-            258: garbageCollection,  // A struct type, in a module that must be invalid
-            267: garbageCollection,  // `eqref` and `anyref`, in a module that must be invalid
-            275: garbageCollection,  // `structref` and `arrayref`, in a module that must be invalid
-        ],
         "i31.wast": [
             150: garbageCollection,  // Uses `ref.cast`
             168: garbageCollection,  // Uses `ref.cast`
-        ],
-        "ref_eq.wast": [
-            1: garbageCollection  // Uses `struct.new_default` and `array.new_default`
-        ],
-        "struct.wast": [
-            3: garbageCollection,  // Struct types
-            25: garbageCollection,  // A recursion group of struct types
-            36: garbageCollection,  // A struct type, in a module that must be invalid
-            40: garbageCollection,  // A struct type, in a module that must be invalid
-            48: garbageCollection,  // Struct types with named fields
-            58: garbageCollection,  // A struct type, in a module that must be invalid
-            70: garbageCollection,  // A struct type and the `struct.*` instructions
-            122: garbageCollection,  // A `(ref.struct)` result, which the WAST parser does not read
-            132: garbageCollection,  // A struct type, in a module that must be invalid
-            145: garbageCollection,  // A struct type and `struct.get` on null
-            160: garbageCollection,  // A struct type with packed fields
-        ],
-        "table_init.wast": [
-            2272: garbageCollection  // A table of `arrayref`
-        ],
-        "table_init64.wast": [
-            2457: garbageCollection  // A table of `arrayref`
         ],
         "type-subtyping.wast": [
             283: garbageCollection,  // Uses `ref.cast`
@@ -101,8 +56,13 @@ package enum UnsupportedSpectests {
             515: garbageCollection,  // Uses `ref.test`
             525: garbageCollection,  // Uses `ref.test`
         ],
-        "extern.wast": [
-            1: garbageCollection  // Uses `struct.new_default` and `array.new_default`
+        "br_on_cast.wast": [
+            3: garbageCollection,  // Uses `br_on_cast`
+            104: garbageCollection,  // Uses `br_on_cast`
+        ],
+        "br_on_cast_fail.wast": [
+            3: garbageCollection,  // Uses `br_on_cast` and `br_on_cast_fail`
+            104: garbageCollection,  // Uses `br_on_cast_fail`
         ],
     ]
 

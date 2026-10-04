@@ -185,7 +185,10 @@ struct ModuleValidator {
 
 extension WasmTypes.Reference {
     /// Whether the reference is a value of the given canonical reference type.
-    func matches(_ type: WasmTypes.ReferenceType) -> Bool {
+    ///
+    /// - Parameter heap: The GC heap an object reference points into, which
+    ///   tells the object's type.
+    func matches(_ type: WasmTypes.ReferenceType, heap: GCHeap) -> Bool {
         switch self {
         case .function(let address):
             guard type.heapType.isSubtype(of: .funcRef) else { return false }
@@ -203,16 +206,20 @@ extension WasmTypes.Reference {
             if reference.i31 != nil {
                 return HeapType.abstract(.i31).isSubtype(of: type.heapType)
             }
-            // An internalized host value is an `anyref` and nothing more specific.
-            return type.heapType == .abstract(.any)
+            if reference.internalizedValue != nil {
+                // An internalized host value is an `anyref` and nothing more specific.
+                return type.heapType == .abstract(.any)
+            }
+            let object = UInt32(truncatingIfNeeded: reference.storage)
+            return HeapType.concrete(typeIndex: heap.typeID(of: object)).isSubtype(of: type.heapType)
         case .externalized:
             return type.heapType == .externRef
         }
     }
 
     /// Checks if the reference type matches the expected type.
-    func checkType(_ type: WasmTypes.ReferenceType) throws(WasmKitError) {
-        guard matches(type) else {
+    func checkType(_ type: WasmTypes.ReferenceType, heap: GCHeap) throws(WasmKitError) {
+        guard matches(type, heap: heap) else {
             throw WasmKitError(message: .expectTypeButGot(expected: "\(type)", got: "\(self)"))
         }
     }
@@ -220,17 +227,17 @@ extension WasmTypes.Reference {
 
 extension Value {
     /// Whether the value is a value of the given canonical type.
-    func matches(_ type: WasmTypes.ValueType) -> Bool {
+    func matches(_ type: WasmTypes.ValueType, heap: GCHeap) -> Bool {
         switch (self, type) {
         case (.i32, .i32), (.i64, .i64), (.f32, .f32), (.f64, .f64), (.v128, .v128): return true
-        case (.ref(let ref), .ref(let refType)): return ref.matches(refType)
+        case (.ref(let ref), .ref(let refType)): return ref.matches(refType, heap: heap)
         default: return false
         }
     }
 
     /// Checks if the value type matches the expected type.
-    func checkType(_ type: WasmTypes.ValueType) throws(WasmKitError) {
-        guard matches(type) else {
+    func checkType(_ type: WasmTypes.ValueType, heap: GCHeap) throws(WasmKitError) {
+        guard matches(type, heap: heap) else {
             throw WasmKitError(message: .expectTypeButGot(expected: "\(type)", got: "\(self)"))
         }
     }

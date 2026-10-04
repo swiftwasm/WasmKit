@@ -197,8 +197,10 @@ class StoreAllocator {
 
     /// Function type interner shared across stores associated with the same `Runtime`.
     let typeRegistry: TypeRegistry
+    /// Where the structs and arrays of this store live.
+    let gcHeap: GCHeap
 
-    init(typeRegistry: TypeRegistry) {
+    init(typeRegistry: TypeRegistry, maxGCHeapSize: Int) {
         instances = BumpAllocator(initialCapacity: 2)
         functions = BumpAllocator(initialCapacity: 64)
         hostFunctions = BumpAllocator(initialCapacity: 32)
@@ -212,6 +214,7 @@ class StoreAllocator {
         arrayAllocator = ImmutableArrayAllocator()
         iseqAllocator = ISeqAllocator()
         self.typeRegistry = typeRegistry
+        self.gcHeap = GCHeap(maxSize: maxGCHeapSize)
 
         #if ComponentModel
             componentInstances = BumpAllocator(initialCapacity: 2)
@@ -390,6 +393,8 @@ extension StoreAllocator {
             functions: functions,
             globals: importedGlobals,
             canonicalizer: canonicalizer,
+            gcHeap: gcHeap,
+            resourceLimiter: resourceLimiter,
             onFunctionReferenced: { function in
                 functionRefs.insert(function)
             }
@@ -605,7 +610,7 @@ extension StoreAllocator {
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#alloc-global>
     func allocate(globalType: GlobalType, initialValue: Value) throws -> InternalGlobal {
-        let pointer = try globals.allocate(initializing: GlobalEntity(globalType: globalType, initialValue: initialValue))
+        let pointer = try globals.allocate(initializing: GlobalEntity(globalType: globalType, initialValue: initialValue, heap: gcHeap))
         return InternalGlobal(unsafe: pointer)
     }
 

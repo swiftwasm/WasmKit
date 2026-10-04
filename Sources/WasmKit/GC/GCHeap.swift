@@ -1,0 +1,232 @@
+import WasmTypes
+
+// # The GC heap
+//
+// The structs and arrays of a store live in one growable region of memory, its
+// GC heap, which is created on the first allocation. A reference to an object
+// is the object's byte offset in the region: the region may move when it
+// grows, an offset stays valid. Offsets are multiples of 8 and never 0, so in a
+// value slot an object reference has its low two bits clear, unlike an i31 or
+// a host's external value (see `UntypedValue`).
+//
+// Every object starts with an 8-byte header: the canonical ID of its type, then
+// its kind. An array stores its length after the header and its elements from
+// byte 16. A struct stores its fields in declaration order, each at the next
+// offset aligned to its size, so a subtype's fields are where its supertype's
+// are. A field of reference type takes 8 bytes and holds the reference's
+// value-slot bits with the null bit flipped, so that zeroed memory reads as
+// null.
+
+/// How a struct field or an array element is stored in an object.
+enum FieldStorage: UInt8 {
+    case i8, i16, i32, i64, v128, reference
+
+    init(_ storage: StorageType) {
+        switch storage {
+        case .packed(.i8): self = .i8
+        case .packed(.i16): self = .i16
+        case .value(.i32), .value(.f32): self = .i32
+        case .value(.i64), .value(.f64): self = .i64
+        case .value(.v128): self = .v128
+        case .value(.ref): self = .reference
+        }
+    }
+
+    /// The number of bytes the field takes, which is also its alignment.
+    var size: Int {
+        switch self {
+        case .i8: return 1
+        case .i16: return 2
+        case .i32: return 4
+        case .i64, .reference: return 8
+        case .v128: return 16
+        }
+    }
+
+    /// Whether the field's value takes two value slots.
+    var isV128: Bool { self == .v128 }
+
+    private static var nullBit: UInt64 { 1 << 63 }
+
+    /// Writes the value of `lo` (and `hi` for a `v128`) to `address`.
+    func store(lo: UInt64, hi: UInt64, to address: UnsafeMutableRawPointer) {
+        switch self {
+        case .i8: address.storeBytes(of: UInt8(truncatingIfNeeded: lo), as: UInt8.self)
+        case .i16: address.storeBytes(of: UInt16(truncatingIfNeeded: lo), toByteOffset: 0, as: UInt16.self)
+        case .i32: address.storeBytes(of: UInt32(truncatingIfNeeded: lo), as: UInt32.self)
+        case .i64: address.storeBytes(of: lo, as: UInt64.self)
+        case .reference: address.storeBytes(of: lo ^ Self.nullBit, as: UInt64.self)
+        case .v128:
+            address.storeBytes(of: lo, as: UInt64.self)
+            address.storeBytes(of: hi, toByteOffset: 8, as: UInt64.self)
+        }
+    }
+
+    /// Reads the value at `address` as value-slot bits, sign-extending a packed
+    /// value if `signed`.
+    func load(from address: UnsafeRawPointer, signed: Bool = false) -> (lo: UInt64, hi: UInt64) {
+        switch self {
+        case .i8:
+            let value = address.loadUnaligned(as: UInt8.self)
+            return (signed ? UInt64(UInt32(bitPattern: Int32(Int8(bitPattern: value)))) : UInt64(value), 0)
+        case .i16:
+            let value = address.loadUnaligned(as: UInt16.self)
+            return (signed ? UInt64(UInt32(bitPattern: Int32(Int16(bitPattern: value)))) : UInt64(value), 0)
+        case .i32: return (UInt64(address.loadUnaligned(as: UInt32.self)), 0)
+        case .i64: return (address.loadUnaligned(as: UInt64.self), 0)
+        case .reference: return (address.loadUnaligned(as: UInt64.self) ^ Self.nullBit, 0)
+        case .v128:
+            return (address.loadUnaligned(as: UInt64.self), address.loadUnaligned(fromByteOffset: 8, as: UInt64.self))
+        }
+    }
+}
+
+/// Where the fields of a struct type are in its objects.
+struct StructLayout {
+    struct Field {
+        let offset: Int
+        let storage: FieldStorage
+    }
+    let fields: [Field]
+    /// The size of an object, header included.
+    let size: Int
+
+    init(_ type: StructType) {
+        var offset = GCHeap.headerSize
+        var fields: [Field] = []
+        for field in type.fields {
+            let storage = FieldStorage(field.storage)
+            offset = (offset + storage.size - 1) & ~(storage.size - 1)
+            fields.append(Field(offset: offset, storage: storage))
+            offset += storage.size
+        }
+        self.fields = fields
+        self.size = offset
+    }
+}
+
+/// The kind of a heap object, stored in its header.
+enum HeapObjectKind: UInt32 {
+    case structObject = 1
+    case arrayObject = 2
+}
+
+/// The memory the GC objects of one store live in.
+final class GCHeap {
+    static let headerSize = 8
+    static let arrayLengthOffset = 8
+    static let arrayElementsOffset = 16
+    static let initialCapacity = 1 << 16
+
+    /// The start of the region, `nil` until the first allocation.
+    private(set) var base: UnsafeMutableRawPointer?
+    private var capacity = 0
+    /// The offset of the next allocation. The first 8 bytes are never used, so
+    /// that no object is at offset 0.
+    private var top = 8
+    /// The largest size the region may grow to.
+    let maxSize: Int
+
+    init(maxSize: Int) {
+        self.maxSize = min(maxSize, Int(UInt32.max))
+    }
+
+    deinit {
+        base?.deallocate()
+    }
+
+    /// The address of the byte at `offset` in the region.
+    @inline(__always)
+    func address(_ offset: UInt32) -> UnsafeMutableRawPointer {
+        base.unsafelyUnwrapped + Int(offset)
+    }
+
+    /// Allocates `size` zeroed bytes, growing the region if needed, and
+    /// returns their offset.
+    func allocate(size: Int, resourceLimiter: any ResourceLimiter) throws -> UInt32 {
+        let size = (size + 7) & ~7
+        if size > capacity - top {
+            try grow(toFit: size, resourceLimiter: resourceLimiter)
+        }
+        let offset = top
+        top += size
+        return UInt32(offset)
+    }
+
+    private func grow(toFit size: Int, resourceLimiter: any ResourceLimiter) throws {
+        let (needed, overflow) = top.addingReportingOverflow(size)
+        guard !overflow, needed <= maxSize else {
+            throw Trap(.outOfGCHeapMemory)
+        }
+        let newCapacity = min(max(needed, capacity * 2, Self.initialCapacity), maxSize)
+        guard try resourceLimiter.limitGCHeapGrowth(to: newCapacity) else {
+            throw Trap(.outOfGCHeapMemory)
+        }
+        let newBase = UnsafeMutableRawPointer.allocate(byteCount: newCapacity, alignment: 16)
+        newBase.initializeMemory(as: UInt8.self, repeating: 0, count: newCapacity)
+        if let base {
+            newBase.copyMemory(from: base, byteCount: top)
+            base.deallocate()
+        }
+        base = newBase
+        capacity = newCapacity
+    }
+
+    /// Allocates a struct of the given canonical type with zeroed fields.
+    func allocateStruct(type: UInt32, layout: StructLayout, resourceLimiter: any ResourceLimiter) throws -> UInt32 {
+        let object = try allocate(size: layout.size, resourceLimiter: resourceLimiter)
+        writeHeader(object, type: type, kind: .structObject)
+        return object
+    }
+
+    /// Allocates an array of the given canonical type with `count` zeroed elements.
+    func allocateArray(
+        type: UInt32, element: FieldStorage, count: UInt32, resourceLimiter: any ResourceLimiter
+    ) throws -> UInt32 {
+        let (bytes, overflow) = Int(count).multipliedReportingOverflow(by: element.size)
+        guard !overflow, bytes <= maxSize else {
+            throw Trap(.outOfGCHeapMemory)
+        }
+        let object = try allocate(size: Self.arrayElementsOffset + bytes, resourceLimiter: resourceLimiter)
+        writeHeader(object, type: type, kind: .arrayObject)
+        address(object).storeBytes(of: count, toByteOffset: Self.arrayLengthOffset, as: UInt32.self)
+        return object
+    }
+
+    private func writeHeader(_ object: UInt32, type: UInt32, kind: HeapObjectKind) {
+        let header = address(object)
+        header.storeBytes(of: type, as: UInt32.self)
+        header.storeBytes(of: kind.rawValue, toByteOffset: 4, as: UInt32.self)
+    }
+
+    /// The canonical type ID of an object.
+    func typeID(of object: UInt32) -> UInt32 {
+        address(object).load(as: UInt32.self)
+    }
+
+    func kind(of object: UInt32) -> HeapObjectKind {
+        HeapObjectKind(rawValue: address(object).load(fromByteOffset: 4, as: UInt32.self)).unsafelyUnwrapped
+    }
+
+    func arrayLength(_ array: UInt32) -> UInt32 {
+        address(array).load(fromByteOffset: Self.arrayLengthOffset, as: UInt32.self)
+    }
+
+    /// The address of element `index` of an array whose elements are `element`.
+    func arrayElement(_ array: UInt32, at index: UInt32, element: FieldStorage) -> UnsafeMutableRawPointer {
+        address(array) + Self.arrayElementsOffset + Int(index) * element.size
+    }
+}
+
+extension Store {
+    /// The kind of an internal reference: `i31`, `struct` or `array`, or `nil`
+    /// for an internalized host value.
+    package func kind(of reference: AnyRef) -> AbstractHeapType? {
+        if reference.i31 != nil { return .i31 }
+        if reference.internalizedValue != nil { return nil }
+        switch allocator.gcHeap.kind(of: UInt32(truncatingIfNeeded: reference.storage)) {
+        case .structObject: return .structRef
+        case .arrayObject: return .arrayRef
+        }
+    }
+}

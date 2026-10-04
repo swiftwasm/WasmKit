@@ -1147,8 +1147,8 @@ struct GlobalEntity /* : ~Copyable */ {
         }
     }
 
-    init(globalType: GlobalType, initialValue: Value) throws {
-        try initialValue.checkType(globalType.valueType)
+    init(globalType: GlobalType, initialValue: Value, heap: GCHeap) throws {
+        try initialValue.checkType(globalType.valueType, heap: heap)
         self.rawStorage = GlobalEntity.rawStorage(of: initialValue)
         self.globalType = globalType
     }
@@ -1183,7 +1183,7 @@ public struct Global: Equatable {
             guard global.globalType.mutability == .variable else {
                 throw Trap(.cannotAssignToImmutableGlobal)
             }
-            try value.checkType(global.globalType.valueType)
+            try value.checkType(global.globalType.valueType, heap: allocator.gcHeap)
             global.value = value
         }
     }

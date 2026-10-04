@@ -32,8 +32,26 @@ final class TypeRegistry: @unchecked Sendable {
         let subType: SubType
         /// The IDs of the type's supertypes from the root, ending with the type itself.
         let display: [UInt32]
+        /// Where the fields of an object of a struct type are.
+        let structLayout: StructLayout?
+
+        init(subType: SubType, display: [UInt32]) {
+            self.subType = subType
+            self.display = display
+            if case .structType(let structType) = subType.body {
+                self.structLayout = StructLayout(structType)
+            } else {
+                self.structLayout = nil
+            }
+        }
 
         var depth: Int { display.count - 1 }
+
+        /// How the elements of an array type are stored.
+        var arrayElement: FieldStorage? {
+            guard case .arrayType(let arrayType) = subType.body else { return nil }
+            return FieldStorage(arrayType.element.storage)
+        }
     }
 
     /// Marks a reference to a member of the recursion group being registered,

@@ -10,6 +10,7 @@ add_wasmkit_library(WasmKit
   TypeCanonicalization.swift
   TypeMatching.swift
   TypeRegistry.swift
+  GC/GCHeap.swift
   WasmKitError.swift
   ResourceLimiter.swift
   Execution/SharedMemory.swift
@@ -19,6 +20,7 @@ add_wasmkit_library(WasmKit
   Component/CanonicalOptions.swift
   Component/ComponentTypes.swift
   Execution/DebuggerInstructionMapping.swift
+  Execution/Instructions/GC.swift
   Execution/Instructions/Control.swift
   Execution/Instructions/ControlAccumulator.swift
   Execution/Instructions/ControlAccumulatorFloat.swift

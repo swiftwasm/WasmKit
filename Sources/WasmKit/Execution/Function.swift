@@ -100,7 +100,7 @@ public struct Function: Equatable {
             }
             for index in 0..<produced.count {
                 do {
-                    try produced[index].checkType(results[index])
+                    try produced[index].checkType(results[index], heap: caller.store.allocator.gcHeap)
                 } catch {
                     throw Trap(.resultTypesMismatch(expected: results, got: produced))
                 }
@@ -231,7 +231,7 @@ extension InternalFunction {
         if isWasm {
             let entity = wasm
             let resolvedType = store.engine.resolveType(entity.type)
-            try check(functionType: resolvedType, parameters: arguments)
+            try check(functionType: resolvedType, parameters: arguments, heap: store.allocator.gcHeap)
             return try executeWasm(
                 store: store,
                 function: self,
@@ -249,7 +249,7 @@ extension InternalFunction {
         if isWasm {
             let entity = wasm
             let resolvedType = store.engine.resolveType(entity.type)
-            try check(functionType: resolvedType, parameters: arguments)
+            try check(functionType: resolvedType, parameters: arguments, heap: store.allocator.gcHeap)
             return try executeWasm(
                 store: store,
                 function: self,
@@ -266,7 +266,7 @@ extension InternalFunction {
     private func invokeHost(_ arguments: [Value], store: Store) throws -> [Value] {
         let entity = host
         let resolvedType = store.engine.resolveType(entity.type)
-        try check(functionType: resolvedType, parameters: arguments)
+        try check(functionType: resolvedType, parameters: arguments, heap: store.allocator.gcHeap)
         let caller = Caller(instanceHandle: nil, store: store)
         var results = [Value](repeating: .i32(0), count: resolvedType.results.count)
         let implementation = entity.implementation
@@ -275,23 +275,23 @@ extension InternalFunction {
                 try implementation(caller, parameters, out)
             }
         }
-        try check(functionType: resolvedType, results: results)
+        try check(functionType: resolvedType, results: results, heap: store.allocator.gcHeap)
         return results
     }
 
-    private func check(expectedTypes: [ValueType], values: [Value]) -> Bool {
+    private func check(expectedTypes: [ValueType], values: [Value], heap: GCHeap) -> Bool {
         guard expectedTypes.count == values.count else { return false }
-        return zip(values, expectedTypes).allSatisfy { $0.matches($1) }
+        return zip(values, expectedTypes).allSatisfy { $0.matches($1, heap: heap) }
     }
 
-    private func check(functionType: FunctionType, parameters: [Value]) throws {
-        guard check(expectedTypes: functionType.parameters, values: parameters) else {
+    private func check(functionType: FunctionType, parameters: [Value], heap: GCHeap) throws {
+        guard check(expectedTypes: functionType.parameters, values: parameters, heap: heap) else {
             throw Trap(.parameterTypesMismatch(expected: functionType.parameters, got: parameters))
         }
     }
 
-    private func check(functionType: FunctionType, results: [Value]) throws {
-        guard check(expectedTypes: functionType.results, values: results) else {
+    private func check(functionType: FunctionType, results: [Value], heap: GCHeap) throws {
+        guard check(expectedTypes: functionType.results, values: results, heap: heap) else {
             throw Trap(.resultTypesMismatch(expected: functionType.results, got: results))
         }
     }

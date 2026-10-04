@@ -87,7 +87,8 @@ public final class Store {
     /// Create a new store associated with the given engine.
     public init(engine: Engine) {
         self.engine = engine
-        self.allocator = StoreAllocator(typeRegistry: engine.typeRegistry)
+        self.allocator = StoreAllocator(
+            typeRegistry: engine.typeRegistry, maxGCHeapSize: engine.configuration.maxGCHeapSize)
         self.isFuelMetered = engine.configuration.fuelMetering
     }
 }
