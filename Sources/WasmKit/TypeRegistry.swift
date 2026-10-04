@@ -34,14 +34,30 @@ final class TypeRegistry: @unchecked Sendable {
         let display: [UInt32]
         /// Where the fields of an object of a struct type are.
         let structLayout: StructLayout?
+        /// Whether the elements of an array type may hold references to objects.
+        let isArrayElementTraced: Bool
 
-        init(subType: SubType, display: [UInt32]) {
+        /// - Parameter isFunctionType: Whether a canonical type ID names a function type.
+        init(subType: SubType, display: [UInt32], isFunctionType: (UInt32) -> Bool) {
             self.subType = subType
             self.display = display
-            if case .structType(let structType) = subType.body {
-                self.structLayout = StructLayout(structType)
-            } else {
+            func isTraced(_ storage: StorageType) -> Bool {
+                guard case .value(.ref(let referenceType)) = storage else { return false }
+                switch referenceType.heapType {
+                case .abstract(let abstract): return abstract != .funcRef && abstract != .noFunc
+                case .concrete(let id): return !isFunctionType(id)
+                }
+            }
+            switch subType.body {
+            case .structType(let structType):
+                self.structLayout = StructLayout(structType, isTraced: isTraced)
+                self.isArrayElementTraced = false
+            case .arrayType(let arrayType):
                 self.structLayout = nil
+                self.isArrayElementTraced = isTraced(arrayType.element.storage)
+            case .function:
+                self.structLayout = nil
+                self.isArrayElementTraced = false
             }
         }
 
@@ -190,7 +206,13 @@ final class TypeRegistry: @unchecked Sendable {
                 throw WasmKitError("multiple supertypes are not supported")
             }
             let display = (type.supertypes.first.map { entry($0).display } ?? []) + [base + UInt32(offset)]
-            entries.append(Entry(subType: type, display: display))
+            entries.append(
+                Entry(subType: type, display: display) { id in
+                    // A member of the group is a function type if its body says so.
+                    let body = id >= base ? types[Int(id - base)].body : lookup(id).subType.body
+                    if case .function = body { return true }
+                    return false
+                })
         }
         let context = SubtypingContext(entry: entry)
         for type in types {

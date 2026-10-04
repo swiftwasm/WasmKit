@@ -86,23 +86,28 @@ struct StructLayout {
     struct Field {
         let offset: Int
         let storage: FieldStorage
+        /// Whether the field may hold a reference to an object, which the
+        /// collector follows. A function reference never does.
+        let isTraced: Bool
     }
     let fields: [Field]
     /// The size of an object, header included.
     let size: Int
 
-    init(_ type: StructType) {
-        self.init(fields: type.fields.map(\.storage), startingAt: GCHeap.headerSize)
+    /// - Parameter isTraced: Whether a field of the given storage may hold a
+    ///   reference to an object.
+    init(_ type: StructType, isTraced: (StorageType) -> Bool) {
+        self.init(fields: type.fields.map(\.storage), startingAt: GCHeap.headerSize, isTraced: isTraced)
     }
 
     /// Lays out fields of the given storage from `offset`.
-    init(fields storages: [StorageType], startingAt offset: Int) {
+    init(fields storages: [StorageType], startingAt offset: Int, isTraced: (StorageType) -> Bool) {
         var offset = offset
         var fields: [Field] = []
-        for storage in storages {
-            let storage = FieldStorage(storage)
+        for storageType in storages {
+            let storage = FieldStorage(storageType)
             offset = (offset + storage.size - 1) & ~(storage.size - 1)
-            fields.append(Field(offset: offset, storage: storage))
+            fields.append(Field(offset: offset, storage: storage, isTraced: storage == .reference && isTraced(storageType)))
             offset += storage.size
         }
         self.fields = fields
@@ -128,11 +133,14 @@ final class GCHeap {
     static let initialCapacity = 1 << 16
 
     /// The start of the region, `nil` until the first allocation.
-    private(set) var base: UnsafeMutableRawPointer?
-    private var capacity = 0
+    var base: UnsafeMutableRawPointer?
+    var capacity = 0
     /// The offset of the next allocation. The first 8 bytes are never used, so
     /// that no object is at offset 0.
-    private var top = 8
+    var top = 8
+    /// The offset of the first object. Objects follow each other without gaps
+    /// up to `top`.
+    var objectsStart: UInt32 = 8
     /// The largest size the region may grow to.
     let maxSize: Int
 
@@ -148,6 +156,14 @@ final class GCHeap {
     /// Whether every allocation that may collect does, so that a missed root
     /// shows up in testing.
     var isStressMode = false
+    /// Which of two offsets the live objects start at after the next stress
+    /// collection.
+    var stressGapFlag = false
+
+    /// The objects the host holds references to, by root index, with the
+    /// generation of the handle that refers to each.
+    var hostRoots: [(object: UInt32, generation: UInt32)] = []
+    var nextRootGeneration: UInt32 = 1
 
     init(maxSize: Int) {
         self.maxSize = min(maxSize, Int(UInt32.max))
@@ -170,8 +186,18 @@ final class GCHeap {
     ///   may happen, or `nil` if none may.
     func allocate(size: Int, resourceLimiter: any ResourceLimiter, safepoint: GCSafepoint? = nil) throws -> UInt32 {
         let size = (size + 7) & ~7
-        if let safepoint, isStressMode || size > capacity - top {
+        if let safepoint, base != nil, isStressMode || size > capacity - top {
             collect(at: safepoint)
+            // Keep at least half the heap free after a collection, so that the
+            // next one is as far away as the live data is large.
+            let needsRoom = size > capacity - top
+            if !isStressMode && (needsRoom || top * 2 > capacity) {
+                do {
+                    try grow(toFit: size, resourceLimiter: resourceLimiter)
+                } catch {
+                    if needsRoom { throw error }
+                }
+            }
         }
         if size > capacity - top {
             try grow(toFit: size, resourceLimiter: resourceLimiter)
@@ -232,8 +258,11 @@ final class GCHeap {
     static let exceptionTagOffset = 8
     static let exceptionPayloadOffset = 16
 
-    private static func exceptionLayout(parameters: [ValueType]) -> StructLayout {
-        StructLayout(fields: parameters.map { .value($0) }, startingAt: exceptionPayloadOffset)
+    static func exceptionLayout(parameters: [ValueType]) -> StructLayout {
+        StructLayout(fields: parameters.map { .value($0) }, startingAt: exceptionPayloadOffset) { storage in
+            guard case .value(let type) = storage else { return false }
+            return type.mayReferToObject
+        }
     }
 
     /// Allocates an object holding `exception`, whose tag has the function type `tagType`.
@@ -292,7 +321,8 @@ extension Store {
     package func kind(of reference: AnyRef) -> AbstractHeapType? {
         if reference.i31 != nil { return .i31 }
         if reference.internalizedValue != nil { return nil }
-        switch allocator.gcHeap.kind(of: UInt32(truncatingIfNeeded: reference.storage)) {
+        guard case .ref(.any(let object?)) = try? allocator.gcHeap.importing(.ref(.any(reference))) else { return nil }
+        switch allocator.gcHeap.kind(of: UInt32(truncatingIfNeeded: object.storage)) {
         case .structObject: return .structRef
         case .arrayObject: return .arrayRef
         case .exceptionObject: return .exnRef
@@ -313,19 +343,14 @@ extension GCHeap {
             slot.pointee = UInt64(object)
         }
         visitStoreRoots?(visit)
-    }
-
-    /// Collects at `safepoint`. Nothing is freed yet; this checks that every
-    /// root points to an object.
-    func collect(at safepoint: GCSafepoint) {
-        forEachRoot(from: safepoint) { object in
-            precondition(isObject(object), "GC root \(object) does not point to an object")
+        for index in hostRoots.indices {
+            visit(&hostRoots[index].object)
         }
     }
 
     /// Whether `offset` is the start of an object.
     func isObject(_ offset: UInt32) -> Bool {
-        guard offset >= 8, Int(offset) < top, offset & 7 == 0, base != nil else { return false }
+        guard offset >= objectsStart, Int(offset) < top, offset & 7 == 0, base != nil else { return false }
         return HeapObjectKind(rawValue: address(offset).load(fromByteOffset: 4, as: UInt32.self)) != nil
     }
 }

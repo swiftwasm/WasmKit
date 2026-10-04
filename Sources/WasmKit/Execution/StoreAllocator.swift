@@ -43,7 +43,7 @@ class BumpAllocator<T: ~Copyable> {
     }
 
     /// Calls `body` with every value allocated so far, in allocation order.
-    func forEach(_ body: (UnsafeMutablePointer<T>) throws -> Void) rethrows {
+    func forEachAllocated(_ body: (UnsafeMutablePointer<T>) throws -> Void) rethrows {
         for page in pages {
             for index in page.indices {
                 try body(page.baseAddress.unsafelyUnwrapped + index)
@@ -238,7 +238,7 @@ class StoreAllocator {
     /// Calls `visit` with every reference to a GC object in the store's
     /// globals, tables and element segments, updating it to what `visit` sets.
     private func visitObjectReferences(_ visit: (inout UInt32) -> Void) {
-        globals.forEach { global in
+        globals.forEachAllocated { global in
             guard global.pointee.globalType.valueType.mayReferToObject,
                 GCHeap.isObjectReference(global.pointee.rawStorage.lo)
             else { return }
@@ -246,7 +246,7 @@ class StoreAllocator {
             visit(&object)
             global.pointee.rawStorage.lo = UInt64(object)
         }
-        tables.forEach { table in
+        tables.forEachAllocated { table in
             guard ValueType.ref(table.pointee.tableType.elementType).mayReferToObject else { return }
             table.pointee.elements.withUnsafeMutableBufferPointer { elements in
                 for index in elements.indices where GCHeap.isObjectReference(UInt64(UInt(bitPattern: elements[index]))) {
@@ -256,7 +256,7 @@ class StoreAllocator {
                 }
             }
         }
-        elements.forEach { segment in
+        elements.forEachAllocated { segment in
             guard ValueType.ref(segment.pointee.type).mayReferToObject else { return }
             for index in segment.pointee.references.indices {
                 let value = UntypedValue(.ref(segment.pointee.references[index]))

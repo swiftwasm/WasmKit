@@ -141,6 +141,10 @@ extension TestCase {
         let features = WASTRunContext.deriveFeatureSet(rootPath: rootPath)
         configuration.features = features
         configuration.fuelMetering = WASTRunContext.deriveFuelMetering(rootPath: rootPath)
+        if rootPath.hasSuffix("gc") {
+            // Small enough that WasmKit's own GC tests run out of memory unless garbage is collected.
+            configuration.maxGCHeapSize = 16 << 20
+        }
 
         let engine = Engine(configuration: configuration)
         let store = Store(engine: engine)

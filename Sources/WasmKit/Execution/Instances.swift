@@ -575,9 +575,17 @@ public struct Table: Equatable {
 
     /// Accesses the element at the given index.
     public subscript(index: Int) -> Reference {
-        get { handle.withValue { $0.reference(at: index) } }
+        get {
+            guard case .ref(let reference) = allocator.gcHeap.exporting(.ref(handle.withValue { $0.reference(at: index) })) else {
+                preconditionFailure()
+            }
+            return reference
+        }
         nonmutating set {
-            handle.withValue { $0.elements[index] = TableEntity.rawValue(newValue) }
+            guard case .ref(let reference)? = try? allocator.gcHeap.importing(.ref(newValue)) else {
+                preconditionFailure("\(newValue) refers to an object that has been unrooted")
+            }
+            handle.withValue { $0.elements[index] = TableEntity.rawValue(reference) }
         }
     }
 }
@@ -1169,7 +1177,7 @@ public struct Global: Equatable {
 
     /// The value of the global instance.
     public var value: Value {
-        handle.value
+        allocator.gcHeap.exporting(handle.value)
     }
 
     /// Assigns a new value to the global instance.
@@ -1181,6 +1189,7 @@ public struct Global: Equatable {
             guard global.globalType.mutability == .variable else {
                 throw Trap(.cannotAssignToImmutableGlobal)
             }
+            let value = try allocator.gcHeap.importing(value)
             try value.checkType(global.globalType.valueType, heap: allocator.gcHeap)
             global.value = value
         }
@@ -1223,7 +1232,7 @@ public struct Global: Equatable {
     /// let instance = try module.instantiate(store: store, imports: imports)
     /// ```
     public init(store: Store, type: GlobalType, value: Value) throws {
-        let handle = try store.allocator.allocate(globalType: type, initialValue: value)
+        let handle = try store.allocator.allocate(globalType: type, initialValue: store.allocator.gcHeap.importing(value))
         self.init(handle: handle, allocator: store.allocator)
     }
 }

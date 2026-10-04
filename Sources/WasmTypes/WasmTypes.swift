@@ -243,6 +243,8 @@ public struct AnyRef: Hashable, Sendable {
     /// The reference's bits as WasmKit stores them in a value slot. The low two
     /// bits tell its kind: `01` or `11` is an `i31ref` with the value in the
     /// upper bits, and `10` is an internalized host value shifted left by two.
+    /// A reference to an object that the host holds is a root handle of its
+    /// store instead, with bit 62 set.
     package let storage: UInt64
 
     package init(storage: UInt64) {
@@ -250,7 +252,7 @@ public struct AnyRef: Hashable, Sendable {
     }
 
     /// The largest host value that a reference can hold.
-    public static var maxHostValue: ExternAddress { ExternAddress.max >> 2 }
+    public static var maxHostValue: ExternAddress { ExternAddress.max >> 3 }
 
     /// Creates an `i31ref` from the low 31 bits of `value`, as `ref.i31` does.
     public init(i31 value: UInt32) {

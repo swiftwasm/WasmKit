@@ -94,17 +94,22 @@ public struct Function: Equatable {
         _ body: @escaping Implementation, results: [ValueType]
     ) -> RawImplementation {
         { caller, parameters, out in
-            let produced = try body(caller, Array(parameters))
-            guard produced.count == results.count else {
-                throw Trap(.resultTypesMismatch(expected: results, got: produced))
-            }
-            for index in 0..<produced.count {
-                do {
-                    try produced[index].checkType(results[index], heap: caller.store.allocator.gcHeap)
-                } catch {
+            let heap = caller.store.allocator.gcHeap
+            // The host's handles to the parameters' objects last as long as the call.
+            try heap.withRootScope {
+                let produced = try body(caller, parameters.map(heap.exporting))
+                guard produced.count == results.count else {
                     throw Trap(.resultTypesMismatch(expected: results, got: produced))
                 }
-                out[index] = produced[index]
+                for index in 0..<produced.count {
+                    let value = try heap.importing(produced[index])
+                    do {
+                        try value.checkType(results[index], heap: heap)
+                    } catch {
+                        throw Trap(.resultTypesMismatch(expected: results, got: produced))
+                    }
+                    out[index] = value
+                }
             }
         }
     }
@@ -231,13 +236,15 @@ extension InternalFunction {
         if isWasm {
             let entity = wasm
             let resolvedType = store.engine.resolveType(entity.type)
-            try check(functionType: resolvedType, parameters: arguments, heap: store.allocator.gcHeap)
+            let heap = store.allocator.gcHeap
+            let arguments = try arguments.map(heap.importing)
+            try check(functionType: resolvedType, parameters: arguments, heap: heap)
             return try executeWasm(
                 store: store,
                 function: self,
                 type: resolvedType,
                 arguments: arguments
-            )
+            ).map(heap.exporting)
         } else {
             return try invokeHost(arguments, store: store)
         }
@@ -249,14 +256,16 @@ extension InternalFunction {
         if isWasm {
             let entity = wasm
             let resolvedType = store.engine.resolveType(entity.type)
-            try check(functionType: resolvedType, parameters: arguments, heap: store.allocator.gcHeap)
+            let heap = store.allocator.gcHeap
+            let arguments = try arguments.map(heap.importing)
+            try check(functionType: resolvedType, parameters: arguments, heap: heap)
             return try executeWasm(
                 store: store,
                 function: self,
                 type: resolvedType,
                 arguments: arguments,
                 stack: &stack
-            )
+            ).map(heap.exporting)
         } else {
             // A host function does not run on the guest stack at all.
             return try invokeHost(arguments, store: store)

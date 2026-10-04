@@ -6816,7 +6816,7 @@ extension InstructionTranslator {
         guard field.storage.isPacked == (signed != nil) else {
             throw WasmKitError("type mismatch: packed field needs struct.get_s or struct.get_u, and only a packed one may use them")
         }
-        let layout = StructLayout(type).fields[Int(fieldIndex)]
+        let layout = TypeRegistry.shared.entry(id).structLayout.unsafelyUnwrapped.fields[Int(fieldIndex)]
         let access = GCFieldAccess(offset: layout.offset, storage: layout.storage, signed: signed ?? false)
         try popPushEmit(Self.reference(to: id, isNullable: true), field.storage.unpacked) { object, result in
             .structGet(Instruction.StructGetOperand(object: object, result: result, field: access.structField))
@@ -6836,7 +6836,7 @@ extension InstructionTranslator {
         let (id, type) = try structType(typeIndex)
         let field = try field(fieldIndex, of: type)
         try Self.requireMutable(field)
-        let layout = StructLayout(type).fields[Int(fieldIndex)]
+        let layout = TypeRegistry.shared.entry(id).structLayout.unsafelyUnwrapped.fields[Int(fieldIndex)]
         let access = GCFieldAccess(offset: layout.offset, storage: layout.storage)
         let value = try popVRegOperand(field.storage.unpacked)
         let object = try popVRegOperand(Self.reference(to: id, isNullable: true))
