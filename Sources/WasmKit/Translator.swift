@@ -6587,3 +6587,72 @@ extension ValueType {
         return isMemory64 ? .i64 : .i32
     }
 }
+
+// MARK: - GC instructions
+
+extension InstructionTranslator {
+    private func gcInstructionNotSupported(_ name: String) throws(WasmKitError) -> Never {
+        throw WasmKitError("\(name) is not supported yet")
+    }
+
+    mutating func visitRefEq() throws(WasmKitError) -> Output { try gcInstructionNotSupported("ref.eq") }
+    mutating func visitStructNew(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("struct.new") }
+    mutating func visitStructNewDefault(typeIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("struct.new_default")
+    }
+    mutating func visitStructGet(typeIndex: UInt32, fieldIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("struct.get")
+    }
+    mutating func visitStructGetS(typeIndex: UInt32, fieldIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("struct.get_s")
+    }
+    mutating func visitStructGetU(typeIndex: UInt32, fieldIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("struct.get_u")
+    }
+    mutating func visitStructSet(typeIndex: UInt32, fieldIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("struct.set")
+    }
+    mutating func visitArrayNew(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.new") }
+    mutating func visitArrayNewDefault(typeIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("array.new_default")
+    }
+    mutating func visitArrayNewFixed(typeIndex: UInt32, size: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("array.new_fixed")
+    }
+    mutating func visitArrayNewData(typeIndex: UInt32, dataIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("array.new_data")
+    }
+    mutating func visitArrayNewElem(typeIndex: UInt32, elemIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("array.new_elem")
+    }
+    mutating func visitArrayGet(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.get") }
+    mutating func visitArrayGetS(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.get_s") }
+    mutating func visitArrayGetU(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.get_u") }
+    mutating func visitArraySet(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.set") }
+    mutating func visitArrayLen() throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.len") }
+    mutating func visitArrayFill(typeIndex: UInt32) throws(WasmKitError) -> Output { try gcInstructionNotSupported("array.fill") }
+    mutating func visitArrayCopy(dstType: UInt32, srcType: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("array.copy")
+    }
+    mutating func visitArrayInitData(typeIndex: UInt32, dataIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("array.init_data")
+    }
+    mutating func visitArrayInitElem(typeIndex: UInt32, elemIndex: UInt32) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("array.init_elem")
+    }
+    mutating func visitRefTest(_: WasmParser.Instruction.RefTest, heapType: HeapType) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("ref.test")
+    }
+    mutating func visitRefCast(_: WasmParser.Instruction.RefCast, heapType: HeapType) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("ref.cast")
+    }
+    mutating func visitBrOnCast(cast: BrOnCast) throws(WasmKitError) -> Output { try gcInstructionNotSupported("br_on_cast") }
+    mutating func visitBrOnCastFail(cast: BrOnCast) throws(WasmKitError) -> Output {
+        try gcInstructionNotSupported("br_on_cast_fail")
+    }
+    mutating func visitAnyConvertExtern() throws(WasmKitError) -> Output { try gcInstructionNotSupported("any.convert_extern") }
+    mutating func visitExternConvertAny() throws(WasmKitError) -> Output { try gcInstructionNotSupported("extern.convert_any") }
+    mutating func visitRefI31() throws(WasmKitError) -> Output { try gcInstructionNotSupported("ref.i31") }
+    mutating func visitI31GetS() throws(WasmKitError) -> Output { try gcInstructionNotSupported("i31.get_s") }
+    mutating func visitI31GetU() throws(WasmKitError) -> Output { try gcInstructionNotSupported("i31.get_u") }
+}

@@ -50,7 +50,7 @@ extension ConstExpression {
         return result
     }
 
-    private func _evaluate<C: ConstEvaluationContextProtocol>(context: C) throws -> Value {
+    fileprivate func _evaluate<C: ConstEvaluationContextProtocol>(context: C) throws -> Value {
         guard self.last == .end else {
             throw WasmKitError(message: .expectedEndAtOffsetExpression)
         }
@@ -138,26 +138,12 @@ extension WasmParser.ElementSegment {
     static func _evaluateInits<C: ConstEvaluationContextProtocol>(
         context: C, expression: ConstExpression
     ) throws -> Reference {
-        switch expression[0] {
-        case .refFunc(let index):
-            return try context.functionRef(index)
-        case .refNull(.funcRef), .refNull(.concrete):
-            return .function(nil)
-        case .refNull(.externRef):
-            return .extern(nil)
-        case .refNull(.exnRef):
-            return .exception(nil)
-        case .globalGet(let index):
-            let value = try context.globalValue(index)
-            switch value {
-            case .ref(.function(let addr)):
-                return .function(addr)
-            default:
-                throw WasmKitError(message: .unexpectedGlobalValueType)
-            }
-        default:
+        // A segment of function indices holds each item as a lone `ref.func`, without `end`.
+        let expression = expression.last == .end ? expression : expression + [.end]
+        guard case .ref(let reference) = try expression._evaluate(context: context) else {
             throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(expression)"))
         }
+        return reference
     }
 }
 
