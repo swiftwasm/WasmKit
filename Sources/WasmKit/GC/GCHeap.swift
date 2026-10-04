@@ -136,6 +136,19 @@ final class GCHeap {
     /// The largest size the region may grow to.
     let maxSize: Int
 
+    /// The stack maps of the store's functions.
+    let stackMapTable = GCStackMapTable()
+    /// The Wasm frames that called a host function and have not been returned
+    /// to yet, with the address the call returns to. The host function may call
+    /// back into Wasm, which runs on a stack of its own.
+    var suspendedFrames: [(sp: Sp, pc: Pc)] = []
+    /// Visits the object references held outside Wasm frames and the heap:
+    /// globals, tables and element segments. Set by the store's allocator.
+    var visitStoreRoots: ((_ visit: (inout UInt32) -> Void) -> Void)?
+    /// Whether every allocation that may collect does, so that a missed root
+    /// shows up in testing.
+    var isStressMode = false
+
     init(maxSize: Int) {
         self.maxSize = min(maxSize, Int(UInt32.max))
     }
@@ -150,10 +163,16 @@ final class GCHeap {
         base.unsafelyUnwrapped + Int(offset)
     }
 
-    /// Allocates `size` zeroed bytes, growing the region if needed, and
-    /// returns their offset.
-    func allocate(size: Int, resourceLimiter: any ResourceLimiter) throws -> UInt32 {
+    /// Allocates `size` zeroed bytes, collecting or growing the region if
+    /// needed, and returns their offset.
+    ///
+    /// - Parameter safepoint: The Wasm frame that allocates, where a collection
+    ///   may happen, or `nil` if none may.
+    func allocate(size: Int, resourceLimiter: any ResourceLimiter, safepoint: GCSafepoint? = nil) throws -> UInt32 {
         let size = (size + 7) & ~7
+        if let safepoint, isStressMode || size > capacity - top {
+            collect(at: safepoint)
+        }
         if size > capacity - top {
             try grow(toFit: size, resourceLimiter: resourceLimiter)
         }
@@ -182,21 +201,23 @@ final class GCHeap {
     }
 
     /// Allocates a struct of the given canonical type with zeroed fields.
-    func allocateStruct(type: UInt32, layout: StructLayout, resourceLimiter: any ResourceLimiter) throws -> UInt32 {
-        let object = try allocate(size: layout.size, resourceLimiter: resourceLimiter)
+    func allocateStruct(
+        type: UInt32, layout: StructLayout, resourceLimiter: any ResourceLimiter, safepoint: GCSafepoint? = nil
+    ) throws -> UInt32 {
+        let object = try allocate(size: layout.size, resourceLimiter: resourceLimiter, safepoint: safepoint)
         writeHeader(object, type: type, kind: .structObject)
         return object
     }
 
     /// Allocates an array of the given canonical type with `count` zeroed elements.
     func allocateArray(
-        type: UInt32, element: FieldStorage, count: UInt32, resourceLimiter: any ResourceLimiter
+        type: UInt32, element: FieldStorage, count: UInt32, resourceLimiter: any ResourceLimiter, safepoint: GCSafepoint? = nil
     ) throws -> UInt32 {
         let (bytes, overflow) = Int(count).multipliedReportingOverflow(by: element.size)
         guard !overflow, bytes <= maxSize else {
             throw Trap(.outOfGCHeapMemory)
         }
-        let object = try allocate(size: Self.arrayElementsOffset + bytes, resourceLimiter: resourceLimiter)
+        let object = try allocate(size: Self.arrayElementsOffset + bytes, resourceLimiter: resourceLimiter, safepoint: safepoint)
         writeHeader(object, type: type, kind: .arrayObject)
         address(object).storeBytes(of: count, toByteOffset: Self.arrayLengthOffset, as: UInt32.self)
         return object
@@ -276,5 +297,35 @@ extension Store {
         case .arrayObject: return .arrayRef
         case .exceptionObject: return .exnRef
         }
+    }
+}
+
+extension GCHeap {
+    /// Calls `visit` with every object reference outside the heap: in the Wasm
+    /// frames from `safepoint` on, in the frames that called out to the host,
+    /// and in the store's globals, tables and element segments. `visit` may
+    /// change the reference.
+    func forEachRoot(from safepoint: GCSafepoint?, _ visit: (inout UInt32) -> Void) {
+        forEachFrameRootSlot(from: safepoint) { slot in
+            guard Self.isObjectReference(slot.pointee) else { return }
+            var object = UInt32(truncatingIfNeeded: slot.pointee)
+            visit(&object)
+            slot.pointee = UInt64(object)
+        }
+        visitStoreRoots?(visit)
+    }
+
+    /// Collects at `safepoint`. Nothing is freed yet; this checks that every
+    /// root points to an object.
+    func collect(at safepoint: GCSafepoint) {
+        forEachRoot(from: safepoint) { object in
+            precondition(isObject(object), "GC root \(object) does not point to an object")
+        }
+    }
+
+    /// Whether `offset` is the start of an object.
+    func isObject(_ offset: UInt32) -> Bool {
+        guard offset >= 8, Int(offset) < top, offset & 7 == 0, base != nil else { return false }
+        return HeapObjectKind(rawValue: address(offset).load(fromByteOffset: 4, as: UInt32.self)) != nil
     }
 }

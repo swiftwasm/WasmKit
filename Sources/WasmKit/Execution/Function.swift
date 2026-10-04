@@ -369,6 +369,7 @@ struct WasmFunctionEntity {
                 allocator: store.allocator.iseqAllocator,
                 engineConfiguration: engine.configuration,
                 typeRegistry: engine.typeRegistry,
+                stackMapTable: store.allocator.gcHeap.stackMapTable,
                 module: instance,
                 type: engine.resolveType(type),
                 locals: code.locals,

@@ -832,6 +832,10 @@ extension Execution {
         function: EntityHandle<HostFunctionEntity>, parameterArea: Sp,
         sp: Sp, pc: Pc, md: inout Md, ms: inout Ms
     ) throws -> (Pc, Sp) {
+        // The host function may allocate, or call back into Wasm, which may.
+        let heap = store.value.allocator.gcHeap
+        heap.suspendedFrames.append((sp, pc))
+        defer { heap.suspendedFrames.removeLast() }
         try invokeHostFunction(function: function, sp: sp, parameterArea: parameterArea)
         // A host function may re-enter the guest and grow the caller's
         // default memory. A malloc-backed memory moves when it grows, so the
@@ -873,6 +877,11 @@ extension Execution {
             let saved = SavedSlots(of: sp)
             Self.moveArguments(from: argumentSlots, to: parameterArea, slotCount: layout.parameterSlotCount)
             saved.store(below: newSp)
+            // No call site maps the tail-calling frame, so a collection only walks
+            // the frames that `newSp` returns to.
+            let heap = store.value.allocator.gcHeap
+            heap.suspendedFrames.append((newSp, pc))
+            defer { heap.suspendedFrames.removeLast() }
             try invokeHostFunction(function: host, sp: newSp, parameterArea: parameterArea)
             if let instance = newSp.currentInstance {
                 CurrentMemory.mayUpdateCurrentInstance(instance: instance, md: &md, ms: &ms)

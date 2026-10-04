@@ -42,6 +42,18 @@ class BumpAllocator<T: ~Copyable> {
         return pointer
     }
 
+    /// Calls `body` with every value allocated so far, in allocation order.
+    func forEach(_ body: (UnsafeMutablePointer<T>) throws -> Void) rethrows {
+        for page in pages {
+            for index in page.indices {
+                try body(page.baseAddress.unsafelyUnwrapped + index)
+            }
+        }
+        for index in 0..<currentOffset {
+            try body(currentPage.baseAddress.unsafelyUnwrapped + index)
+        }
+    }
+
     /// Allocates a new value and returns a pointer to it.
     ///
     /// - Note: The allocated memory must be initialized before
@@ -220,6 +232,40 @@ class StoreAllocator {
             componentInstances = BumpAllocator(initialCapacity: 2)
             componentFunctions = BumpAllocator(initialCapacity: 16)
         #endif
+        gcHeap.visitStoreRoots = { [unowned self] visit in self.visitObjectReferences(visit) }
+    }
+
+    /// Calls `visit` with every reference to a GC object in the store's
+    /// globals, tables and element segments, updating it to what `visit` sets.
+    private func visitObjectReferences(_ visit: (inout UInt32) -> Void) {
+        globals.forEach { global in
+            guard global.pointee.globalType.valueType.mayReferToObject,
+                GCHeap.isObjectReference(global.pointee.rawStorage.lo)
+            else { return }
+            var object = UInt32(truncatingIfNeeded: global.pointee.rawStorage.lo)
+            visit(&object)
+            global.pointee.rawStorage.lo = UInt64(object)
+        }
+        tables.forEach { table in
+            guard ValueType.ref(table.pointee.tableType.elementType).mayReferToObject else { return }
+            table.pointee.elements.withUnsafeMutableBufferPointer { elements in
+                for index in elements.indices where GCHeap.isObjectReference(UInt64(UInt(bitPattern: elements[index]))) {
+                    var object = UInt32(truncatingIfNeeded: elements[index])
+                    visit(&object)
+                    elements[index] = Int(object)
+                }
+            }
+        }
+        elements.forEach { segment in
+            guard ValueType.ref(segment.pointee.type).mayReferToObject else { return }
+            for index in segment.pointee.references.indices {
+                let value = UntypedValue(.ref(segment.pointee.references[index]))
+                guard GCHeap.isObjectReference(value.storage) else { continue }
+                var object = UInt32(truncatingIfNeeded: value.storage)
+                visit(&object)
+                segment.pointee.references[index] = UntypedValue(storage: UInt64(object)).asReference(segment.pointee.type)
+            }
+        }
     }
 }
 

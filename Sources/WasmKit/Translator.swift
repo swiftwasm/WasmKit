@@ -741,6 +741,25 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return makeValueSource(valueIndexFromTop: depth)
         }
 
+        /// The slots, relative to `sp`, of the materialized entries that may hold a
+        /// reference to a GC object.
+        func objectReferenceSlots() -> [Int32] {
+            var slots: [Int32] = []
+            for index in values.indices {
+                guard case .stack(let type) = values[index] else { continue }
+                let mayReferToObject: Bool
+                switch type {
+                case .some(let type): mayReferToObject = type.mayReferToObject
+                case .bottomRef: mayReferToObject = true
+                case .unknown: mayReferToObject = false
+                }
+                if mayReferToObject {
+                    slots.append(Int32(stackRegBase.slotIndex) + Int32(startSlotOffsets[index]))
+                }
+            }
+            return slots
+        }
+
         func peekType(depth: Int) -> MetaValue {
             return self.values[valueHeight - 1 - depth].type
         }
@@ -2601,6 +2620,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     let validator: InstructionValidator
 
+    /// The stack maps of the function, and where they go once it is translated.
+    private var stackMaps: GCStackMapBuilder
+    private let stackMapTable: GCStackMapTable
+    /// The map of the call being translated, until its instruction is emitted.
+    private var pendingCallSiteMap: Int32?
+
     // Wasm debugging support.
 
     /// Current Wasm offset, updated for every instruction including non-emitting ones.
@@ -2634,6 +2659,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         allocator: ISeqAllocator,
         engineConfiguration: EngineConfiguration,
         typeRegistry: TypeRegistry,
+        stackMapTable: GCStackMapTable,
         module: InternalInstance,
         type: FunctionType,
         locals: [WasmTypes.ValueType],
@@ -2668,6 +2694,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         self.constantSlots = ConstSlots(stackLayout: stackLayout)
         self.validator = InstructionValidator(context: module)
         self.maxFrameSlotIndex = stackLayout.stackRegBaseSlotIndex
+        self.stackMapTable = stackMapTable
+        let stackLayout = self.stackLayout
+        self.stackMaps = GCStackMapBuilder(
+            frameSlots: (type.parameters + locals).enumerated().compactMap { index, type in
+                type.mayReferToObject ? Int32(stackLayout.localSlotIndex(LocalIndex(index))) : nil
+            })
 
         do {
             let endLabel = self.iseqBuilder.allocLabel()
@@ -3138,6 +3170,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 }
             }
         #endif
+
+        if let maps = stackMaps.finish() {
+            stackMapTable.maps[buffer.baseAddress.unsafelyUnwrapped] = maps
+        }
 
         let frameInit = allocator.allocateFrameInit(
             constants: self.constantSlots.values,
@@ -3969,6 +4005,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return nil
         }
 
+        // The arguments belong to the callee, which maps them as its parameters.
+        pendingCallSiteMap = stackMaps.addMap(valueStack.objectReferenceSlots(), isAllocationSite: false)
+
         // The arguments are the start of the callee's parameter area.
         let argumentsSlotIndex = stackLayout.stackRegBaseSlotIndex + valueStack.slotHeight
         self.maxFrameSlotIndex = max(
@@ -4000,10 +4039,35 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             spAddend = LVReg(slotIndex: spAddendSlotIndex)
             if module.isSameInstance(wasm.instance) {
                 emit(.compilingCall(Instruction.CallOperand(callee: callee, arguments: arguments, spAddend: spAddend)))
+                bindCallSite()
                 return
             }
         }
         emit(.call(Instruction.CallOperand(callee: callee, arguments: arguments, spAddend: spAddend)))
+        bindCallSite()
+    }
+
+    /// Records that the call just emitted returns to the current position.
+    private mutating func bindCallSite() {
+        guard let map = pendingCallSiteMap else { return }
+        stackMaps.addCallSite(returnOffset: iseqBuilder.insertingPC.offsetFromHead, map: map)
+        pendingCallSiteMap = nil
+    }
+
+    /// Records the map of an instruction that allocates, whose `operands` are
+    /// still read after the allocation, and returns its index.
+    private mutating func allocationSiteMap(operands: VReg? = nil, types: [ValueType] = []) -> UInt32 {
+        var slots = valueStack.objectReferenceSlots()
+        if let operands {
+            var slot = Int32(operands.slotIndex)
+            for type in types {
+                if type.mayReferToObject {
+                    slots.append(slot)
+                }
+                slot += Int32(type.stackSlotCount)
+            }
+        }
+        return UInt32(stackMaps.addMap(slots, isAllocationSite: true))
     }
 
     mutating func visitCallIndirect(typeIndex: UInt32, tableIndex: UInt32) throws(WasmKitError) -> Output {
@@ -4021,6 +4085,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             arguments: arguments
         )
         emit(.callIndirect(operand))
+        bindCallSite()
     }
 
     /// Pops the arguments of a tail call onto the value stack, and returns where
@@ -5195,6 +5260,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         guard let arguments = try visitCallLike(calleeType: calleeType) else { return }
         guard let callee else { return }
         emit(.callRef(Instruction.CallRefOperand(callee: callee, arguments: arguments)))
+        bindCallSite()
     }
 
     mutating func visitReturnCallRef(typeIndex: UInt32) throws(WasmKitError) -> Output {
@@ -6722,10 +6788,15 @@ extension InstructionTranslator {
     mutating func visitStructNew(typeIndex: UInt32) throws(WasmKitError) -> Output {
         try requireGC("struct.new")
         let (id, type) = try structType(typeIndex)
-        let operands = try popOperandsOnStack(type.fields.map(\.storage.unpacked))
+        let fieldTypes = type.fields.map(\.storage.unpacked)
+        let operands = try popOperandsOnStack(fieldTypes)
+        guard let operands else {
+            _ = valueStack.push(Self.reference(to: id, isNullable: false))
+            return
+        }
+        let safepoint = allocationSiteMap(operands: operands, types: fieldTypes)
         let result = valueStack.push(Self.reference(to: id, isNullable: false))
-        guard let operands else { return }
-        emit(.structNew(Instruction.StructNewOperand(typeID: id, operands: operands, result: result)))
+        emit(.structNew(Instruction.StructNewOperand(typeID: id, operands: operands, result: result, safepoint: safepoint)))
     }
     mutating func visitStructNewDefault(typeIndex: UInt32) throws(WasmKitError) -> Output {
         try requireGC("struct.new_default")
@@ -6733,7 +6804,10 @@ extension InstructionTranslator {
         guard type.fields.allSatisfy(\.storage.unpacked.isDefaultable) else {
             throw WasmKitError("type mismatch: a field of struct \(typeIndex) has no default value")
         }
-        pushEmit(Self.reference(to: id, isNullable: false), { .structNewDefault(Instruction.StructNewDefaultOperand(typeID: id, result: $0)) })
+        let safepoint = allocationSiteMap()
+        pushEmit(
+            Self.reference(to: id, isNullable: false),
+            { .structNewDefault(Instruction.StructNewDefaultOperand(typeID: id, result: $0, safepoint: safepoint)) })
     }
     private mutating func visitStructGet(typeIndex: UInt32, fieldIndex: UInt32, signed: Bool?) throws(WasmKitError) {
         try requireGC("struct.get")
@@ -6772,10 +6846,15 @@ extension InstructionTranslator {
     mutating func visitArrayNew(typeIndex: UInt32) throws(WasmKitError) -> Output {
         try requireGC("array.new")
         let (id, element) = try arrayType(typeIndex)
-        let operands = try popOperandsOnStack([element.storage.unpacked, .i32])
+        let operandTypes = [element.storage.unpacked, .i32]
+        let operands = try popOperandsOnStack(operandTypes)
+        guard let operands else {
+            _ = valueStack.push(Self.reference(to: id, isNullable: false))
+            return
+        }
+        let safepoint = allocationSiteMap(operands: operands, types: operandTypes)
         let result = valueStack.push(Self.reference(to: id, isNullable: false))
-        guard let operands else { return }
-        emit(.arrayNew(Instruction.ArrayNewOperand(typeID: id, operands: operands, result: result)))
+        emit(.arrayNew(Instruction.ArrayNewOperand(typeID: id, operands: operands, result: result, safepoint: safepoint)))
     }
     mutating func visitArrayNewDefault(typeIndex: UInt32) throws(WasmKitError) -> Output {
         try requireGC("array.new_default")
@@ -6783,9 +6862,11 @@ extension InstructionTranslator {
         guard element.storage.unpacked.isDefaultable else {
             throw WasmKitError("type mismatch: the elements of array \(typeIndex) have no default value")
         }
-        try popPushEmit(.i32, Self.reference(to: id, isNullable: false)) { length, result in
-            .arrayNewDefault(Instruction.ArrayNewDefaultOperand(typeID: id, length: length, result: result))
-        }
+        let length = try popVRegOperand(.i32)
+        let safepoint = allocationSiteMap()
+        let result = valueStack.push(Self.reference(to: id, isNullable: false))
+        guard let length else { return }
+        emit(.arrayNewDefault(Instruction.ArrayNewDefaultOperand(typeID: id, length: length, result: result, safepoint: safepoint)))
     }
     mutating func visitArrayNewFixed(typeIndex: UInt32, size: UInt32) throws(WasmKitError) -> Output {
         try requireGC("array.new_fixed")
@@ -6794,10 +6875,17 @@ extension InstructionTranslator {
         guard size <= UInt32(VReg.maxSlotIndex) else {
             throw WasmKitError("array.new_fixed of \(size) elements is too large for the interpreter")
         }
-        let operands = try popOperandsOnStack(Array(repeating: element.storage.unpacked, count: Int(size)))
+        let operandTypes = Array(repeating: element.storage.unpacked, count: Int(size))
+        let operands = try popOperandsOnStack(operandTypes)
+        guard let operands else {
+            _ = valueStack.push(Self.reference(to: id, isNullable: false))
+            return
+        }
+        let safepoint = allocationSiteMap(operands: operands, types: operandTypes)
         let result = valueStack.push(Self.reference(to: id, isNullable: false))
-        guard let operands else { return }
-        emit(.arrayNewFixed(Instruction.ArrayNewFixedOperand(typeID: id, count: size, operands: operands, result: result)))
+        emit(
+            .arrayNewFixed(
+                Instruction.ArrayNewFixedOperand(typeID: id, count: size, operands: operands, result: result, safepoint: safepoint)))
     }
     mutating func visitArrayNewData(typeIndex: UInt32, dataIndex: UInt32) throws(WasmKitError) -> Output {
         try requireGC("array.new_data")
@@ -6805,18 +6893,26 @@ extension InstructionTranslator {
         try Self.requireNumericOrVector(element)
         try validator.validateDataSegment(dataIndex)
         let operands = try popOperandsOnStack([.i32, .i32])
+        let safepoint = allocationSiteMap()
         let result = valueStack.push(Self.reference(to: id, isNullable: false))
         guard let operands else { return }
-        emit(.arrayNewData(Instruction.ArrayNewDataOperand(typeID: id, segmentIndex: dataIndex, operands: operands, result: result)))
+        emit(
+            .arrayNewData(
+                Instruction.ArrayNewDataOperand(
+                    typeID: id, segmentIndex: dataIndex, operands: operands, result: result, safepoint: safepoint)))
     }
     mutating func visitArrayNewElem(typeIndex: UInt32, elemIndex: UInt32) throws(WasmKitError) -> Output {
         try requireGC("array.new_elem")
         let (id, element) = try arrayType(typeIndex)
         try requireElements(elemIndex, fit: element)
         let operands = try popOperandsOnStack([.i32, .i32])
+        let safepoint = allocationSiteMap()
         let result = valueStack.push(Self.reference(to: id, isNullable: false))
         guard let operands else { return }
-        emit(.arrayNewElem(Instruction.ArrayNewElemOperand(typeID: id, segmentIndex: elemIndex, operands: operands, result: result)))
+        emit(
+            .arrayNewElem(
+                Instruction.ArrayNewElemOperand(
+                    typeID: id, segmentIndex: elemIndex, operands: operands, result: result, safepoint: safepoint)))
     }
     private mutating func visitArrayGet(typeIndex: UInt32, signed: Bool?) throws(WasmKitError) {
         try requireGC("array.get")

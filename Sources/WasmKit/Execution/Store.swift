@@ -90,6 +90,7 @@ public final class Store {
         self.allocator = StoreAllocator(
             typeRegistry: engine.typeRegistry, maxGCHeapSize: engine.configuration.maxGCHeapSize)
         self.isFuelMetered = engine.configuration.fuelMetering
+        allocator.gcHeap.isStressMode = engine.configuration.gcStressMode
     }
 }
 

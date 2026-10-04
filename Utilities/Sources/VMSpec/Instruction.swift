@@ -1893,10 +1893,12 @@ extension VMGen {
                 $0.field(name: "typeID", type: .UInt32)
                 $0.field(name: "operands", type: .VReg)
                 $0.field(name: "result", type: .VReg)
+                $0.field(name: "safepoint", type: .UInt32)
             },
             Instruction(name: "structNewDefault", documentation: "WebAssembly Core Instruction `struct.new_default`", mayThrow: true) {
                 $0.field(name: "typeID", type: .UInt32)
                 $0.field(name: "result", type: .VReg)
+                $0.field(name: "safepoint", type: .UInt32)
             },
             Instruction(
                 name: "structGet",
@@ -1920,11 +1922,13 @@ extension VMGen {
                 $0.field(name: "typeID", type: .UInt32)
                 $0.field(name: "operands", type: .VReg)
                 $0.field(name: "result", type: .VReg)
+                $0.field(name: "safepoint", type: .UInt32)
             },
             Instruction(name: "arrayNewDefault", documentation: "WebAssembly Core Instruction `array.new_default`", mayThrow: true) {
                 $0.field(name: "typeID", type: .UInt32)
                 $0.field(name: "length", type: .VReg)
                 $0.field(name: "result", type: .VReg)
+                $0.field(name: "safepoint", type: .UInt32)
             },
             Instruction(
                 name: "arrayNewFixed",
@@ -1935,6 +1939,7 @@ extension VMGen {
                 $0.field(name: "count", type: .UInt32)
                 $0.field(name: "operands", type: .VReg)
                 $0.field(name: "result", type: .VReg)
+                $0.field(name: "safepoint", type: .UInt32)
             },
             Instruction(
                 name: "arrayNewData",
@@ -1945,6 +1950,7 @@ extension VMGen {
                 $0.field(name: "segmentIndex", type: .UInt32)
                 $0.field(name: "operands", type: .VReg)
                 $0.field(name: "result", type: .VReg)
+                $0.field(name: "safepoint", type: .UInt32)
             },
             Instruction(
                 name: "arrayNewElem",
@@ -1955,6 +1961,7 @@ extension VMGen {
                 $0.field(name: "segmentIndex", type: .UInt32)
                 $0.field(name: "operands", type: .VReg)
                 $0.field(name: "result", type: .VReg)
+                $0.field(name: "safepoint", type: .UInt32)
             },
             Instruction(
                 name: "arrayGet",

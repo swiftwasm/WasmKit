@@ -143,10 +143,16 @@ extension Execution {
         }
     }
 
+    private func safepoint(_ sp: Sp, _ map: UInt32) -> GCSafepoint {
+        GCSafepoint(sp: sp, map: Int(map))
+    }
+
     mutating func structNew(sp: Sp, immediate: Instruction.StructNewOperand) throws {
         let layout = TypeRegistry.shared.entry(immediate.typeID).structLayout.unsafelyUnwrapped
         let heap = gcHeap
-        let object = try heap.allocateStruct(type: immediate.typeID, layout: layout, resourceLimiter: store.value.resourceLimiter)
+        let object = try heap.allocateStruct(
+            type: immediate.typeID, layout: layout, resourceLimiter: store.value.resourceLimiter,
+            safepoint: safepoint(sp, immediate.safepoint))
         let base = heap.address(object)
         var slot = immediate.operands
         for field in layout.fields {
@@ -159,7 +165,9 @@ extension Execution {
 
     mutating func structNewDefault(sp: Sp, immediate: Instruction.StructNewDefaultOperand) throws {
         let layout = TypeRegistry.shared.entry(immediate.typeID).structLayout.unsafelyUnwrapped
-        let object = try gcHeap.allocateStruct(type: immediate.typeID, layout: layout, resourceLimiter: store.value.resourceLimiter)
+        let object = try gcHeap.allocateStruct(
+            type: immediate.typeID, layout: layout, resourceLimiter: store.value.resourceLimiter,
+            safepoint: safepoint(sp, immediate.safepoint))
         sp[immediate.result] = UntypedValue(storage: UInt64(object))
     }
 
@@ -179,11 +187,13 @@ extension Execution {
 
     mutating func arrayNew(sp: Sp, immediate: Instruction.ArrayNewOperand) throws {
         let element = TypeRegistry.shared.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
-        let (lo, hi, lengthSlot) = readOperand(sp: sp, immediate.operands, element)
-        let length = sp[lengthSlot].i32
+        let length = sp[immediate.operands + VReg(slotIndex: element.isV128 ? 2 : 1)].i32
         let heap = gcHeap
         let array = try heap.allocateArray(
-            type: immediate.typeID, element: element, count: length, resourceLimiter: store.value.resourceLimiter)
+            type: immediate.typeID, element: element, count: length, resourceLimiter: store.value.resourceLimiter,
+            safepoint: safepoint(sp, immediate.safepoint))
+        // Read after the allocation, which may move the object a reference refers to.
+        let (lo, hi, _) = readOperand(sp: sp, immediate.operands, element)
         for index in 0..<length {
             element.store(lo: lo, hi: hi, to: heap.arrayElement(array, at: index, element: element))
         }
@@ -193,7 +203,8 @@ extension Execution {
     mutating func arrayNewDefault(sp: Sp, immediate: Instruction.ArrayNewDefaultOperand) throws {
         let element = TypeRegistry.shared.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
         let array = try gcHeap.allocateArray(
-            type: immediate.typeID, element: element, count: sp[immediate.length].i32, resourceLimiter: store.value.resourceLimiter)
+            type: immediate.typeID, element: element, count: sp[immediate.length].i32, resourceLimiter: store.value.resourceLimiter,
+            safepoint: safepoint(sp, immediate.safepoint))
         sp[immediate.result] = UntypedValue(storage: UInt64(array))
     }
 
@@ -201,7 +212,8 @@ extension Execution {
         let element = TypeRegistry.shared.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
         let heap = gcHeap
         let array = try heap.allocateArray(
-            type: immediate.typeID, element: element, count: immediate.count, resourceLimiter: store.value.resourceLimiter)
+            type: immediate.typeID, element: element, count: immediate.count, resourceLimiter: store.value.resourceLimiter,
+            safepoint: safepoint(sp, immediate.safepoint))
         var slot = immediate.operands
         for index in 0..<immediate.count {
             let (lo, hi, next) = readOperand(sp: sp, slot, element)
@@ -221,7 +233,9 @@ extension Execution {
             throw Trap(.memoryOutOfBounds)
         }
         let heap = gcHeap
-        let array = try heap.allocateArray(type: immediate.typeID, element: element, count: length, resourceLimiter: store.value.resourceLimiter)
+        let array = try heap.allocateArray(
+            type: immediate.typeID, element: element, count: length, resourceLimiter: store.value.resourceLimiter,
+            safepoint: safepoint(sp, immediate.safepoint))
         copyData(data, from: Int(offset), to: heap.arrayElement(array, at: 0, element: element), byteCount: Int(byteCount))
         try chargeBytesCopied(byteCount)
         sp[immediate.result] = UntypedValue(storage: UInt64(array))
@@ -230,12 +244,16 @@ extension Execution {
     mutating func arrayNewElem(sp: Sp, immediate: Instruction.ArrayNewElemOperand) throws {
         let offset = sp[immediate.operands].i32
         let length = sp[immediate.operands.nextSlot].i32
-        let references = currentInstance(sp: sp).elementSegments[Int(immediate.segmentIndex)].references
-        guard UInt64(offset) + UInt64(length) <= UInt64(references.count) else {
+        let segment = currentInstance(sp: sp).elementSegments[Int(immediate.segmentIndex)]
+        guard UInt64(offset) + UInt64(length) <= UInt64(segment.references.count) else {
             throw Trap(.tableOutOfBounds(Int(offset)))
         }
         let heap = gcHeap
-        let array = try heap.allocateArray(type: immediate.typeID, element: .reference, count: length, resourceLimiter: store.value.resourceLimiter)
+        let array = try heap.allocateArray(
+            type: immediate.typeID, element: .reference, count: length, resourceLimiter: store.value.resourceLimiter,
+            safepoint: safepoint(sp, immediate.safepoint))
+        // Read after the allocation, which may move the objects the segment refers to.
+        let references = segment.references
         for index in 0..<length {
             let value = UntypedValue(.ref(references[Int(offset + index)]))
             FieldStorage.reference.store(lo: value.storage, hi: 0, to: heap.arrayElement(array, at: index, element: .reference))

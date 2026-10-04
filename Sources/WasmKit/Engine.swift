@@ -181,6 +181,10 @@ public struct EngineConfiguration: Sendable {
     /// that needs more traps. Capped at 4 GiB. (Default: 1 GiB)
     public var maxGCHeapSize: Int = 1 << 30
 
+    /// Whether every allocation in the GC heap collects first, so that a missed
+    /// root shows up as a failure in testing instead of a rare crash.
+    package var gcStressMode: Bool = false
+
     /// FIXME: Make it public once we add mprotect-based bounds checking with JIT.
     /// Extra reserved bytes after the 4 GiB wasm32 address space for future
     /// unchecked constant-offset accesses in JIT code.

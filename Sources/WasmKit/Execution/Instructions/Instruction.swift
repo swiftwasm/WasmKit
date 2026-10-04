@@ -3748,24 +3748,30 @@ extension Instruction {
         var typeID: UInt32
         var operands: VReg
         var result: VReg
+        var safepoint: UInt32
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (typeID, operands, result) = pc.read((UInt32, VReg, VReg).self)
-            return Self(typeID: typeID, operands: operands, result: result)
+            let (safepoint, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(typeID: typeID, operands: operands, result: result, safepoint: safepoint)
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.typeID, $0.operands, $0.result) as (UInt32, VReg, VReg), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.safepoint, 0, 0, 0, 0) as (UInt32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
 
     struct StructNewDefaultOperand: InstructionImmediate {
         var typeID: UInt32
         var result: VReg
+        var safepoint: UInt32
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (typeID, result, _, _) = pc.read((UInt32, VReg, UInt8, UInt8).self)
-            return Self(typeID: typeID, result: result)
+            let (safepoint, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(typeID: typeID, result: result, safepoint: safepoint)
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.typeID, $0.result, 0, 0) as (UInt32, VReg, UInt8, UInt8), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.safepoint, 0, 0, 0, 0) as (UInt32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
 
@@ -3799,12 +3805,15 @@ extension Instruction {
         var typeID: UInt32
         var operands: VReg
         var result: VReg
+        var safepoint: UInt32
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (typeID, operands, result) = pc.read((UInt32, VReg, VReg).self)
-            return Self(typeID: typeID, operands: operands, result: result)
+            let (safepoint, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(typeID: typeID, operands: operands, result: result, safepoint: safepoint)
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.typeID, $0.operands, $0.result) as (UInt32, VReg, VReg), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.safepoint, 0, 0, 0, 0) as (UInt32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
 
@@ -3812,12 +3821,15 @@ extension Instruction {
         var typeID: UInt32
         var length: VReg
         var result: VReg
+        var safepoint: UInt32
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (typeID, length, result) = pc.read((UInt32, VReg, VReg).self)
-            return Self(typeID: typeID, length: length, result: result)
+            let (safepoint, _, _, _, _) = pc.read((UInt32, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(typeID: typeID, length: length, result: result, safepoint: safepoint)
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.typeID, $0.length, $0.result) as (UInt32, VReg, VReg), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.safepoint, 0, 0, 0, 0) as (UInt32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
         }
     }
 
@@ -3826,14 +3838,15 @@ extension Instruction {
         var count: UInt32
         var operands: VReg
         var result: VReg
+        var safepoint: UInt32
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (typeID, count) = pc.read((UInt32, UInt32).self)
-            let (operands, result, _, _, _, _) = pc.read((VReg, VReg, UInt8, UInt8, UInt8, UInt8).self)
-            return Self(typeID: typeID, count: count, operands: operands, result: result)
+            let (operands, result, safepoint) = pc.read((VReg, VReg, UInt32).self)
+            return Self(typeID: typeID, count: count, operands: operands, result: result, safepoint: safepoint)
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.typeID, $0.count) as (UInt32, UInt32), to: CodeSlot.self) }
-            emitSlot { unsafeBitCast(($0.operands, $0.result, 0, 0, 0, 0) as (VReg, VReg, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.operands, $0.result, $0.safepoint) as (VReg, VReg, UInt32), to: CodeSlot.self) }
         }
     }
 
@@ -3842,14 +3855,15 @@ extension Instruction {
         var segmentIndex: UInt32
         var operands: VReg
         var result: VReg
+        var safepoint: UInt32
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (typeID, segmentIndex) = pc.read((UInt32, UInt32).self)
-            let (operands, result, _, _, _, _) = pc.read((VReg, VReg, UInt8, UInt8, UInt8, UInt8).self)
-            return Self(typeID: typeID, segmentIndex: segmentIndex, operands: operands, result: result)
+            let (operands, result, safepoint) = pc.read((VReg, VReg, UInt32).self)
+            return Self(typeID: typeID, segmentIndex: segmentIndex, operands: operands, result: result, safepoint: safepoint)
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.typeID, $0.segmentIndex) as (UInt32, UInt32), to: CodeSlot.self) }
-            emitSlot { unsafeBitCast(($0.operands, $0.result, 0, 0, 0, 0) as (VReg, VReg, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.operands, $0.result, $0.safepoint) as (VReg, VReg, UInt32), to: CodeSlot.self) }
         }
     }
 
@@ -3858,14 +3872,15 @@ extension Instruction {
         var segmentIndex: UInt32
         var operands: VReg
         var result: VReg
+        var safepoint: UInt32
         @inline(__always) static func load(from pc: inout Pc) -> Self {
             let (typeID, segmentIndex) = pc.read((UInt32, UInt32).self)
-            let (operands, result, _, _, _, _) = pc.read((VReg, VReg, UInt8, UInt8, UInt8, UInt8).self)
-            return Self(typeID: typeID, segmentIndex: segmentIndex, operands: operands, result: result)
+            let (operands, result, safepoint) = pc.read((VReg, VReg, UInt32).self)
+            return Self(typeID: typeID, segmentIndex: segmentIndex, operands: operands, result: result, safepoint: safepoint)
         }
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.typeID, $0.segmentIndex) as (UInt32, UInt32), to: CodeSlot.self) }
-            emitSlot { unsafeBitCast(($0.operands, $0.result, 0, 0, 0, 0) as (VReg, VReg, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.operands, $0.result, $0.safepoint) as (VReg, VReg, UInt32), to: CodeSlot.self) }
         }
     }
 
