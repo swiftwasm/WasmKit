@@ -68,8 +68,8 @@ extension EntityHandle: ValidatableEntity where T: ValidatableEntity, T: ~Copyab
 }
 
 package struct InstanceEntity /* : ~Copyable */ {
-    /// The canonical signature of each type in the module's type section.
-    var types: [FunctionType]
+    /// The canonical definition of each type in the module's type section.
+    var types: [SubType]
     /// The canonical type ID of each type in the module's type section.
     var typeIDs: [InternedFuncType]
     var functions: ImmutableArray<InternalFunction>
@@ -241,7 +241,7 @@ public struct Instance {
                 // Print slot space information
                 let localTypes = code.withValue { $0.locals }
                 let stackLayout = try StackLayout(
-                    type: store.engine.funcTypeInterner.resolve(function.type),
+                    type: store.engine.typeRegistry.resolve(function.type),
                     locals: localTypes,
                     codeSize: code.expression.count
                 )
@@ -1348,7 +1348,7 @@ enum InternalExternalValue {
 
 extension InternalInstance {
     var instructionMapping: DebuggerInstructionMapping { withValue { $0.instructionMapping } }
-    var types: [FunctionType] { withValue { $0.types } }
+    var types: [SubType] { withValue { $0.types } }
     var typeCanonicalizer: TypeCanonicalizer { TypeCanonicalizer(typeIDs: withValue { $0.typeIDs }) }
     var functions: ImmutableArray<InternalFunction> { withValue { $0.functions } }
     var tables: ImmutableArray<InternalTable> { withValue { $0.tables } }

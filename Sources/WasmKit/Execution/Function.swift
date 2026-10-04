@@ -124,7 +124,7 @@ public struct Function: Equatable {
 
     /// The signature type of the function.
     public var type: FunctionType {
-        store.allocator.funcTypeInterner.resolve(handle.type)
+        store.allocator.typeRegistry.resolve(handle.type)
     }
 
     /// Invokes a function of the given address with the given parameters.
@@ -368,7 +368,7 @@ struct WasmFunctionEntity {
             try InstructionTranslator(
                 allocator: store.allocator.iseqAllocator,
                 engineConfiguration: engine.configuration,
-                funcTypeInterner: engine.funcTypeInterner,
+                typeRegistry: engine.typeRegistry,
                 module: instance,
                 type: engine.resolveType(type),
                 locals: code.locals,

@@ -186,16 +186,17 @@ struct ModuleValidator {
 extension WasmTypes.Reference {
     /// Whether the reference is a value of the given canonical reference type.
     func matches(_ type: WasmTypes.ReferenceType) -> Bool {
-        switch (self, type.heapType) {
-        case (.function(let address), .abstract(.funcRef)),
-            (.extern(let address), .abstract(.externRef)),
-            (.exception(let address), .abstract(.exnRef)):
-            return address != nil || type.isNullable
-        case (.function(let address), .concrete(let typeID)):
+        switch self {
+        case .function(let address):
+            guard type.heapType.isSubtype(of: .funcRef) else { return false }
             guard let address else { return type.isNullable }
-            return InternalFunction(bitPattern: address).type.id == typeID
-        default:
-            return false
+            return HeapType.concrete(typeIndex: InternalFunction(bitPattern: address).type.id).isSubtype(of: type.heapType)
+        case .extern(let address):
+            guard type.heapType.isSubtype(of: .externRef) else { return false }
+            return address != nil ? type.heapType == .externRef : type.isNullable
+        case .exception(let address):
+            guard type.heapType.isSubtype(of: .exnRef) else { return false }
+            return address != nil ? type.heapType == .exnRef : type.isNullable
         }
     }
 
