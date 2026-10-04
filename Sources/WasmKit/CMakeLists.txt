@@ -14,6 +14,7 @@ add_wasmkit_library(WasmKit
   GC/StackMaps.swift
   GC/Collector.swift
   GC/Rooting.swift
+  GC/HostAPI.swift
   WasmKitError.swift
   ResourceLimiter.swift
   Execution/SharedMemory.swift

@@ -189,8 +189,20 @@ final class GCHeap {
     /// - Parameter safepoint: The Wasm frame that allocates, where a collection
     ///   may happen, or `nil` if none may.
     func allocate(size: Int, resourceLimiter: any ResourceLimiter, safepoint: GCSafepoint? = nil) throws -> UInt32 {
+        try allocate(size: size, resourceLimiter: resourceLimiter, mayCollect: safepoint != nil, safepoint: safepoint)
+    }
+
+    /// Allocates for the host, which may collect: the roots are then the frames
+    /// suspended in host calls, the store's entities and the host's handles.
+    func allocateForHost(size: Int, resourceLimiter: any ResourceLimiter) throws -> UInt32 {
+        try allocate(size: size, resourceLimiter: resourceLimiter, mayCollect: true, safepoint: nil)
+    }
+
+    private func allocate(
+        size: Int, resourceLimiter: any ResourceLimiter, mayCollect: Bool, safepoint: GCSafepoint?
+    ) throws -> UInt32 {
         let size = (size + 7) & ~7
-        if let safepoint, base != nil, isStressMode || size > capacity - top {
+        if mayCollect, base != nil, isStressMode || size > capacity - top {
             collect(at: safepoint)
             // Keep at least half the heap free after a collection, so that the
             // next one is as far away as the live data is large.
@@ -253,7 +265,7 @@ final class GCHeap {
         return object
     }
 
-    private func writeHeader(_ object: UInt32, type: UInt32, kind: HeapObjectKind) {
+    func writeHeader(_ object: UInt32, type: UInt32, kind: HeapObjectKind) {
         let header = address(object)
         header.storeBytes(of: type, as: UInt32.self)
         header.storeBytes(of: kind.rawValue, toByteOffset: 4, as: UInt32.self)

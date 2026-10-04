@@ -108,7 +108,7 @@ extension GCHeap {
 
     /// Frees the objects that nothing reachable from the roots at `safepoint`
     /// refers to, and moves the others to the start of the heap.
-    func collect(at safepoint: GCSafepoint) {
+    func collect(at safepoint: GCSafepoint?) {
         guard base != nil else { return }
         var bitmap = MarkBitmap(heapSize: top)
         var worklist: [UInt32] = []
