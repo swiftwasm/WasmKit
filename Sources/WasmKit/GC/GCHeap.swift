@@ -165,8 +165,12 @@ final class GCHeap {
     var hostRoots: [(object: UInt32, generation: UInt32)] = []
     var nextRootGeneration: UInt32 = 1
 
-    init(maxSize: Int) {
+    /// The registry of the engine, which knows the layout of each object's type.
+    let typeRegistry: TypeRegistry
+
+    init(maxSize: Int, typeRegistry: TypeRegistry) {
         self.maxSize = min(maxSize, Int(UInt32.max))
+        self.typeRegistry = typeRegistry
     }
 
     deinit {
@@ -269,7 +273,7 @@ final class GCHeap {
     func allocateException(
         _ exception: WasmKitException, tagType: InternedFuncType, resourceLimiter: any ResourceLimiter
     ) throws -> UInt32 {
-        let layout = Self.exceptionLayout(parameters: TypeRegistry.shared.resolve(tagType).parameters)
+        let layout = Self.exceptionLayout(parameters: typeRegistry.resolve(tagType).parameters)
         let object = try allocate(size: layout.size, resourceLimiter: resourceLimiter)
         writeHeader(object, type: tagType.id, kind: .exceptionObject)
         let base = address(object)
@@ -283,7 +287,7 @@ final class GCHeap {
 
     /// The exception an exception object holds.
     func exception(_ object: UInt32) -> WasmKitException {
-        let parameters = TypeRegistry.shared.functionType(typeID(of: object)).parameters
+        let parameters = typeRegistry.functionType(typeID(of: object)).parameters
         let base = address(object)
         let payload = zip(Self.exceptionLayout(parameters: parameters).fields, parameters).map { field, type -> Value in
             let (lo, hi) = field.storage.load(from: base + field.offset)

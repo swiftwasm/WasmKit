@@ -13,9 +13,11 @@ import WasmTypes
 //   supertypes, directly or not.
 
 extension HeapType {
-    func isSubtype(of other: HeapType) -> Bool {
+    /// Subtyping of canonical heap types. Only two different concrete types
+    /// need `registry`, to look up their declared supertypes.
+    func isSubtype(of other: HeapType, in registry: TypeRegistry) -> Bool {
         if self == other { return true }
-        return TypeRegistry.shared.isSubtype(self, of: other)
+        return registry.isSubtype(self, of: other)
     }
 }
 
@@ -31,8 +33,7 @@ extension HeapType {
             .abstract(.noneRef):
             return .any
         case .concrete(let id):
-            guard case .function = TypeRegistry.shared.subType(id).body else { return .any }
-            return .funcRef
+            return id & TypeRegistry.functionTypeBit != 0 ? .funcRef : .any
         }
     }
 }
@@ -43,10 +44,10 @@ extension ReferenceType {
         UntypedValue.nullReference.asReference(self)
     }
 
-    func isSubtype(of other: ReferenceType) -> Bool {
+    func isSubtype(of other: ReferenceType, in registry: TypeRegistry) -> Bool {
         if self == other { return true }
         guard other.isNullable || !isNullable else { return false }
-        return heapType.isSubtype(of: other.heapType)
+        return heapType.isSubtype(of: other.heapType, in: registry)
     }
 }
 
@@ -58,18 +59,18 @@ extension ValueType {
         return referenceType.isNullable
     }
 
-    func isSubtype(of other: ValueType) -> Bool {
+    func isSubtype(of other: ValueType, in registry: TypeRegistry) -> Bool {
         if self == other { return true }
         guard case .ref(let reference) = self, case .ref(let otherReference) = other else { return false }
-        return reference.isSubtype(of: otherReference)
+        return reference.isSubtype(of: otherReference, in: registry)
     }
 }
 
 extension Array where Element == ValueType {
     /// Whether each type is a subtype of the type at the same position in `other`.
-    func isSubtype(of other: [ValueType]) -> Bool {
+    func isSubtype(of other: [ValueType], in registry: TypeRegistry) -> Bool {
         guard count == other.count else { return false }
-        return zip(self, other).allSatisfy { $0.isSubtype(of: $1) }
+        return zip(self, other).allSatisfy { $0.isSubtype(of: $1, in: registry) }
     }
 }
 

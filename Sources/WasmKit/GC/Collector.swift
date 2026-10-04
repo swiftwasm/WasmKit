@@ -27,7 +27,7 @@ extension GCHeap {
 
     /// The size of the object at `object`, header included, rounded up to 8.
     func objectSize(_ object: UInt32) -> Int {
-        let entry = TypeRegistry.shared.entry(typeID(of: object))
+        let entry = typeRegistry.entry(typeID(of: object))
         let size: Int
         switch kind(of: object) {
         case .structObject:
@@ -45,7 +45,7 @@ extension GCHeap {
     /// may hold a reference to an object.
     private func forEachTracedField(_ object: UInt32, _ visit: (UnsafeMutableRawPointer) -> Void) {
         let base = address(object)
-        let entry = TypeRegistry.shared.entry(typeID(of: object))
+        let entry = typeRegistry.entry(typeID(of: object))
         switch kind(of: object) {
         case .structObject:
             for field in entry.structLayout.unsafelyUnwrapped.fields where field.isTraced {

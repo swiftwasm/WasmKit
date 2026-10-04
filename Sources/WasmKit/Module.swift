@@ -265,7 +265,7 @@ public struct Module: Sendable {
                     )
                 }
                 let elementType = try instance.typeCanonicalizer.canonicalize(element.type)
-                guard elementType.isSubtype(of: table.tableType.elementType) else {
+                guard elementType.isSubtype(of: table.tableType.elementType, in: constEvalContext.gcHeap.typeRegistry) else {
                     throw WasmKitError(
                         kind: .message(
                             .elementSegmentTypeMismatch(

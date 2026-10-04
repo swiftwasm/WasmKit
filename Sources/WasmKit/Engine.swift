@@ -52,7 +52,7 @@ public final class Engine {
 
         self.configuration = configuration
         self.interceptor = interceptor
-        self.typeRegistry = TypeRegistry.shared
+        self.typeRegistry = TypeRegistry()
         self.crossInstanceReturnSlot = Instruction.returnCrossInstance(.init()).headSlot(
             threadingModel: configuration.threadingModel
         )

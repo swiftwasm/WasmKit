@@ -10,21 +10,43 @@ import WasmTypes
 // group and a reference to any other type compares by that type's own
 // identity. Finality and declared supertypes are part of the structure.
 //
-// The registry gives each distinct defined type a canonical ID, a `UInt32`
-// shared by every module and engine in the process. Inside the engine a
-// concrete heap type carries this ID instead of a module-relative index, so
-// two concrete types are equal exactly when their IDs are, and a function
-// type's ID is what `InternedFuncType` holds. Registrations are never removed.
+// Each engine has a registry, which gives each distinct defined type a
+// canonical ID, a `UInt32` shared by every module and store of the engine.
+// Inside the engine a concrete heap type carries this ID instead of a
+// module-relative index, so two concrete types are equal exactly when their IDs
+// are, and a function type's ID is what `InternedFuncType` holds. Registrations
+// are never removed.
+//
+// An ID also tells the kind of its type: bit 27 is set for a function type and
+// bit 28 for an array type, and neither for a struct type. So the hierarchy of
+// a concrete type, and whether it is a subtype of an abstract type, need no
+// lookup; the entry is at the ID with those bits cleared.
 //
 // Each type also records its "display": the IDs of its declared supertypes
 // from the root of its hierarchy down to the type itself. `A <: B` for
 // concrete types then means that A's display has B at B's depth, which takes
 // constant time.
 
-/// The canonical form of every type definition registered in the process.
+/// The canonical form of every type definition registered in an engine.
 final class TypeRegistry: @unchecked Sendable {
-    /// The registry every engine uses.
-    static let shared = TypeRegistry()
+    /// Set in the ID of a function type.
+    static let functionTypeBit: UInt32 = 1 << 27
+    /// Set in the ID of an array type.
+    static let arrayTypeBit: UInt32 = 1 << 28
+
+    /// The kind bits of the ID of a type with the given body.
+    static func kindBits(_ body: CompositeType) -> UInt32 {
+        switch body {
+        case .function: return functionTypeBit
+        case .structType: return 0
+        case .arrayType: return arrayTypeBit
+        }
+    }
+
+    /// The position of a type's entry, without the kind bits of its ID.
+    private static func index(_ id: UInt32) -> Int {
+        Int(id & (functionTypeBit - 1))
+    }
 
     /// A registered type definition.
     struct Entry {
@@ -37,15 +59,14 @@ final class TypeRegistry: @unchecked Sendable {
         /// Whether the elements of an array type may hold references to objects.
         let isArrayElementTraced: Bool
 
-        /// - Parameter isFunctionType: Whether a canonical type ID names a function type.
-        init(subType: SubType, display: [UInt32], isFunctionType: (UInt32) -> Bool) {
+        init(subType: SubType, display: [UInt32]) {
             self.subType = subType
             self.display = display
             func isTraced(_ storage: StorageType) -> Bool {
                 guard case .value(.ref(let referenceType)) = storage else { return false }
                 switch referenceType.heapType {
                 case .abstract(let abstract): return abstract != .funcRef && abstract != .noFunc
-                case .concrete(let id): return !isFunctionType(id)
+                case .concrete(let id): return id & TypeRegistry.functionTypeBit == 0
                 }
             }
             switch subType.body {
@@ -93,15 +114,16 @@ final class TypeRegistry: @unchecked Sendable {
     /// after its entry is written, under the lock.
     private let pages: UnsafeMutablePointer<UnsafeMutablePointer<Entry>?>
 
-    private init() {
+    init() {
         pages = .allocate(capacity: Self.pageCount)
         pages.initialize(repeating: nil, count: Self.pageCount)
     }
 
     /// The entry of a registered type.
     func entry(_ id: UInt32) -> Entry {
-        let page = pages[Int(id) / Self.pageSize].unsafelyUnwrapped
-        return page[Int(id) % Self.pageSize]
+        let index = Self.index(id)
+        let page = pages[index / Self.pageSize].unsafelyUnwrapped
+        return page[index % Self.pageSize]
     }
 
     func subType(_ id: UInt32) -> SubType { entry(id).subType }
@@ -163,13 +185,12 @@ final class TypeRegistry: @unchecked Sendable {
 
     private func register(key: [SubType]) throws(WasmKitError) -> [UInt32] {
         try state.withLock { (state) throws(WasmKitError) -> [UInt32] in
+            let ids = { (base: UInt32) in key.indices.map { base + UInt32($0) | Self.kindBits(key[$0].body) } }
             if let base = state.groups[key] {
-                return (0..<UInt32(key.count)).map { base + $0 }
+                return ids(base)
             }
             let base = state.count
-            guard UInt64(base) + UInt64(key.count) < UInt64(Self.groupRelativeBit),
-                Int(base) + key.count <= Self.pageSize * Self.pageCount
-            else {
+            guard Int(base) + key.count <= Self.pageSize * Self.pageCount else {
                 throw WasmKitError("too many types")
             }
             let entries = try Self.makeEntries(key: key, base: base, lookup: self.entry)
@@ -182,7 +203,7 @@ final class TypeRegistry: @unchecked Sendable {
             }
             state.count += UInt32(key.count)
             state.groups[key] = base
-            return (0..<UInt32(key.count)).map { base + $0 }
+            return ids(base)
         }
     }
 
@@ -190,14 +211,17 @@ final class TypeRegistry: @unchecked Sendable {
     private static func makeEntries(
         key: [SubType], base: UInt32, lookup: @escaping (UInt32) -> Entry
     ) throws(WasmKitError) -> [Entry] {
+        func id(ofMember position: UInt32) -> UInt32 {
+            base + position | kindBits(key[Int(position)].body)
+        }
         let types = key.map { type in
             type.mappingTypeIndices { index in
-                index & groupRelativeBit != 0 ? base + (index & ~groupRelativeBit) : index
+                index & groupRelativeBit != 0 ? id(ofMember: index & ~groupRelativeBit) : index
             }
         }
         var entries: [Entry] = []
         func entry(_ id: UInt32) -> Entry {
-            id >= base ? entries[Int(id - base)] : lookup(id)
+            Self.index(id) >= Int(base) ? entries[Self.index(id) - Int(base)] : lookup(id)
         }
         // Displays first: a field of a member may refer to a later member whose
         // subtyping the checks below need.
@@ -205,14 +229,8 @@ final class TypeRegistry: @unchecked Sendable {
             guard type.supertypes.count <= 1 else {
                 throw WasmKitError("multiple supertypes are not supported")
             }
-            let display = (type.supertypes.first.map { entry($0).display } ?? []) + [base + UInt32(offset)]
-            entries.append(
-                Entry(subType: type, display: display) { id in
-                    // A member of the group is a function type if its body says so.
-                    let body = id >= base ? types[Int(id - base)].body : lookup(id).subType.body
-                    if case .function = body { return true }
-                    return false
-                })
+            let display = (type.supertypes.first.map { entry($0).display } ?? []) + [id(ofMember: UInt32(offset))]
+            entries.append(Entry(subType: type, display: display))
         }
         let context = SubtypingContext(entry: entry)
         for type in types {
@@ -238,14 +256,11 @@ final class TypeRegistry: @unchecked Sendable {
 struct SubtypingContext {
     let entry: (UInt32) -> TypeRegistry.Entry
 
-    /// The kind of a heap type, by the abstract type at the top of its
-    /// hierarchy and whether it is a struct or array.
-    private func abstractKind(of id: UInt32) -> AbstractHeapType {
-        switch entry(id).subType.body {
-        case .function: return .funcRef
-        case .structType: return .structRef
-        case .arrayType: return .arrayRef
-        }
+    /// The abstract type a concrete type is directly below.
+    static func abstractKind(of id: UInt32) -> AbstractHeapType {
+        if id & TypeRegistry.functionTypeBit != 0 { return .funcRef }
+        if id & TypeRegistry.arrayTypeBit != 0 { return .arrayRef }
+        return .structRef
     }
 
     func isSubtype(_ type: HeapType, of other: HeapType) -> Bool {
@@ -256,9 +271,9 @@ struct SubtypingContext {
             let otherDepth = entry(otherID).depth
             return otherDepth < display.count && display[otherDepth] == otherID
         case (.concrete(let id), .abstract(let abstract)):
-            return Self.isSubtype(abstractKind(of: id), of: abstract)
+            return Self.isSubtype(Self.abstractKind(of: id), of: abstract)
         case (.abstract(let abstract), .concrete(let id)):
-            switch abstractKind(of: id) {
+            switch Self.abstractKind(of: id) {
             case .funcRef: return abstract == .noFunc
             default: return abstract == .noneRef
             }

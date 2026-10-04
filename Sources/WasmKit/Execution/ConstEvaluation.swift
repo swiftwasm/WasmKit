@@ -93,7 +93,7 @@ extension ConstExpression {
                 stack.append(.ref(.any(AnyRef(i31: value))))
             case .structNew(let typeIndex), .structNewDefault(let typeIndex):
                 let id = try context.canonicalizer.canonicalID(of: typeIndex).id
-                guard let layout = TypeRegistry.shared.entry(id).structLayout else {
+                guard let layout = context.gcHeap.typeRegistry.entry(id).structLayout else {
                     throw WasmKitError(message: .illegalConstExpressionInstruction(constInst))
                 }
                 let object = try context.gcHeap.allocateStruct(type: id, layout: layout, resourceLimiter: context.resourceLimiter)
@@ -107,7 +107,7 @@ extension ConstExpression {
                 stack.append(.ref(.any(AnyRef(storage: UInt64(object)))))
             case .arrayNew(let typeIndex), .arrayNewDefault(let typeIndex), .arrayNewFixed(let typeIndex, _):
                 let id = try context.canonicalizer.canonicalID(of: typeIndex).id
-                guard let element = TypeRegistry.shared.entry(id).arrayElement else {
+                guard let element = context.gcHeap.typeRegistry.entry(id).arrayElement else {
                     throw WasmKitError(message: .illegalConstExpressionInstruction(constInst))
                 }
                 let values: [Value]
@@ -226,6 +226,7 @@ extension WasmParser.ElementSegment {
 /// canonical.
 struct ConstExpressionTypeContext {
     let canonicalizer: TypeCanonicalizer
+    let typeRegistry: TypeRegistry
     let functions: ImmutableArray<InternalFunction>
     /// The types of the globals a constant expression may read.
     var globalTypes: [GlobalType]
@@ -239,7 +240,7 @@ extension ConstExpression {
     /// `(ref null $t)`. Malformed expressions are left for evaluation to report.
     func checkType(_ expectedType: ValueType, context: ConstExpressionTypeContext) throws(WasmKitError) {
         guard let type = try staticType(context: context) else { return }
-        guard type.isSubtype(of: expectedType) else {
+        guard type.isSubtype(of: expectedType, in: context.typeRegistry) else {
             throw WasmKitError(message: .expectTypeButGot(expected: "\(expectedType)", got: "\(type)"))
         }
     }
@@ -268,7 +269,7 @@ extension ConstExpression {
                 .arrayNewDefault(let typeIndex), .arrayNewFixed(let typeIndex, _):
                 let id = try context.canonicalizer.canonicalID(of: typeIndex).id
                 let operands: Int
-                switch (instruction, TypeRegistry.shared.subType(id).body) {
+                switch (instruction, context.typeRegistry.subType(id).body) {
                 case (.structNew, .structType(let structType)): operands = structType.fields.count
                 case (.structNewDefault, .structType): operands = 0
                 case (.arrayNew, .arrayType): operands = 2

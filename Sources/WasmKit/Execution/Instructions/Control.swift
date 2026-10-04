@@ -170,7 +170,7 @@ extension Execution {
         // A function of a declared subtype of the expected type may be called too.
         guard
             function.type == expectedType
-                || TypeRegistry.shared.isSubtype(.concrete(typeIndex: function.type.id), of: .concrete(typeIndex: expectedType.id))
+                || store.value.engine.typeRegistry.isSubtype(.concrete(typeIndex: function.type.id), of: .concrete(typeIndex: expectedType.id))
         else {
             throw Trap(
                 .typeMismatchCall(

@@ -83,13 +83,13 @@ extension GCHeap {
             }
         case .concrete(let targetID):
             let actualID: UInt32
-            if case .function = TypeRegistry.shared.subType(targetID).body {
+            if targetID & TypeRegistry.functionTypeBit != 0 {
                 actualID = InternalFunction(bitPattern: Int(truncatingIfNeeded: storage)).type.id
             } else {
                 guard storage & 0b11 == 0 else { return false }
                 actualID = typeID(of: UInt32(truncatingIfNeeded: storage))
             }
-            return actualID == targetID || TypeRegistry.shared.isSubtype(.concrete(typeIndex: actualID), of: target.type.heapType)
+            return actualID == targetID || typeRegistry.isSubtype(.concrete(typeIndex: actualID), of: target.type.heapType)
         }
     }
 }
@@ -148,7 +148,7 @@ extension Execution {
     }
 
     mutating func structNew(sp: Sp, immediate: Instruction.StructNewOperand) throws {
-        let layout = TypeRegistry.shared.entry(immediate.typeID).structLayout.unsafelyUnwrapped
+        let layout = gcHeap.typeRegistry.entry(immediate.typeID).structLayout.unsafelyUnwrapped
         let heap = gcHeap
         let object = try heap.allocateStruct(
             type: immediate.typeID, layout: layout, resourceLimiter: store.value.resourceLimiter,
@@ -164,7 +164,7 @@ extension Execution {
     }
 
     mutating func structNewDefault(sp: Sp, immediate: Instruction.StructNewDefaultOperand) throws {
-        let layout = TypeRegistry.shared.entry(immediate.typeID).structLayout.unsafelyUnwrapped
+        let layout = gcHeap.typeRegistry.entry(immediate.typeID).structLayout.unsafelyUnwrapped
         let object = try gcHeap.allocateStruct(
             type: immediate.typeID, layout: layout, resourceLimiter: store.value.resourceLimiter,
             safepoint: safepoint(sp, immediate.safepoint))
@@ -186,7 +186,7 @@ extension Execution {
     }
 
     mutating func arrayNew(sp: Sp, immediate: Instruction.ArrayNewOperand) throws {
-        let element = TypeRegistry.shared.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
+        let element = gcHeap.typeRegistry.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
         let length = sp[immediate.operands + VReg(slotIndex: element.isV128 ? 2 : 1)].i32
         let heap = gcHeap
         let array = try heap.allocateArray(
@@ -201,7 +201,7 @@ extension Execution {
     }
 
     mutating func arrayNewDefault(sp: Sp, immediate: Instruction.ArrayNewDefaultOperand) throws {
-        let element = TypeRegistry.shared.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
+        let element = gcHeap.typeRegistry.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
         let array = try gcHeap.allocateArray(
             type: immediate.typeID, element: element, count: sp[immediate.length].i32, resourceLimiter: store.value.resourceLimiter,
             safepoint: safepoint(sp, immediate.safepoint))
@@ -209,7 +209,7 @@ extension Execution {
     }
 
     mutating func arrayNewFixed(sp: Sp, immediate: Instruction.ArrayNewFixedOperand) throws {
-        let element = TypeRegistry.shared.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
+        let element = gcHeap.typeRegistry.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
         let heap = gcHeap
         let array = try heap.allocateArray(
             type: immediate.typeID, element: element, count: immediate.count, resourceLimiter: store.value.resourceLimiter,
@@ -224,7 +224,7 @@ extension Execution {
     }
 
     mutating func arrayNewData(sp: Sp, immediate: Instruction.ArrayNewDataOperand) throws {
-        let element = TypeRegistry.shared.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
+        let element = gcHeap.typeRegistry.entry(immediate.typeID).arrayElement.unsafelyUnwrapped
         let offset = sp[immediate.operands].i32
         let length = sp[immediate.operands.nextSlot].i32
         let data = currentInstance(sp: sp).dataSegments[Int(immediate.segmentIndex)].data

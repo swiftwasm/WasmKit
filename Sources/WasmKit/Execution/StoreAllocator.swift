@@ -226,7 +226,7 @@ class StoreAllocator {
         arrayAllocator = ImmutableArrayAllocator()
         iseqAllocator = ISeqAllocator()
         self.typeRegistry = typeRegistry
-        self.gcHeap = GCHeap(maxSize: maxGCHeapSize)
+        self.gcHeap = GCHeap(maxSize: maxGCHeapSize, typeRegistry: typeRegistry)
 
         #if ComponentModel
             componentInstances = BumpAllocator(initialCapacity: 2)
@@ -364,7 +364,7 @@ extension StoreAllocator {
                 let matches =
                     switch globalType.mutability {
                     case .variable: provided == globalType
-                    case .constant: provided.mutability == .constant && provided.valueType.isSubtype(of: globalType.valueType)
+                    case .constant: provided.mutability == .constant && provided.valueType.isSubtype(of: globalType.valueType, in: typeRegistry)
                     }
                 guard matches else {
                     throw WasmKitError(message: .incompatibleGlobalType(importEntry, actual: provided, expected: globalType))
@@ -446,7 +446,7 @@ extension StoreAllocator {
             }
         )
         var constTypeContext = ConstExpressionTypeContext(
-            canonicalizer: canonicalizer, functions: functions, globalTypes: importedGlobalTypes
+            canonicalizer: canonicalizer, typeRegistry: typeRegistry, functions: functions, globalTypes: importedGlobalTypes
         )
 
         // Step 3.

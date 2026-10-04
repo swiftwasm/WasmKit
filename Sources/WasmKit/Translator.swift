@@ -648,6 +648,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
 
     struct ValueStack {
+        let typeRegistry: TypeRegistry
         private var values: [MetaValueOnStack] = []
         private var startSlotOffsets: [Int] = []
         /// The current physical slot height of the stack (excluding locals/const pool base).
@@ -659,9 +660,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let stackRegBase: VReg
         let stackLayout: StackLayout
 
-        init(stackLayout: StackLayout) {
+        init(stackLayout: StackLayout, typeRegistry: TypeRegistry) {
             self.stackRegBase = stackLayout.stackRegBase
             self.stackLayout = stackLayout
+            self.typeRegistry = typeRegistry
         }
 
         mutating func push(_ value: ValueType) -> VReg {
@@ -805,15 +807,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             if case .some(let actual) = value, actual == expected {
                 return register
             }
-            try Self.check(value, matches: expected)
+            try Self.check(value, matches: expected, in: typeRegistry)
             return register
         }
         /// Checks that a value of type `actual` can be used where `expected` is.
         @inline(never)
-        static func check(_ actual: MetaValue, matches expected: ValueType) throws(WasmKitError) {
+        static func check(_ actual: MetaValue, matches expected: ValueType, in registry: TypeRegistry) throws(WasmKitError) {
             switch actual {
             case .some(let actual):
-                guard actual == expected || actual.isSubtype(of: expected) else {
+                guard actual == expected || actual.isSubtype(of: expected, in: registry) else {
                     throw WasmKitError("Expected \(expected) on the stack top but got \(actual)")
                 }
             case .unknown: break  // OK
@@ -2681,7 +2683,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             locals: locals,
             codeSize: codeSize
         )
-        self.valueStack = ValueStack(stackLayout: stackLayout)
+        self.valueStack = ValueStack(stackLayout: stackLayout, typeRegistry: typeRegistry)
         self.locals = Locals(types: type.parameters + locals)
         self.tracksLocalInitialization = self.locals.hasNonDefaultable
         self.isLocalInitialized =
@@ -2692,7 +2694,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         self.functionIndex = functionIndex
         self.isIntercepting = isIntercepting
         self.constantSlots = ConstSlots(stackLayout: stackLayout)
-        self.validator = InstructionValidator(context: module)
+        self.validator = InstructionValidator(context: module, typeRegistry: typeRegistry)
         self.maxFrameSlotIndex = stackLayout.stackRegBaseSlotIndex
         self.stackMapTable = stackMapTable
         let stackLayout = self.stackLayout
@@ -3023,7 +3025,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             guard try checkBeforePop(typeHint: type, depth: stackDepth) else { return }
             let actual = valueStack.peekType(depth: stackDepth)
             if case .some(let actualType) = actual, actualType == type { continue }
-            try ValueStack.check(actual, matches: type)
+            try ValueStack.check(actual, matches: type, in: typeRegistry)
         }
     }
 
@@ -3438,7 +3440,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         if case .if(_, _, isElse: false) = toBePopped.kind {
             let blockType = toBePopped.blockType
-            guard blockType.parameters.isSubtype(of: blockType.results) else {
+            guard blockType.parameters.isSubtype(of: blockType.results, in: typeRegistry) else {
                 throw WasmKitError(message: .parameterResultTypeMismatch(blockType: blockType))
             }
         }
@@ -4246,7 +4248,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
 
             // Validate that the caught value types match the target label's copy types
-            guard catchTypes.isSubtype(of: targetFrame.copyTypes) else {
+            guard catchTypes.isSubtype(of: targetFrame.copyTypes, in: typeRegistry) else {
                 throw WasmKitError(message: .catchTypeMismatch)
             }
 
@@ -4339,7 +4341,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     throw WasmKitError(message: .cannotSelectOnReferenceTypes)
                 }
             case .some(let operandType):
-                guard operandType.isSubtype(of: type) else {
+                guard operandType.isSubtype(of: type, in: typeRegistry) else {
                     throw WasmKitError(message: .typeMismatchOnSelect(expected: type, actual: operandType))
                 }
             }
@@ -6710,7 +6712,7 @@ extension InstructionTranslator {
         iseqBuilder.resetLastEmission()
         let (type, source) = try valueStack.popRef()
         if let type {
-            guard type.heapType.isSubtype(of: .abstract(from)) else {
+            guard type.heapType.isSubtype(of: .abstract(from), in: typeRegistry) else {
                 throw WasmKitError("type mismatch: expected \(operandType) but got \(type)")
             }
         }
@@ -6780,7 +6782,7 @@ extension InstructionTranslator {
     /// Requires that the elements of segment `elemIndex` fit an array element.
     private func requireElements(_ elemIndex: ElementIndex, fit element: FieldType) throws(WasmKitError) {
         let segmentType = try module.elementType(elemIndex)
-        guard case .value(let elementType) = element.storage, ValueType.ref(segmentType).isSubtype(of: elementType) else {
+        guard case .value(let elementType) = element.storage, ValueType.ref(segmentType).isSubtype(of: elementType, in: typeRegistry) else {
             throw WasmKitError("type mismatch: element segment \(elemIndex) does not fit the array")
         }
     }
@@ -6816,7 +6818,7 @@ extension InstructionTranslator {
         guard field.storage.isPacked == (signed != nil) else {
             throw WasmKitError("type mismatch: packed field needs struct.get_s or struct.get_u, and only a packed one may use them")
         }
-        let layout = TypeRegistry.shared.entry(id).structLayout.unsafelyUnwrapped.fields[Int(fieldIndex)]
+        let layout = typeRegistry.entry(id).structLayout.unsafelyUnwrapped.fields[Int(fieldIndex)]
         let access = GCFieldAccess(offset: layout.offset, storage: layout.storage, signed: signed ?? false)
         try popPushEmit(Self.reference(to: id, isNullable: true), field.storage.unpacked) { object, result in
             .structGet(Instruction.StructGetOperand(object: object, result: result, field: access.structField))
@@ -6836,7 +6838,7 @@ extension InstructionTranslator {
         let (id, type) = try structType(typeIndex)
         let field = try field(fieldIndex, of: type)
         try Self.requireMutable(field)
-        let layout = TypeRegistry.shared.entry(id).structLayout.unsafelyUnwrapped.fields[Int(fieldIndex)]
+        let layout = typeRegistry.entry(id).structLayout.unsafelyUnwrapped.fields[Int(fieldIndex)]
         let access = GCFieldAccess(offset: layout.offset, storage: layout.storage)
         let value = try popVRegOperand(field.storage.unpacked)
         let object = try popVRegOperand(Self.reference(to: id, isNullable: true))
@@ -6967,7 +6969,7 @@ extension InstructionTranslator {
         let fits: Bool
         switch (source.storage, destination.storage) {
         case (.packed(let sourcePacked), .packed(let destinationPacked)): fits = sourcePacked == destinationPacked
-        case (.value(let sourceValue), .value(let destinationValue)): fits = sourceValue.isSubtype(of: destinationValue)
+        case (.value(let sourceValue), .value(let destinationValue)): fits = sourceValue.isSubtype(of: destinationValue, in: typeRegistry)
         default: fits = false
         }
         guard fits else {
@@ -7035,7 +7037,7 @@ extension InstructionTranslator {
         try requireGC(name)
         let source = try module.typeCanonicalizer.canonicalize(cast.sourceType)
         let target = try module.typeCanonicalizer.canonicalize(cast.targetType)
-        guard target.isSubtype(of: source) else {
+        guard target.isSubtype(of: source, in: typeRegistry) else {
             throw WasmKitError("type mismatch: \(target) is not a subtype of \(source)")
         }
         // The operand once the cast failed: it is not null if a nullable target would take null.
