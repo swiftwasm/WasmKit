@@ -463,9 +463,11 @@ extension Execution {
         case 749: return try self.execute_arrayFill(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 750: return try self.execute_arrayCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 751: return try self.execute_arrayInitData(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 752: return try self.execute_arrayInitElem(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 753: return self.execute_selectMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 754: return self.execute_selectSharedMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 752: return self.execute_refTest(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 753: return try self.execute_refCast(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 754: return try self.execute_arrayInitElem(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 755: return self.execute_selectMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 756: return self.execute_selectSharedMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -7350,6 +7352,22 @@ extension Execution {
     mutating func execute_arrayInitData(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
         let immediate = Instruction.ArrayInitDataOperand.load(from: &pc.pointee)
         try self.arrayInitData(sp: sp.pointee, immediate: immediate)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_refTest") @inline(__always)
+    mutating func execute_refTest(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.RefTestOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        self.refTest(sp: sp.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_refCast") @inline(__always)
+    mutating func execute_refCast(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.RefCastOperand.load(from: &pc.pointee)
+        try self.refCast(sp: sp.pointee, immediate: immediate)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         return next

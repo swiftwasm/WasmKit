@@ -6903,15 +6903,64 @@ extension InstructionTranslator {
         guard let operands = try popOperandsOnStack([Self.reference(to: id, isNullable: true), .i32, .i32, .i32]) else { return }
         emit(.arrayInitElem(Instruction.ArrayInitElemOperand(segmentIndex: elemIndex, operands: operands)))
     }
-    mutating func visitRefTest(_: WasmParser.Instruction.RefTest, heapType: HeapType) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("ref.test")
+    /// Pops a reference that a cast to `target` may test: one of the same hierarchy.
+    private mutating func popCastOperand(target: ReferenceType) throws(WasmKitError) -> ValueSource? {
+        let (type, source) = try popRefOperand()
+        if let type, type.heapType.topType != target.heapType.topType {
+            throw WasmKitError("type mismatch: cannot cast \(type) to \(target)")
+        }
+        return source
     }
-    mutating func visitRefCast(_: WasmParser.Instruction.RefCast, heapType: HeapType) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("ref.cast")
+
+    private mutating func visitRefTest(heapType: HeapType, isNullable: Bool, name: String) throws(WasmKitError) {
+        try requireGC(name)
+        let target = ReferenceType(isNullable: isNullable, heapType: try module.typeCanonicalizer.canonicalize(heapType))
+        let value = try popCastOperand(target: target)
+        let result = valueStack.push(.i32)
+        guard let value else { return }
+        emit(.refTest(Instruction.RefTestOperand(value: ensureOnVReg(value), result: result, target: CastTarget(type: target).encoded)))
     }
-    mutating func visitBrOnCast(cast: BrOnCast) throws(WasmKitError) -> Output { try gcInstructionNotSupported("br_on_cast") }
+    mutating func visitRefTest(_ refTest: WasmParser.Instruction.RefTest, heapType: HeapType) throws(WasmKitError) -> Output {
+        try visitRefTest(heapType: heapType, isNullable: refTest == .refTestNullable, name: "ref.test")
+    }
+    mutating func visitRefCast(_ refCast: WasmParser.Instruction.RefCast, heapType: HeapType) throws(WasmKitError) -> Output {
+        try requireGC("ref.cast")
+        let target = ReferenceType(isNullable: refCast == .refCastNullable, heapType: try module.typeCanonicalizer.canonicalize(heapType))
+        let value = try popCastOperand(target: target)
+        let result = valueStack.push(.ref(target))
+        guard let value else { return }
+        emit(.refCast(Instruction.RefCastOperand(value: ensureOnVReg(value), result: result, target: CastTarget(type: target).encoded)))
+    }
+
+    /// `br_on_cast` branches with the operand cast to the target type when the
+    /// cast succeeds, and `br_on_cast_fail` with the operand when it fails. Each
+    /// is a test of the operand followed by a `br_if`.
+    private mutating func visitBrOnCast(_ cast: BrOnCast, branchesOnFailure: Bool, name: String) throws(WasmKitError) {
+        try requireGC(name)
+        let source = try module.typeCanonicalizer.canonicalize(cast.sourceType)
+        let target = try module.typeCanonicalizer.canonicalize(cast.targetType)
+        guard target.isSubtype(of: source) else {
+            throw WasmKitError("type mismatch: \(target) is not a subtype of \(source)")
+        }
+        // The operand once the cast failed: it is not null if a nullable target would take null.
+        let difference = ReferenceType(isNullable: source.isNullable && !target.isNullable, heapType: source.heapType)
+        let (branchType, fallThroughType) = branchesOnFailure ? (difference, target) : (target, difference)
+        let operand = try popOperand(.ref(source))
+        repushOperand(operand, type: .some(.ref(branchType)))
+        let condition = valueStack.push(.i32)
+        if let operand {
+            let castTarget = CastTarget(type: target, negated: branchesOnFailure)
+            emit(.refTest(Instruction.RefTestOperand(value: ensureOnVReg(operand), result: condition, target: castTarget.encoded)))
+        }
+        try visitBrIf(relativeDepth: cast.relativeDepth)
+        let (_, remaining) = try popAnyOperand()
+        repushOperand(remaining, type: .some(.ref(fallThroughType)))
+    }
+    mutating func visitBrOnCast(cast: BrOnCast) throws(WasmKitError) -> Output {
+        try visitBrOnCast(cast, branchesOnFailure: false, name: "br_on_cast")
+    }
     mutating func visitBrOnCastFail(cast: BrOnCast) throws(WasmKitError) -> Output {
-        try gcInstructionNotSupported("br_on_cast_fail")
+        try visitBrOnCast(cast, branchesOnFailure: true, name: "br_on_cast_fail")
     }
     mutating func visitAnyConvertExtern() throws(WasmKitError) -> Output {
         try requireGC("any.convert_extern")

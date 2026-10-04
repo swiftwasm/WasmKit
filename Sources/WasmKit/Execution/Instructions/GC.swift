@@ -26,9 +26,91 @@ struct GCFieldAccess {
     var arrayElement: UInt8 { storage.rawValue << 1 | (signed ? 1 : 0) }
 }
 
+/// The reference type a `ref.test` or `ref.cast` checks against, packed into
+/// a `UInt32`: bit 31 makes the type nullable, bit 30 means the heap type is
+/// abstract, with `AbstractHeapType.rawValue` in the low bits, and otherwise
+/// the low bits are a canonical type ID. Bit 29 negates the test, which
+/// `br_on_cast_fail` uses.
+struct CastTarget {
+    let type: ReferenceType
+    let negated: Bool
+
+    private static let nullableBit: UInt32 = 1 << 31
+    private static let abstractBit: UInt32 = 1 << 30
+    private static let negatedBit: UInt32 = 1 << 29
+    private static let payloadMask: UInt32 = (1 << 29) - 1
+
+    init(type: ReferenceType, negated: Bool = false) {
+        self.type = type
+        self.negated = negated
+    }
+
+    init(encoded: UInt32) {
+        let payload = encoded & Self.payloadMask
+        let heapType: HeapType =
+            encoded & Self.abstractBit != 0
+            ? .abstract(AbstractHeapType(rawValue: UInt8(payload)).unsafelyUnwrapped) : .concrete(typeIndex: payload)
+        self.type = ReferenceType(isNullable: encoded & Self.nullableBit != 0, heapType: heapType)
+        self.negated = encoded & Self.negatedBit != 0
+    }
+
+    var encoded: UInt32 {
+        var encoded: UInt32
+        switch type.heapType {
+        case .abstract(let abstract): encoded = Self.abstractBit | UInt32(abstract.rawValue)
+        case .concrete(let id): encoded = id
+        }
+        if type.isNullable { encoded |= Self.nullableBit }
+        if negated { encoded |= Self.negatedBit }
+        return encoded
+    }
+}
+
+extension GCHeap {
+    /// Whether `value`, of a type in the target's hierarchy, is a value of the target type.
+    func matches(_ value: UntypedValue, _ target: CastTarget) -> Bool {
+        guard !value.isNullRef else { return target.type.isNullable }
+        let storage = value.storage
+        switch target.type.heapType {
+        case .abstract(let abstract):
+            switch abstract {
+            case .any, .funcRef, .externRef, .exnRef: return true
+            case .eq: return storage & 0b11 != 0b10
+            case .i31: return storage & 1 == 1
+            case .structRef: return storage & 0b11 == 0 && kind(of: UInt32(truncatingIfNeeded: storage)) == .structObject
+            case .arrayRef: return storage & 0b11 == 0 && kind(of: UInt32(truncatingIfNeeded: storage)) == .arrayObject
+            case .noneRef, .noFunc, .noExtern, .noExn: return false
+            }
+        case .concrete(let targetID):
+            let actualID: UInt32
+            if case .function = TypeRegistry.shared.subType(targetID).body {
+                actualID = InternalFunction(bitPattern: Int(truncatingIfNeeded: storage)).type.id
+            } else {
+                guard storage & 0b11 == 0 else { return false }
+                actualID = typeID(of: UInt32(truncatingIfNeeded: storage))
+            }
+            return actualID == targetID || TypeRegistry.shared.isSubtype(.concrete(typeIndex: actualID), of: target.type.heapType)
+        }
+    }
+}
+
 /// > Note:
 /// <https://webassembly.github.io/gc/core/exec/instructions.html#aggregate-reference-instructions>
 extension Execution {
+    mutating func refTest(sp: Sp, immediate: Instruction.RefTestOperand) {
+        let target = CastTarget(encoded: immediate.target)
+        let matches = gcHeap.matches(sp[immediate.value], target)
+        sp[immediate.result] = .i32(matches != target.negated ? 1 : 0)
+    }
+
+    mutating func refCast(sp: Sp, immediate: Instruction.RefCastOperand) throws {
+        let value = sp[immediate.value]
+        guard gcHeap.matches(value, CastTarget(encoded: immediate.target)) else {
+            throw Trap(.castFailure)
+        }
+        sp[immediate.result] = value
+    }
+
     private var gcHeap: GCHeap { store.value.allocator.gcHeap }
 
     /// The object a non-null reference points to.

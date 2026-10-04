@@ -2429,6 +2429,10 @@ enum Instruction {
     case arrayCopy(Instruction.ArrayCopyOperand)
     /// WebAssembly Core Instruction `array.init_data`. The operands are the array, the destination offset, the source offset, then the length.
     case arrayInitData(Instruction.ArrayInitDataOperand)
+    /// WebAssembly Core Instruction `ref.test`. See `CastTarget`.
+    case refTest(Instruction.RefTestOperand)
+    /// WebAssembly Core Instruction `ref.cast`. See `CastTarget`.
+    case refCast(Instruction.RefCastOperand)
     /// WebAssembly Core Instruction `array.init_elem`. The operands are the array, the destination offset, the source offset, then the length.
     case arrayInitElem(Instruction.ArrayInitElemOperand)
     /// Point the current memory registers at the given memory of the current instance.
@@ -3939,6 +3943,40 @@ extension Instruction {
         }
     }
 
+    struct RefTestOperand: InstructionImmediate {
+        var value: VReg
+        var result: VReg
+        var target: UInt32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            #if _endian(little)
+                let word0 = pc.read(UInt64.self)
+                let value = VReg(byteOffset: Int16(truncatingIfNeeded: word0))
+                let result = VReg(byteOffset: Int16(truncatingIfNeeded: word0 >> 16))
+                let target = UInt32(truncatingIfNeeded: word0 >> 32)
+                return Self(value: value, result: result, target: target)
+            #else
+                let (value, result, target) = pc.read((VReg, VReg, UInt32).self)
+                return Self(value: value, result: result, target: target)
+            #endif
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.value, $0.result, $0.target) as (VReg, VReg, UInt32), to: CodeSlot.self) }
+        }
+    }
+
+    struct RefCastOperand: InstructionImmediate {
+        var value: VReg
+        var result: VReg
+        var target: UInt32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (value, result, target) = pc.read((VReg, VReg, UInt32).self)
+            return Self(value: value, result: result, target: target)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.value, $0.result, $0.target) as (VReg, VReg, UInt32), to: CodeSlot.self) }
+        }
+    }
+
     struct ArrayInitElemOperand: InstructionImmediate {
         var segmentIndex: UInt32
         var operands: VReg
@@ -4731,6 +4769,8 @@ extension Instruction {
         case .arrayFill(let immediate): return immediate
         case .arrayCopy(let immediate): return immediate
         case .arrayInitData(let immediate): return immediate
+        case .refTest(let immediate): return immediate
+        case .refCast(let immediate): return immediate
         case .arrayInitElem(let immediate): return immediate
         case .selectMemory(let immediate): return immediate
         case .selectSharedMemory(let immediate): return immediate
@@ -5485,6 +5525,8 @@ extension Instruction {
         case .arrayFill(let immediate): immediate.emit(to: emit)
         case .arrayCopy(let immediate): immediate.emit(to: emit)
         case .arrayInitData(let immediate): immediate.emit(to: emit)
+        case .refTest(let immediate): immediate.emit(to: emit)
+        case .refCast(let immediate): immediate.emit(to: emit)
         case .arrayInitElem(let immediate): immediate.emit(to: emit)
         case .selectMemory(let immediate): immediate.emit(to: emit)
         case .selectSharedMemory(let immediate): immediate.emit(to: emit)
@@ -6250,9 +6292,11 @@ extension Instruction {
         case .arrayFill: return 749
         case .arrayCopy: return 750
         case .arrayInitData: return 751
-        case .arrayInitElem: return 752
-        case .selectMemory: return 753
-        default: return 754  // .selectSharedMemory
+        case .refTest: return 752
+        case .refCast: return 753
+        case .arrayInitElem: return 754
+        case .selectMemory: return 755
+        default: return 756  // .selectSharedMemory
         }
     }
 }
@@ -7019,9 +7063,11 @@ extension Instruction {
         case 749: return .arrayFill(Instruction.ArrayFillOperand.load(from: &pc))
         case 750: return .arrayCopy(Instruction.ArrayCopyOperand.load(from: &pc))
         case 751: return .arrayInitData(Instruction.ArrayInitDataOperand.load(from: &pc))
-        case 752: return .arrayInitElem(Instruction.ArrayInitElemOperand.load(from: &pc))
-        case 753: return .selectMemory(Instruction.SelectMemoryOperand.load(from: &pc))
-        case 754: return .selectSharedMemory(Instruction.SelectSharedMemoryOperand.load(from: &pc))
+        case 752: return .refTest(Instruction.RefTestOperand.load(from: &pc))
+        case 753: return .refCast(Instruction.RefCastOperand.load(from: &pc))
+        case 754: return .arrayInitElem(Instruction.ArrayInitElemOperand.load(from: &pc))
+        case 755: return .selectMemory(Instruction.SelectMemoryOperand.load(from: &pc))
+        case 756: return .selectSharedMemory(Instruction.SelectSharedMemoryOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -7788,9 +7834,11 @@ extension Instruction {
         case 749: return "arrayFill"
         case 750: return "arrayCopy"
         case 751: return "arrayInitData"
-        case 752: return "arrayInitElem"
-        case 753: return "selectMemory"
-        case 754: return "selectSharedMemory"
+        case 752: return "refTest"
+        case 753: return "refCast"
+        case 754: return "arrayInitElem"
+        case 755: return "selectMemory"
+        case 756: return "selectSharedMemory"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

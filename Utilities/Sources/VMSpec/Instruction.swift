@@ -2002,6 +2002,16 @@ extension VMGen {
                 $0.field(name: "operands", type: .VReg)
                 $0.field(name: "element", type: .UInt8)
             },
+            Instruction(name: "refTest", documentation: "WebAssembly Core Instruction `ref.test`. See `CastTarget`.") {
+                $0.field(name: "value", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+                $0.field(name: "target", type: .UInt32)
+            },
+            Instruction(name: "refCast", documentation: "WebAssembly Core Instruction `ref.cast`. See `CastTarget`.", mayThrow: true) {
+                $0.field(name: "value", type: .VReg)
+                $0.field(name: "result", type: .VReg)
+                $0.field(name: "target", type: .UInt32)
+            },
             Instruction(
                 name: "arrayInitElem",
                 documentation: "WebAssembly Core Instruction `array.init_elem`. The operands are the array, the destination offset, the source offset, then the length.",

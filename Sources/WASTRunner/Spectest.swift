@@ -28,43 +28,15 @@ package struct SpectestDiscovery {
 
 /// What WasmKit cannot run yet at the top level of the spec testsuite, by file name.
 package enum UnsupportedSpectests {
-    private static let garbageCollection = "needs garbage collection"
-
     /// Files with nothing WasmKit can run.
-    package static let files: [String] =
-        // Garbage collection
-        ["ref_cast.wast", "ref_test.wast"]
-        + ["annotations.wast"]
+    package static let files: [String] = [
+        // WAT does not parse custom annotations.
+        "annotations.wast"
+    ]
 
     /// Directives to skip in the other files, by the line they start on. Skipping a module also
     /// skips the directives that use it.
-    package static let directives: [String: [Int: String]] = [
-        "i31.wast": [
-            150: garbageCollection,  // Uses `ref.cast`
-            168: garbageCollection,  // Uses `ref.cast`
-        ],
-        "type-subtyping.wast": [
-            283: garbageCollection,  // Uses `ref.cast`
-            344: garbageCollection,  // Uses `ref.cast`
-            402: garbageCollection,  // Uses `ref.test`
-            414: garbageCollection,  // Uses `ref.test`
-            432: garbageCollection,  // Uses `ref.test`
-            444: garbageCollection,  // Uses `ref.test`
-            455: garbageCollection,  // Uses `ref.test`
-            476: garbageCollection,  // Uses `ref.test`
-            492: garbageCollection,  // Uses `ref.test`
-            515: garbageCollection,  // Uses `ref.test`
-            525: garbageCollection,  // Uses `ref.test`
-        ],
-        "br_on_cast.wast": [
-            3: garbageCollection,  // Uses `br_on_cast`
-            104: garbageCollection,  // Uses `br_on_cast`
-        ],
-        "br_on_cast_fail.wast": [
-            3: garbageCollection,  // Uses `br_on_cast` and `br_on_cast_fail`
-            104: garbageCollection,  // Uses `br_on_cast_fail`
-        ],
-    ]
+    package static let directives: [String: [Int: String]] = [:]
 
     /// Every file that `files` or `directives` names.
     package static var affectedFiles: [String] { files + directives.keys }
