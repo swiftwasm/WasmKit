@@ -8,6 +8,13 @@ func typeNamespace(packageName: PackageNameSyntax, interface: Identifier) throws
     return try "\(ConvertCase.pascalCase(packageName.namespace))\(ConvertCase.pascalCase(packageName.name))\(ConvertCase.pascalCase(interface))"
 }
 
+/// Generates a guest overlay for the worlds in the root package of `context`.
+///
+/// The overlay declares a `<World>Exports` protocol for each world and calls a type named
+/// `<World>ExportsImpl` that conforms to it from each export. See <doc:GeneratingGuestBindings>.
+///
+/// - Parameter context: The semantics context whose root package contains the worlds.
+/// - Returns: The Swift source of the overlay.
 public func generateGuest(context: SemanticsContext) throws -> String {
     let printer = SourcePrinter(header: guestPrelude)
 
@@ -33,6 +40,13 @@ public func generateGuest(context: SemanticsContext) throws -> String {
     return printer.contents
 }
 
+/// Generates a host overlay for the worlds in the root package of `context`.
+///
+/// The overlay declares a struct for each world that wraps a WasmKit `Instance` and calls its exports.
+/// See <doc:GeneratingHostBindings>.
+///
+/// - Parameter context: The semantics context whose root package contains the worlds.
+/// - Returns: The Swift source of the overlay.
 public func generateHost(context: SemanticsContext) throws -> String {
     let printer = SourcePrinter(
         header: """
@@ -63,6 +77,18 @@ public func generateHost(context: SemanticsContext) throws -> String {
     return printer.contents
 }
 
+/// Generates a guest export shim for an interface extracted from Swift source by WITExtractor.
+///
+/// Unlike ``generateGuest(context:)``, the shim declares no types or protocols. Each export calls the
+/// existing Swift function of the same name, and `sourceSummaryProvider` maps WIT types back to the
+/// existing Swift types.
+///
+/// - Parameters:
+///   - context: The semantics context whose root package contains `interface`.
+///   - sourceFile: The WIT source file that defines `interface`.
+///   - interface: The interface to export.
+///   - sourceSummaryProvider: The mapping from WIT definitions to the Swift declarations they came from.
+/// - Returns: The Swift source of the shim.
 public func generateGuestExportInterface(
     context: SemanticsContext,
     sourceFile: SyntaxNode<SourceFileSyntax>,
