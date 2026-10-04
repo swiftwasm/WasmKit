@@ -1,0 +1,17 @@
+package example:greeter
+
+world greeter {
+    record person {
+        name: string,
+        age: u32,
+    }
+
+    enum mood {
+        cheerful,
+        grumpy,
+    }
+
+    export greet: func(who: person, mood: mood) -> string
+    export count-vowels: func(text: string) -> u32
+    export oldest: func(people: list<person>) -> option<person>
+}
