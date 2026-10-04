@@ -65,7 +65,11 @@ public struct WasmKitException: Error, CustomStringConvertible {
     let payload: [Value]
 
     init(tag: InternalTag, payload: [Value]) {
-        self.tagIdentity = tag.bitPattern
+        self.init(tagIdentity: tag.bitPattern, payload: payload)
+    }
+
+    init(tagIdentity: Int, payload: [Value]) {
+        self.tagIdentity = tagIdentity
         self.payload = payload
     }
 

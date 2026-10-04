@@ -92,10 +92,15 @@ struct StructLayout {
     let size: Int
 
     init(_ type: StructType) {
-        var offset = GCHeap.headerSize
+        self.init(fields: type.fields.map(\.storage), startingAt: GCHeap.headerSize)
+    }
+
+    /// Lays out fields of the given storage from `offset`.
+    init(fields storages: [StorageType], startingAt offset: Int) {
+        var offset = offset
         var fields: [Field] = []
-        for field in type.fields {
-            let storage = FieldStorage(field.storage)
+        for storage in storages {
+            let storage = FieldStorage(storage)
             offset = (offset + storage.size - 1) & ~(storage.size - 1)
             fields.append(Field(offset: offset, storage: storage))
             offset += storage.size
@@ -109,6 +114,10 @@ struct StructLayout {
 enum HeapObjectKind: UInt32 {
     case structObject = 1
     case arrayObject = 2
+    /// An exception that a `catch_ref` or `catch_all_ref` clause caught. Its
+    /// header has the canonical ID of its tag's function type; the tag's
+    /// identity follows, then the payload laid out like struct fields.
+    case exceptionObject = 3
 }
 
 /// The memory the GC objects of one store live in.
@@ -199,6 +208,44 @@ final class GCHeap {
         header.storeBytes(of: kind.rawValue, toByteOffset: 4, as: UInt32.self)
     }
 
+    static let exceptionTagOffset = 8
+    static let exceptionPayloadOffset = 16
+
+    private static func exceptionLayout(parameters: [ValueType]) -> StructLayout {
+        StructLayout(fields: parameters.map { .value($0) }, startingAt: exceptionPayloadOffset)
+    }
+
+    /// Allocates an object holding `exception`, whose tag has the function type `tagType`.
+    func allocateException(
+        _ exception: WasmKitException, tagType: InternedFuncType, resourceLimiter: any ResourceLimiter
+    ) throws -> UInt32 {
+        let layout = Self.exceptionLayout(parameters: TypeRegistry.shared.resolve(tagType).parameters)
+        let object = try allocate(size: layout.size, resourceLimiter: resourceLimiter)
+        writeHeader(object, type: tagType.id, kind: .exceptionObject)
+        let base = address(object)
+        base.storeBytes(of: exception.tagIdentity, toByteOffset: Self.exceptionTagOffset, as: Int.self)
+        for (field, value) in zip(layout.fields, exception.payload) {
+            let (lo, hi) = value.slotBits
+            field.storage.store(lo: lo, hi: hi, to: base + field.offset)
+        }
+        return object
+    }
+
+    /// The exception an exception object holds.
+    func exception(_ object: UInt32) -> WasmKitException {
+        let parameters = TypeRegistry.shared.functionType(typeID(of: object)).parameters
+        let base = address(object)
+        let payload = zip(Self.exceptionLayout(parameters: parameters).fields, parameters).map { field, type -> Value in
+            let (lo, hi) = field.storage.load(from: base + field.offset)
+            if type == .v128 {
+                return .v128(V128Storage(lo: lo, hi: hi).value)
+            }
+            return UntypedValue(storage: lo).cast(to: type)
+        }
+        return WasmKitException(
+            tagIdentity: base.loadUnaligned(fromByteOffset: Self.exceptionTagOffset, as: Int.self), payload: payload)
+    }
+
     /// The canonical type ID of an object.
     func typeID(of object: UInt32) -> UInt32 {
         address(object).load(as: UInt32.self)
@@ -227,6 +274,7 @@ extension Store {
         switch allocator.gcHeap.kind(of: UInt32(truncatingIfNeeded: reference.storage)) {
         case .structObject: return .structRef
         case .arrayObject: return .arrayRef
+        case .exceptionObject: return .exnRef
         }
     }
 }

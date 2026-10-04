@@ -18,9 +18,6 @@ struct Execution: ~Copyable {
     /// The stack of active exception handlers for `try_table` blocks.
     var exceptionHandlers: [ExceptionHandler] = []
 
-    /// Storage for caught exceptions that may be referenced via `exnref`.
-    var storedExceptions: [WasmKitException] = []
-
     /// An active exception handler entry registered by a `try_table` block.
     struct ExceptionHandler {
         /// The tag to match, `nil` for `catch_all`/`catch_all_ref`.
@@ -711,7 +708,7 @@ extension Execution {
                 self.resetError()
 
                 if let exception = error as? WasmKitException {
-                    if handleException(exception, sp: &sp, pc: &pc, md: &md, ms: &ms) {
+                    if try handleException(exception, sp: &sp, pc: &pc, md: &md, ms: &ms) {
                         continue
                     }
                     throw exception
@@ -743,7 +740,7 @@ extension Execution {
                     opcode = try doExecute(opcode, sp: &sp, pc: &pc, md: &md, ms: &ms)
                 }
             } catch let exception as WasmKitException {
-                if handleException(exception, sp: &sp, pc: &pc, md: &md, ms: &ms) {
+                if try handleException(exception, sp: &sp, pc: &pc, md: &md, ms: &ms) {
                     opcode = pc.read(OpcodeID.self)
                     continue
                 }

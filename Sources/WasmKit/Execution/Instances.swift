@@ -346,16 +346,14 @@ struct TableEntity: ~Copyable {
     /// The raw slot value for a reference, where `0` is always null.
     ///
     /// A function address is a live `EntityHandle` pointer and so is never `0`,
-    /// which leaves `0` free to mean null without any encoding. An exception
-    /// address is an index from `0`, so it is biased by one. A reference of the
-    /// internal or external hierarchy is stored as ``UntypedValue`` encodes it,
-    /// which is never `0` for a non-null one.
+    /// which leaves `0` free to mean null without any encoding, and so is an
+    /// exception, which is an object in the GC heap. A reference of the internal
+    /// or external hierarchy is stored as ``UntypedValue`` encodes it, which is
+    /// never `0` for a non-null one.
     static func rawValue(_ reference: Reference) -> Int {
         switch reference {
-        case .function(let address):
+        case .function(let address), .exception(let address):
             return address ?? 0
-        case .exception(let address):
-            return address.map { $0 &+ 1 } ?? 0
         case .extern(nil), .any(nil):
             return 0
         case .extern, .any, .externalized:
@@ -369,7 +367,7 @@ struct TableEntity: ~Copyable {
         case .funcRef:
             return .function(raw == 0 ? nil : raw)
         case .exnRef:
-            return .exception(raw == 0 ? nil : raw &- 1)
+            return .exception(raw == 0 ? nil : raw)
         default:
             let value = raw == 0 ? UntypedValue.nullReference : UntypedValue(storage: UInt64(UInt(bitPattern: raw)))
             return value.asReference(type)
