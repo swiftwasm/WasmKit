@@ -7,7 +7,8 @@ struct StaticCanonicalStoring: CanonicalStoring {
     let printer: SourcePrinter
     let builder: SwiftFunctionBuilder
     let definitionMapping: DefinitionMapping
-    /// When non-nil, generated code uses `ptr.write(value, to: <contextVarName>.guestMemory)` instead of `ptr.pointee = value`
+    /// When non-nil, generated code uses `ptr.write(value, to: <contextVarName>.guestMemory)` instead of `ptr.pointee = value`,
+    /// and throws if the write is out of bounds
     let contextVarName: String?
 
     init(printer: SourcePrinter, builder: SwiftFunctionBuilder, definitionMapping: DefinitionMapping, contextVarName: String? = nil) {
@@ -20,7 +21,8 @@ struct StaticCanonicalStoring: CanonicalStoring {
     private func storeByteSwappable(at pointer: Pointer, value: Operand, type: String) {
         let boundPointer = "\(pointer).assumingMemoryBound(to: \(type).self)"
         if let contextVarName {
-            printer.write(line: "\(boundPointer).write(\(type)(\(value)), to: \(contextVarName).guestMemory)")
+            printer.write(
+                line: "guard \(boundPointer).write(\(type)(\(value)), to: \(contextVarName).guestMemory) else { throw CanonicalABIError.outOfBoundsAccess }")
         } else {
             printer.write(line: "\(boundPointer).pointee = \(type)(\(value))")
         }

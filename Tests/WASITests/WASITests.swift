@@ -421,13 +421,13 @@ struct WASITests {
         let event = WASIAbi.Event(userData: 3, error: .EIO, eventType: .fdRead, fdReadWrite: .init(nBytes: 37, flags: [.hangup]))
         let eventOffset = clockOffset + WASIAbi.Subscription.sizeInGuest
         let finalOffset = eventOffset + WASIAbi.Event.sizeInGuest
-        WASIAbi.Subscription.writeToGuest(at: &pointer, in: memory, value: .init(userData: 1, union: read))
+        #expect(WASIAbi.Subscription.writeToGuest(at: &pointer, in: memory, value: .init(userData: 1, union: read)))
         #expect(pointer.offset == writeOffset)
-        WASIAbi.Subscription.writeToGuest(at: &pointer, in: memory, value: .init(userData: 2, union: write))
+        #expect(WASIAbi.Subscription.writeToGuest(at: &pointer, in: memory, value: .init(userData: 2, union: write)))
         #expect(pointer.offset == clockOffset)
-        WASIAbi.Subscription.writeToGuest(at: &pointer, in: memory, value: .init(userData: 3, union: clock))
+        #expect(WASIAbi.Subscription.writeToGuest(at: &pointer, in: memory, value: .init(userData: 3, union: clock)))
         #expect(pointer.offset == eventOffset)
-        WASIAbi.Event.writeToGuest(at: &pointer, in: memory, value: event)
+        #expect(WASIAbi.Event.writeToGuest(at: &pointer, in: memory, value: event))
         #expect(pointer.offset == finalOffset)
 
         // Test that reading back yields same result

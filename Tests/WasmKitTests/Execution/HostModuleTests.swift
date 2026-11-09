@@ -25,9 +25,7 @@ struct HostModuleTests {
                 """))
         #expect(throws: Never.self) { try module.instantiate(store: store, imports: imports) }
         // Ensure the allocated address is valid
-        _ = memory.withUnsafeBufferPointer(offset: 0, count: 4) {
-            $0
-        }
+        #expect(memory.withUnsafeBufferPointer(offset: 0, count: 4) { _ in () } != nil)
     }
 
     @Test

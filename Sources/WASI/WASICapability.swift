@@ -28,7 +28,6 @@ func wasiFunction<M: GuestMemory & SendableMetatype>(
         baseAddress: UnsafeGuestPointer(offset: pointer),
         count: length
     )
-    try pointer.checkBounds(in: buffer)
     return try pointer.withHostPointer(in: buffer) { hostBuffer in
         guard !hostBuffer.contains(0x00) else {
             // If byte sequence contains null byte in the middle, it's illegal string
@@ -36,7 +35,7 @@ func wasiFunction<M: GuestMemory & SendableMetatype>(
             throw WASIAbi.Errno.EILSEQ
         }
         return String(decoding: hostBuffer, as: UTF8.self)
-    }
+    }.orEFAULT()
 }
 
 extension WASIImplementation {
@@ -66,8 +65,8 @@ extension WASIImplementation {
                 try argcPointer.checkBounds(in: buffer)
                 try bufferSizePointer.checkBounds(in: buffer)
                 let (argc, bufferSize) = self.args_sizes_get()
-                argcPointer.write(argc, to: buffer)
-                bufferSizePointer.write(bufferSize, to: buffer)
+                try argcPointer.write(argc, to: buffer).orEFAULT()
+                try bufferSizePointer.write(bufferSize, to: buffer).orEFAULT()
                 return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
             }
         }
@@ -94,8 +93,8 @@ extension WASIImplementation {
                 try environSizePointer.checkBounds(in: buffer)
                 try bufferSizePointer.checkBounds(in: buffer)
                 let (environSize, bufferSize) = self.environ_sizes_get()
-                environSizePointer.write(environSize, to: buffer)
-                bufferSizePointer.write(bufferSize, to: buffer)
+                try environSizePointer.write(environSize, to: buffer).orEFAULT()
+                try bufferSizePointer.write(bufferSize, to: buffer).orEFAULT()
                 return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
             }
         }
@@ -117,7 +116,7 @@ extension WASIImplementation {
                 )
                 try resPointer.checkBounds(in: buffer)
                 let res = try self.clock_res_get(id: id)
-                resPointer.write(res, to: buffer)
+                try resPointer.write(res, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -132,7 +131,7 @@ extension WASIImplementation {
                 )
                 try resPointer.checkBounds(in: buffer)
                 let time = try self.clock_time_get(id: id, precision: WASIAbi.Timestamp(arguments[1].i64))
-                resPointer.write(time, to: buffer)
+                try resPointer.write(time, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -198,7 +197,7 @@ extension WASIImplementation {
                     ),
                     memory: buffer
                 )
-                nwrittenPointer.write(nwritten, to: buffer)
+                try nwrittenPointer.write(nwritten, to: buffer).orEFAULT()
                 return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
             }
         }
@@ -217,7 +216,7 @@ extension WASIImplementation {
                     ),
                     memory: buffer
                 )
-                nreadPointer.write(nread, to: buffer)
+                try nreadPointer.write(nread, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -236,7 +235,7 @@ extension WASIImplementation {
                 let statPointer = UnsafeGuestPointer<WASIAbi.FdStat>(offset: arguments[1].i32)
                 try statPointer.checkBounds(in: buffer)
                 let stat = try self.fd_fdstat_get(fileDescriptor: arguments[0].i32)
-                statPointer.write(stat, to: buffer)
+                try statPointer.write(stat, to: buffer).orEFAULT()
                 return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
             }
         }
@@ -265,7 +264,7 @@ extension WASIImplementation {
                 let ret = try self.fd_seek(
                     fd: arguments[0].i32, offset: WASIAbi.FileDelta(bitPattern: arguments[1].i64), whence: whence
                 )
-                retPointer.write(ret, to: buffer)
+                try retPointer.write(ret, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -275,7 +274,7 @@ extension WASIImplementation {
                 let retPointer = UnsafeGuestPointer<WASIAbi.FileSize>(offset: arguments[1].i32)
                 try retPointer.checkBounds(in: buffer)
                 let ret = try self.fd_tell(fd: arguments[0].i32)
-                retPointer.write(ret, to: buffer)
+                try retPointer.write(ret, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -299,7 +298,7 @@ extension WASIImplementation {
                 let filestatPointer = UnsafeGuestPointer<WASIAbi.Filestat>(offset: arguments[1].i32)
                 try filestatPointer.checkBounds(in: buffer)
                 let filestat = try self.fd_filestat_get(fd: arguments[0].i32)
-                filestatPointer.write(filestat, to: buffer)
+                try filestatPointer.write(filestat, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -380,7 +379,7 @@ extension WASIImplementation {
                     offset: arguments[3].i64,
                     memory: buffer
                 )
-                nreadPointer.write(nread, to: buffer)
+                try nreadPointer.write(nread, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -400,7 +399,7 @@ extension WASIImplementation {
                     offset: arguments[3].i64,
                     memory: buffer
                 )
-                nwrittenPointer.write(nwritten, to: buffer)
+                try nwrittenPointer.write(nwritten, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -410,7 +409,7 @@ extension WASIImplementation {
                 let prestatPointer = UnsafeGuestPointer<WASIAbi.Prestat>(offset: arguments[1].i32)
                 try prestatPointer.checkBounds(in: buffer)
                 let prestat = try self.fd_prestat_get(fd: arguments[0].i32)
-                prestatPointer.write(prestat, to: buffer)
+                try prestatPointer.write(prestat, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -440,7 +439,7 @@ extension WASIImplementation {
                     cookie: arguments[3].i64,
                     memory: buffer
                 )
-                nwrittenPointer.write(nwritten, to: buffer)
+                try nwrittenPointer.write(nwritten, to: buffer).orEFAULT()
                 return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
             }
         }
@@ -474,7 +473,7 @@ extension WASIImplementation {
                     dirFd: arguments[0].i32, flags: .init(rawValue: arguments[1].i32),
                     path: readString(pointer: arguments[2].i32, length: arguments[3].i32, buffer: buffer)
                 )
-                filestatPointer.write(filestat, to: buffer)
+                try filestatPointer.write(filestat, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -524,7 +523,7 @@ extension WASIImplementation {
                     fsRightsInheriting: .init(rawValue: arguments[6].i64),
                     fdflags: .init(rawValue: rawFdFlags)
                 )
-                newFdPointer.write(newFd, to: buffer)
+                try newFdPointer.write(newFd, to: buffer).orEFAULT()
                 return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
             }
         }
@@ -544,7 +543,7 @@ extension WASIImplementation {
                     ),
                     memory: buffer
                 )
-                retPointer.write(ret, to: buffer)
+                try retPointer.write(ret, to: buffer).orEFAULT()
             }
             return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
         }
@@ -620,7 +619,7 @@ extension WASIImplementation {
                     events: .init(baseAddress: eventsBaseAddress, count: arguments[2].i32),
                     memory: buffer
                 )
-                sizePointer.write(size, to: buffer)
+                try sizePointer.write(size, to: buffer).orEFAULT()
 
                 return [.i32(.init(WASIAbi.Errno.SUCCESS.rawValue))]
             }

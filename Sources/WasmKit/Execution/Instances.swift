@@ -1091,32 +1091,36 @@ public struct Memory: Equatable {
 
 extension Memory: GuestMemory {
     /// Executes the given closure with an immutable buffer pointer to the host memory region mapped as guest memory.
+    ///
+    /// - Returns: The result of `body`, or `nil` without calling it if the range does not lie inside the memory.
     public func withUnsafeBufferPointer<T>(
         offset: UInt,
         count: Int,
         _ body: (UnsafeRawBufferPointer) throws -> T
-    ) rethrows -> T {
+    ) rethrows -> T? {
         return try handle.withValue { memory in
-            precondition(Int(offset) + count <= memory.byteCount, "Memory access out of bounds")
-            guard let base = memory.baseAddress else {
-                preconditionFailure("Memory has no base address")
-            }
+            let byteCount = UInt(memory.byteCount)
+            guard count >= 0, offset <= byteCount, UInt(count) <= byteCount - offset,
+                let base = memory.baseAddress
+            else { return nil }
             let start = base.advanced(by: Int(offset))
             return try body(UnsafeRawBufferPointer(start: UnsafeRawPointer(start), count: count))
         }
     }
 
     /// Executes the given closure with a mutable buffer pointer to the host memory region mapped as guest memory.
+    ///
+    /// - Returns: The result of `body`, or `nil` without calling it if the range does not lie inside the memory.
     public func withUnsafeMutableBufferPointer<T>(
         offset: UInt,
         count: Int,
         _ body: (UnsafeMutableRawBufferPointer) throws -> T
-    ) rethrows -> T {
+    ) rethrows -> T? {
         return try handle.withValue { memory in
-            precondition(Int(offset) + count <= memory.byteCount, "Memory access out of bounds")
-            guard let base = memory.baseAddress else {
-                preconditionFailure("Memory has no base address")
-            }
+            let byteCount = UInt(memory.byteCount)
+            guard count >= 0, offset <= byteCount, UInt(count) <= byteCount - offset,
+                let base = memory.baseAddress
+            else { return nil }
             let start = base.advanced(by: Int(offset))
             return try body(UnsafeMutableRawBufferPointer(start: start, count: count))
         }

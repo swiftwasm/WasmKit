@@ -6,7 +6,8 @@ struct StaticCanonicalLoading: CanonicalLoading {
 
     let printer: SourcePrinter
     let builder: SwiftFunctionBuilder
-    /// When non-nil, generated code uses `ptr.read(from: <contextVarName>.guestMemory)` instead of `ptr.pointee`
+    /// When non-nil, generated code uses `ptr.read(from: <contextVarName>.guestMemory)` instead of `ptr.pointee`,
+    /// and throws if the read is out of bounds
     let contextVarName: String?
 
     init(printer: SourcePrinter, builder: SwiftFunctionBuilder, contextVarName: String? = nil) {
@@ -19,7 +20,8 @@ struct StaticCanonicalLoading: CanonicalLoading {
         let boundPointer = "\(pointer).assumingMemoryBound(to: \(type).self)"
         let loadedVar = builder.variable("loaded")
         if let contextVarName {
-            printer.write(line: "let \(loadedVar) = \(boundPointer).read(from: \(contextVarName).guestMemory)")
+            printer.write(
+                line: "guard let \(loadedVar) = \(boundPointer).read(from: \(contextVarName).guestMemory) else { throw CanonicalABIError.outOfBoundsAccess }")
         } else {
             printer.write(line: "let \(loadedVar) = \(boundPointer).pointee")
         }

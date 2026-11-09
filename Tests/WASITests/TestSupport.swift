@@ -88,15 +88,13 @@ enum TestSupport {
             self.data = Array(repeating: 0, count: size)
         }
 
-        var byteCount: Int { data.count }
-
         func withUnsafeMutableBufferPointer<T>(
             offset: UInt,
             count: Int,
             _ body: (UnsafeMutableRawBufferPointer) throws -> T
-        ) rethrows -> T {
-            guard offset + UInt(count) <= data.count else {
-                fatalError("Memory access out of bounds")
+        ) rethrows -> T? {
+            guard count >= 0, offset <= UInt(data.count), UInt(count) <= UInt(data.count) - offset else {
+                return nil
             }
             return try data.withUnsafeMutableBytes { buffer in
                 let start = buffer.baseAddress!.advanced(by: Int(offset))
@@ -129,11 +127,12 @@ enum TestSupport {
                     buffer: UnsafeGuestRawPointer(offset: dataReadOffset),
                     length: UInt32(buffer.count)
                 )
-                WASIAbi.IOVec.writeToGuest(
-                    at: UnsafeGuestRawPointer(offset: iovecWriteOffset),
-                    in: self,
-                    value: iovec
-                )
+                precondition(
+                    WASIAbi.IOVec.writeToGuest(
+                        at: UnsafeGuestRawPointer(offset: iovecWriteOffset),
+                        in: self,
+                        value: iovec
+                    ))
                 dataReadOffset += UInt32(buffer.count)
                 iovecWriteOffset += WASIAbi.IOVec.sizeInGuest
             }
@@ -154,11 +153,12 @@ enum TestSupport {
                     buffer: UnsafeGuestRawPointer(offset: currentDataOffset),
                     length: UInt32(size)
                 )
-                WASIAbi.IOVec.writeToGuest(
-                    at: UnsafeGuestRawPointer(offset: iovecWriteOffset),
-                    in: self,
-                    value: iovec
-                )
+                precondition(
+                    WASIAbi.IOVec.writeToGuest(
+                        at: UnsafeGuestRawPointer(offset: iovecWriteOffset),
+                        in: self,
+                        value: iovec
+                    ))
                 currentDataOffset += UInt32(size)
                 iovecWriteOffset += WASIAbi.IOVec.sizeInGuest
             }
@@ -173,14 +173,14 @@ enum TestSupport {
             var result: [[UInt8]] = []
 
             for i in 0..<Int(iovecs.count) {
-                let iovec = (iovecs.baseAddress + UInt32(i)).read(from: self)
+                let iovec = (iovecs.baseAddress + UInt32(i)).read(from: self)!
                 var buffer = [UInt8](repeating: 0, count: Int(iovec.length))
 
                 iovec.buffer.withHostPointer(in: self, count: Int(iovec.length)) { hostBuffer in
                     buffer.withUnsafeMutableBytes { destBuffer in
                         destBuffer.copyMemory(from: UnsafeRawBufferPointer(hostBuffer))
                     }
-                }
+                }!
 
                 result.append(buffer)
             }

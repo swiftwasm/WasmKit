@@ -10,6 +10,14 @@ public struct CanonicalABIError: Error, CustomStringConvertible {
     }
 }
 
+extension CanonicalABIError {
+    /// The error for an access that falls outside the guest memory.
+    @_documentation(visibility: internal)
+    public static var outOfBoundsAccess: CanonicalABIError {
+        CanonicalABIError(description: "Guest memory access out of bounds")
+    }
+}
+
 /// Call context for `(canon lift)` or `(canon lower)` operations.
 /// This type corresponds to `CallContext` in the Canonical ABI spec.
 ///

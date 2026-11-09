@@ -151,7 +151,7 @@ struct WasmKitEngine: Engine {
             guard let memory else { return nil }
             return memory.withUnsafeBufferPointer(offset: 0, count: memory.byteCount) {
                 Array($0)
-            }
+            }!
         }
         do {
             let results = try fn(arguments)

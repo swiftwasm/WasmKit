@@ -1,17 +1,18 @@
 /// A write/read-able view representation of WebAssembly Memory instance
+///
+/// Offsets and sizes come from the guest, so an access can fall outside the memory.
+/// Every accessor reports that as `nil` (or `false` for a write) instead of trapping,
+/// leaving the caller to decide how to propagate the failure.
 public protocol GuestMemory {
     /// Executes the given closure with a mutable buffer pointer to the host memory region mapped as guest memory.
+    ///
+    /// - Returns: The result of `body`, or `nil` without calling `body` if the `count` bytes at
+    ///   `offset` do not lie inside the memory.
     func withUnsafeMutableBufferPointer<T>(
         offset: UInt,
         count: Int,
         _ body: (UnsafeMutableRawBufferPointer) throws -> T
-    ) rethrows -> T
-
-    /// The current size of the memory in bytes.
-    ///
-    /// ``withUnsafeMutableBufferPointer(offset:count:_:)`` requires `offset + count` to be
-    /// at most this size, so a range that comes from the guest is checked against it first.
-    var byteCount: Int { get }
+    ) rethrows -> T?
 }
 
 /// A pointer-referenceable type that is intended to be pointee of ``UnsafeGuestPointer``
@@ -23,10 +24,15 @@ public protocol GuestPointee {
     static var alignInGuest: UInt32 { get }
 
     /// Reads a value of self type from the given pointer of guest memory
-    static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> Self
+    ///
+    /// - Returns: `nil` if the value does not lie inside the memory.
+    static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> Self?
 
     /// Writes the given value at the given pointer of guest memory
-    static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: Self)
+    ///
+    /// - Returns: `false` if the value does not lie inside the memory. Part of the value may
+    ///   have been written by then.
+    static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: Self) -> Bool
 }
 
 /// A pointer-referenceable primitive type that have the same size and alignment in host and guest
@@ -54,19 +60,19 @@ extension GuestPointee where Self: RawRepresentable, Self.RawValue: GuestPointee
     }
 
     /// Reads a value of RawValue type and constructs a value of Self type
-    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> Self {
-        Self(rawValue: .readFromGuest(pointer, in: memory))!
+    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> Self? {
+        Self.RawValue.readFromGuest(pointer, in: memory).map { Self(rawValue: $0)! }
     }
 
     /// Writes the raw value of the given value to the given pointer of guest memory
-    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: Self) {
+    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: Self) -> Bool {
         Self.RawValue.writeToGuest(at: pointer, in: memory, value: value.rawValue)
     }
 }
 
 extension UInt8: GuestPrimitivePointee {
     /// Reads a value of `UInt8` type from the given pointer of guest memory
-    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UInt8 {
+    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UInt8? {
         pointer.withHostPointer(in: memory, count: MemoryLayout<UInt8>.size) { hostPointer in
             let pointer = hostPointer.assumingMemoryBound(to: UInt8.self)
             return pointer.baseAddress!.pointee
@@ -74,17 +80,17 @@ extension UInt8: GuestPrimitivePointee {
     }
 
     /// Writes the given value at the given pointer of guest memory
-    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UInt8) {
-        pointer.withHostPointer(in: memory, count: MemoryLayout<UInt8>.size) { hostPointer in
+    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UInt8) -> Bool {
+        pointer.withHostPointer(in: memory, count: MemoryLayout<UInt8>.size) { (hostPointer) -> Void in
             let pointer = hostPointer.assumingMemoryBound(to: UInt8.self)
             pointer.baseAddress!.pointee = value
-        }
+        } != nil
     }
 }
 
 extension UInt16: GuestPrimitivePointee {
     /// Reads a value of `UInt16` type from the given pointer of guest memory
-    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UInt16 {
+    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UInt16? {
         pointer.withHostPointer(in: memory, count: MemoryLayout<UInt16>.size) { hostPointer in
             let pointer = hostPointer.assumingMemoryBound(to: UInt16.self)
             let value = pointer.baseAddress!.pointee
@@ -97,8 +103,8 @@ extension UInt16: GuestPrimitivePointee {
     }
 
     /// Writes the given value at the given pointer of guest memory
-    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UInt16) {
-        pointer.withHostPointer(in: memory, count: MemoryLayout<UInt16>.size) { hostPointer in
+    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UInt16) -> Bool {
+        pointer.withHostPointer(in: memory, count: MemoryLayout<UInt16>.size) { (hostPointer) -> Void in
             let pointer = hostPointer.assumingMemoryBound(to: UInt16.self)
             let writingValue: UInt16
             #if _endian(little)
@@ -107,13 +113,13 @@ extension UInt16: GuestPrimitivePointee {
                 value = value.byteSwapped
             #endif
             pointer.baseAddress!.pointee = writingValue
-        }
+        } != nil
     }
 }
 
 extension UInt32: GuestPrimitivePointee {
     /// Reads a value of `UInt32` type from the given pointer of guest memory
-    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UInt32 {
+    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UInt32? {
         pointer.withHostPointer(in: memory, count: MemoryLayout<UInt32>.size) { hostPointer in
             let pointer = hostPointer.assumingMemoryBound(to: UInt32.self)
             let value = pointer.baseAddress!.pointee
@@ -126,8 +132,8 @@ extension UInt32: GuestPrimitivePointee {
     }
 
     /// Writes the given value at the given pointer of guest memory
-    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UInt32) {
-        pointer.withHostPointer(in: memory, count: MemoryLayout<UInt32>.size) { hostPointer in
+    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UInt32) -> Bool {
+        pointer.withHostPointer(in: memory, count: MemoryLayout<UInt32>.size) { (hostPointer) -> Void in
             let pointer = hostPointer.assumingMemoryBound(to: UInt32.self)
             let writingValue: UInt32
             #if _endian(little)
@@ -136,13 +142,13 @@ extension UInt32: GuestPrimitivePointee {
                 value = value.byteSwapped
             #endif
             pointer.baseAddress!.pointee = writingValue
-        }
+        } != nil
     }
 }
 
 extension UInt64: GuestPrimitivePointee {
     /// Reads a value of `UInt64` type from the given pointer of guest memory
-    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UInt64 {
+    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UInt64? {
         pointer.withHostPointer(in: memory, count: MemoryLayout<UInt64>.size) { hostPointer in
             let pointer = hostPointer.assumingMemoryBound(to: UInt64.self)
             let value = pointer.baseAddress!.pointee
@@ -155,8 +161,8 @@ extension UInt64: GuestPrimitivePointee {
     }
 
     /// Writes the given value at the given pointer of guest memory
-    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UInt64) {
-        pointer.withHostPointer(in: memory, count: MemoryLayout<UInt64>.size) { hostPointer in
+    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UInt64) -> Bool {
+        pointer.withHostPointer(in: memory, count: MemoryLayout<UInt64>.size) { (hostPointer) -> Void in
             let pointer = hostPointer.assumingMemoryBound(to: UInt64.self)
             let writingValue: UInt64
             #if _endian(little)
@@ -165,7 +171,7 @@ extension UInt64: GuestPrimitivePointee {
                 value = value.byteSwapped
             #endif
             pointer.baseAddress!.pointee = writingValue
-        }
+        } != nil
     }
 }
 
@@ -181,22 +187,37 @@ public struct UnsafeGuestRawPointer {
     }
 
     /// Executes the given closure with a mutable raw pointer to the host memory region mapped as guest memory.
-    public func withHostPointer<M: GuestMemory, R>(in memory: M, count: Int, _ body: (UnsafeMutableRawBufferPointer) throws -> R) rethrows -> R {
+    ///
+    /// - Returns: The result of `body`, or `nil` if the range does not lie inside the memory.
+    public func withHostPointer<M: GuestMemory, R>(in memory: M, count: Int, _ body: (UnsafeMutableRawBufferPointer) throws -> R) rethrows -> R? {
         try memory.withUnsafeMutableBufferPointer(offset: UInt(offset), count: count) { buffer in
             try body(UnsafeMutableRawBufferPointer(start: buffer.baseAddress!, count: count))
         }
     }
 
+    /// Returns whether the `count` bytes at this pointer lie inside the given memory.
+    ///
+    /// Use this to reject a guest range before an operation that must have no effect when the
+    /// range is bad. It does not make a later access safe to force-unwrap: the memory is only
+    /// known to be at least this big, so the access still has to handle `nil`.
+    public func isAccessible<M: GuestMemory>(count: Int, in memory: M) -> Bool {
+        withHostPointer(in: memory, count: count) { _ in () } != nil
+    }
+
     /// Returns a new pointer offset from this pointer by the specified number of bytes.
+    ///
+    /// The offset saturates at `UInt32.max` instead of wrapping around, so advancing past the end
+    /// of the 32-bit address space yields a pointer that is out of bounds rather than one into low memory.
     public func advanced(by n: UInt32) -> UnsafeGuestRawPointer {
-        UnsafeGuestRawPointer(offset: offset + n)
+        let (sum, overflow) = offset.addingReportingOverflow(n)
+        return UnsafeGuestRawPointer(offset: overflow ? .max : sum)
     }
 
     /// Obtains the next pointer that is properly aligned for the specified `alignment` value.
     public func alignedUp(toMultipleOf alignment: UInt32) -> UnsafeGuestRawPointer {
         let mask = alignment &- 1
-        let aligned = (offset &+ mask) & ~mask
-        return UnsafeGuestRawPointer(offset: aligned)
+        let (sum, overflow) = offset.addingReportingOverflow(mask)
+        return UnsafeGuestRawPointer(offset: overflow ? .max : sum & ~mask)
     }
 
     /// Returns a typed pointer to the same memory location.
@@ -217,12 +238,12 @@ extension UnsafeGuestRawPointer: GuestPointee {
     }
 
     /// Reads a value of self type from the given pointer of guest memory
-    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UnsafeGuestRawPointer {
-        UnsafeGuestRawPointer(offset: UInt32.readFromGuest(pointer, in: memory))
+    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UnsafeGuestRawPointer? {
+        UInt32.readFromGuest(pointer, in: memory).map { UnsafeGuestRawPointer(offset: $0) }
     }
 
     /// Writes the given value at the given pointer of guest memory
-    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UnsafeGuestRawPointer) {
+    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UnsafeGuestRawPointer) -> Bool {
         UInt32.writeToGuest(at: pointer, in: memory, value: value.offset)
     }
 }
@@ -261,19 +282,32 @@ public struct UnsafeGuestPointer<Pointee: GuestPointee> {
     }
 
     /// Executes the given closure with a mutable pointer to the host memory region mapped as guest memory.
-    public func withHostPointer<M: GuestMemory, R>(in memory: M, count: Int, _ body: (UnsafeMutableBufferPointer<Pointee>) throws -> R) rethrows -> R {
+    ///
+    /// - Returns: The result of `body`, or `nil` if the range does not lie inside the memory.
+    public func withHostPointer<M: GuestMemory, R>(in memory: M, count: Int, _ body: (UnsafeMutableBufferPointer<Pointee>) throws -> R) rethrows -> R? {
         try raw.withHostPointer(in: memory, count: MemoryLayout<Pointee>.stride * count) { raw in
             try body(raw.assumingMemoryBound(to: Pointee.self))
         }
     }
 
+    /// Returns whether the pointee lies inside the given memory.
+    ///
+    /// See ``UnsafeGuestRawPointer/isAccessible(count:in:)``.
+    public func isAccessible<M: GuestMemory>(in memory: M) -> Bool {
+        raw.isAccessible(count: Int(Pointee.sizeInGuest), in: memory)
+    }
+
     /// Reads the instance referenced by this pointer from the given memory.
-    public func read<M: GuestMemory>(from memory: M) -> Pointee {
+    ///
+    /// - Returns: `nil` if the instance does not lie inside the memory.
+    public func read<M: GuestMemory>(from memory: M) -> Pointee? {
         Pointee.readFromGuest(self.raw, in: memory)
     }
 
     /// Writes the given value at this pointer in the given memory.
-    public func write<M: GuestMemory>(_ value: Pointee, to memory: M) {
+    ///
+    /// - Returns: `false` if the instance does not lie inside the memory.
+    public func write<M: GuestMemory>(_ value: Pointee, to memory: M) -> Bool {
         Pointee.writeToGuest(at: raw, in: memory, value: value)
     }
 }
@@ -290,12 +324,12 @@ extension UnsafeGuestPointer: GuestPointee {
     }
 
     /// Reads a value of self type from the given pointer of guest memory
-    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UnsafeGuestPointer<Pointee> {
-        UnsafeGuestPointer(UnsafeGuestRawPointer.readFromGuest(pointer, in: memory))
+    public static func readFromGuest<M: GuestMemory>(_ pointer: UnsafeGuestRawPointer, in memory: M) -> UnsafeGuestPointer<Pointee>? {
+        UnsafeGuestRawPointer.readFromGuest(pointer, in: memory).map { UnsafeGuestPointer($0) }
     }
 
     /// Writes the given value at the given pointer of guest memory
-    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UnsafeGuestPointer<Pointee>) {
+    public static func writeToGuest<M: GuestMemory>(at pointer: UnsafeGuestRawPointer, in memory: M, value: UnsafeGuestPointer<Pointee>) -> Bool {
         UnsafeGuestRawPointer.writeToGuest(at: pointer, in: memory, value: value.raw)
     }
 }
@@ -303,8 +337,8 @@ extension UnsafeGuestPointer: GuestPointee {
 extension UnsafeGuestPointer {
     /// Returns a new pointer offset from this pointer by the specified number of instances.
     public static func + (lhs: UnsafeGuestPointer, rhs: UInt32) -> UnsafeGuestPointer {
-        let advanced = lhs.raw.advanced(by: Pointee.sizeInGuest * rhs)
-        return UnsafeGuestPointer(advanced)
+        let (bytes, overflow) = Pointee.sizeInGuest.multipliedReportingOverflow(by: rhs)
+        return UnsafeGuestPointer(lhs.raw.advanced(by: overflow ? .max : bytes))
     }
 
     /// Returns a new pointer offset from this pointer by the specified number of instances.
@@ -344,19 +378,32 @@ public struct UnsafeGuestBufferPointer<Pointee: GuestPointee> {
     public var isEmpty: Bool { count == 0 }
 
     /// Executes the given closure with a mutable buffer pointer to the host memory region mapped as guest memory.
-    public func withHostPointer<M: GuestMemory, R>(in memory: M, _ body: (UnsafeMutableBufferPointer<Pointee>) throws -> R) rethrows -> R {
+    ///
+    /// - Returns: The result of `body`, or `nil` if the buffer does not lie inside the memory.
+    public func withHostPointer<M: GuestMemory, R>(in memory: M, _ body: (UnsafeMutableBufferPointer<Pointee>) throws -> R) rethrows -> R? {
         try baseAddress.withHostPointer(in: memory, count: Int(count)) { baseAddress in
             try body(baseAddress)
         }
     }
 
+    /// Returns whether every element of the buffer lies inside the given memory.
+    ///
+    /// See ``UnsafeGuestRawPointer/isAccessible(count:in:)``.
+    public func isAccessible<M: GuestMemory>(in memory: M) -> Bool {
+        baseAddress.raw.isAccessible(count: Int(count) * Int(Pointee.sizeInGuest), in: memory)
+    }
+
     /// Reads the element at the given index from the given memory.
-    public func read<M: GuestMemory>(at index: UInt32, in memory: M) -> Pointee {
+    ///
+    /// - Returns: `nil` if the element does not lie inside the memory.
+    public func read<M: GuestMemory>(at index: UInt32, in memory: M) -> Pointee? {
         (baseAddress + index).read(from: memory)
     }
 
     /// Writes the given value at the given index in the given memory.
-    public func write<M: GuestMemory>(at index: UInt32, _ value: Pointee, to memory: M) {
-        Pointee.writeToGuest(at: baseAddress.raw.advanced(by: index * Pointee.sizeInGuest), in: memory, value: value)
+    ///
+    /// - Returns: `false` if the element does not lie inside the memory.
+    public func write<M: GuestMemory>(at index: UInt32, _ value: Pointee, to memory: M) -> Bool {
+        (baseAddress + index).write(value, to: memory)
     }
 }

@@ -129,6 +129,9 @@ import WasmTypes
             // The end of the range does not fit in 32 bits.
             PointerCase("clock_time_get", "time near 4 GiB", [.i32(0), .i64(0), .i32(0xFFFF_FFFC)]),
             PointerCase("random_get", "buf", [end, .i32(4)]),
+            // Advancing a guest pointer must not wrap around into low memory.
+            PointerCase("fd_write", "iovs near 4 GiB", [file, .i32(0xFFFF_FFFC), .i32(1), result]),
+            PointerCase("poll_oneoff", "in near 4 GiB", [.i32(0xFFFF_FFF0), .i32(Address.events), .i32(1), result]),
             PointerCase("fd_write", "iovs", [file, end, .i32(1), result]),
             PointerCase("fd_write", "iovec buffer", [file, .i32(Address.iovsOutside), .i32(1), result]),
             PointerCase("fd_write", "nwritten", [file, iovs, .i32(1), end]),
@@ -265,7 +268,7 @@ extension Memory {
     }
 
     fileprivate func write(_ bytes: [UInt8], at offset: UInt32) {
-        withUnsafeMutableBufferPointer(offset: UInt(offset), count: bytes.count) { $0.copyBytes(from: bytes) }
+        withUnsafeMutableBufferPointer(offset: UInt(offset), count: bytes.count) { $0.copyBytes(from: bytes) }!
     }
 
     fileprivate func write(iovec: (buffer: UInt32, length: UInt32), at offset: UInt32) {
@@ -273,6 +276,6 @@ extension Memory {
     }
 
     fileprivate func read(count: Int, at offset: UInt32) -> [UInt8] {
-        withUnsafeMutableBufferPointer(offset: UInt(offset), count: count) { Array($0) }
+        withUnsafeMutableBufferPointer(offset: UInt(offset), count: count) { Array($0) }!
     }
 }

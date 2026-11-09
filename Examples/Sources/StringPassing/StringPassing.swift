@@ -57,7 +57,7 @@ struct Example {
             messageBytes.withUnsafeBytes { src in
                 buffer.baseAddress!.copyMemory(from: src.baseAddress!, byteCount: src.count)
             }
-        }
+        }!
 
         // Let WebAssembly compute a simple checksum over the bytes we wrote.
         let checksum = instance.exports[function: "checksum"]!

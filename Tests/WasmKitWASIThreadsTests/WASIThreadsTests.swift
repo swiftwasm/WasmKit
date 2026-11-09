@@ -130,7 +130,7 @@
                     threads.sharedMemory.byteCount > 0
                     ? Memory(store: store, sharedMemory: threads.sharedMemory).withUnsafeBufferPointer(offset: 0, count: 4) {
                         $0.baseAddress!.assumingMemoryBound(to: Atomic<UInt32>.self).pointee.load(ordering: .acquiring)
-                    }
+                    }!
                     : 0
                 if result == 42 { break }
                 Thread.sleep(forTimeInterval: 0.001)
@@ -182,7 +182,7 @@
                 while Date() < deadline {
                     count = memory.withUnsafeBufferPointer(offset: 0, count: 4) {
                         $0.baseAddress!.assumingMemoryBound(to: Atomic<UInt32>.self).pointee.load(ordering: .acquiring)
-                    }
+                    }!
                     if count == expected { break }
                     Thread.sleep(forTimeInterval: 0.001)
                 }

@@ -360,14 +360,14 @@ final class Runner {
             bytes.withUnsafeBytes { source in
                 buffer.baseAddress!.copyMemory(from: source.baseAddress!, byteCount: source.count)
             }
-        }
+        }!
     }
 
     func readMemory(_ instance: Instance, at pointer: UInt32, count: Int) -> [UInt8] {
         let memory = instance.exports[memory: "memory"]!
         return memory.withUnsafeMutableBufferPointer(offset: UInt(pointer), count: count) { buffer in
             Array(buffer.bindMemory(to: UInt8.self))
-        }
+        }!
     }
 
     // MARK: Assertions
