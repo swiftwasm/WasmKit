@@ -12,6 +12,14 @@
         /// A component definition
         case component(ComponentDirective)
 
+        /// A component definition template
+        /// Syntax: (component definition $name? ...body...)
+        case componentDefinition(id: String?, component: ComponentDirective)
+
+        /// Instantiate a previously defined component template
+        /// Syntax: (component instance $id? $componentRef?)
+        case componentInstance(id: String?, componentRef: String?)
+
         /// Assert that a component is invalid (fails validation)
         /// Example: (assert_invalid (component ...) "error message")
         case assertInvalid(component: ComponentDirective, message: String)
@@ -19,6 +27,10 @@
         /// Assert that a component is malformed (fails parsing)
         /// Example: (assert_malformed (component quote "...") "error message")
         case assertMalformed(component: ComponentDirective, message: String)
+
+        /// Assert that a component fails during linking/instantiation
+        /// Example: (assert_unlinkable (component ...) "error message")
+        case assertUnlinkable(component: ComponentDirective, message: String)
 
         /// Assert that invoking a function returns expected values
         /// Example: (assert_return (invoke "func" (u32.const 1)) (bool.const true))
@@ -170,159 +182,94 @@
 
         // MARK: - Component Value Parsing
 
-        /// Parse component argument values for invoke.
-        /// Supports: u32.const, bool.const, char.const, etc.
-        mutating func argumentValues() throws(WatParserError) -> [ComponentValue] {
+        mutating func parseConstValues() throws(WatParserError) -> [ComponentValue] {
             var values: [ComponentValue] = []
-            while try parseComponentConstValue(&values) {}
+            while try parser.peek(.leftParen) != nil {
+                values.append(try parseConstValue())
+            }
             return values
         }
 
-        /// Parse component expected values for assert_return.
-        mutating func expectationValues() throws(WatParserError) -> [ComponentValue] {
-            var values: [ComponentValue] = []
-            while try parseComponentConstValue(&values) {}
-            return values
+        private mutating func parseConstValue() throws(WatParserError) -> ComponentValue {
+            try parser.expect(.leftParen)
+            let value = try parseConstValueBody()
+            try parser.expect(.rightParen)
+            return value
         }
 
-        // MARK: - Component Const Value Parsing
+        private mutating func parseOptionalConstValue() throws(WatParserError) -> ComponentValue? {
+            guard try parser.peek(.leftParen) != nil else { return nil }
+            return try parseConstValue()
+        }
 
-        /// Parse a single component const value instruction.
-        /// Returns true if a value was parsed.
-        private mutating func parseComponentConstValue(_ values: inout [ComponentValue]) throws(WatParserError) -> Bool {
-            // Check if we're at a left paren
-            guard (try parser.peek(.leftParen)) != nil else { return false }
-
-            // Peek at the keyword after the paren
-            var lookahead = parser
-            try lookahead.consume()  // consume left paren
-            guard let keyword = try lookahead.peekKeyword() else { return false }
-
-            // Parse based on keyword
+        /// Parses a const value without its parentheses, such as `u8.const 1`, the form a `record.const` field holds.
+        private mutating func parseConstValueBody() throws(WatParserError) -> ComponentValue {
+            let keyword = try parser.expectKeyword()
             switch keyword {
-            // Unsigned integers
-            case "u8.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("u8.const")
-                let value = try parser.expectUnsignedInt(UInt8.self)
-                values.append(.u8(value))
-                try parser.expect(.rightParen)
-                return true
-
-            case "u16.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("u16.const")
-                let value = try parser.expectUnsignedInt(UInt16.self)
-                values.append(.u16(value))
-                try parser.expect(.rightParen)
-                return true
-
-            case "u32.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("u32.const")
-                let value = try parser.expectUnsignedInt(UInt32.self)
-                values.append(.u32(value))
-                try parser.expect(.rightParen)
-                return true
-
-            case "u64.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("u64.const")
-                let value = try parser.expectUnsignedInt(UInt64.self)
-                values.append(.u64(value))
-                try parser.expect(.rightParen)
-                return true
-
-            // Signed integers
-            case "s8.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("s8.const")
-                let value: Int8 = try parser.expectSignedInt(fromBitPattern: Int8.init(bitPattern:))
-                values.append(.s8(value))
-                try parser.expect(.rightParen)
-                return true
-
-            case "s16.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("s16.const")
-                let value: Int16 = try parser.expectSignedInt(fromBitPattern: Int16.init(bitPattern:))
-                values.append(.s16(value))
-                try parser.expect(.rightParen)
-                return true
-
-            case "s32.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("s32.const")
-                let value: Int32 = try parser.expectSignedInt(fromBitPattern: Int32.init(bitPattern:))
-                values.append(.s32(value))
-                try parser.expect(.rightParen)
-                return true
-
-            case "s64.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("s64.const")
-                let value: Int64 = try parser.expectSignedInt(fromBitPattern: Int64.init(bitPattern:))
-                values.append(.s64(value))
-                try parser.expect(.rightParen)
-                return true
-
-            // Boolean
+            case "u8.const": return .u8(try parser.expectUnsignedInt(UInt8.self))
+            case "u16.const": return .u16(try parser.expectUnsignedInt(UInt16.self))
+            case "u32.const": return .u32(try parser.expectUnsignedInt(UInt32.self))
+            case "u64.const": return .u64(try parser.expectUnsignedInt(UInt64.self))
+            case "s8.const": return .s8(try parser.expectSignedInt(fromBitPattern: Int8.init(bitPattern:)))
+            case "s16.const": return .s16(try parser.expectSignedInt(fromBitPattern: Int16.init(bitPattern:)))
+            case "s32.const": return .s32(try parser.expectSignedInt(fromBitPattern: Int32.init(bitPattern:)))
+            case "s64.const": return .s64(try parser.expectSignedInt(fromBitPattern: Int64.init(bitPattern:)))
             case "bool.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("bool.const")
-                let boolKeyword = try parser.expectKeyword()
-                let value: Bool
-                switch boolKeyword {
-                case "true": value = true
-                case "false": value = false
-                default:
-                    throw WatParserError("expected 'true' or 'false'", location: parser.lexer.location())
+                switch try parser.expectKeyword() {
+                case "true": return .bool(true)
+                case "false": return .bool(false)
+                default: throw WatParserError("expected 'true' or 'false'", location: parser.lexer.location())
                 }
-                values.append(.bool(value))
-                try parser.expect(.rightParen)
-                return true
-
-            // Floating point
-            case "float32.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("float32.const")
-                let value = try parser.expectFloat32()
-                values.append(.float32(Float(bitPattern: value.bitPattern)))
-                try parser.expect(.rightParen)
-                return true
-
-            case "float64.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("float64.const")
-                let value = try parser.expectFloat64()
-                values.append(.float64(Double(bitPattern: value.bitPattern)))
-                try parser.expect(.rightParen)
-                return true
-
-            // Character
+            case "float32.const", "f32.const":
+                if try takeNaNPattern() { return .float32(Float(bitPattern: 0x7FC0_0000)) }
+                return .float32(Float(bitPattern: try parser.expectFloat32().bitPattern))
+            case "float64.const", "f64.const":
+                if try takeNaNPattern() { return .float64(Double(bitPattern: 0x7FF8_0000_0000_0000)) }
+                return .float64(Double(bitPattern: try parser.expectFloat64().bitPattern))
             case "char.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("char.const")
                 let str = try parser.expectString()
                 guard let scalar = str.unicodeScalars.first, str.unicodeScalars.count == 1 else {
                     throw WatParserError("char.const expects a single character", location: parser.lexer.location())
                 }
-                values.append(.char(scalar))
-                try parser.expect(.rightParen)
-                return true
-
-            // String (using "str.const" per component model test syntax)
-            case "str.const":
-                try parser.expect(.leftParen)
-                try parser.expectKeyword("str.const")
-                let str = try parser.expectString()
-                values.append(.string(str))
-                try parser.expect(.rightParen)
-                return true
-
+                return .char(scalar)
+            case "str.const": return .string(try parser.expectString())
+            case "list.const": return .list(try parseConstValues())
+            case "tuple.const": return .tuple(try parseConstValues())
+            case "record.const":
+                var fields: [(name: String, value: ComponentValue)] = []
+                while try parser.take(.leftParen) {
+                    try parser.expectKeyword("field")
+                    let name = try parser.expectString()
+                    fields.append((name: name, value: try parseConstValueBody()))
+                    try parser.expect(.rightParen)
+                }
+                return .record(fields)
+            case "flags.const":
+                var labels: Set<String> = []
+                while let token = try parser.peek(), case .string = token.kind {
+                    labels.insert(try parser.expectString())
+                }
+                return .flags(labels)
+            case "variant.const":
+                let caseName = try parser.expectString()
+                return .variant(caseName: caseName, payload: try parseOptionalConstValue())
+            case "enum.const": return .enum(try parser.expectString())
+            case "option.some":
+                guard let payload = try parseOptionalConstValue() else {
+                    throw WatParserError("option.some expects a payload value", location: parser.lexer.location())
+                }
+                return .option(payload)
+            case "option.none": return .option(nil)
+            case "result.ok": return .resultOk(try parseOptionalConstValue())
+            case "result.err": return .resultErr(try parseOptionalConstValue())
             default:
-                return false
+                throw WatParserError("unexpected component const value '\(keyword)'", location: parser.lexer.location())
             }
+        }
+
+        private mutating func takeNaNPattern() throws(WatParserError) -> Bool {
+            if try parser.takeKeyword("nan:canonical") { return true }
+            return try parser.takeKeyword("nan:arithmetic")
         }
     }
 
@@ -343,6 +290,32 @@
             let keyword = try wastParser.parser.peekKeyword()
             switch keyword {
             case "component":
+                var lookahead = wastParser.parser
+                try lookahead.expectKeyword("component")
+                if let subKeyword = try lookahead.peekKeyword() {
+                    if subKeyword == "definition" {
+                        let location = wastParser.parser.lexer.location()
+                        try wastParser.parser.expectKeyword("component")
+                        try wastParser.parser.expectKeyword("definition")
+                        let id = try wastParser.parser.takeId()
+                        let source = try ComponentSource.parse(wastParser: &wastParser, id: id)
+                        return .componentDefinition(
+                            id: id?.value,
+                            component: ComponentDirective(
+                                source: source,
+                                id: id?.value,
+                                location: location
+                            )
+                        )
+                    } else if subKeyword == "instance" {
+                        try wastParser.parser.expectKeyword("component")
+                        try wastParser.parser.expectKeyword("instance")
+                        let id = try wastParser.parser.takeId()
+                        let componentRef = try wastParser.parser.takeId()
+                        try wastParser.parser.expect(.rightParen)
+                        return .componentInstance(id: id?.value, componentRef: componentRef?.value)
+                    }
+                }
                 return .component(try ComponentDirective.parse(wastParser: &wastParser))
 
             case "assert_invalid":
@@ -363,12 +336,21 @@
                 try wastParser.parser.expect(.rightParen)
                 return .assertMalformed(component: component, message: message)
 
+            case "assert_unlinkable":
+                try wastParser.parser.consume()
+                let component = try wastParser.parens { wp throws(WatParserError) in
+                    try ComponentDirective.parse(wastParser: &wp)
+                }
+                let message = try wastParser.parser.expectString()
+                try wastParser.parser.expect(.rightParen)
+                return .assertUnlinkable(component: component, message: message)
+
             case "assert_return":
                 try wastParser.parser.consume()
                 let execute = try wastParser.parens { wp throws(WatParserError) in
                     try ComponentWASTExecute.parse(wastParser: &wp)
                 }
-                let results = try wastParser.expectationValues()
+                let results = try wastParser.parseConstValues()
                 try wastParser.parser.expect(.rightParen)
                 return .assertReturn(execute: execute, results: results)
 
@@ -418,7 +400,6 @@
     extension ComponentSource {
         static func parse(wastParser: inout ComponentWASTParser, id: Name?) throws(WatParserError) -> ComponentSource {
             if let rawSource = try wastParser.parser.parseBinaryOrQuote() {
-                try wastParser.parser.expect(.rightParen)
                 switch rawSource {
                 case .binary(let bytes): return .binary(bytes)
                 case .quote(let bytes): return .quote(bytes)
@@ -468,7 +449,7 @@
             try wastParser.parser.expectKeyword("invoke")
             let component = try wastParser.parser.takeId()
             let name = try wastParser.parser.expectString()
-            let args = try wastParser.argumentValues()
+            let args = try wastParser.parseConstValues()
             try wastParser.parser.expect(.rightParen)
             return ComponentWASTInvoke(component: component?.value, name: name, args: args)
         }
