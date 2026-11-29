@@ -1041,11 +1041,8 @@
 
             case .value(let valueRef):
                 encoder.encode(ComponentDefSort.value)
-                let index = try component.resolveTypeIndex(use: valueRef)
-                guard let mappedIndex = typeIndexMapping[index] else {
-                    throw WatParserError("Unmapped type index \(index) in export arg value", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                let index = try component.valuesMap.resolveIndex(use: valueRef)
+                encoder.writeUnsignedLEB128(UInt32(index))
                 try encodeTypeAnnotation()
 
             case .valueType(let valType):
