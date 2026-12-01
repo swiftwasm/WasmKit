@@ -88,7 +88,7 @@ struct IntegrationTests {
                 ],
             ]
         #else
-            return [
+            var tests: [String: Set<String>] = [
                 "WASI Rust tests [wasm32-wasip1]": [
                     "dir_fd_op_failures",
                     "path_filestat",
@@ -98,6 +98,13 @@ struct IntegrationTests {
                     "symlink_filestat",
                 ]
             ]
+            #if os(FreeBSD)
+                // wasi-testsuite doesn't expect BSD's errno (EMLINK).
+                tests["WASI Rust tests [wasm32-wasip1]"]?.insert("dangling_symlink")
+                tests["WASI Rust tests [wasm32-wasip1]"]?.insert("nofollow_errors")
+                tests["WASI Rust tests [wasm32-wasip1]"]?.insert("symlink_loop")
+            #endif
+            return tests
         #endif
     }
 
