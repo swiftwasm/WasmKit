@@ -114,26 +114,9 @@ struct Lexer {
                     return LexKindResult(kind: .comment, diagnostic: diag)
                 }
                 return LexKindResult(kind: .slash)
-            case "=": return LexKindResult(kind: .equals)
-            case ",": return LexKindResult(kind: .comma)
-            case ":": return LexKindResult(kind: .colon)
-            case ".": return LexKindResult(kind: .period)
-            case ";": return LexKindResult(kind: .semicolon)
-            case "(": return LexKindResult(kind: .leftParen)
-            case ")": return LexKindResult(kind: .rightParen)
-            case "{": return LexKindResult(kind: .leftBrace)
-            case "}": return LexKindResult(kind: .rightBrace)
-            case "<": return LexKindResult(kind: .lessThan)
-            case ">": return LexKindResult(kind: .greaterThan)
-            case "*": return LexKindResult(kind: .star)
-            case "@": return LexKindResult(kind: .at)
             case "-":
-                if cursor.eat(">") {
-                    return LexKindResult(kind: .rArrow)
-                } else {
-                    return LexKindResult(kind: .minus)
-                }
-            case "+": return LexKindResult(kind: .plus)
+                // Before the identifier case, which also starts at `-`.
+                return LexKindResult(kind: cursor.eat(">") ? .rArrow : .minus)
             case "%":
                 var tmp = self.cursor
                 if let ch = tmp.next(), isKeyLikeStart(ch) {
@@ -166,8 +149,8 @@ struct Lexer {
                     self.cursor = tmp
                 }
                 return LexKindResult(kind: .integer)
-            default:
-                return nil
+            case let ch:
+                return TokenKind.singleScalarPunctuation[ch].map { LexKindResult(kind: $0) }
             }
         }
         return nil
@@ -256,7 +239,7 @@ extension Lexer: IteratorProtocol, Sequence {
     }
 }
 
-enum TokenKind: Equatable {
+enum TokenKind: Hashable {
     case whitespace
     case comment
 
@@ -296,32 +279,32 @@ enum WITKeyword: String, CaseIterable {
     case `as`, from, `static`, interface, tuple, world, `import`, export, package, constructor, include, with
 }
 
+extension TokenKind {
+    /// The source text of each punctuation token. The lexer reads punctuation through this table,
+    /// and diagnostics print a token by it.
+    static let punctuation: [TokenKind: String] = [
+        .equals: "=", .comma: ",", .colon: ":", .period: ".", .semicolon: ";",
+        .leftParen: "(", .rightParen: ")", .leftBrace: "{", .rightBrace: "}",
+        .lessThan: "<", .greaterThan: ">", .rArrow: "->",
+        .star: "*", .at: "@", .slash: "/", .plus: "+", .minus: "-",
+    ]
+
+    /// The punctuation tokens spelled by one scalar, keyed by it.
+    static let singleScalarPunctuation: [UnicodeScalar: TokenKind] = Dictionary(
+        uniqueKeysWithValues: punctuation.compactMap { kind, text in
+            text.unicodeScalars.count == 1 ? (text.unicodeScalars.first!, kind) : nil
+        })
+}
+
 extension TokenKind: CustomStringConvertible {
     var description: String {
         switch self {
         case .keyword(let keyword): return keyword.rawValue
         case .whitespace: return "whitespace"
         case .comment: return "comment"
-        case .equals: return "equals"
-        case .comma: return "comma"
-        case .colon: return "colon"
-        case .period: return "period"
-        case .semicolon: return "semicolon"
-        case .leftParen: return "leftParen"
-        case .rightParen: return "rightParen"
-        case .leftBrace: return "leftBrace"
-        case .rightBrace: return "rightBrace"
-        case .lessThan: return "lessThan"
-        case .greaterThan: return "greaterThan"
-        case .rArrow: return "rArrow"
-        case .star: return "star"
-        case .at: return "at"
-        case .slash: return "slash"
-        case .plus: return "plus"
-        case .minus: return "minus"
-        case .id: return "id"
-        case .explicitId: return "explicitId"
+        case .id, .explicitId: return "identifier"
         case .integer: return "integer"
+        default: return Self.punctuation[self]!
         }
     }
 }

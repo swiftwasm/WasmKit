@@ -55,7 +55,7 @@ import Testing
         let error = try #require(throws: ParseError.self) {
             try parse("world x { . }")
         }
-        #expect(error.description == "`import`, `export`, `include`, `use`, or type definition expected but got period")
+        #expect(error.description == "`import`, `export`, `include`, `use`, or type definition expected but got .")
     }
 
     @Test func missingItemAtEndOfInput() throws {
@@ -69,7 +69,7 @@ import Testing
         let error = try #require(throws: ParseError.self) {
             try parse("world w { import x: interface { . } }")
         }
-        #expect(error.description == "`type`, `resource` or `func` expected but got period")
+        #expect(error.description == "`type`, `resource` or `func` expected but got .")
     }
 
     @Test func itemImport() throws {

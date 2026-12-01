@@ -55,7 +55,7 @@ struct ParseInterfaceTests {
         let error = try #require(throws: ParseError.self) {
             try parse("interface x { . }")
         }
-        #expect(error.description == "`type`, `resource` or `func` expected but got period")
+        #expect(error.description == "`type`, `resource` or `func` expected but got .")
     }
 
     @Test func missingItemAtEndOfInput() throws {
@@ -69,7 +69,7 @@ struct ParseInterfaceTests {
         let error = try #require(throws: ParseError.self) {
             try parse("interface a {\n  bogus\n}\n")
         }
-        #expect(error.description == "colon expected but got rightBrace")
+        #expect(error.description == ": expected but got }")
     }
 
     @Test func itemType() throws {
