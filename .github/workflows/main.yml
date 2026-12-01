@@ -65,7 +65,8 @@ jobs:
 
           swift --version
           swift test --sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler ${{ matrix.test-args }}
-          swift build -c release --package-path Benchmarks
+          swift test -c release --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler ${{ matrix.test-args }}
+          swift build --package-path Benchmarks
 
   build-macos:
     strategy:
