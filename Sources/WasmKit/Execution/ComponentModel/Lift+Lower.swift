@@ -585,7 +585,6 @@
         // Write each element to memory
         let memoryInstance = Memory(handle: memory, allocator: store.allocator)
         var currentOffset = Int(pointer)
-        var payloadOffsets: [[ComponentCaseField]: Int] = [:]
 
         for element in elements {
             try storeValue(
@@ -595,8 +594,7 @@
                 memory: memoryInstance,
                 resolveType: resolveType,
                 options: options,
-                store: store,
-                payloadOffsets: &payloadOffsets
+                store: store
             )
             currentOffset += elementSize
         }
@@ -744,8 +742,7 @@
         memory: Memory,
         resolveType: (ComponentTypeIndex) throws -> ComponentDefValType,
         options: CanonOptions,
-        store: Store,
-        payloadOffsets: inout [[ComponentCaseField]: Int]
+        store: Store
     ) throws {
         // First, resolve indexed types to their actual type
         let resolvedType: ComponentDefValType
@@ -831,13 +828,7 @@
             }
 
             if let matched = try casePayload(payload, cases[caseIndex].type, of: "variant", resolveType: resolveType) {
-                let payloadOffset: Int
-                if let cached = payloadOffsets[cases] {
-                    payloadOffset = cached
-                } else {
-                    payloadOffset = try casesLayout(cases.map(\.type), resolveType: resolveType).payloadOffset
-                    payloadOffsets[cases] = payloadOffset
-                }
+                let payloadOffset = try casesLayout(cases.map(\.type), resolveType: resolveType).payloadOffset
                 try storeValue(
                     matched.value,
                     type: matched.type,
@@ -845,8 +836,7 @@
                     memory: memory,
                     resolveType: resolveType,
                     options: options,
-                    store: store,
-                    payloadOffsets: &payloadOffsets
+                    store: store
                 )
             }
 

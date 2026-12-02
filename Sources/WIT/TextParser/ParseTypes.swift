@@ -105,20 +105,9 @@ extension TypeReprSyntax {
             try lexer.expect(.greaterThan)
             return .handle(.borrow(resource: resource))
 
-        // `foo`
-        case .id:
-            return try .name(
-                Identifier.requireValid(
-                    text: lexer.parseText(in: token.textRange),
-                    textRange: token.textRange
-                ))
-        // `%foo`
-        case .explicitId:
-            return try .name(
-                Identifier.requireValid(
-                    text: lexer.parseExplicitIdentifier(in: token.textRange),
-                    textRange: token.textRange
-                ))
+        // `foo` or `%foo`
+        case .id, .explicitId:
+            return try .name(Identifier.parse(token: token, lexer: lexer))
         case let tokenKind:
             throw ParseError(description: "unknown type \(String(describing: tokenKind))")
         }

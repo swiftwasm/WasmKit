@@ -35,6 +35,11 @@ extension Identifier {
         guard let token = lexer.lex() else {
             throw ParseError(description: "an identifier expected but got nothing")
         }
+        return try parse(token: token, lexer: lexer)
+    }
+
+    /// Parses an identifier from `token`, which `lexer` has already consumed.
+    static func parse(token: Lexer.Lexeme, lexer: Lexer) throws -> Identifier {
         let text: String
         switch token.kind {
         case .id:
@@ -45,17 +50,11 @@ extension Identifier {
             throw ParseError(description: "an identifier expected but got \(token.kind)")
         }
 
-        return try Identifier.requireValid(text: text, textRange: token.textRange)
-    }
-}
-
-extension Identifier {
-    /// Returns an identifier for `text`, throwing unless `text` follows wasm-tools' identifier grammar.
-    static func requireValid(text: String, textRange: TextRange) throws -> Identifier {
         try validate(text: text)
-        return Identifier(text: text, textRange: textRange)
+        return Identifier(text: text, textRange: token.textRange)
     }
 
+    /// Throws unless `text` follows wasm-tools' identifier grammar.
     private static func validate(text: String) throws {
         func invalid(_ reason: String) -> ParseError {
             ParseError(description: "invalid WIT identifier '\(text)': \(reason)")

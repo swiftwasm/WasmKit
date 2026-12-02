@@ -165,7 +165,6 @@ struct ParseTestsTests {
         try parseWIT("package test:p;\nworld w { record \(name) { x: s64 } }")
     }
 
-    /// `TypeReprSyntax.parse` reads type references without `Identifier.parse`.
     @Test func nonCanonicalTypeReferenceIsRejected() throws {
         #expect(throws: ParseError.self) {
             try parseWIT("package test:p;\nworld w { record r { f: someTypeRef } }")

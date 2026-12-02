@@ -565,53 +565,6 @@
             #expect(actualSize == expectedSize)
         }
 
-        /// A second `a(y)` element resolves only `$inner`, the type of its payload.
-        @Test(arguments: [
-            #"(case "b" $e)"#,
-            #"(case "c0" $r) (case "c1" $r) (case "c2" $r) (case "c3" $r) (case "c4" $r) (case "c5" $r) (case "c6" $r) (case "c7" $r) (case "c8" $r)"#,
-        ])
-        func variantListElementsReuseThePayloadOffset(otherCases: String) throws {
-            let instance = try instantiateComponentWAT(
-                """
-                (component
-                    (core module $m
-                        (memory (export "memory") 1)
-                        (func (export "realloc") (param i32 i32 i32 i32) (result i32) i32.const 16)
-                        (func (export "length") (param i32 i32) (result i32) local.get 1)
-                    )
-                    (core instance $i (instantiate $m))
-                    (type $inner (variant (case "x") (case "y")))
-                    (type $e (enum "x"))
-                    (type $r (record (field "x" $e) (field "y" $e) (field "z" $e)))
-                    (type $v (variant (case "a" $inner) \(otherCases)))
-                    (func (export "length") (param "vs" (list $v)) (result u32)
-                        (canon lift (core func $i "length") (memory $i "memory") (realloc (func $i "realloc"))))
-                )
-                """)
-            guard case .function(let length) = instance.export("length") else {
-                Issue.record("Expected a length function export")
-                return
-            }
-
-            let element = ComponentValue.variant(caseName: "a", payload: .variant(caseName: "y", payload: nil))
-            func resolveCount(elementCount: Int) throws -> Int {
-                var count = 0
-                _ = try ComponentValue.list(Array(repeating: element, count: elementCount)).lower(
-                    to: length.type.params[0].type,
-                    resolveType: { index in
-                        count += 1
-                        return try length.resolveType(index)
-                    },
-                    options: length.handle.canonOptions,
-                    store: length.store
-                )
-                return count
-            }
-            let one = try resolveCount(elementCount: 1)
-            let two = try resolveCount(elementCount: 2)
-            #expect(two - one == 1)
-        }
-
         /// `$v`'s payload offset is 4 and `$mid`'s is 1. Each `a(m(y))` element is the
         /// bytes 1, 0, 0, 0, 1, 1, 0, 0.
         @Test

@@ -11,14 +11,14 @@ struct SemicolonEnforcementTests {
     }
 
     @Test(arguments: [
-        ("package foo:bar\n\ninterface i {}", "semicolon expected but got interface"),
-        ("package foo:bar;\n\nuse a:b/c", "semicolon expected but got nothing"),
-        ("package foo:bar;\n\ninterface i {\n  f: func()\n}", "semicolon expected but got rightBrace"),
-        ("package foo:bar;\n\ninterface i {\n  type t = u8\n}", "semicolon expected but got rightBrace"),
-        ("package foo:bar;\n\nworld w {\n  export f: func()\n}", "semicolon expected but got rightBrace"),
-        ("package foo:bar;\n\nworld w {\n  import a:b/c\n}", "semicolon expected but got rightBrace"),
-        ("package foo:bar;\n\nworld w {\n  include a:b/c\n}", "semicolon expected but got rightBrace"),
-        ("package foo:bar;\n\ninterface i {\n  resource r {\n    f: func()\n  }\n}", "semicolon expected but got rightBrace"),
+        ("package foo:bar\n\ninterface i {}", "; expected but got interface"),
+        ("package foo:bar;\n\nuse a:b/c", "; expected but got nothing"),
+        ("package foo:bar;\n\ninterface i {\n  f: func()\n}", "; expected but got }"),
+        ("package foo:bar;\n\ninterface i {\n  type t = u8\n}", "; expected but got }"),
+        ("package foo:bar;\n\nworld w {\n  export f: func()\n}", "; expected but got }"),
+        ("package foo:bar;\n\nworld w {\n  import a:b/c\n}", "; expected but got }"),
+        ("package foo:bar;\n\nworld w {\n  include a:b/c\n}", "; expected but got }"),
+        ("package foo:bar;\n\ninterface i {\n  resource r {\n    f: func()\n  }\n}", "; expected but got }"),
     ])
     func missingSemicolonIsRejected(input: String, message: String) throws {
         let error = try #require(throws: ParseError.self) {
