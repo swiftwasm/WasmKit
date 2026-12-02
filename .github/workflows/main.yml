@@ -14,8 +14,8 @@ env:
   # Package.swift promotes warnings to errors only when this is set, so dependents never inherit it.
   WASMKIT_WARNINGS_AS_ERRORS: "1"
   # Shared dev snapshot; bump these two to refresh every dev-snapshot download below.
-  DEV_SNAPSHOT: swift-DEVELOPMENT-SNAPSHOT-2026-06-12-a
-  WASI_SDK_CHECKSUM: "72eeab944b2ac44536aaaea2c5dc75fb30a0aa469f9ce59f831e08d2a8e60c48"
+  DEV_SNAPSHOT: swift-DEVELOPMENT-SNAPSHOT-2026-11-30-a
+  WASI_SDK_CHECKSUM: "08a8826e8034d2652ce245a9bcc6e0803eb751412e49532e071ea7023df93742"
 
 jobs:
   check-autogen-diff:
@@ -65,7 +65,7 @@ jobs:
 
           swift --version
           swift test --sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler ${{ matrix.test-args }}
-          swift test -c release --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler ${{ matrix.test-args }}
+          swift build -c release --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --product wasmkit-cli
           swift build --package-path Benchmarks
 
   build-macos:
