@@ -269,6 +269,7 @@ jobs:
           - swift-version: "6.3"
           - swift-version: "6.4.2"
           - swift-version: "nightly-main"
+            ndk-version: "30"
 
     steps:
       - uses: actions/checkout@v6
@@ -278,6 +279,7 @@ jobs:
         uses: skiptools/swift-android-action@v2
         with:
           android-api-level: 30
+          ndk-version: "${{ matrix.ndk-version }}"
           swift-version: "${{ matrix.swift-version }}"
           # Cold boot instead of loading the quick-boot snapshot kept in the AVD cache. The snapshot is saved on
           # whichever runner populated the cache, and restoring it on a host with a different CPU vendor kills
