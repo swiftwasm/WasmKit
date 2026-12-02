@@ -57,12 +57,22 @@ enum PlatformPoll {
                 guard result > 0 else {
                     throw _wasiError(fromErrno: err)
                 }
-                return pollfds.map { fd in
+                return zip(subscriptions, pollfds).map { subscription, fd in
                     var state: ReadyState = []
                     if fd.revents & Int16(POLLIN) != 0 { state.insert(.readable) }
                     if fd.revents & Int16(POLLOUT) != 0 { state.insert(.writable) }
                     if fd.revents & Int16(POLLHUP) != 0 { state.insert(.hangup) }
-                    if fd.revents & Int16(POLLERR | POLLNVAL) != 0 { state.insert(.error) }
+                    if fd.revents & Int16(POLLERR) != 0 { state.insert(.error) }
+                    if fd.revents & Int16(POLLNVAL) != 0 {
+                        #if canImport(Darwin)
+                            // Darwin's poll(2) reports POLLNVAL for an open character device other than a terminal, such as /dev/null.
+                            if isCharacterDevice(fd.fd) {
+                                state.insert(subscription.waitWrite ? .writable : .readable)
+                                return state
+                            }
+                        #endif
+                        state.insert(.error)
+                    }
                     return state
                 }
             }
@@ -101,4 +111,14 @@ enum PlatformPoll {
     private func poll_syscall(_ fds: UnsafeMutablePointer<pollfd>?, _ nfds: nfds_t, _ timeout: CInt) -> CInt {
         poll(fds, nfds, timeout)
     }
+
+    #if canImport(Darwin)
+        private func isCharacterDevice(_ descriptor: CInt) -> Bool {
+            do {
+                return try FileDescriptor(rawValue: descriptor).attributes().fileType == .characterDevice
+            } catch {
+                return false
+            }
+        }
+    #endif
 #endif
