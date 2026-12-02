@@ -76,7 +76,7 @@ jobs:
             xcode: Xcode_26.5
             test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
             
-          # Swift 6.4.2
+          # Swift 6.4.3
           - os: xcode-27
             xcode: Xcode_27.2
             test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
@@ -240,8 +240,8 @@ jobs:
       matrix:
         include:
           - swift: 6.4-resolute
-            musl-swift-sdk-download: "https://download.swift.org/swift-6.4.2-release/static-sdk/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz"
-            musl-swift-sdk-checksum: 3786b179936d9cc9e266dd506bd1654176358d7b25288e243359f4d17cc4dc5a
+            musl-swift-sdk-download: "https://download.swift.org/swift-6.4.3-release/static-sdk/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz"
+            musl-swift-sdk-checksum: 529e6982974de78793c8348c1459105a772f54b464a51edf074e5b9c4bfe7c73
     steps:
       - uses: actions/checkout@v6
       - name: Configure container
@@ -267,8 +267,9 @@ jobs:
       matrix:
         include:
           - swift-version: "6.3"
-          - swift-version: "6.4.2"
+          - swift-version: "6.4.3"
           - swift-version: "nightly-main"
+            ndk-version: "30"
 
     steps:
       - uses: actions/checkout@v6
@@ -278,6 +279,7 @@ jobs:
         uses: skiptools/swift-android-action@v2
         with:
           android-api-level: 30
+          ndk-version: "${{ matrix.ndk-version }}"
           swift-version: "${{ matrix.swift-version }}"
           # Cold boot instead of loading the quick-boot snapshot kept in the AVD cache. The snapshot is saved on
           # whichever runner populated the cache, and restoring it on a host with a different CPU vendor kills
@@ -290,8 +292,8 @@ jobs:
     steps:
       - uses: compnerd/gha-setup-swift@main
         with:
-          swift-version: swift-6.4.2-release
-          swift-build: 6.4.2-RELEASE
+          swift-version: swift-6.4.3-release
+          swift-build: 6.4.3-RELEASE
       - uses: actions/checkout@v6
       - run: python3 ./Vendor/checkout-dependency --category default
       # Run tests with SwiftPM
@@ -361,13 +363,13 @@ jobs:
   build-wasi:
     runs-on: ubuntu-26.04
     container:
-      image: swift:6.4.2-resolute
+      image: swift:6.4.3-resolute
     steps:
       - uses: actions/checkout@v6
       - name: Install jq
         run: apt-get update && apt-get install -y jq
       - name: Install Swift SDK
-        run: swift sdk install https://download.swift.org/swift-6.4.2-release/wasm-sdk/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE_wasm.artifactbundle.tar.gz --checksum 83baca83553f8c443cda7b84800912e6e709c3acd2e7ebf277794ca5836c0da5
+        run: swift sdk install https://download.swift.org/swift-6.4.3-release/wasm-sdk/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE_wasm.artifactbundle.tar.gz --checksum 5f24408dc9737ce4cb23b7e3ed4306cabfa02cc02f22ab260b14579b955d4b12
       - name: Build with the Swift SDK
         run: swift build --swift-sdk "$(swiftc -print-target-info | jq -r '.swiftCompilerTag')_wasm" --traits FileSystem,ComponentModel,Disassembler --explicit-target-dependency-import-check error --product wasmkit-cli
       - name: Build & smoke-test embedded-wat example with Embedded Swift
