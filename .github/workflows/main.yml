@@ -65,6 +65,8 @@ jobs:
 
           swift --version
           swift test --sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler ${{ matrix.test-args }}
+          # Release builds with these traits to replicate Swift CI configuration
+          swift build -c release --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --product wasmkit-cli
           swift build --package-path Benchmarks
 
   build-macos:
