@@ -138,7 +138,7 @@
 
         // Workaround for https://github.com/swiftlang/swift/issues/94452 reproducible in Swift 6.4.x
         deinit {}
-        
+
         /// Sets a breakpoint at the first instruction in the entrypoint function of the module instantiated by
         /// this debugger.
         package mutating func stopAtEntrypoint() throws {
