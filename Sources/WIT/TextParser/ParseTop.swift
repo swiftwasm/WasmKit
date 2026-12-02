@@ -3,7 +3,7 @@ extension SourceFileSyntax {
         var packageId: PackageNameSyntax?
         if lexer.peek()?.kind == .keyword(.package) {
             packageId = try PackageNameSyntax.parse(lexer: &lexer)
-            try lexer.expectSemicolon()
+            try lexer.expect(.semicolon)
         }
 
         var items: [ASTItemSyntax] = []
@@ -35,6 +35,11 @@ extension Identifier {
         guard let token = lexer.lex() else {
             throw ParseError(description: "an identifier expected but got nothing")
         }
+        return try parse(token: token, lexer: lexer)
+    }
+
+    /// Parses an identifier from `token`, which `lexer` has already consumed.
+    static func parse(token: Lexer.Lexeme, lexer: Lexer) throws -> Identifier {
         let text: String
         switch token.kind {
         case .id:
@@ -45,8 +50,45 @@ extension Identifier {
             throw ParseError(description: "an identifier expected but got \(token.kind)")
         }
 
+        try validate(text: text)
         return Identifier(text: text, textRange: token.textRange)
     }
+
+    /// Throws unless `text` follows wasm-tools' identifier grammar.
+    private static func validate(text: String) throws {
+        func invalid(_ reason: String) -> ParseError {
+            ParseError(description: "invalid WIT identifier '\(text)': \(reason)")
+        }
+        guard let firstChar = text.first else { throw invalid("empty identifier") }
+        guard firstChar.isASCIILetter else { throw invalid("must start with an ASCII letter") }
+        for word in text.split(separator: "-", omittingEmptySubsequences: false) {
+            guard !word.isEmpty else { throw invalid("identifiers must have characters between '-'s") }
+            var wordIsUpper: Bool?
+            for ch in word {
+                if ch.isASCIIDigit { continue }
+                let isUpper: Bool
+                if ch.isASCIIUppercase {
+                    isUpper = true
+                } else if ch.isASCIILowercase {
+                    isUpper = false
+                } else {
+                    throw invalid("word '\(word)' contains an invalid character")
+                }
+                if let prior = wordIsUpper {
+                    guard prior == isUpper else { throw invalid("word '\(word)' mixes letter cases") }
+                } else {
+                    wordIsUpper = isUpper
+                }
+            }
+        }
+    }
+}
+
+extension Character {
+    fileprivate var isASCIILowercase: Bool { self >= "a" && self <= "z" }
+    fileprivate var isASCIIUppercase: Bool { self >= "A" && self <= "Z" }
+    fileprivate var isASCIILetter: Bool { isASCIILowercase || isASCIIUppercase }
+    fileprivate var isASCIIDigit: Bool { self >= "0" && self <= "9" }
 }
 
 extension Version {
@@ -172,7 +214,7 @@ extension TopLevelUseSyntax {
         if lexer.eat(.keyword(.as)) {
             asName = try .parse(lexer: &lexer)
         }
-        try lexer.expectSemicolon()
+        try lexer.expect(.semicolon)
         return TopLevelUseSyntax(attributes: attributes, item: item, asName: asName)
     }
 }
@@ -196,7 +238,7 @@ extension UseSyntax {
                 break
             }
         }
-        try lexer.expectSemicolon()
+        try lexer.expect(.semicolon)
         return .init(syntax: UseSyntax(attributes: attributes, from: from, names: names))
     }
 }
