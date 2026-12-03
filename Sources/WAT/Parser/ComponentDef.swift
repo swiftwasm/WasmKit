@@ -37,17 +37,21 @@
             let targetIndex: UInt32
         }
 
+        struct IndexBinding: NamedFieldDecl {
+            var id: Name?
+        }
+
         struct ValueDef: NamedFieldDecl {
             var id: Name?
         }
 
         struct ComponentInstanceDef: NamedFieldDecl {
             var id: Name?
-            var componentRef: Parser.IndexOrId?
+            var componentRef: UInt32?
             var arguments: [ComponentInstanceArgument]
             var exports: [ComponentInstanceExport]
 
-            init(id: Name?, componentRef: Parser.IndexOrId?, arguments: [ComponentInstanceArgument], exports: [ComponentInstanceExport] = []) {
+            init(id: Name?, componentRef: UInt32?, arguments: [ComponentInstanceArgument], exports: [ComponentInstanceExport] = []) {
                 self.id = id
                 self.componentRef = componentRef
                 self.arguments = arguments
@@ -58,13 +62,13 @@
         struct ComponentInstanceExport {
             let name: ComponentExternName
             let sort: ComponentDefSort
-            let ref: Parser.IndexOrId
+            let ref: UInt32
         }
 
         struct ComponentInstanceArgument {
             let name: String
             let sort: ComponentDefSort
-            let ref: Parser.IndexOrId
+            let ref: UInt32
         }
 
         /// A core-level placeholder definition for alias-created entries in core index spaces.
@@ -210,8 +214,8 @@
             }
 
             // Listed in the order of section indices in binary encoding.
-            var coreModulesMap: NameMapping<ModuleDef> = .init()
-            var coreInstancesMap: NameMapping<CoreInstanceDef> = .init()
+            var coreModulesMap: NameMapping<IndexBinding> = .init()
+            var coreInstancesMap: NameMapping<IndexBinding> = .init()
             var coreTypesMap: CoreTypesMap = .init()
             var coreFunctionsMap: NameMapping<CoreAliasDef> = .init()
             var coreMemoriesMap: NameMapping<CoreAliasDef> = .init()
@@ -225,8 +229,8 @@
             /// type aliases, type imports, type exports) adds an entry, so storage
             /// index == spec index at all times.
             var typeIndexSpace: TypeIndexSpace = .init()
-            var componentInstancesMap: NameMapping<ComponentInstanceDef> = .init()
-            var componentsMap: NameMapping<ComponentDef> = .init()
+            var componentInstancesMap: NameMapping<IndexBinding> = .init()
+            var componentsMap: NameMapping<IndexBinding> = .init()
 
             /// All definitions in the order the encoder writes them.
             var definitions: [ComponentDefinition] = []
@@ -235,9 +239,32 @@
             /// when the component closes, because the index each export creates would shift the later ones.
             var inlineExports: [ExportDef] = []
 
-            /// Destructor references for resource types.
-            /// Maps component type index to the (instance, export name) pair for the destructor function.
-            var destructorRefs: [Int: FuncIndex] = [:]
+            var debugNames: ComponentDebugNames {
+                func names(_ declarations: some Sequence<some NamedFieldDecl>) -> [(Int, String)] {
+                    declarations.enumerated().compactMap { index, declaration in
+                        declaration.id.map { (index, $0.value) }
+                    }
+                }
+                let typeNames = typeIndexSpace.entries.enumerated().compactMap { index, entry in
+                    entry.name.map { (index, $0.value) }
+                }
+                return ComponentDebugNames(
+                    component: id?.value,
+                    maps: [
+                        (.core(.func), names(coreFunctionsMap)),
+                        (.core(.table), names(coreTablesMap)),
+                        (.core(.memory), names(coreMemoriesMap)),
+                        (.core(.global), names(coreGlobalsMap)),
+                        (.core(.tag), names(coreTagsMap)),
+                        (.core(.type), names(coreTypesMap.declarations)),
+                        (.core(.module), names(coreModulesMap)),
+                        (.core(.instance), names(coreInstancesMap)),
+                        (.func, names(componentFunctions.decls)),
+                        (.type, typeNames),
+                        (.component, names(componentsMap)),
+                        (.instance, names(componentInstancesMap)),
+                    ])
+            }
 
             /// Resolve a type reference to its type index.
             func resolveTypeIndex(use: Parser.IndexOrId) throws(WatParserError) -> Int {
@@ -278,9 +305,9 @@
                                     parameterNames: []
                                 ))))
                 case .coreModule:
-                    try coreModulesMap.add(ModuleDef(id: id, wat: nil))
+                    try coreModulesMap.add(.init(id: id))
                 case .component:
-                    try componentsMap.add(ComponentDef(id: id, definitions: []))
+                    try componentsMap.add(.init(id: id))
                 }
             }
 
@@ -343,36 +370,23 @@
 
         struct CoreInstanceDef: NamedFieldDecl {
             struct Argument {
-                enum Kind {
-                    struct Export {
-                        let name: String
-                        let sort: CoreDefSort
-                        let index: UInt32
-                        init(name: String, sort: CoreDefSort, index: UInt32) {
-                            self.name = name
-                            self.sort = sort
-                            self.index = index
-                        }
-                    }
-                    case instance(Parser.IndexOrId)
-                    case exports([Export])
-                }
-
                 let importName: String
-                let kind: Kind
-                init(importName: String, kind: Kind) {
-                    self.importName = importName
-                    self.kind = kind
-                }
+                let instanceIndex: UInt32
+            }
+
+            struct Export {
+                let name: String
+                let sort: CoreDefSort
+                let index: UInt32
             }
 
             /// The form of core instance definition.
             enum Form {
                 /// Instantiate form: (instantiate $module (with ...))
-                case instantiate(moduleId: Parser.IndexOrId, arguments: [Argument])
+                case instantiate(moduleId: UInt32, arguments: [Argument])
                 /// Exports-only form: (export "name" (func $ref))...
                 /// This form is generated by desugaring inline exports.
-                case exports([Argument.Kind.Export])
+                case exports([Export])
             }
 
             var id: Name?
@@ -382,16 +396,6 @@
                 self.form = form
             }
 
-            // Convenience accessors for backward compatibility
-            var moduleId: Parser.IndexOrId? {
-                if case .instantiate(let moduleId, _) = form { return moduleId }
-                return nil
-            }
-
-            var arguments: [Argument] {
-                if case .instantiate(_, let args) = form { return args }
-                return []
-            }
         }
 
         struct CoreTypeDef: NamedFieldDecl {
@@ -408,47 +412,19 @@
         }
 
         struct CoreModuleTypeDef {
-            var declarations: [CoreModuleDecl]
-            var localTypeBindings: [String: Int] = [:]
-
-            init(declarations: [CoreModuleDecl], localTypeBindings: [String: Int] = [:]) {
-                self.declarations = declarations
-                self.localTypeBindings = localTypeBindings
-            }
-
-            func resolveTypeIndex(use: Parser.IndexOrId, globalResolver: CoreTypesMap) throws(WatParserError) -> Int {
-                switch use {
-                case .id(let id, _):
-                    if let localDeclIndex = localTypeBindings[id.value] {
-                        return localDeclIndex
-                    }
-                    return try globalResolver.resolveIndex(use: use)
-                case .index:
-                    return try globalResolver.resolveIndex(use: use)
-                }
-            }
+            let declarations: [CoreModuleDecl<UInt32>]
         }
 
-        enum CoreModuleDecl {
+        enum CoreModuleDecl<Index> {
             case alias(CoreModuleAlias)
             case type(WasmTypes.FunctionType)
-            case `import`(CoreModuleImport)
-            case export(CoreModuleExport)
+            case `import`(CoreModuleImport<Index>)
+            case export(CoreModuleExport<Index>)
         }
 
         struct CoreModuleAlias {
-            let sort: CoreDefSort
-            let target: CoreModuleAliasTarget
-            let bindingId: Name?
-            init(sort: CoreDefSort, target: CoreModuleAliasTarget, bindingId: Name?) {
-                self.sort = sort
-                self.target = target
-                self.bindingId = bindingId
-            }
-        }
-
-        enum CoreModuleAliasTarget {
-            case outer(componentId: Parser.IndexOrId, index: Parser.IndexOrId, resolvedIndex: Int, outerCount: Int)
+            let targetIndex: UInt32
+            let outerCount: UInt32
         }
 
         /// Component-level alias definition.
@@ -456,8 +432,8 @@
         ///         (alias export $instance "name" (<sort> $bindingId))
         struct ComponentAlias {
             enum Target {
-                case coreExport(instanceIndex: Parser.IndexOrId, exportName: String)
-                case componentExport(instanceIndex: Parser.IndexOrId, exportName: String)
+                case coreExport(instanceIndex: UInt32, exportName: String)
+                case componentExport(instanceIndex: UInt32, exportName: String)
                 case outer(outerCount: UInt32, targetIndex: UInt32)
             }
 
@@ -472,28 +448,28 @@
             }
         }
 
-        struct CoreModuleImport {
+        struct CoreModuleImport<Index> {
             let moduleName: String
             let name: String
-            let descriptor: CoreImportDesc
-            init(moduleName: String, name: String, descriptor: CoreImportDesc) {
+            let descriptor: CoreImportDesc<Index>
+            init(moduleName: String, name: String, descriptor: CoreImportDesc<Index>) {
                 self.moduleName = moduleName
                 self.name = name
                 self.descriptor = descriptor
             }
         }
 
-        enum CoreImportDesc {
-            case `func`(typeIndex: Parser.IndexOrId)
+        enum CoreImportDesc<Index> {
+            case `func`(typeIndex: Index)
             case global(GlobalType)
             case table(TableType)
             case memory(MemoryType)
         }
 
-        struct CoreModuleExport {
+        struct CoreModuleExport<Index> {
             let name: String
-            let descriptor: CoreImportDesc
-            init(name: String, descriptor: CoreImportDesc) {
+            let descriptor: CoreImportDesc<Index>
+            init(name: String, descriptor: CoreImportDesc<Index>) {
                 self.name = name
                 self.descriptor = descriptor
             }
@@ -517,25 +493,25 @@
             case export(instance: Parser.IndexOrId, exportName: String)
         }
 
+        enum CanonOption<Memory, Function> {
+            case stringEncoding(ComponentStringEncoding)
+            case memory(Memory)
+            case realloc(Function)
+            case postReturn(Function)
+            case `async`
+            case callback(Function)
+        }
+
         struct CanonDef {
-            enum Option {
-                case stringEncoding(ComponentStringEncoding)
-                case memory(MemoryRef)
-                /// Direct core memory index (after desugaring from MemoryRef)
-                case memoryIndex(UInt32)
-                case realloc(FuncIndex)
-                case postReturn(FuncIndex)
-                case `async`
-                case callback(FuncIndex)
-            }
+            typealias Option = CanonOption<UInt32, UInt32>
 
             enum Kind {
                 /// Canon lower with desugared component function index
                 case lower(ComponentFuncIndex)
-                case lift(FuncIndex)
-                case resourceNew(Parser.IndexOrId)  // Type reference
-                case resourceDrop(Parser.IndexOrId)  // Type reference
-                case resourceRep(Parser.IndexOrId)  // Type reference
+                case lift(UInt32)
+                case resourceNew(UInt32)  // Type reference
+                case resourceDrop(UInt32)  // Type reference
+                case resourceRep(UInt32)  // Type reference
             }
 
             let kind: Kind
@@ -552,22 +528,22 @@
 
         struct StartDef {
             /// Reference to the component function to call
-            let funcRef: Parser.IndexOrId
+            let funcRef: UInt32
             /// Value index arguments passed to the function
-            let args: [Parser.IndexOrId]
+            let args: [UInt32]
             /// Number of result values produced (they enter the value index space)
             let resultCount: Int
         }
 
         enum ExternDesc {
-            case module(Parser.IndexOrId)
-            case coreModule(Parser.IndexOrId)  // (core module (type $ref)): references a core type index
-            case function(ComponentFuncIndex)
-            case value(Parser.IndexOrId)  // (value $idx): value export by section index
+            case module(UInt32)
+            case coreModule(UInt32)  // (core module (type $ref)): references a core type index
+            case function(UInt32)  // Type index for imports, function index for exports.
+            case value(UInt32)  // (value $idx): value export by section index
             case valueType(ComponentDefValType)  // (value <valtype>): value import with inline type (🪙 gated)
-            case type(Parser.IndexOrId, TypeBound?)  // type index + optional bound (for imports)
-            case component(Parser.IndexOrId)
-            case instance(Parser.IndexOrId)
+            case type(UInt32, TypeBound?)  // type index + optional bound (for imports)
+            case component(UInt32)
+            case instance(UInt32)
         }
 
         struct ExportTypeAnnotation {

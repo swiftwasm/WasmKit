@@ -40,6 +40,32 @@
             return finishComponent()
         }
 
+        /// Visit resolved declarations in binary order without retaining a component tree.
+        consuming func visit(
+            _ parser: inout Parser,
+            includeNames: Bool,
+            emit: @escaping (ComponentParseEvent) throws(WatParserError) -> Void
+        ) throws(WatParserError) {
+            try parser.expect(.leftParen)
+            try parser.expectKeyword("component")
+            componentStack.append(ComponentDef(id: try parser.takeId()))
+            try emit(.begin)
+            try parseComponentFields(&parser, includeNames: includeNames, emit: emit)
+            try parser.expect(.rightParen)
+            try emitFinishedComponent(finishComponent(), includeNames: includeNames, emit: emit)
+        }
+
+        private func emitFinishedComponent(
+            _ component: ComponentDef,
+            includeNames: Bool,
+            emit: (ComponentParseEvent) throws(WatParserError) -> Void
+        ) throws(WatParserError) {
+            for definition in component.definitions {
+                try emit(.definition(definition))
+            }
+            try emit(.end(includeNames ? component.debugNames : nil))
+        }
+
         /// Parses a component body when `(component $id?` has already been consumed.
         /// Expects the parser to be positioned at the first field or closing `)`.
         /// Consumes the closing `)` and returns the parsed ComponentDef.
@@ -89,7 +115,10 @@
         ///
         /// Uses an iterative approach with an explicit stack to avoid
         /// stack overflow on deeply nested components.
-        private mutating func parseComponentFields(_ parser: inout Parser) throws(WatParserError) {
+        private mutating func parseComponentFields(
+            _ parser: inout Parser, includeNames: Bool = false,
+            emit: ((ComponentParseEvent) throws(WatParserError) -> Void)? = nil
+        ) throws(WatParserError) {
             let outerDepth = componentStack.count
 
             parsing: while true {
@@ -112,6 +141,7 @@
                             )
                         }
                         componentStack.append(ComponentDef(id: nestedId))
+                        try emit?(.begin)
                         continue parsing
                     case "import":
                         try parseComponentImport(&parser, location: location)
@@ -132,6 +162,12 @@
                         )
                     }
                     try parser.expect(.rightParen)
+                    if let emit {
+                        for definition in currentComponent.definitions {
+                            try emit(.definition(definition))
+                        }
+                        currentComponent.definitions.removeAll(keepingCapacity: true)
+                    }
                 }
 
                 // Inner while exited: no more fields in current component.
@@ -139,9 +175,13 @@
                     break parsing
                 }
                 let nested = finishComponent()
-                _ = try currentComponent.componentsMap.add(nested)
-                currentComponent.definitions.append(.nestedComponent(nested))
+                _ = try currentComponent.componentsMap.add(.init(id: nested.id))
                 try parser.expect(.rightParen)
+                if let emit {
+                    try emitFinishedComponent(nested, includeNames: includeNames, emit: emit)
+                } else {
+                    currentComponent.definitions.append(.nestedComponent(nested))
+                }
             }
         }
 
@@ -152,50 +192,12 @@
             switch coreKeyword {
             case "module":
                 let moduleDef = try self.parseModuleDef(&parser)
-                _ = try self.currentComponent.coreModulesMap.add(moduleDef)
+                _ = try self.currentComponent.coreModulesMap.add(.init(id: moduleDef.id))
                 self.currentComponent.definitions.append(.coreModule(moduleDef))
 
             case "instance":
-                var instanceDef = try self.parseCoreInstanceDef(&parser)
-
-                // Desugar inline exports: each inline export argument becomes a separate
-                // export-only core instance that is emitted BEFORE the main instance
-                if case .instantiate(let moduleId, let arguments) = instanceDef.form {
-                    var syntheticInstanceIndices: [Int: Int] = [:]  // argIndex -> syntheticInstanceIndex
-
-                    for (argIndex, arg) in arguments.enumerated() {
-                        if case .exports(let exports) = arg.kind {
-                            // Create synthetic export-only core instance
-                            let syntheticInstance = CoreInstanceDef(
-                                id: nil,
-                                form: .exports(exports)
-                            )
-                            let syntheticIndex = try self.currentComponent.coreInstancesMap.add(syntheticInstance)
-                            syntheticInstanceIndices[argIndex] = syntheticIndex
-
-                            // Add synthetic instance to both fields and definitions FIRST
-                            self.currentComponent.definitions.append(.coreInstance(syntheticInstance))
-                        }
-                    }
-
-                    // Replace inline export arguments with instance references
-                    if !syntheticInstanceIndices.isEmpty {
-                        var newArguments = arguments
-                        for (argIndex, syntheticIndex) in syntheticInstanceIndices {
-                            let oldArg = arguments[argIndex]
-                            newArguments[argIndex] = CoreInstanceDef.Argument(
-                                importName: oldArg.importName,
-                                kind: .instance(.index(UInt32(syntheticIndex), location))
-                            )
-                        }
-                        instanceDef = CoreInstanceDef(
-                            id: instanceDef.id,
-                            form: .instantiate(moduleId: moduleId, arguments: newArguments)
-                        )
-                    }
-                }
-
-                _ = try self.currentComponent.coreInstancesMap.add(instanceDef)
+                let instanceDef = try self.parseCoreInstanceDef(&parser)
+                _ = try self.currentComponent.coreInstancesMap.add(.init(id: instanceDef.id))
                 self.currentComponent.definitions.append(.coreInstance(instanceDef))
 
             case "type":
@@ -289,7 +291,7 @@
 
                 let importDef = ImportDef(
                     importName: importName,
-                    descriptor: .type(.index(UInt32(typeIndex), location), bound)
+                    descriptor: .type(UInt32(typeIndex), bound)
                 )
                 // Type imports create type indices through the import section, not the type section.
                 currentComponent.definitions.append(.componentImport(importDef))
@@ -319,11 +321,11 @@
                 try parser.expect(.rightParen)
 
                 _ = try currentComponent.componentInstancesMap.add(
-                    ComponentInstanceDef(id: instanceId, componentRef: nil, arguments: [])
+                    .init(id: instanceId)
                 )
                 let importDef = ImportDef(
                     importName: importName,
-                    descriptor: .instance(.index(UInt32(typeIndex), location))
+                    descriptor: .instance(UInt32(typeIndex))
                 )
                 currentComponent.definitions.append(.componentImport(importDef))
 
@@ -339,13 +341,13 @@
 
                     let funcTypeIndex = try currentComponent.resolveIndex(use: typeRef, in: .componentType)
 
-                    let funcIndex = try currentComponent.componentFunctions.add(
+                    _ = try currentComponent.componentFunctions.add(
                         ComponentFuncDef(id: funcId, paramNames: [], type: ComponentTypeIndex(rawValue: funcTypeIndex))
                     )
 
                     let importDef = ImportDef(
                         importName: importName,
-                        descriptor: .function(ComponentFuncIndex(funcIndex))
+                        descriptor: .function(UInt32(funcTypeIndex))
                     )
                     currentComponent.definitions.append(.componentImport(importDef))
                     break
@@ -379,13 +381,13 @@
                 currentComponent.definitions.append(.componentType(funcTypeDef))
 
                 // Add function to componentFunctions
-                let funcIndex = try currentComponent.componentFunctions.add(
+                _ = try currentComponent.componentFunctions.add(
                     ComponentFuncDef(id: funcId, paramNames: params.map(\.name), type: ComponentTypeIndex(rawValue: funcTypeIndex))
                 )
 
                 let importDef = ImportDef(
                     importName: importName,
-                    descriptor: .function(ComponentFuncIndex(funcIndex))
+                    descriptor: .function(UInt32(funcTypeIndex))
                 )
                 currentComponent.definitions.append(.componentImport(importDef))
 
@@ -395,8 +397,7 @@
 
                 // Register the imported component in componentsMap so it can be referenced by instantiate
                 // The component is a placeholder - the actual component comes from the import
-                let compDef = ComponentDef(id: compId)
-                _ = try currentComponent.componentsMap.add(compDef)
+                _ = try currentComponent.componentsMap.add(.init(id: compId))
 
                 // Parse optional type reference or inline component type
                 // Disambiguate between:
@@ -427,7 +428,7 @@
                 // Add the component import with the type index
                 let importDef = ImportDef(
                     importName: importName,
-                    descriptor: .component(.index(UInt32(typeIndex), location))
+                    descriptor: .component(UInt32(typeIndex))
                 )
                 currentComponent.definitions.append(.componentImport(importDef))
 
@@ -444,12 +445,11 @@
                     let coreTypeIndex = try currentComponent.resolveIndex(use: typeRef, in: .coreType)
 
                     // Add a placeholder ModuleDef
-                    let placeholder = ModuleDef(id: moduleId, wat: nil)
-                    _ = try currentComponent.coreModulesMap.add(placeholder)
+                    _ = try currentComponent.coreModulesMap.add(.init(id: moduleId))
 
                     let importDef = ImportDef(
                         importName: importName,
-                        descriptor: .coreModule(.index(UInt32(coreTypeIndex), location))
+                        descriptor: .coreModule(UInt32(coreTypeIndex))
                     )
                     currentComponent.definitions.append(.componentImport(importDef))
                 } else {
@@ -461,12 +461,11 @@
                     let coreTypeIndex = try currentComponent.coreTypesMap.add(coreTypeDef)
                     currentComponent.definitions.append(.coreType(coreTypeDef))
 
-                    let placeholder = ModuleDef(id: moduleId, wat: nil)
-                    _ = try currentComponent.coreModulesMap.add(placeholder)
+                    _ = try currentComponent.coreModulesMap.add(.init(id: moduleId))
 
                     let importDef = ImportDef(
                         importName: importName,
-                        descriptor: .coreModule(.index(UInt32(coreTypeIndex), location))
+                        descriptor: .coreModule(UInt32(coreTypeIndex))
                     )
                     currentComponent.definitions.append(.componentImport(importDef))
                 }
@@ -501,38 +500,38 @@
                 let firstArg = try parser.expectIndexOrId()
                 if let exportedName = try parser.takeString() {
                     let funcIndex = try desugarFuncProjection(&parser, instanceRef: firstArg, exportName: exportedName)
-                    descriptor = .function(ComponentFuncIndex(Int(funcIndex)))
+                    descriptor = .function(funcIndex)
                 } else {
                     // It's (func $idx) - direct function index
                     let funcIndex = try currentComponent.componentFunctions.resolveIndex(use: firstArg)
-                    descriptor = .function(ComponentFuncIndex(funcIndex))
+                    descriptor = .function(UInt32(funcIndex))
                 }
                 try parser.expect(.rightParen)
 
             case "instance":
-                descriptor = .instance(try parser.expectIndexOrId())
+                descriptor = .instance(try UInt32(currentComponent.componentInstancesMap.resolveIndex(use: parser.expectIndexOrId())))
                 try parser.expect(.rightParen)
 
             case "type":
-                descriptor = .type(try parser.expectIndexOrId(), nil)  // exports don't have bounds
+                descriptor = .type(try UInt32(currentComponent.resolveTypeIndex(use: parser.expectIndexOrId())), nil)  // exports don't have bounds
                 try parser.expect(.rightParen)
 
             case "component":
                 let componentRef = try parser.expectIndexOrId()
                 let resolvedIndex = try currentComponent.resolveIndex(use: componentRef, in: .component)
-                descriptor = .component(.index(UInt32(resolvedIndex), parser.lexer.location()))
+                descriptor = .component(UInt32(resolvedIndex))
                 try parser.expect(.rightParen)
 
             case "value":
                 let valueRef = try parser.expectIndexOrId()
-                descriptor = .value(valueRef)
+                descriptor = .value(try UInt32(currentComponent.valuesMap.resolveIndex(use: valueRef)))
                 try parser.expect(.rightParen)
 
             case "core":
                 try parser.expectKeyword("module")
                 let moduleRef = try parser.expectIndexOrId()
                 let resolvedIndex = try currentComponent.resolveIndex(use: moduleRef, in: .coreModule)
-                descriptor = .module(.index(UInt32(resolvedIndex), parser.lexer.location()))
+                descriptor = .module(UInt32(resolvedIndex))
                 try parser.expect(.rightParen)
             default:
                 throw WatParserError("Unsupported export descriptor '\(descKeyword)'", location: parser.lexer.location())
@@ -544,8 +543,7 @@
             case .type:
                 _ = currentComponent.typeIndexSpace.addExport()
             case .instance:
-                let instanceDef = ComponentInstanceDef(id: nil, componentRef: nil, arguments: [])
-                _ = try currentComponent.componentInstancesMap.add(instanceDef)
+                _ = try currentComponent.componentInstancesMap.add(.init(id: nil))
             case .function:
                 let funcDef = ComponentFuncDef(
                     id: nil,
@@ -554,11 +552,11 @@
                 )
                 _ = try currentComponent.componentFunctions.add(funcDef)
             case .component:
-                let componentDef = ComponentDef(id: nil, definitions: [])
-                _ = try currentComponent.componentsMap.add(componentDef)
+                _ = try currentComponent.componentsMap.add(.init(id: nil))
             case .module, .coreModule:
-                let moduleDef = ModuleDef(id: nil, wat: nil)
-                _ = try currentComponent.coreModulesMap.add(moduleDef)
+                _ = try currentComponent.coreModulesMap.add(.init(id: nil))
+            case .value:
+                try currentComponent.valuesMap.add(ValueDef(id: nil))
             default:
                 break
             }
@@ -630,13 +628,13 @@
 
         /// Parse a start definition: (start $func (value $v)* (result (value $r?))*)
         private mutating func parseComponentStart(_ parser: inout Parser, location: Location) throws(WatParserError) {
-            let funcRef = try parser.expectIndexOrId()
+            let funcRef = try UInt32(currentComponent.componentFunctions.resolveIndex(use: parser.expectIndexOrId()))
 
-            var args: [Parser.IndexOrId] = []
+            var args: [UInt32] = []
             while try parser.takeParenBlockStart("value") {
                 let valueRef = try parser.expectIndexOrId()
                 try parser.expect(.rightParen)
-                args.append(valueRef)
+                args.append(try UInt32(currentComponent.valuesMap.resolveIndex(use: valueRef)))
             }
 
             var resultCount = 0
@@ -693,13 +691,13 @@
                 case .nested: stopBefore = nil
                 case .trailing: stopBefore = "core"
                 }
-                options = try desugarCanonOptions(try parseCanonOptionList(&parser, stopBefore: stopBefore), location: location)
+                options = try desugarCanonOptions(try parseCanonOptionList(&parser, stopBefore: stopBefore))
             case "resource.new":
-                kind = .resourceNew(try parser.expectIndexOrId())
+                kind = .resourceNew(try UInt32(currentComponent.resolveTypeIndex(use: parser.expectIndexOrId())))
             case "resource.drop":
-                kind = .resourceDrop(try parser.expectIndexOrId())
+                kind = .resourceDrop(try UInt32(currentComponent.resolveTypeIndex(use: parser.expectIndexOrId())))
             case "resource.rep":
-                kind = .resourceRep(try parser.expectIndexOrId())
+                kind = .resourceRep(try UInt32(currentComponent.resolveTypeIndex(use: parser.expectIndexOrId())))
             default:
                 throw WatParserError("Unknown canon operation '\(operation)'", location: parser.lexer.location())
             }
@@ -723,29 +721,23 @@
         /// A `(canon lift (core func ...) <options>*)` whose function type is not parsed yet.
         private struct CanonLift {
             let coreFunction: FuncIndex
-            let options: [CanonDef.Option]
-            let location: Location
+            let options: [ParsedCanonOption]
         }
 
         /// Parses `(core func ...) <options>*` after `canon lift`, stopping before
         /// `(stopBefore ...)`, or before the closing `)` when `stopBefore` is nil.
         private mutating func parseCanonLift(_ parser: inout Parser, stopBefore: String?) throws(WatParserError) -> CanonLift {
-            let location = parser.lexer.location()
             let coreFunction = try parseCoreFunctionIndex(&parser)
             let options = try parseCanonOptionList(&parser, stopBefore: stopBefore)
-            return CanonLift(coreFunction: coreFunction, options: options, location: location)
+            return CanonLift(coreFunction: coreFunction, options: options)
         }
 
         /// Appends what a `canon lift` desugars into after its function type at `typeIndex`: an
         /// alias for a `(core func $instance "name")` reference, the aliases its options need,
         /// and the canon definition.
         private mutating func emitCanonLift(_ lift: CanonLift, typeIndex: Int) throws(WatParserError) {
-            var coreFunction = lift.coreFunction
-            if case .export(let instance, let exportName) = coreFunction {
-                let index = try emitCoreExportAlias(sort: .func, coreInstanceIndex: instance, exportName: exportName)
-                coreFunction = .direct(.index(UInt32(index), lift.location))
-            }
-            let options = try desugarCanonOptions(lift.options, location: lift.location)
+            let coreFunction = try resolveCoreFunction(lift.coreFunction)
+            let options = try desugarCanonOptions(lift.options)
             currentComponent.definitions.append(
                 .canon(CanonDef(kind: .lift(coreFunction), options: options, liftTypeIndex: typeIndex)))
         }
@@ -913,9 +905,21 @@
                 }
                 try parser.expect(.rightParen)
                 try parser.expect(.rightParen)
-                exports.append(ComponentInstanceExport(name: exportName, sort: sort, ref: ref))
+                exports.append(ComponentInstanceExport(name: exportName, sort: sort, ref: try resolveInstanceOperand(sort, ref)))
             }
             return exports
+        }
+
+        private func resolveInstanceOperand(_ sort: ComponentDefSort, _ ref: Parser.IndexOrId) throws(WatParserError) -> UInt32 {
+            switch sort {
+            case .type: try UInt32(currentComponent.resolveTypeIndex(use: ref))
+            case .func: try UInt32(currentComponent.componentFunctions.resolveIndex(use: ref))
+            case .instance: try UInt32(currentComponent.componentInstancesMap.resolveIndex(use: ref))
+            case .component: try UInt32(currentComponent.componentsMap.resolveIndex(use: ref))
+            case .core(.module): try UInt32(currentComponent.coreModulesMap.resolveIndex(use: ref))
+            case .value, .core:
+                throw WatParserError("Unsupported instance operand sort \(sort.text)", location: ref.location)
+            }
         }
 
         private mutating func parseComponentInstance(_ parser: inout Parser, location: Location) throws(WatParserError) {
@@ -923,9 +927,8 @@
 
             // Empty instance body: no (export ...) or (instantiate ...) inside.
             if try parser.peek(.rightParen) != nil {
-                let instanceDef = ComponentInstanceDef(id: instanceId, componentRef: nil, arguments: [], exports: [])
-                _ = try currentComponent.componentInstancesMap.add(instanceDef)
-                currentComponent.definitions.append(.componentInstance(instanceDef))
+                _ = try currentComponent.componentInstancesMap.add(.init(id: instanceId))
+                currentComponent.definitions.append(.componentInstance(ComponentInstanceDef(id: instanceId, componentRef: nil, arguments: [])))
                 return
             }
             // Check if this is a value-based instance (export ...) or instantiate
@@ -937,9 +940,8 @@
                 // Value-based instance: (instance $id (export "name" (<sort> $ref)) ...)
                 let exports = try parseInstanceExports(&parser)
 
-                let instanceDef = ComponentInstanceDef(id: instanceId, componentRef: nil, arguments: [], exports: exports)
-                _ = try currentComponent.componentInstancesMap.add(instanceDef)
-                currentComponent.definitions.append(.componentInstance(instanceDef))
+                _ = try currentComponent.componentInstancesMap.add(.init(id: instanceId))
+                currentComponent.definitions.append(.componentInstance(ComponentInstanceDef(id: instanceId, componentRef: nil, arguments: [], exports: exports)))
                 return
             }
 
@@ -947,10 +949,10 @@
             try parser.expectKeyword("instantiate")
 
             // Component reference: either a direct index/id or a projection (component $inst "name")
-            let componentRef: Parser.IndexOrId
+            let componentRef: UInt32
             if let directRef = try parser.takeIndexOrId() {
                 let resolvedIndex = try currentComponent.resolveIndex(use: directRef, in: .component)
-                componentRef = .index(UInt32(resolvedIndex), parser.lexer.location())
+                componentRef = UInt32(resolvedIndex)
             } else {
                 // Must be (component $inst "name") projection
                 try parser.expect(.leftParen)
@@ -964,7 +966,7 @@
                     instanceIndex: instRef,
                     exportName: exportedName
                 )
-                componentRef = .index(UInt32(idx), parser.lexer.location())
+                componentRef = UInt32(idx)
             }
             var arguments = [ComponentInstanceArgument]()
 
@@ -981,9 +983,8 @@
                     } else {
                         // Inline anonymous value-based instance
                         let exports = try parseInstanceExports(&parser)
-                        let instanceDef = ComponentInstanceDef(id: nil, componentRef: nil, arguments: [], exports: exports)
-                        let idx = try currentComponent.componentInstancesMap.add(instanceDef)
-                        currentComponent.definitions.append(.componentInstance(instanceDef))
+                        let idx = try currentComponent.componentInstancesMap.add(.init(id: nil))
+                        currentComponent.definitions.append(.componentInstance(ComponentInstanceDef(id: nil, componentRef: nil, arguments: [], exports: exports)))
                         ref = .index(UInt32(idx), location)
                     }
                 case .type, .core(.module):
@@ -1014,19 +1015,17 @@
 
                 try parser.expect(.rightParen)  // Close (instance ...)
                 try parser.expect(.rightParen)  // Close (with ...)
-                arguments.append(ComponentInstanceArgument(name: argName, sort: sort, ref: ref))
+                arguments.append(ComponentInstanceArgument(name: argName, sort: sort, ref: try resolveInstanceOperand(sort, ref)))
             }
 
             try parser.expect(.rightParen)  // Close (instantiate ...)
 
-            let instanceDef = ComponentInstanceDef(id: instanceId, componentRef: componentRef, arguments: arguments)
-            _ = try currentComponent.componentInstancesMap.add(instanceDef)
-            currentComponent.definitions.append(.componentInstance(instanceDef))
+            _ = try currentComponent.componentInstancesMap.add(.init(id: instanceId))
+            currentComponent.definitions.append(.componentInstance(ComponentInstanceDef(id: instanceId, componentRef: componentRef, arguments: arguments)))
         }
 
         /// Parse a component type definition (func, instance, component, or primitive) with optional inline exports
         private mutating func parseComponentTypeDef(_ parser: inout Parser) throws(WatParserError) {
-            let typeLocation = parser.lexer.location()
             let typeId = try parser.takeId()
 
             // Parse inline exports (zero or more)
@@ -1139,17 +1138,12 @@
             let typeDef = ComponentTypeDef(id: typeId, kind: kind)
             let typeIndex = try self.currentComponent.typeIndexSpace.addDefinition(typeDef)
 
-            // Store destructor reference if this is a resource type with a destructor
-            if let destructorRef = pendingDestructorRef {
-                self.currentComponent.destructorRefs[typeIndex] = destructorRef
-            }
-
             // Add the type definition to fields
             self.currentComponent.definitions.append(.componentType(typeDef))
 
             // Generate exports for inline export annotations (after the type)
             emitInlineExports(inlineExports) { _ in
-                .type(.index(UInt32(typeIndex), typeLocation), nil)
+                .type(UInt32(typeIndex), nil)
             }
         }
 
@@ -1164,28 +1158,23 @@
             let importName = try parser.expectString()
             try parser.expect(.leftParen)
 
-            let result: CoreInstanceDef.Argument.Kind
-            if try parser.takeKeyword("instance") {
-                // Check if it's a reference to an existing instance or inline exports
-                if try parser.peek(.leftParen) != nil {
-                    // Inline exports: (instance (export "name" (func $ref))...)
-                    let exports = try parseCoreExports(&parser)
-                    result = .exports(exports)
-                } else {
-                    // Reference to existing instance: (instance $ref)
-                    let instanceID = try parser.expectIndexOrId()
-                    result = .instance(instanceID)
-                }
+            try parser.expectKeyword("instance")
+            let index: UInt32
+            if try parser.peek(.leftParen) != nil {
+                let exports = try parseCoreExports(&parser)
+                let instance = CoreInstanceDef(form: .exports(exports))
+                index = try UInt32(currentComponent.coreInstancesMap.add(.init(id: nil)))
+                currentComponent.definitions.append(.coreInstance(instance))
             } else {
-                throw WatParserError("Expected 'instance' keyword after '('", location: parser.lexer.location())
+                index = try UInt32(currentComponent.coreInstancesMap.resolveIndex(use: parser.expectIndexOrId()))
             }
             try parser.expect(.rightParen)
-            return .init(importName: importName, kind: result)
+            return .init(importName: importName, instanceIndex: index)
         }
 
         /// Parse a sequence of (export "name" (<sort> $ref)) entries for core instances.
-        private mutating func parseCoreExports(_ parser: inout Parser) throws(WatParserError) -> [CoreInstanceDef.Argument.Kind.Export] {
-            var exports: [CoreInstanceDef.Argument.Kind.Export] = []
+        private mutating func parseCoreExports(_ parser: inout Parser) throws(WatParserError) -> [CoreInstanceDef.Export] {
+            var exports: [CoreInstanceDef.Export] = []
             while try parser.takeParenBlockStart("export") {
                 let exportName = try parser.expectString()
                 try parser.expect(.leftParen)
@@ -1251,12 +1240,7 @@
             try parser.expect(.leftParen)
             try parser.expectKeyword("instantiate")
 
-            var instantiatedModuleId = try parser.expectIndexOrId()
-
-            if case .id = instantiatedModuleId {
-                let resolvedIndex = try currentComponent.resolveIndex(use: instantiatedModuleId, in: .coreModule)
-                instantiatedModuleId = .index(UInt32(resolvedIndex), parser.lexer.location())
-            }
+            let instantiatedModuleId = try UInt32(currentComponent.coreModulesMap.resolveIndex(use: parser.expectIndexOrId()))
 
             var instantiateArguments = [CoreInstanceDef.Argument]()
 
@@ -1275,7 +1259,7 @@
 
         /// Parse the body of a core module type definition (alias, import, export declarations).
         private mutating func parseCoreModuleTypeBody(_ parser: inout Parser) throws(WatParserError) -> CoreModuleTypeDef {
-            var declarations: [CoreModuleDecl] = []
+            var declarations: [CoreModuleDecl<Parser.IndexOrId>] = []
             var nextModuleTypeIndex = 0
             var typeBindings: [String: Int] = [:]
 
@@ -1336,20 +1320,14 @@
 
                     let (resolvedIndex, outerCount) = try resolveOuterReference(componentId: componentIndex, typeIndex: typeIndex, sort: aliasSort)
 
-                    declarations.append(
-                        .alias(
-                            CoreModuleAlias(
-                                sort: aliasSort,
-                                target: .outer(componentId: componentIndex, index: typeIndex, resolvedIndex: resolvedIndex, outerCount: outerCount),
-                                bindingId: bindingId
-                            )))
+                    declarations.append(.alias(CoreModuleAlias(targetIndex: UInt32(resolvedIndex), outerCount: UInt32(outerCount))))
                     try bindType(bindingId)
                     nextModuleTypeIndex += 1
 
                 case "import":
                     let moduleName = try parser.expectString()
                     let importName = try parser.expectString()
-                    var inlineDecls: [CoreModuleDecl]? = []
+                    var inlineDecls: [CoreModuleDecl<Parser.IndexOrId>]? = []
                     var tempNextTypeIndex = nextModuleTypeIndex
                     var descriptor = try Self.parseCoreImportDesc(&parser, inlineTypeDecls: &inlineDecls, nextTypeIndex: &tempNextTypeIndex)
                     // Deduplicate inline type declarations
@@ -1371,7 +1349,7 @@
 
                 case "export":
                     let exportName = try parser.expectString()
-                    var exportInlineDecls: [CoreModuleDecl]? = []
+                    var exportInlineDecls: [CoreModuleDecl<Parser.IndexOrId>]? = []
                     var tempNextTypeIndex = nextModuleTypeIndex
                     var descriptor = try Self.parseCoreImportDesc(&parser, inlineTypeDecls: &exportInlineDecls, nextTypeIndex: &tempNextTypeIndex)
                     // Deduplicate inline type declarations
@@ -1396,7 +1374,32 @@
                 try parser.expect(.rightParen)
             }
 
-            return CoreModuleTypeDef(declarations: declarations, localTypeBindings: typeBindings)
+            func resolve(_ descriptor: CoreImportDesc<Parser.IndexOrId>) throws(WatParserError) -> CoreImportDesc<UInt32> {
+                switch descriptor {
+                case .func(.index(let index, _)): return .func(typeIndex: index)
+                case .func(.id(let name, let location)):
+                    guard let index = typeBindings[name.value] else {
+                        throw WatParserError("Unknown core type '\(name.value)'", location: location)
+                    }
+                    return .func(typeIndex: UInt32(index))
+                case .global(let type): return .global(type)
+                case .table(let type): return .table(type)
+                case .memory(let type): return .memory(type)
+                }
+            }
+            var resolved: [CoreModuleDecl<UInt32>] = []
+            resolved.reserveCapacity(declarations.count)
+            for declaration in declarations {
+                switch declaration {
+                case .alias(let alias): resolved.append(.alias(alias))
+                case .type(let type): resolved.append(.type(type))
+                case .import(let decl):
+                    resolved.append(.import(CoreModuleImport(moduleName: decl.moduleName, name: decl.name, descriptor: try resolve(decl.descriptor))))
+                case .export(let decl):
+                    resolved.append(.export(CoreModuleExport(name: decl.name, descriptor: try resolve(decl.descriptor))))
+                }
+            }
+            return CoreModuleTypeDef(declarations: resolved)
         }
 
         private mutating func parseCoreTypeDef(_ parser: inout Parser) throws(WatParserError) -> CoreTypeDef {
@@ -1454,12 +1457,12 @@
         /// Consumes the outer parentheses.
         private static func parseCoreImportDesc(
             _ parser: inout Parser,
-            inlineTypeDecls: inout [CoreModuleDecl]?,
+            inlineTypeDecls: inout [CoreModuleDecl<Parser.IndexOrId>]?,
             nextTypeIndex: inout Int
-        ) throws(WatParserError) -> CoreImportDesc {
+        ) throws(WatParserError) -> CoreImportDesc<Parser.IndexOrId> {
             try parser.expect(.leftParen)
             let descKeyword = try parser.expectKeyword()
-            let descriptor: CoreImportDesc
+            let descriptor: CoreImportDesc<Parser.IndexOrId>
             switch descKeyword {
             case "func":
                 // Skip optional export item id (e.g., (func $name))
@@ -2325,7 +2328,7 @@
                     if let exportDef {
                         let exportDefValue = ExportDef(
                             exportName: .plain(exportDef.exportName),
-                            descriptor: .function(ComponentFuncIndex(funcIdx))
+                            descriptor: .function(UInt32(funcIdx))
                         )
                         self.currentComponent.inlineExports.append(exportDefValue)
                     }
@@ -2357,14 +2360,14 @@
             )
 
             if let exportDef {
-                let exportDefValue = ExportDef(exportName: .plain(exportDef.exportName), descriptor: .function(.init(funcIndex)))
+                let exportDefValue = ExportDef(exportName: .plain(exportDef.exportName), descriptor: .function(UInt32(funcIndex)))
                 self.currentComponent.inlineExports.append(exportDefValue)
             }
 
             if let importDef {
                 let importDefValue = ImportDef(
                     importName: .plain(importDef.importName),
-                    descriptor: .function(.init(funcIndex))
+                    descriptor: .function(UInt32(typeIndex))
                 )
                 self.currentComponent.definitions.append(.componentImport(importDefValue))
             }
@@ -2436,20 +2439,18 @@
             exportName: String,
             bindingId: Name? = nil
         ) throws(WatParserError) -> Int {
+            let targetIndex = try UInt32(currentComponent.componentInstancesMap.resolveIndex(use: instanceIndex))
             let idx: Int
             switch sort {
             case .func:
                 let funcDef = ComponentFuncDef(id: bindingId, paramNames: [], type: nil)
                 idx = try currentComponent.componentFunctions.add(funcDef)
             case .instance:
-                let instanceDef = ComponentInstanceDef(id: bindingId, componentRef: nil, arguments: [])
-                idx = try currentComponent.componentInstancesMap.add(instanceDef)
+                idx = try currentComponent.componentInstancesMap.add(.init(id: bindingId))
             case .component:
-                let componentDef = ComponentDef(id: bindingId)
-                idx = try currentComponent.componentsMap.add(componentDef)
+                idx = try currentComponent.componentsMap.add(.init(id: bindingId))
             case .core(.module):
-                let placeholder = ModuleDef(id: bindingId)
-                idx = try currentComponent.coreModulesMap.add(placeholder)
+                idx = try currentComponent.coreModulesMap.add(.init(id: bindingId))
             case .type:
                 idx = try currentComponent.typeIndexSpace.addAlias(name: bindingId)
             case .core(let coreSort):
@@ -2464,7 +2465,7 @@
             let alias = ComponentAlias(
                 sort: sort,
                 target: .componentExport(
-                    instanceIndex: instanceIndex,
+                    instanceIndex: targetIndex,
                     exportName: exportName
                 ),
                 bindingId: bindingId
@@ -2500,13 +2501,14 @@
             exportName: String,
             bindingId: Name? = nil
         ) throws(WatParserError) -> Int {
+            let targetIndex = try UInt32(currentComponent.coreInstancesMap.resolveIndex(use: coreInstanceIndex))
             guard let idx = try currentComponent.addCoreAliasEntry(sort, id: bindingId) else {
                 throw WatParserError("Unsupported core sort '\(sort.keyword)' for core export alias", location: nil)
             }
             let alias = ComponentAlias(
                 sort: .core(sort),
                 target: .coreExport(
-                    instanceIndex: coreInstanceIndex,
+                    instanceIndex: targetIndex,
                     exportName: exportName
                 ),
                 bindingId: bindingId
@@ -2514,42 +2516,34 @@
             currentComponent.definitions.append(.alias(alias))
             return idx
         }
-        /// Desugar canon options that reference memories/functions via instance exports.
-        /// Emits alias definitions and replaces export-form references with direct indices.
-        private mutating func desugarCanonOptions(
-            _ options: [CanonDef.Option],
-            location: Location
-        ) throws(WatParserError) -> [CanonDef.Option] {
-            var result = options
-            for (i, option) in options.enumerated() {
+        private typealias ParsedCanonOption = CanonOption<MemoryRef, FuncIndex>
+
+        private mutating func resolveCoreFunction(_ ref: FuncIndex) throws(WatParserError) -> UInt32 {
+            switch ref {
+            case .direct(let ref):
+                try UInt32(currentComponent.coreFunctionsMap.resolveIndex(use: ref))
+            case .export(let instance, let name):
+                try UInt32(emitCoreExportAlias(sort: .func, coreInstanceIndex: instance, exportName: name))
+            }
+        }
+
+        /// Resolve options in source order so any synthesized aliases keep their indices.
+        private mutating func desugarCanonOptions(_ options: [ParsedCanonOption]) throws(WatParserError) -> [CanonDef.Option] {
+            var resolved: [CanonDef.Option] = []
+            for option in options {
                 switch option {
-                case .memory(let memRef):
-                    switch memRef {
-                    case .direct(let ref):
-                        let memIndex = try currentComponent.coreMemoriesMap.resolveIndex(use: ref)
-                        result[i] = .memoryIndex(UInt32(memIndex))
-                    case .export(let instance, let exportName):
-                        let memIndex = try emitCoreExportAlias(sort: .memory, coreInstanceIndex: instance, exportName: exportName)
-                        result[i] = .memoryIndex(UInt32(memIndex))
-                    }
-
-                case .realloc(let funcRef), .postReturn(let funcRef), .callback(let funcRef):
-                    if case .export(let instance, let exportName) = funcRef {
-                        let funcIndex = try emitCoreExportAlias(sort: .func, coreInstanceIndex: instance, exportName: exportName)
-                        let directRef = FuncIndex.direct(.index(UInt32(funcIndex), location))
-                        switch option {
-                        case .realloc: result[i] = .realloc(directRef)
-                        case .postReturn: result[i] = .postReturn(directRef)
-                        case .callback: result[i] = .callback(directRef)
-                        default: break
-                        }
-                    }
-
-                default:
-                    break
+                case .memory(.direct(let ref)):
+                    resolved.append(.memory(try UInt32(currentComponent.coreMemoriesMap.resolveIndex(use: ref))))
+                case .memory(.export(let instance, let name)):
+                    resolved.append(.memory(try UInt32(emitCoreExportAlias(sort: .memory, coreInstanceIndex: instance, exportName: name))))
+                case .realloc(let ref): resolved.append(.realloc(try resolveCoreFunction(ref)))
+                case .postReturn(let ref): resolved.append(.postReturn(try resolveCoreFunction(ref)))
+                case .callback(let ref): resolved.append(.callback(try resolveCoreFunction(ref)))
+                case .stringEncoding(let encoding): resolved.append(.stringEncoding(encoding))
+                case .async: resolved.append(.async)
                 }
             }
-            return result
+            return resolved
         }
 
         /// Parses a canon option list of parenthesized options and bare string encodings.
@@ -2557,8 +2551,8 @@
         /// `(func …)` for `lift`), or before the enclosing `)` when `stopKeyword` is `nil`.
         private mutating func parseCanonOptionList(
             _ parser: inout Parser, stopBefore stopKeyword: String?
-        ) throws(WatParserError) -> [CanonDef.Option] {
-            var options = [CanonDef.Option]()
+        ) throws(WatParserError) -> [ParsedCanonOption] {
+            var options = [ParsedCanonOption]()
             while true {
                 if let stopKeyword {
                     if try parser.peekKeywordAfterLeftParen() == stopKeyword {
@@ -2579,7 +2573,7 @@
             return options
         }
 
-        private mutating func parseCanonOpt(_ parser: inout Parser) throws(WatParserError) -> CanonDef.Option {
+        private mutating func parseCanonOpt(_ parser: inout Parser) throws(WatParserError) -> ParsedCanonOption {
             let keyword = try parser.expectKeyword()
             switch keyword {
             case "memory":

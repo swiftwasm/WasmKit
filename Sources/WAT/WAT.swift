@@ -87,9 +87,11 @@ public func wat2wasm(
         if isComponent {
             var parser = Parser(input)
             let componentParser = ComponentWatParser(features: features)
-            let componentDef = try componentParser.parse(&parser)
             var encoder = ComponentEncoder()
-            return try encoder.encode(componentDef, options: options)
+            try componentParser.visit(&parser, includeNames: options.nameSection) { event throws(WatParserError) in
+                try encoder.consume(event)
+            }
+            return encoder.takeResult()
         } else {
             var wat = try parseWAT(input, features: features)
             return try encode(module: &wat, options: options)

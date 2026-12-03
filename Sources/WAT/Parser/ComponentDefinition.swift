@@ -2,6 +2,19 @@
 
     import ComponentModel
 
+    /// Events for consumers of resolved component declarations. The closing event
+    /// supplies optional debug names prepared from that scope.
+    enum ComponentParseEvent {
+        case begin
+        case definition(ComponentDefinition)
+        case end(ComponentDebugNames?)
+    }
+
+    struct ComponentDebugNames {
+        let component: String?
+        let maps: [(sort: ComponentDefSort, names: [(Int, String)])]
+    }
+
     // MARK: - ComponentDefinition
 
     /// A definition in a component.

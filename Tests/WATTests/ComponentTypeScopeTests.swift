@@ -4,6 +4,56 @@
     import WAT
 
     struct ComponentTypeScopeTests {
+        @Test(arguments: [false, true])
+        func streamingAndRetainedComponentsEncodeIdentically(nameSection: Bool) throws {
+            let text = """
+                (component $root
+                  (type $a u32)
+                  (type $b u8)
+                  (component $first
+                    (alias outer $root $a (type $outer))
+                    (type (list $outer)))
+                  (type $c s32)
+                  (component $second
+                    (core module $m (func (export "f")))
+                    (core instance $i (instantiate $m))
+                    (alias core export $i "f" (core func $f))
+                    (type $t (func))
+                    (func $lifted (export "f") (type $t) (canon lift (core func $f))))
+                  (instance $instance (instantiate $second)))
+                """
+            let options = EncodeOptions(nameSection: nameSection)
+            var wast = try parseComponentWAST(text)
+            let (directive, _) = try #require(try wast.nextDirective())
+            guard case .component(let component) = directive, case .text(let parsed) = component.source else {
+                Issue.record("Expected a retained text component")
+                return
+            }
+            var encoder = ComponentEncoder()
+            #expect(try wat2wasm(text, options: options) == encoder.encode(parsed, options: options))
+        }
+
+        @Test
+        func namedCanonAndInstanceOperandsEncodeAsIndices() throws {
+            let named = """
+                (component
+                  (core module $m (func (export "f")))
+                  (core instance $i (instantiate $m))
+                  (alias core export $i "f" (core func $f))
+                  (type $t (func))
+                  (func $lifted (type $t) (canon lift (core func $f)))
+                  (instance (export "f" (func $lifted))))
+                """
+            let numeric =
+                named
+                .replacingOccurrences(of: "(instantiate $m)", with: "(instantiate 0)")
+                .replacingOccurrences(of: "export $i", with: "export 0")
+                .replacingOccurrences(of: "(type $t)", with: "(type 0)")
+                .replacingOccurrences(of: "(core func $f))))", with: "(core func 0))))")
+                .replacingOccurrences(of: "(func $lifted))", with: "(func 0))")
+            #expect(try wat2wasm(named) == wat2wasm(numeric))
+        }
+
         @Test
         func aliasesAndInlineTypesKeepTheirAssignedOrder() throws {
             let shorthand = """
