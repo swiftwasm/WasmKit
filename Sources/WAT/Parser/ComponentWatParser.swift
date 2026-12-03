@@ -44,9 +44,7 @@
             componentStack.append(ComponentDef(id: id))
             try parseComponentFields(&parser)
             try parser.expect(.rightParen)
-            var component = componentStack.removeLast()
-            component.normalizeDefinitions()
-            return component
+            return finishComponent()
         }
 
         /// Parses a component body when `(component $id?` has already been consumed.
@@ -56,8 +54,14 @@
             componentStack.append(ComponentDef(id: id))
             try parseComponentFields(&parser)
             try parser.expect(.rightParen)
+            return finishComponent()
+        }
+
+        /// Pops the current component and moves its inline exports to the end of its definitions.
+        private mutating func finishComponent() -> ComponentDef {
             var component = componentStack.removeLast()
-            component.normalizeDefinitions()
+            component.definitions += component.inlineExports.map { .componentExport($0) }
+            component.inlineExports = []
             return component
         }
 
@@ -69,10 +73,9 @@
             for inlineExport in exports {
                 let exportDef = ExportDef(
                     exportName: .plain(inlineExport.name),
-                    descriptor: descriptor(inlineExport.location),
-                    isInline: true
+                    descriptor: descriptor(inlineExport.location)
                 )
-                currentComponent.definitions.append(.componentExport(exportDef))
+                currentComponent.inlineExports.append(exportDef)
             }
         }
 
@@ -142,8 +145,7 @@
                 guard componentStack.count > outerDepth else {
                     break parsing
                 }
-                var nested = componentStack.removeLast()
-                nested.normalizeDefinitions()
+                let nested = finishComponent()
                 _ = try currentComponent.componentsMap.add(nested)
                 currentComponent.definitions.append(.nestedComponent(nested))
                 try parser.expect(.rightParen)
@@ -247,7 +249,7 @@
         /// Adds to typeIndexSpace and appends to definitions.
         private mutating func registerInlineComponentTypeDef(_ typeDef: ComponentTypeDef) throws(WatParserError) -> Int {
             let typeIndex = try currentComponent.typeIndexSpace.addDefinition(typeDef)
-            currentComponent.definitions.append(.componentType(typeDef, typeIndex: typeIndex))
+            currentComponent.definitions.append(.componentType(typeDef))
             return typeIndex
         }
 
@@ -381,7 +383,7 @@
                 let funcTypeDef = ComponentTypeDef(id: nil, kind: .function(funcType))
 
                 let funcTypeIndex = try currentComponent.typeIndexSpace.addDefinition(funcTypeDef)
-                currentComponent.definitions.append(.componentType(funcTypeDef, typeIndex: funcTypeIndex))
+                currentComponent.definitions.append(.componentType(funcTypeDef))
 
                 // Add function to componentFunctions
                 let funcIndex = try currentComponent.componentFunctions.add(
@@ -573,7 +575,7 @@
             // Deferred annotation type definition: must be appended after the export since
             // annotation types can reference the alias created by the export (e.g., $t' in
             // `(export $t' "t" (type $t)) ... (func (param "x" $t'))`)
-            var deferredAnnotationTypeDef: (ComponentTypeDef, Int)? = nil
+            var deferredAnnotationTypeDef: ComponentTypeDef? = nil
             if try parser.peek(.leftParen) != nil {
                 // There's a type annotation. Parse it as an inline function/instance/component type
                 try parser.expect(.leftParen)
@@ -600,7 +602,7 @@
                     let funcType = try extractAnnotationFuncTypeComposites(rawFuncType)
                     let typeDef = ComponentTypeDef(id: nil, kind: .function(funcType))
                     let typeIndex = try currentComponent.typeIndexSpace.addDefinition(typeDef)
-                    deferredAnnotationTypeDef = (typeDef, typeIndex)
+                    deferredAnnotationTypeDef = typeDef
                     typeAnnotation = ExportTypeAnnotation(typeIndex: typeIndex, kind: .function)
                 case "instance":
                     // Parse inline instance type annotation
@@ -622,8 +624,8 @@
             }
 
             // Append annotation type def before the export that references it
-            if let (typeDef, typeIndex) = deferredAnnotationTypeDef {
-                currentComponent.definitions.append(.componentType(typeDef, typeIndex: typeIndex))
+            if let typeDef = deferredAnnotationTypeDef {
+                currentComponent.definitions.append(.componentType(typeDef))
             }
             let exportDef = ExportDef(
                 exportName: exportName,
@@ -901,14 +903,13 @@
                     targetIndex = UInt32(index)
                 }
 
-                let index = try currentComponent.addOuterAliasEntry(sort, id: bindingId)
+                _ = try currentComponent.addOuterAliasEntry(sort, id: bindingId)
                 currentComponent.definitions.append(
                     .alias(
                         ComponentAlias(
                             sort: sort.aliasSort,
                             target: .outer(outerCount: outerCount, targetIndex: targetIndex),
-                            bindingId: bindingId,
-                            typeIndex: sort == .componentType ? index : nil
+                            bindingId: bindingId
                         )))
 
             default:
@@ -1177,7 +1178,7 @@
             }
 
             // Add the type definition to fields
-            self.currentComponent.definitions.append(.componentType(typeDef, typeIndex: typeIndex))
+            self.currentComponent.definitions.append(.componentType(typeDef))
 
             // Generate exports for inline export annotations (after the type)
             emitInlineExports(inlineExports) { _ in
@@ -2183,7 +2184,7 @@
         private mutating func addAnonymousComponentType(_ valueType: ComponentDefValType) throws(WatParserError) -> ComponentTypeIndex {
             let typeDef = ComponentTypeDef(id: nil, kind: .value(valueType))
             let typeIndex = try currentComponent.typeIndexSpace.addDefinition(typeDef)
-            currentComponent.definitions.append(.componentType(typeDef, typeIndex: typeIndex))
+            currentComponent.definitions.append(.componentType(typeDef))
             return ComponentTypeIndex(rawValue: typeIndex)
         }
 
@@ -2612,10 +2613,9 @@
                     if let exportDef {
                         let exportDefValue = ExportDef(
                             exportName: .plain(exportDef.exportName),
-                            descriptor: .function(ComponentFuncIndex(funcIdx)),
-                            isInline: true
+                            descriptor: .function(ComponentFuncIndex(funcIdx))
                         )
-                        self.currentComponent.definitions.append(.componentExport(exportDefValue))
+                        self.currentComponent.inlineExports.append(exportDefValue)
                     }
 
                     try parser.expect(.rightParen)  // close (alias ...)
@@ -2645,8 +2645,8 @@
             )
 
             if let exportDef {
-                let exportDefValue = ExportDef(exportName: .plain(exportDef.exportName), descriptor: .function(.init(funcIndex)), isInline: true)
-                self.currentComponent.definitions.append(.componentExport(exportDefValue))
+                let exportDefValue = ExportDef(exportName: .plain(exportDef.exportName), descriptor: .function(.init(funcIndex)))
+                self.currentComponent.inlineExports.append(exportDefValue)
             }
 
             if let importDef {
@@ -2690,7 +2690,7 @@
                 // Composite type: create a new type definition
                 let typeDef = ComponentTypeDef(id: nil, kind: .value(type))
                 let typeIndex = try currentComponent.typeIndexSpace.addDefinition(typeDef)
-                currentComponent.definitions.append(.componentType(typeDef, typeIndex: typeIndex))
+                currentComponent.definitions.append(.componentType(typeDef))
                 return .inlined(.index(ComponentTypeIndex(rawValue: typeIndex)))
             }
         }
@@ -2724,7 +2724,6 @@
             exportName: String,
             bindingId: Name? = nil
         ) throws(WatParserError) -> Int {
-            var aliasTypeIndex: Int? = nil
             let idx: Int
             switch sort {
             case .func:
@@ -2740,9 +2739,7 @@
                 let placeholder = ModuleDef(id: bindingId)
                 idx = try currentComponent.coreModulesMap.add(placeholder)
             case .type:
-                let typeIndex = try currentComponent.typeIndexSpace.addAlias(name: bindingId)
-                aliasTypeIndex = typeIndex
-                idx = typeIndex
+                idx = try currentComponent.typeIndexSpace.addAlias(name: bindingId)
             case .core(let coreSort):
                 guard let coreIndex = try currentComponent.addCoreAliasEntry(coreSort, id: bindingId) else {
                     throw WatParserError("A component instance cannot export a core \(coreSort.keyword)", location: instanceIndex.location)
@@ -2758,8 +2755,7 @@
                     instanceIndex: instanceIndex,
                     exportName: exportName
                 ),
-                bindingId: bindingId,
-                typeIndex: aliasTypeIndex
+                bindingId: bindingId
             )
             currentComponent.definitions.append(.alias(alias))
             return idx
@@ -2801,8 +2797,7 @@
                     instanceIndex: coreInstanceIndex,
                     exportName: exportName
                 ),
-                bindingId: bindingId,
-                typeIndex: nil
+                bindingId: bindingId
             )
             currentComponent.definitions.append(.alias(alias))
             return idx

@@ -2,17 +2,16 @@
 
     import ComponentModel
 
-    // MARK: - NormalizedDefinition
+    // MARK: - ComponentDefinition
 
-    /// A normalized definition in the component, ready for linear encoding.
+    /// A definition in a component.
     /// Definitions are stored in the order they should appear in the binary,
     /// with dependencies (like inline types) already desugared and placed before their users.
-    enum NormalizedDefinition {
+    enum ComponentDefinition {
         case coreModule(ComponentWatParser.ModuleDef)
         case coreInstance(ComponentWatParser.CoreInstanceDef)
         case coreType(ComponentWatParser.CoreTypeDef)
-        /// Component type definition with its type index
-        case componentType(ComponentWatParser.ComponentTypeDef, typeIndex: Int)
+        case componentType(ComponentWatParser.ComponentTypeDef)
         case nestedComponent(ComponentWatParser.ComponentDef)
         case componentInstance(ComponentWatParser.ComponentInstanceDef)
         case alias(ComponentWatParser.ComponentAlias)
@@ -46,7 +45,7 @@
             case .coreModule(let def): return def.id?.value
             case .coreInstance(let def): return def.id?.value
             case .coreType(let def): return def.id?.value
-            case .componentType(let def, _): return def.id?.value
+            case .componentType(let def): return def.id?.value
             case .nestedComponent(let def): return def.id?.value
             case .componentInstance(let def): return def.id?.value
             case .alias(let def): return def.bindingId?.value
@@ -58,7 +57,7 @@
         }
     }
 
-    extension NormalizedDefinition: CustomStringConvertible {
+    extension ComponentDefinition: CustomStringConvertible {
         var description: String {
             switch self {
             case .coreModule(let moduleDef):
@@ -67,7 +66,7 @@
                 return "coreInstance(\(instanceDef.id?.value ?? "(anon)"))"
             case .coreType(let typeDef):
                 return "coreType(\(typeDef.id?.value ?? "(anon)"))"
-            case .componentType(let typeDef, _):
+            case .componentType(let typeDef):
                 return "componentType(\(typeDef.id?.value ?? "(anon)"))"
             case .nestedComponent(let componentDef):
                 return "component(\(componentDef.id?.value ?? "(anon)"))"
