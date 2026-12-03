@@ -203,7 +203,7 @@
 
             init(
                 id: Name? = nil,
-                definitions: [NormalizedDefinition] = []
+                definitions: [ComponentDefinition] = []
             ) {
                 self.id = id
                 self.definitions = definitions
@@ -228,17 +228,16 @@
             var componentInstancesMap: NameMapping<ComponentInstanceDef> = .init()
             var componentsMap: NameMapping<ComponentDef> = .init()
 
-            /// All definitions in normalized order for the encoder.
-            /// Built during parsing alongside the existing structures.
-            var definitions: [NormalizedDefinition] = []
+            /// All definitions in the order the encoder writes them.
+            var definitions: [ComponentDefinition] = []
+
+            /// Exports written inline on other definitions. The parser moves them to the end of `definitions`
+            /// when the component closes, because the index each export creates would shift the later ones.
+            var inlineExports: [ExportDef] = []
 
             /// Destructor references for resource types.
             /// Maps component type index to the (instance, export name) pair for the destructor function.
             var destructorRefs: [Int: FuncIndex] = [:]
-
-            /// Pre-computed mapping from type indices to binary type indices.
-            /// Computed during `normalizeDefinitions()`.
-            var typeIndexMapping: [Int: Int] = [:]
 
             /// Resolve a type reference to its type index.
             func resolveTypeIndex(use: Parser.IndexOrId) throws(WatParserError) -> Int {
@@ -297,126 +296,6 @@
                 case .type, .module, .instance: nil
                 }
             }
-
-            /// Normalize the definitions array to match the canonical binary encoding order.
-            /// This reorders inline exports to come after their definition batch.
-            ///
-            /// Input order (from parser):
-            ///   [componentType($r1), export("r1", type 0), componentType($r2), export("r2", type 1)]
-            ///   [type, alias, canon, export("f1"), type, alias, canon, export("f2")]
-            ///
-            /// Output order (normalized):
-            ///   [componentType($r1), componentType($r2), export("r1", type 0), export("r2", type 1)]
-            ///   [type, alias, canon, type, alias, canon, export("f1"), export("f2")]
-            ///
-            /// Two patterns are deferred:
-            /// 1. Type exports referencing pending types
-            /// 2. Non-type exports that follow a canon definition within a type batch
-            mutating func normalizeDefinitions() {
-                var normalized: [NormalizedDefinition] = []
-                var pendingDefs: [NormalizedDefinition] = []
-                // Deferred inline exports, kept across flushes until the final export batch
-                var deferredInlineExports: [NormalizedDefinition] = []
-
-                func flushPending() {
-                    normalized.append(contentsOf: pendingDefs)
-                    pendingDefs.removeAll()
-                }
-
-                for def in definitions {
-                    switch def {
-                    case .componentType:
-                        // Accumulate type definitions
-                        pendingDefs.append(def)
-
-                    case .coreModule:
-                        // Accumulate core module definitions for batching
-                        pendingDefs.append(def)
-
-                    case .nestedComponent:
-                        // Accumulate nested component definitions for batching
-                        pendingDefs.append(def)
-
-                    case .alias:
-                        // Aliases within a type batch stay in the batch
-                        pendingDefs.append(def)
-
-                    case .canon:
-                        // Canon defs within a type batch stay in the batch
-                        pendingDefs.append(def)
-
-                    case .componentExport(let exportDef):
-                        if exportDef.isInline {
-                            // Inline exports are always deferred to the end
-                            deferredInlineExports.append(def)
-                        } else {
-                            // Regular export: flush pending defs first, then emit
-                            flushPending()
-                            normalized.append(def)
-                        }
-
-                    default:
-                        // Non-batch definition - flush pending and add
-                        flushPending()
-                        normalized.append(def)
-                    }
-                }
-
-                // Flush any remaining pending definitions
-                flushPending()
-
-                // Append deferred inline exports at the end
-                normalized.append(contentsOf: deferredInlineExports)
-
-                definitions = normalized
-
-                // Compute index mappings after normalization
-                computeTypeIndexMapping()
-            }
-
-            /// Compute the mapping from type indices to binary type indices.
-            /// Each type-creating definition already has the correct type index
-            /// stored in it. This method simply assigns sequential binary indices
-            /// as it iterates the normalized definitions.
-            private mutating func computeTypeIndexMapping() {
-                var indexMapping: [Int: Int] = [:]
-                var currentBinaryIndex = 0
-
-                for definition in definitions {
-                    switch definition {
-                    case .componentImport(let importDef):
-                        if case .type(let indexOrId, _) = importDef.descriptor,
-                            case .index(let idx, _) = indexOrId
-                        {
-                            indexMapping[Int(idx)] = currentBinaryIndex
-                            currentBinaryIndex += 1
-                        }
-
-                    case .componentType(_, let typeIndex):
-                        indexMapping[typeIndex] = currentBinaryIndex
-                        currentBinaryIndex += 1
-
-                    case .componentExport(let exportDef):
-                        if case .type = exportDef.descriptor {
-                            currentBinaryIndex += 1
-                        }
-
-                    case .alias(let aliasDef):
-                        if case .type = aliasDef.sort {
-                            if let typeIndex = aliasDef.typeIndex {
-                                indexMapping[typeIndex] = currentBinaryIndex
-                            }
-                            currentBinaryIndex += 1
-                        }
-
-                    default:
-                        break
-                    }
-                }
-
-                typeIndexMapping = indexMapping
-            }
-
         }
 
         struct ModuleDef: NamedFieldDecl {
@@ -585,16 +464,11 @@
             let sort: ComponentDefSort
             let target: Target
             let bindingId: Name?
-            /// For type-sort aliases, the type index assigned at parse time.
-            /// Stored here so anonymous aliases (no bindingId) can still be mapped in
-            /// computeTypeIndexMapping.
-            let typeIndex: Int?
 
-            init(sort: ComponentDefSort, target: Target, bindingId: Name?, typeIndex: Int?) {
+            init(sort: ComponentDefSort, target: Target, bindingId: Name?) {
                 self.sort = sort
                 self.target = target
                 self.bindingId = bindingId
-                self.typeIndex = typeIndex
             }
         }
 
@@ -721,15 +595,11 @@
             let exportName: ComponentExternName
             let descriptor: ExternDesc
             let typeAnnotation: ExportTypeAnnotation?  // Optional type annotation with sort
-            /// True for inline export annotations (e.g., (type $t (export "t") u32))
-            /// that should be deferred to the end during normalization.
-            let isInline: Bool
 
-            init(exportName: ComponentExternName, descriptor: ExternDesc, typeAnnotation: ExportTypeAnnotation? = nil, isInline: Bool = false) {
+            init(exportName: ComponentExternName, descriptor: ExternDesc, typeAnnotation: ExportTypeAnnotation? = nil) {
                 self.exportName = exportName
                 self.descriptor = descriptor
                 self.typeAnnotation = typeAnnotation
-                self.isInline = isInline
             }
         }
 

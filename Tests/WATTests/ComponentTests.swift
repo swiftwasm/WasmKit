@@ -316,6 +316,21 @@
             #expect(error?.message == "Unknown core type '$missing'")
         }
 
+        /// The export of `$a` must not take the index of `$b`, however `$b` is referenced.
+        @Test(arguments: ["$b", "1"])
+        func inlineTypeExportDoesNotShiftLaterTypes(reference: String) throws {
+            let inline = try wat2wasm(#"(component (type $a (export "a") u32) (type $b u8) (import "f" (func (param "x" \#(reference)))))"#)
+            let explicit = try wat2wasm(#"(component (type $a u32) (type $b u8) (import "f" (func (param "x" $b))) (export "a" (type $a)))"#)
+            #expect(inline == explicit)
+        }
+
+        @Test
+        func typeExportIndexCanBeReferenced() throws {
+            let bytes = try wat2wasm(#"(component (type $t (func)) (export "t" (type $t)) (import "f" (func (type 1))))"#)
+            let importSection: [UInt8] = [0x0a, 0x06, 0x01, 0x00, 0x01, 0x66, 0x01, 0x01]
+            #expect(bytes.suffix(importSection.count) == importSection[...])
+        }
+
         @Test
         func nestedValueTypesWithinLimitAreAccepted() throws {
             _ = try wat2wasm("(component (type \(nestedValueType(depth: 11))))")

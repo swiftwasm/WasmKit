@@ -3,7 +3,7 @@
     import WasmParser
     import WasmTypes
 
-    /// Binary encoder for components. Iterates the normalized definitions array in order,
+    /// Binary encoder for components. Iterates the definitions in order,
     /// batching consecutive same-type definitions into sections.
     package struct ComponentEncoder: Sendable {
         private var underlying = Encoder()
@@ -17,7 +17,7 @@
             self.features = features
         }
 
-        /// Encode a component using the normalized definitions array.
+        /// Encode a component by encoding its definitions in order.
         package mutating func encode(
             _ component: ComponentWatParser.ComponentDef,
             options: EncodeOptions
@@ -74,9 +74,6 @@
             underlying = Encoder()
             underlying.writeComponentHeader()
 
-            // Use pre-computed index mappings from the parser
-            let typeIndexMapping = component.typeIndexMapping
-
             // Iterate through definitions with automatic batching
             var currentKind: ComponentSectionID? = nil
             var batchStart: Int = 0
@@ -89,8 +86,7 @@
                         try encodeSection(
                             kind: kind,
                             definitions: component.definitions[batchStart..<batchStart + batchCount],
-                            component: component,
-                            typeIndexMapping: typeIndexMapping
+                            component: component
                         )
                     }
                     currentKind = definition.sectionKind
@@ -106,14 +102,13 @@
                 try encodeSection(
                     kind: kind,
                     definitions: component.definitions[batchStart...],
-                    component: component,
-                    typeIndexMapping: typeIndexMapping
+                    component: component
                 )
             }
 
             // Encode name section if requested
             if options.nameSection {
-                try encodeNameSection(component, typeIndexMapping: typeIndexMapping)
+                try encodeNameSection(component)
             }
 
             return underlying.output
@@ -121,9 +116,8 @@
 
         private mutating func encodeSection(
             kind: ComponentSectionID,
-            definitions: some Collection<NormalizedDefinition>,
-            component: ComponentWatParser.ComponentDef,
-            typeIndexMapping: [Int: Int]
+            definitions: some Collection<ComponentDefinition>,
+            component: ComponentWatParser.ComponentDef
         ) throws(WatParserError) {
             // Core modules and nested components are encoded one per section (no count prefix)
             // Other section types use vectors with count prefixes
@@ -135,8 +129,7 @@
                     try encodeDefinition(
                         definition,
                         encoder: &tempEncoder,
-                        component: component,
-                        typeIndexMapping: typeIndexMapping
+                        component: component
                     )
                     underlying.section(id: kind.rawValue) { encoder in
                         encoder.output.append(contentsOf: tempEncoder.output)
@@ -151,8 +144,7 @@
                     try encodeDefinition(
                         definition,
                         encoder: &tempEncoder,
-                        component: component,
-                        typeIndexMapping: typeIndexMapping
+                        component: component
                     )
                 }
                 underlying.section(id: kind.rawValue) { encoder in
@@ -162,10 +154,9 @@
         }
 
         private mutating func encodeDefinition(
-            _ definition: NormalizedDefinition,
+            _ definition: ComponentDefinition,
             encoder: inout Encoder,
-            component: ComponentWatParser.ComponentDef,
-            typeIndexMapping: [Int: Int]
+            component: ComponentWatParser.ComponentDef
         ) throws(WatParserError) {
             switch definition {
             case .coreModule(let moduleDef):
@@ -181,11 +172,10 @@
             case .coreType(let coreTypeDef):
                 try Self.encodeCoreType(coreTypeDef, encoder: &encoder)
 
-            case .componentType(let typeDef, _):
+            case .componentType(let typeDef):
                 try Self.encodeComponentType(
                     typeDef,
-                    encoder: &encoder,
-                    typeIndexMapping: typeIndexMapping
+                    encoder: &encoder
                 )
 
             case .nestedComponent:
@@ -196,8 +186,7 @@
                 try Self.encodeComponentInstance(
                     instanceDef,
                     encoder: &encoder,
-                    component: component,
-                    typeIndexMapping: typeIndexMapping
+                    component: component
                 )
 
             case .alias(let aliasDef):
@@ -207,8 +196,7 @@
                 try Self.encodeCanon(
                     canonDef,
                     encoder: &encoder,
-                    component: component,
-                    typeIndexMapping: typeIndexMapping
+                    component: component
                 )
 
             case .componentStart(let startDef):
@@ -222,16 +210,14 @@
                 try Self.encodeImport(
                     importDef,
                     encoder: &encoder,
-                    component: component,
-                    typeIndexMapping: typeIndexMapping
+                    component: component
                 )
 
             case .componentExport(let exportDef):
                 try Self.encodeExport(
                     exportDef,
                     encoder: &encoder,
-                    component: component,
-                    typeIndexMapping: typeIndexMapping
+                    component: component
                 )
             }
         }
@@ -391,43 +377,41 @@
 
         private static func encodeComponentType(
             _ typeDef: ComponentWatParser.ComponentTypeDef,
-            encoder: inout Encoder,
-            typeIndexMapping: [Int: Int]
+            encoder: inout Encoder
         ) throws(WatParserError) {
             switch typeDef.kind {
             case .function(let funcType):
                 encoder.append(funcType.isAsync ? DefinedTypeOpcode.funcAsync : DefinedTypeOpcode.funcSync)
-                try encodeFuncType(funcType, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeFuncType(funcType, encoder: &encoder)
 
             case .value(let valueType):
-                try encodeValueType(valueType, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeValueType(valueType, encoder: &encoder)
 
             case .instance(let decls):
                 encoder.append(DefinedTypeOpcode.instanceType)
-                try encodeComponentTypeDecls(decls, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeComponentTypeDecls(decls, encoder: &encoder)
 
             case .component(let decls):
                 encoder.append(DefinedTypeOpcode.componentType)
-                try encodeComponentTypeDecls(decls, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeComponentTypeDecls(decls, encoder: &encoder)
             }
         }
 
         private static func encodeFuncType(
             _ funcType: ComponentFuncType,
-            encoder: inout Encoder,
-            typeIndexMapping: [Int: Int]
+            encoder: inout Encoder
         ) throws(WatParserError) {
             // Params
             encoder.writeUnsignedLEB128(UInt32(funcType.params.count))
             for param in funcType.params {
                 encoder.encode(param.name)
-                try encodeValueType(param.type, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeValueType(param.type, encoder: &encoder)
             }
 
             // Result
             if let result = funcType.result {
                 encoder.append(ResultMarker.hasResult)
-                try encodeValueType(result, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeValueType(result, encoder: &encoder)
             } else {
                 encoder.append(ResultMarker.namedResults)
                 encoder.output.append(0x00)  // 0 named results = no result
@@ -436,30 +420,27 @@
 
         private static func encodeValueType(
             _ valueType: ComponentDefValType,
-            encoder: inout Encoder,
-            typeIndexMapping: [Int: Int]
+            encoder: inout Encoder
         ) throws(WatParserError) {
             switch valueType {
             // Inlined types (primitive or indexed)
             case .inlined(let inlined):
-                try encodeInlinedValueType(inlined, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeInlinedValueType(inlined, encoder: &encoder)
             case .own(let typeIndex):
                 encoder.append(CompositeValTypeOpcode.own)
-                let mappedIndex = typeIndexMapping[Int(typeIndex.rawValue)] ?? Int(typeIndex.rawValue)
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(typeIndex.rawValue))
             case .borrow(let typeIndex):
                 encoder.append(CompositeValTypeOpcode.borrow)
-                let mappedIndex = typeIndexMapping[Int(typeIndex.rawValue)] ?? Int(typeIndex.rawValue)
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(typeIndex.rawValue))
             case .list(let elemType):
                 encoder.append(CompositeValTypeOpcode.list)
-                try encodeInlinedValueType(elemType, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeInlinedValueType(elemType, encoder: &encoder)
             case .record(let fields):
                 encoder.append(CompositeValTypeOpcode.record)
                 encoder.writeUnsignedLEB128(UInt32(fields.count))
                 for field in fields {
                     encoder.encode(field.name)
-                    try encodeInlinedValueType(field.type, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    try encodeInlinedValueType(field.type, encoder: &encoder)
                 }
             case .variant(let cases):
                 encoder.append(CompositeValTypeOpcode.variant)
@@ -468,7 +449,7 @@
                     encoder.encode(caseField.name)
                     if let caseType = caseField.type {
                         encoder.append(OptionalMarker.present)
-                        try encodeInlinedValueType(caseType, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                        try encodeInlinedValueType(caseType, encoder: &encoder)
                     } else {
                         encoder.append(OptionalMarker.absent)
                     }
@@ -478,7 +459,7 @@
                 encoder.append(CompositeValTypeOpcode.tuple)
                 encoder.writeUnsignedLEB128(UInt32(types.count))
                 for type in types {
-                    try encodeInlinedValueType(type, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    try encodeInlinedValueType(type, encoder: &encoder)
                 }
             case .flags(let names):
                 encoder.append(CompositeValTypeOpcode.flags)
@@ -494,18 +475,18 @@
                 }
             case .option(let innerType):
                 encoder.append(CompositeValTypeOpcode.option)
-                try encodeInlinedValueType(innerType, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeInlinedValueType(innerType, encoder: &encoder)
             case .result(let okType, let errType):
                 encoder.append(CompositeValTypeOpcode.result)
                 if let okType {
                     encoder.append(OptionalMarker.present)
-                    try encodeInlinedValueType(okType, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    try encodeInlinedValueType(okType, encoder: &encoder)
                 } else {
                     encoder.append(OptionalMarker.absent)
                 }
                 if let errType {
                     encoder.append(OptionalMarker.present)
-                    try encodeInlinedValueType(errType, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    try encodeInlinedValueType(errType, encoder: &encoder)
                 } else {
                     encoder.append(OptionalMarker.absent)
                 }
@@ -525,27 +506,22 @@
 
         private static func encodeInlinedValueType(
             _ valType: ComponentValType,
-            encoder: inout Encoder,
-            typeIndexMapping: [Int: Int]
+            encoder: inout Encoder
         ) throws(WatParserError) {
             switch valType {
             case .primitive(let prim):
                 encoder.append(prim)
             case .index(let typeIndex):
-                // Local type indices within inline type definitions may not be in
-                // typeIndexMapping; they are relative indices written directly.
                 // Value types use s33 encoding: primitives are negative (0x64-0x7F single bytes),
                 // type indices are non-negative signed LEB128. Signed encoding ensures
                 // indices >= 100 (0x64) don't collide with primitive opcodes.
-                let mappedIndex = typeIndexMapping[Int(typeIndex.rawValue)] ?? Int(typeIndex.rawValue)
-                encoder.writeSignedLEB128(Int64(mappedIndex))
+                encoder.writeSignedLEB128(Int64(typeIndex.rawValue))
             }
         }
 
         private static func encodeComponentTypeDecls(
             _ decls: [ComponentWatParser.ComponentDecl],
-            encoder: inout Encoder,
-            typeIndexMapping: [Int: Int]
+            encoder: inout Encoder
         ) throws(WatParserError) {
             encoder.writeUnsignedLEB128(UInt32(decls.count))
             for decl in decls {
@@ -555,18 +531,18 @@
                     try encodeCoreType(coreTypeDef, encoder: &encoder)
                 case .type(let typeDef):
                     encoder.append(TypeDeclTag.type)
-                    try encodeComponentType(typeDef, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    try encodeComponentType(typeDef, encoder: &encoder)
                 case .alias(let aliasDecl):
                     encoder.append(TypeDeclTag.alias)
                     try encodeTypeAliasDecl(aliasDecl, encoder: &encoder)
                 case .import(let externDecl):
                     encoder.append(TypeDeclTag.import)
                     encodeComponentExternName(externDecl.name, encoder: &encoder)
-                    try encodeTypeExternDesc(externDecl.descriptor, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    try encodeTypeExternDesc(externDecl.descriptor, encoder: &encoder)
                 case .export(let externDecl):
                     encoder.append(TypeDeclTag.export)
                     encodeComponentExternName(externDecl.name, encoder: &encoder)
-                    try encodeTypeExternDesc(externDecl.descriptor, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    try encodeTypeExternDesc(externDecl.descriptor, encoder: &encoder)
                 }
             }
         }
@@ -591,20 +567,9 @@
             }
         }
 
-        /// Write a type index, resolving through typeIndexMapping if available.
-        private static func writeTypeIndex(
-            _ typeIndex: UInt32,
-            encoder: inout Encoder,
-            typeIndexMapping: [Int: Int]
-        ) {
-            let resolved = typeIndexMapping[Int(typeIndex)].map(UInt32.init) ?? typeIndex
-            encoder.writeUnsignedLEB128(resolved)
-        }
-
         private static func encodeTypeExternDesc(
             _ desc: ComponentWatParser.TypeExternDesc,
-            encoder: inout Encoder,
-            typeIndexMapping: [Int: Int]
+            encoder: inout Encoder
         ) throws(WatParserError) {
             switch desc {
             case .coreModule(_, let coreTypeIndex):
@@ -615,19 +580,19 @@
             case .function(_, let typeIndex):
                 encoder.append(ExternDescKind.function)
                 if let typeIndex = typeIndex {
-                    writeTypeIndex(typeIndex, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    encoder.writeUnsignedLEB128(typeIndex)
                 } else {
                     encoder.writeUnsignedLEB128(UInt32(0))  // placeholder
                 }
 
             case .type(_, let bound):
                 encoder.append(ExternDescKind.type)
-                encodeTypeBound(bound, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                encodeTypeBound(bound, encoder: &encoder)
 
             case .instance(_, let typeIndex):
                 encoder.append(ExternDescKind.instance)
                 if let typeIndex = typeIndex {
-                    writeTypeIndex(typeIndex, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    encoder.writeUnsignedLEB128(typeIndex)
                 } else {
                     encoder.writeUnsignedLEB128(UInt32(0))  // placeholder
                 }
@@ -635,7 +600,7 @@
             case .value(_, let typeIndex):
                 encoder.append(ExternDescKind.value)
                 if let typeIndex = typeIndex {
-                    writeTypeIndex(typeIndex, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    encoder.writeUnsignedLEB128(typeIndex)
                 } else {
                     encoder.writeUnsignedLEB128(UInt32(0))  // placeholder
                 }
@@ -643,7 +608,7 @@
             case .component(_, let typeIndex):
                 encoder.append(ExternDescKind.component)
                 if let typeIndex = typeIndex {
-                    writeTypeIndex(typeIndex, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    encoder.writeUnsignedLEB128(typeIndex)
                 } else {
                     encoder.writeUnsignedLEB128(UInt32(0))  // placeholder
                 }
@@ -652,23 +617,21 @@
 
         private static func encodeTypeBound(
             _ bound: ComponentWatParser.TypeBound,
-            encoder: inout Encoder,
-            typeIndexMapping: [Int: Int]
+            encoder: inout Encoder
         ) {
             switch bound {
             case .subResource:
                 encoder.append(TypeBoundOpcode.subResource)
             case .eq(let typeIndex):
                 encoder.append(TypeBoundOpcode.eq)
-                writeTypeIndex(typeIndex, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                encoder.writeUnsignedLEB128(typeIndex)
             }
         }
 
         private static func encodeComponentInstance(
             _ instanceDef: ComponentWatParser.ComponentInstanceDef,
             encoder: inout Encoder,
-            component: ComponentWatParser.ComponentDef,
-            typeIndexMapping: [Int: Int]
+            component: ComponentWatParser.ComponentDef
         ) throws(WatParserError) {
             if instanceDef.componentRef == nil {
                 // Value-based instance: (instance (export "name" (<sort> $ref)) ...)
@@ -676,7 +639,7 @@
                 encoder.writeUnsignedLEB128(UInt32(instanceDef.exports.count))
                 for export in instanceDef.exports {
                     encodeComponentExternName(export.name, encoder: &encoder)
-                    try encodeSortIndex(export.sort, export.ref, encoder: &encoder, component: component, typeIndexMapping: typeIndexMapping)
+                    try encodeSortIndex(export.sort, export.ref, encoder: &encoder, component: component)
                 }
                 return
             }
@@ -693,7 +656,7 @@
             encoder.writeUnsignedLEB128(UInt32(instanceDef.arguments.count))
             for arg in instanceDef.arguments {
                 encoder.encode(arg.name)
-                try encodeSortIndex(arg.sort, arg.ref, encoder: &encoder, component: component, typeIndexMapping: typeIndexMapping)
+                try encodeSortIndex(arg.sort, arg.ref, encoder: &encoder, component: component)
             }
         }
 
@@ -702,17 +665,12 @@
             _ sort: ComponentDefSort,
             _ ref: Parser.IndexOrId,
             encoder: inout Encoder,
-            component: ComponentWatParser.ComponentDef,
-            typeIndexMapping: [Int: Int]
+            component: ComponentWatParser.ComponentDef
         ) throws(WatParserError) {
             let index: Int
             switch sort {
             case .type:
-                let typeIndex = try component.resolveTypeIndex(use: ref)
-                guard let mappedIndex = typeIndexMapping[typeIndex] else {
-                    throw WatParserError("Unmapped type index \(typeIndex) in instance export or argument", location: ref.location)
-                }
-                index = mappedIndex
+                index = try component.resolveTypeIndex(use: ref)
             case .func:
                 index = try component.componentFunctions.resolveIndex(use: ref)
             case .instance:
@@ -758,8 +716,7 @@
         private static func encodeCanon(
             _ canonDef: ComponentWatParser.CanonDef,
             encoder: inout Encoder,
-            component: ComponentWatParser.ComponentDef,
-            typeIndexMapping: [Int: Int]
+            component: ComponentWatParser.ComponentDef
         ) throws(WatParserError) {
             switch canonDef.kind {
             case .lift(let funcIndex):
@@ -781,10 +738,7 @@
                 try encodeCanonOptions(canonDef.options, encoder: &encoder, component: component)
                 // Emit the type index
                 if let liftTypeIndex = canonDef.liftTypeIndex {
-                    guard let mappedIndex = typeIndexMapping[liftTypeIndex] else {
-                        throw WatParserError("Unmapped type index \(liftTypeIndex) in canon lift", location: nil)
-                    }
-                    encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                    encoder.writeUnsignedLEB128(UInt32(liftTypeIndex))
                 } else {
                     encoder.writeUnsignedLEB128(UInt32(0))  // Default to type 0
                 }
@@ -798,26 +752,17 @@
             case .resourceNew(let typeRef):
                 encoder.append(CanonOpcode.resourceNew)
                 let typeIndex = try component.resolveTypeIndex(use: typeRef)
-                guard let mappedIndex = typeIndexMapping[typeIndex] else {
-                    throw WatParserError("Unmapped type index \(typeIndex) in canon resource.new", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(typeIndex))
 
             case .resourceDrop(let typeRef):
                 encoder.append(CanonOpcode.resourceDrop)
                 let typeIndex = try component.resolveTypeIndex(use: typeRef)
-                guard let mappedIndex = typeIndexMapping[typeIndex] else {
-                    throw WatParserError("Unmapped type index \(typeIndex) in canon resource.drop", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(typeIndex))
 
             case .resourceRep(let typeRef):
                 encoder.append(CanonOpcode.resourceRep)
                 let typeIndex = try component.resolveTypeIndex(use: typeRef)
-                guard let mappedIndex = typeIndexMapping[typeIndex] else {
-                    throw WatParserError("Unmapped type index \(typeIndex) in canon resource.rep", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(typeIndex))
             }
         }
 
@@ -909,33 +854,28 @@
         private static func encodeImport(
             _ importDef: ComponentWatParser.ImportDef,
             encoder: inout Encoder,
-            component: ComponentWatParser.ComponentDef,
-            typeIndexMapping: [Int: Int]
+            component: ComponentWatParser.ComponentDef
         ) throws(WatParserError) {
             // Import name
             encodeComponentExternName(importDef.importName, encoder: &encoder)
 
             // Descriptor
-            try encodeExternDesc(importDef.descriptor, encoder: &encoder, component: component, typeIndexMapping: typeIndexMapping)
+            try encodeExternDesc(importDef.descriptor, encoder: &encoder, component: component)
         }
 
         private static func encodeExport(
             _ exportDef: ComponentWatParser.ExportDef,
             encoder: inout Encoder,
-            component: ComponentWatParser.ComponentDef,
-            typeIndexMapping: [Int: Int]
+            component: ComponentWatParser.ComponentDef
         ) throws(WatParserError) {
             // Export name
             encodeComponentExternName(exportDef.exportName, encoder: &encoder)
 
             func encodeTypeAnnotation() throws(WatParserError) {
                 if let annotation = exportDef.typeAnnotation {
-                    guard let mappedIndex = typeIndexMapping[annotation.typeIndex] else {
-                        throw WatParserError("Unmapped type index \(annotation.typeIndex) in export type annotation", location: nil)
-                    }
                     encoder.append(OptionalMarker.present)
                     encoder.append(annotation.kind)
-                    encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                    encoder.writeUnsignedLEB128(UInt32(annotation.typeIndex))
                 } else {
                     encoder.append(OptionalMarker.absent)
                 }
@@ -967,24 +907,18 @@
             case .value(let valueRef):
                 encoder.encode(ComponentDefSort.value)
                 let index = try component.resolveTypeIndex(use: valueRef)
-                guard let mappedIndex = typeIndexMapping[index] else {
-                    throw WatParserError("Unmapped type index \(index) in export arg value", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(index))
                 try encodeTypeAnnotation()
 
             case .valueType(let valType):
                 encoder.encode(ComponentDefSort.value)
-                try encodeValueType(valType, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeValueType(valType, encoder: &encoder)
                 try encodeTypeAnnotation()
 
             case .type(let typeRef, _):
                 encoder.encode(ComponentDefSort.type)
                 let index = try component.resolveTypeIndex(use: typeRef)
-                guard let mappedIndex = typeIndexMapping[index] else {
-                    throw WatParserError("Unmapped type index \(index) in export arg type", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(index))
                 try encodeTypeAnnotation()
 
             case .component(let componentRef):
@@ -1004,8 +938,7 @@
         private static func encodeExternDesc(
             _ desc: ComponentWatParser.ExternDesc,
             encoder: inout Encoder,
-            component: ComponentWatParser.ComponentDef,
-            typeIndexMapping: [Int: Int]
+            component: ComponentWatParser.ComponentDef
         ) throws(WatParserError) {
             switch desc {
             case .module(let moduleRef):
@@ -1030,58 +963,42 @@
                     throw WatParserError("Function \(funcIndex.rawValue) has no known type in extern desc function", location: nil)
                 }
                 let typeIndex = Int(funcType.rawValue)
-                guard let mappedTypeIndex = typeIndexMapping[typeIndex] else {
-                    throw WatParserError("Unmapped type index \(typeIndex) in extern desc function", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedTypeIndex))
+                encoder.writeUnsignedLEB128(UInt32(typeIndex))
 
             case .value(let valueRef):
                 encoder.append(ExternDescKind.value)
                 let index = try component.resolveTypeIndex(use: valueRef)
-                guard let mappedIndex = typeIndexMapping[index] else {
-                    throw WatParserError("Unmapped type index \(index) in extern desc value", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(index))
 
             case .valueType(let valType):
                 encoder.append(ExternDescKind.value)
-                try encodeValueType(valType, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                try encodeValueType(valType, encoder: &encoder)
 
             case .type(let typeRef, let bound):
                 encoder.append(ExternDescKind.type)
                 if let bound {
-                    encodeTypeBound(bound, encoder: &encoder, typeIndexMapping: typeIndexMapping)
+                    encodeTypeBound(bound, encoder: &encoder)
                 } else {
                     let index = try component.resolveTypeIndex(use: typeRef)
-                    guard let mappedIndex = typeIndexMapping[index] else {
-                        throw WatParserError("Unmapped type index \(index) in extern desc type", location: nil)
-                    }
-                    encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                    encoder.writeUnsignedLEB128(UInt32(index))
                 }
 
             case .component(let componentRef):
                 encoder.append(ExternDescKind.component)
                 let index = try component.resolveTypeIndex(use: componentRef)
-                guard let mappedIndex = typeIndexMapping[index] else {
-                    throw WatParserError("Unmapped type index \(index) in extern desc component", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(index))
 
             case .instance(let instanceRef):
                 encoder.append(ExternDescKind.instance)
                 let index = try component.resolveTypeIndex(use: instanceRef)
-                guard let mappedIndex = typeIndexMapping[index] else {
-                    throw WatParserError("Unmapped type index \(index) in extern desc instance", location: nil)
-                }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeUnsignedLEB128(UInt32(index))
             }
         }
 
         // MARK: - Name Section
 
         private mutating func encodeNameSection(
-            _ component: ComponentWatParser.ComponentDef,
-            typeIndexMapping: [Int: Int]
+            _ component: ComponentWatParser.ComponentDef
         ) throws(WatParserError) {
             // Collect names for uniform sort name map blocks
             let coreFuncNames = component.coreFunctionsMap.enumerated().compactMap { i, decl -> (Int, String)? in
@@ -1193,13 +1110,10 @@
                     encoder.section(id: 1) { encoder in
                         encoder.encode(ComponentDefSort.type)
 
-                        var typeNames = component.typeIndexSpace.entries.enumerated().compactMap { i, entry -> (Int, String)? in
+                        let typeNames = component.typeIndexSpace.entries.enumerated().compactMap { i, entry -> (Int, String)? in
                             guard let name = entry.name else { return nil }
-                            guard let mappedIndex = typeIndexMapping[i] else { return nil }
-                            return (mappedIndex, name.value)
+                            return (i, name.value)
                         }
-
-                        typeNames.sort(by: { $0.0 < $1.0 })
 
                         encoder.encodeVector(typeNames) { entry, encoder in
                             let (index, name) = entry
