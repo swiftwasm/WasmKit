@@ -3,16 +3,11 @@ public struct ComponentTypeIndex: Hashable, Sendable {
         self.rawValue = UInt32(rawValue)
     }
 
-    public let rawValue: UInt32
-}
-
-/// Index into the resource types array within a component.
-package struct ResourceTypeIndex: Hashable, Sendable {
-    package init(rawValue: Int) {
-        self.rawValue = UInt32(rawValue)
+    package init(_ rawValue: UInt32) {
+        self.rawValue = rawValue
     }
 
-    package let rawValue: UInt32
+    public let rawValue: UInt32
 }
 
 package struct ComponentIndex: Hashable {
@@ -134,9 +129,9 @@ package enum ComponentDefValType: Hashable {
     case resource(destructor: ComponentFuncIndex?)
 
     /// An owned handle to a resource type
-    case own(ResourceTypeIndex)
+    case own(ComponentTypeIndex)
     /// A borrowed handle to a resource type
-    case borrow(ResourceTypeIndex)
+    case borrow(ComponentTypeIndex)
 
     /// Construct an inline-primitive value type.
     package static func primitive(_ type: ComponentPrimValType) -> Self { .inlined(.primitive(type)) }
@@ -155,11 +150,7 @@ package enum ComponentDefValType: Hashable {
 }
 
 package struct ComponentFuncType: Hashable {
-    package init(params: [ComponentFuncType.Param], result: ComponentDefValType?) {
-        self.init(params: params, result: result, isAsync: false)
-    }
-
-    package init(params: [ComponentFuncType.Param], result: ComponentDefValType?, isAsync: Bool) {
+    package init(params: [ComponentFuncType.Param], result: ComponentDefValType?, isAsync: Bool = false) {
         self.params = params
         self.result = result
         self.isAsync = isAsync

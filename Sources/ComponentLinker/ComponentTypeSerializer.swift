@@ -360,7 +360,7 @@
             // Named type reference
             case .name(let id):
                 if let idx = namedTypes[id.text] {
-                    encoder.writeUnsignedLEB128(idx)
+                    encoder.writeSignedLEB128(Int64(idx))
                 } else {
                     switch id.text {
                     case "f32": encoder.output.append(PrimitiveValTypeOpcode.float32.rawValue)

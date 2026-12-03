@@ -12,6 +12,25 @@
             "(flags " + (0..<labelCount).map { #""f\#($0)""# }.joined(separator: " ") + ")"
         }
 
+        @Test
+        func componentValueTypeIndexRoundTrip() throws {
+            let precedingTypes = (0..<121).map { "(type $padding\($0) u8)" }.joined(separator: " ")
+            let bytes = try wat2wasm("(component \(precedingTypes) (type $t u8) (type (list $t)))")
+            var parser = ComponentParser(bytes: bytes)
+            var types: [ComponentTypeDef] = []
+            while let payload = try parser.parseNext() {
+                if case .typeSection(let definitions) = payload {
+                    types += definitions
+                }
+            }
+            let last = try #require(types.last)
+            guard case .definedValue(let type) = last else {
+                Issue.record("Expected a list value type")
+                return
+            }
+            #expect(type == .list(.index(ComponentTypeIndex(rawValue: 121))))
+        }
+
         // MARK: - ComponentImports Tests
 
         @Test

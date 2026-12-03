@@ -287,16 +287,20 @@
         /// Parse a value type (primitive or type index).
         mutating func parseValType() throws(WasmParserError) -> ComponentValType {
             let byte = try stream.peek() ?? 0
-            // Type opcodes are negative SLEB128: single bytes in [0x64, 0x7F].
-            // Type indices are non-negative SLEB128: single byte [0x00, 0x63]
-            // or multi-byte with high bit set [0x80, 0xFF].
             if byte >= 0x64 && byte <= 0x7F {
                 let opcode = try stream.consumeAny()
                 return try .primitive(parsePrimValTypeFromOpcode(opcode))
-            } else {
-                let idx: UInt32 = try parseUnsigned()
-                return .index(ComponentTypeIndex(rawValue: Int(idx)))
             }
+            return try .index(parseValTypeIndex(firstByte: byte))
+        }
+
+        /// Value type references use a signed 33-bit encoding of a nonnegative index.
+        mutating func parseValTypeIndex(firstByte: UInt8) throws(WasmParserError) -> ComponentTypeIndex {
+            let index = try stream.parseVarSigned33()
+            guard let index = UInt32(exactly: index) else {
+                throw makeError(.malformedValueType(firstByte))
+            }
+            return ComponentTypeIndex(index)
         }
 
         /// Parse an optional value type.
@@ -313,12 +317,8 @@
         mutating func parseDefValType() throws(WasmParserError) -> ComponentDefValType {
             let byte = try stream.peek() ?? 0
 
-            // Type indices are non-negative SLEB128: single byte [0x00, 0x63]
-            // or multi-byte with high bit set [0x80, 0xFF].
-            // Type/composite opcodes are in [0x64, 0x7F].
             if byte < 0x64 || byte >= 0x80 {
-                let idx: UInt32 = try parseUnsigned()
-                return .indexed(ComponentTypeIndex(rawValue: Int(idx)))
+                return try .indexed(parseValTypeIndex(firstByte: byte))
             }
 
             let opcode = try stream.consumeAny()
@@ -379,11 +379,11 @@
 
             case .own:  // own
                 let resourceIdx: UInt32 = try parseUnsigned()
-                return .own(ResourceTypeIndex(rawValue: Int(resourceIdx)))
+                return .own(ComponentTypeIndex(resourceIdx))
 
             case .borrow:  // borrow
                 let resourceIdx: UInt32 = try parseUnsigned()
-                return .borrow(ResourceTypeIndex(rawValue: Int(resourceIdx)))
+                return .borrow(ComponentTypeIndex(resourceIdx))
 
             case .stream where features.contains(.componentModelAsync):  // stream
                 let elemIdx = try parseOptionalValType()
@@ -393,7 +393,7 @@
                 let elemIdx = try parseOptionalValType()
                 return .future(elemIdx)
 
-            default:
+            case .listFixed, .stream, .future:
                 throw makeError(.malformedValueType(opcode))
             }
         }
@@ -913,54 +913,47 @@
                     let typeIdx: UInt32 = try p.parseUnsigned()
                     return .resourceRep(typeIndex: typeIdx)
 
-                case let opcodeByte
-                where p.features.contains(.componentModelAsync)
-                    && CanonOpcode(rawValue: opcodeByte)?.isSupportedAsyncBuiltin == true:
-                    let opcode = CanonOpcode(rawValue: opcodeByte)!
-                    let immediates = try p.parseAsyncCanonicalImmediates(for: opcode)
-                    return .asyncBuiltin(AsyncCanonicalBuiltin(opcode: opcode, immediates: immediates))
-
                 default:
-                    // Skip other canon builtins for now
-                    throw p.makeUnexpectedByteError(kind, for: "canon definition")
+                    guard p.features.contains(.componentModelAsync),
+                        let opcode = CanonOpcode(rawValue: kind),
+                        let shape = opcode.asyncImmediateShape
+                    else {
+                        throw p.makeUnexpectedByteError(kind, for: "canon definition")
+                    }
+                    let immediates = try p.parseAsyncCanonicalImmediates(shape)
+                    return .asyncBuiltin(AsyncCanonicalBuiltin(opcode: opcode, immediates: immediates))
                 }
             }
         }
 
-        /// Decode the immediate bytes following a supported async canon opcode.
-        /// The opcode determines the shape (one arm per ``AsyncCanonicalImmediates`` case).
-        mutating func parseAsyncCanonicalImmediates(for opcode: CanonOpcode) throws(WasmParserError) -> AsyncCanonicalImmediates {
-            switch opcode {
-            case .taskCancel, .subtaskDrop, .threadIndex, .waitableSetNew, .waitableSetDrop, .waitableJoin,
-                .backpressureInc, .backpressureDec:
+        /// Decode the operands following a supported async canon opcode.
+        mutating func parseAsyncCanonicalImmediates(_ shape: AsyncCanonicalImmediateShape) throws(WasmParserError) -> AsyncCanonicalImmediates {
+            switch shape {
+            case .noOperands:
                 return .none
-            case .streamNew, .streamDropReadable, .streamDropWritable,
-                .futureNew, .futureDropReadable, .futureDropWritable:
+            case .type:
                 return .type(try parseUnsigned())
-            case .streamRead, .streamWrite, .futureRead, .futureWrite:
+            case .typeWithOptions:
                 let typeIndex: UInt32 = try parseUnsigned()
                 return .typeWithOptions(typeIndex, options: try parseCanonicalOptions())
-            case .streamCancelRead, .streamCancelWrite, .futureCancelRead, .futureCancelWrite:
+            case .typeWithAsyncFlag:
                 let typeIndex: UInt32 = try parseUnsigned()
                 return .typeWithAsyncFlag(typeIndex, async: try parseFlagByte())
-            case .subtaskCancel:
+            case .asyncFlag:
                 return .asyncFlag(try parseFlagByte())
-            case .threadYield, .threadSuspend:
+            case .cancellableFlag:
                 return .cancellableFlag(try parseFlagByte())
-            case .waitableSetWait, .waitableSetPoll:
+            case .cancellableWithMemory:
                 let cancellable = try parseFlagByte()
                 return .cancellableWithMemory(cancellable, memoryIndex: try parseUnsigned())
-            case .taskReturn:
+            case .resultListWithOptions:
                 return .resultListWithOptions(try parseResultList(), options: try parseCanonicalOptions())
-            case .contextGetI32, .contextSetI32:
+            case .context:
                 let valueType = try parseContextValueType()
                 return .context(valueType, slot: try parseUnsigned())
-            case .threadNewIndirect:
+            case .typeWithTable:
                 let typeIndex: UInt32 = try parseUnsigned()
                 return .typeWithTable(typeIndex, tableIndex: try parseUnsigned())
-            default:
-                // Unreachable: the caller gates on `isSupportedAsyncBuiltin`.
-                throw makeUnexpectedByteError(opcode.rawValue, for: "async canon built-in")
             }
         }
 

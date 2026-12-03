@@ -143,25 +143,49 @@ package enum CanonOpcode: UInt8 {
     case threadAvailableParallelism = 0x42
 }
 
+package enum AsyncCanonicalImmediateShape {
+    case noOperands
+    case type
+    case typeWithOptions
+    case typeWithAsyncFlag
+    case asyncFlag
+    case cancellableFlag
+    case cancellableWithMemory
+    case resultListWithOptions
+    case context
+    case typeWithTable
+}
+
 extension CanonOpcode {
-    /// The async canon built-ins this implementation currently decodes. Excludes
-    /// `lift`/`lower`/`resource.*` (decoded by explicit earlier cases) and the
-    /// not-yet-handled `errorContext*`/`threadSwitchTo`/`threadYieldTo`/
-    /// `threadResumeLater`/`threadSpawn*` opcodes.
-    package var isSupportedAsyncBuiltin: Bool {
+    package var asyncImmediateShape: AsyncCanonicalImmediateShape? {
         switch self {
-        case .taskReturn, .taskCancel, .subtaskCancel, .subtaskDrop,
-            .contextGetI32, .contextSetI32,
-            .threadYield, .threadSuspend, .threadIndex, .threadNewIndirect,
-            .streamNew, .streamRead, .streamWrite, .streamCancelRead, .streamCancelWrite,
-            .streamDropReadable, .streamDropWritable,
-            .futureNew, .futureRead, .futureWrite, .futureCancelRead, .futureCancelWrite,
-            .futureDropReadable, .futureDropWritable,
-            .waitableSetNew, .waitableSetWait, .waitableSetPoll, .waitableSetDrop, .waitableJoin,
+        case .taskCancel, .subtaskDrop, .threadIndex, .waitableSetNew, .waitableSetDrop, .waitableJoin,
             .backpressureInc, .backpressureDec:
-            return true
-        default:
-            return false
+            return .noOperands
+        case .streamNew, .streamDropReadable, .streamDropWritable,
+            .futureNew, .futureDropReadable, .futureDropWritable:
+            return .type
+        case .streamRead, .streamWrite, .futureRead, .futureWrite:
+            return .typeWithOptions
+        case .streamCancelRead, .streamCancelWrite, .futureCancelRead, .futureCancelWrite:
+            return .typeWithAsyncFlag
+        case .subtaskCancel:
+            return .asyncFlag
+        case .threadYield, .threadSuspend:
+            return .cancellableFlag
+        case .waitableSetWait, .waitableSetPoll:
+            return .cancellableWithMemory
+        case .taskReturn:
+            return .resultListWithOptions
+        case .contextGetI32, .contextSetI32:
+            return .context
+        case .threadNewIndirect:
+            return .typeWithTable
+        case .lift, .lower, .resourceNew, .resourceDrop, .resourceRep,
+            .backpressureSet, .errorContextNew, .errorContextDebugMessage, .errorContextDrop,
+            .threadSwitchTo, .threadResumeLater, .threadYieldTo, .threadSpawnRef,
+            .threadSpawnIndirect, .threadAvailableParallelism:
+            return nil
         }
     }
 }

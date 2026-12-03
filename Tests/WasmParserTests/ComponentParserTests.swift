@@ -97,8 +97,8 @@
                 Issue.record("Expected a resource and two handle types, got \(types)")
                 return
             }
-            #expect(owned == .own(ResourceTypeIndex(rawValue: 0)))
-            #expect(borrowed == .borrow(ResourceTypeIndex(rawValue: 0)))
+            #expect(owned == .own(ComponentTypeIndex(rawValue: 0)))
+            #expect(borrowed == .borrow(ComponentTypeIndex(rawValue: 0)))
         }
 
         @Test

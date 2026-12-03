@@ -1423,7 +1423,7 @@
             guard let mappedIndex = indexMapping[Int(typeIndex.rawValue)] else {
                 throw WatParserError("Type index \(typeIndex.rawValue) not found in index mapping", location: nil)
             }
-            encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+            encoder.writeSignedLEB128(Int64(mappedIndex))
         }
 
         /// Encode a component value type
@@ -1525,7 +1525,7 @@
                 guard let mappedIndex = indexMapping[Int(typeIndex.rawValue)] else {
                     throw WatParserError("Type index \(typeIndex.rawValue) not found in index mapping", location: nil)
                 }
-                encoder.writeUnsignedLEB128(UInt32(mappedIndex))
+                encoder.writeSignedLEB128(Int64(mappedIndex))
             }
         }
 
