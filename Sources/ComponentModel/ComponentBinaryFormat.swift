@@ -143,6 +143,53 @@ package enum CanonOpcode: UInt8 {
     case threadAvailableParallelism = 0x42
 }
 
+package enum AsyncCanonicalImmediateShape {
+    case noOperands
+    case type
+    case typeWithOptions
+    case typeWithAsyncFlag
+    case asyncFlag
+    case cancellableFlag
+    case cancellableWithMemory
+    case resultListWithOptions
+    case context
+    case typeWithTable
+}
+
+extension CanonOpcode {
+    package var asyncImmediateShape: AsyncCanonicalImmediateShape? {
+        switch self {
+        case .taskCancel, .subtaskDrop, .threadIndex, .waitableSetNew, .waitableSetDrop, .waitableJoin,
+            .backpressureInc, .backpressureDec:
+            return .noOperands
+        case .streamNew, .streamDropReadable, .streamDropWritable,
+            .futureNew, .futureDropReadable, .futureDropWritable:
+            return .type
+        case .streamRead, .streamWrite, .futureRead, .futureWrite:
+            return .typeWithOptions
+        case .streamCancelRead, .streamCancelWrite, .futureCancelRead, .futureCancelWrite:
+            return .typeWithAsyncFlag
+        case .subtaskCancel:
+            return .asyncFlag
+        case .threadYield, .threadSuspend:
+            return .cancellableFlag
+        case .waitableSetWait, .waitableSetPoll:
+            return .cancellableWithMemory
+        case .taskReturn:
+            return .resultListWithOptions
+        case .contextGetI32, .contextSetI32:
+            return .context
+        case .threadNewIndirect:
+            return .typeWithTable
+        case .lift, .lower, .resourceNew, .resourceDrop, .resourceRep,
+            .backpressureSet, .errorContextNew, .errorContextDebugMessage, .errorContextDrop,
+            .threadSwitchTo, .threadResumeLater, .threadYieldTo, .threadSpawnRef,
+            .threadSpawnIndirect, .threadAvailableParallelism:
+            return nil
+        }
+    }
+}
+
 /// Canonical option tags
 package enum CanonOptionTag: UInt8 {
     case stringEncodingUtf8 = 0x00
@@ -163,6 +210,7 @@ package enum CoreSortOpcode: UInt8 {
     case table = 0x01
     case memory = 0x02
     case global = 0x03
+    case tag = 0x04
     case type = 0x10
     case module = 0x11
     case instance = 0x12

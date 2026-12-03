@@ -169,6 +169,10 @@ public struct WasmFeatureSet: OptionSet, Sendable {
         /// The WebAssembly wide arithmetic proposal
         case wideArithmetic
 
+        // Reserved for the package-only Component Model async feature.
+        @usableFromInline
+        static let componentModelAsyncBit = 10
+
         /// The bit this proposal occupies in a feature set. The values are part
         /// of the stored representation, so they must stay stable.
         @usableFromInline
@@ -224,6 +228,10 @@ public struct WasmFeatureSet: OptionSet, Sendable {
     /// The WebAssembly wide arithmetic proposal
     @_alwaysEmitIntoClient
     public static var wideArithmetic: WasmFeatureSet { WasmFeatureSet(.wideArithmetic) }
+    /// The Component Model async proposal: `stream` and `future` types, `func async`, and the
+    /// async canon built-ins. ``all`` does not include it.
+    @_alwaysEmitIntoClient
+    package static var componentModelAsync: WasmFeatureSet { WasmFeatureSet(rawValue: 1 << Feature.componentModelAsyncBit) }
 
     /// The default feature set
     public static let `default`: WasmFeatureSet = [.referenceTypes, .exceptionHandling]
