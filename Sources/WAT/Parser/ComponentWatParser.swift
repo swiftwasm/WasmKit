@@ -1948,13 +1948,13 @@
                 let resourceTypeRef = try parser.expectIndexOrId()
                 let resourceTypeIndex = try resolveTypeRef(&self, resourceTypeRef)
                 try parser.expect(.rightParen)
-                return .own(ResourceTypeIndex(rawValue: Int(resourceTypeIndex.rawValue)))
+                return .own(resourceTypeIndex)
 
             case "borrow":
                 let resourceTypeRef = try parser.expectIndexOrId()
                 let resourceTypeIndex = try resolveTypeRef(&self, resourceTypeRef)
                 try parser.expect(.rightParen)
-                return .borrow(ResourceTypeIndex(rawValue: Int(resourceTypeIndex.rawValue)))
+                return .borrow(resourceTypeIndex)
 
             default:
                 throw WatParserError(
