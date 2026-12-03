@@ -10,21 +10,14 @@
         /// Stack of components currently being parsed (supports nested components)
         private var componentStack: [ComponentDef] = []
 
-        /// Stack of type definition contexts for nested instance/component types.
-        /// Used for resolving outer alias references with named type references.
-        private var typeContextStack: [LocalTypeContext] = []
-
-        /// Map of type names to their local type bindings (for completed type definitions).
-        /// Used for resolving outer alias references that refer to types defined earlier in the same component.
-        private var completedTypeContexts: [String: [String: UInt32]] = [:]
+        /// Names in active component and instance type bodies, from outermost to innermost.
+        private var typeContextStack: [LocalTypeContext.Bindings] = []
 
         /// Number of composite value types and instance or component type bodies currently being parsed.
         private var typeNestingDepth = 0
 
         init(features: WasmFeatureSet) {
             self.features = features
-            // Initialize stack with empty root component
-            self.componentStack.append(ComponentDef())
         }
 
         private var currentComponent: ComponentDef {
@@ -112,7 +105,7 @@
                         try parseComponentFunc(&parser)
                     case "component":
                         let nestedId = try parser.takeId()
-                        guard componentStack.count <= Self.maxComponentNestingDepth else {
+                        guard componentStack.count < Self.maxComponentNestingDepth else {
                             throw WatParserError(
                                 "nesting too deep",
                                 location: location
@@ -850,20 +843,7 @@
 
             case "outer":
                 // (alias outer <$ComponentName|count> <$typeId|idx> (<sort> $bindingId?))
-                let ctRef = try parser.expectIndexOrId()
-
-                // outerCount is the de Bruijn distance: 0 = current, 1 = immediate parent, etc.
-                let outerCount: UInt32
-                switch ctRef {
-                case .index(let idx, _):
-                    outerCount = idx
-                case .id(let name, let location):
-                    guard let depth = componentStack.lastIndex(where: { $0.id?.value == name.value }) else {
-                        throw WatParserError("Component '\(name.value)' not found in outer scope", location: location)
-                    }
-                    outerCount = UInt32(componentStack.count - 1 - depth)
-                }
-
+                let scope = try parser.expectIndexOrId()
                 let targetRef = try parser.expectIndexOrId()
 
                 // Parse sort: (type $id?) | (core type $id?) | (core module $id?) | (component $id?)
@@ -888,20 +868,7 @@
                 let bindingId = try parser.takeId()
                 try parser.expect(.rightParen)
 
-                let targetIndex: UInt32
-                switch targetRef {
-                case .index(let idx, _):
-                    targetIndex = idx
-                case .id(let name, let location):
-                    guard let distance = Int(exactly: outerCount), distance < componentStack.count else {
-                        throw WatParserError("Cannot resolve outer alias target outside component stack", location: location)
-                    }
-                    let target = componentStack[componentStack.count - 1 - distance]
-                    guard let index = target.index(of: name.value, in: sort) else {
-                        throw WatParserError("Cannot resolve outer alias target '\(name.value)'", location: location)
-                    }
-                    targetIndex = UInt32(index)
-                }
+                let (outerCount, targetIndex) = try resolveScopedType(targetRef, sort: sort, scope: scope)
 
                 _ = try currentComponent.addOuterAliasEntry(sort, id: bindingId)
                 currentComponent.definitions.append(
@@ -1310,7 +1277,16 @@
         private mutating func parseCoreModuleTypeBody(_ parser: inout Parser) throws(WatParserError) -> CoreModuleTypeDef {
             var declarations: [CoreModuleDecl] = []
             var nextModuleTypeIndex = 0
-            var typeIdBindings: [(id: Name, declIndex: Int)] = []
+            var typeBindings: [String: Int] = [:]
+
+            func bindType(_ name: Name?) throws(WatParserError) {
+                guard let name else { return }
+                guard typeBindings[name.value] == nil else {
+                    throw WatParserError("Duplicate type binding \(name.value)", location: name.location)
+                }
+                typeBindings[name.value] = nextModuleTypeIndex
+            }
+
             // Track explicitly declared function types for typeuse resolution:
             // inline types are deduplicated against explicit (type ...) declarations only
             var explicitFuncTypes: [WasmTypes.FunctionType: Int] = [:]
@@ -1343,9 +1319,7 @@
                     }
                     let funcType = WasmTypes.FunctionType(parameters: parameters, results: results)
                     try parser.expect(.rightParen)
-                    if let typeId {
-                        typeIdBindings.append((id: typeId, declIndex: declarations.count))
-                    }
+                    try bindType(typeId)
                     // Register explicit type declarations for typeuse resolution
                     explicitFuncTypes[funcType] = nextModuleTypeIndex
                     declarations.append(.type(funcType))
@@ -1369,9 +1343,8 @@
                                 target: .outer(componentId: componentIndex, index: typeIndex, resolvedIndex: resolvedIndex, outerCount: outerCount),
                                 bindingId: bindingId
                             )))
-                    if aliasSort == .type {
-                        nextModuleTypeIndex += 1
-                    }
+                    try bindType(bindingId)
+                    nextModuleTypeIndex += 1
 
                 case "import":
                     let moduleName = try parser.expectString()
@@ -1423,28 +1396,7 @@
                 try parser.expect(.rightParen)
             }
 
-            var moduleTypeDef = CoreModuleTypeDef(declarations: declarations)
-
-            // Build local type bindings from aliases and type declarations
-            for (index, decl) in declarations.enumerated() {
-                if case .alias(let alias) = decl,
-                    alias.sort == .type,
-                    let bindingId = alias.bindingId
-                {
-                    if moduleTypeDef.localTypeBindings[bindingId.value] != nil {
-                        throw WatParserError("Duplicate type binding \(bindingId.value)", location: bindingId.location)
-                    }
-                    moduleTypeDef.localTypeBindings[bindingId.value] = index
-                }
-            }
-            for binding in typeIdBindings {
-                if moduleTypeDef.localTypeBindings[binding.id.value] != nil {
-                    throw WatParserError("Duplicate type binding \(binding.id.value)", location: binding.id.location)
-                }
-                moduleTypeDef.localTypeBindings[binding.id.value] = binding.declIndex
-            }
-
-            return moduleTypeDef
+            return CoreModuleTypeDef(declarations: declarations, localTypeBindings: typeBindings)
         }
 
         private mutating func parseCoreTypeDef(_ parser: inout Parser) throws(WatParserError) -> CoreTypeDef {
@@ -1569,25 +1521,21 @@
         /// Resolves an `alias outer` inside a core module type. Returns the target's core type index
         /// and the outer count, counted from the module type, where 1 is the enclosing component.
         private func resolveOuterReference(componentId: Parser.IndexOrId, typeIndex: Parser.IndexOrId, sort: CoreDefSort) throws(WatParserError) -> (resolvedIndex: Int, outerCount: Int) {
-            let currentDepth = componentStack.count - 1
-            let targetDepth: Int
-            switch componentId {
-            case .index(let rawCount, let location):
-                guard let count = Int(exactly: rawCount), count >= 1, count <= currentDepth else {
-                    throw WatParserError("Invalid outer alias count of \(rawCount) in a core module type", location: location)
-                }
-                targetDepth = currentDepth - (count - 1)
-            case .id(let name, let location):
-                guard let depth = componentStack.lastIndex(where: { $0.id?.value == name.value }) else {
-                    throw WatParserError("Component '\(name.value)' not found in outer scope", location: location)
-                }
-                targetDepth = depth
-            }
             guard sort == .type else {
                 throw WatParserError("Outer alias sort '\(sort.keyword)' not yet supported", location: componentId.location)
             }
-            let resolvedIndex = try componentStack[targetDepth].coreTypesMap.resolveIndex(use: typeIndex)
-            return (resolvedIndex, currentDepth - targetDepth + 1)
+            let scope: Parser.IndexOrId
+            if case .index(let count, let location) = componentId {
+                guard count > 0 else {
+                    throw WatParserError("Invalid outer alias count of \(count) in a core module type", location: location)
+                }
+                // The module type body itself is one level inside the active scopes.
+                scope = .index(count - 1, location)
+            } else {
+                scope = componentId
+            }
+            let (distance, index) = try resolveScopedType(typeIndex, sort: .coreType, scope: scope)
+            return (Int(index), Int(distance) + 1)
         }
 
         /// Parse alias declaration inside a type definition using local type context.
@@ -1598,117 +1546,44 @@
             context: inout LocalTypeContext
         ) throws(WatParserError) -> TypeAliasDecl {
             let targetKeyword = try parser.expectKeyword()
-            let target: TypeAliasDecl.Target
-
+            let targetRef: Parser.IndexOrId
+            let outerScope: Parser.IndexOrId?
+            let exportName: String?
             switch targetKeyword {
             case "export":
-                let instanceRef = try parser.expectIndexOrId()
-                guard let instanceIndex = context.resolveInstance(instanceRef) else {
-                    throw WatParserError(
-                        "Cannot resolve instance reference '\(instanceRef)' in local type context",
-                        location: parser.lexer.location()
-                    )
-                }
-                let exportName = try parser.expectString()
-                target = .export(instanceIndex: instanceIndex, exportName: exportName)
-
+                targetRef = try parser.expectIndexOrId()
+                exportName = try parser.expectString()
+                outerScope = nil
             case "outer":
-                let ctRef = try parser.expectIndexOrId()
-                let outerCount: UInt32
-                // Track which type space to use for resolving the type reference
-                var targetTypeBindings: [String: UInt32]? = nil
-
-                switch ctRef {
-                case .index(let idx, _):
-                    outerCount = idx
-
-                case .id(let name, let location):
-                    // Named reference - search typeContextStack, completedTypeContexts, and componentStack
-                    var foundCount: UInt32? = nil
-
-                    // First, search the type context stack for matching type definition names (currently being parsed)
-                    let typeDepth = typeContextStack.count - 1
-                    if typeDepth >= 0 {
-                        for i in (0...typeDepth).reversed() {
-                            let typeCtx = typeContextStack[i]
-                            if let typeName = typeCtx.name, typeName == name.value {
-                                // Found a matching type definition
-                                foundCount = UInt32(typeDepth - i)
-                                targetTypeBindings = typeCtx.typeBindings
-                                break
-                            }
-                        }
-                    }
-
-                    // Second, search completed type contexts (types that finished parsing)
-                    if foundCount == nil, let bindings = completedTypeContexts[name.value] {
-                        foundCount = 1
-                        targetTypeBindings = bindings
-                    }
-
-                    // Third, search component stack
-                    if foundCount == nil {
-                        let componentDepth = componentStack.count - 1
-                        for i in (0...componentDepth).reversed() {
-                            let component = componentStack[i]
-                            if let compId = component.id, compId.value == name.value {
-                                foundCount = UInt32((componentDepth - i) + 1)
-                                targetTypeBindings = nil
-                                break
-                            }
-                        }
-                    }
-
-                    guard let count = foundCount else {
-                        throw WatParserError(
-                            "Component or type '\(name.value)' not found in outer scope",
-                            location: location
-                        )
-                    }
-                    outerCount = count
-                }
-
-                let idxRef = try parser.expectIndexOrId()
-                let typeIndex: UInt32
-                switch idxRef {
-                case .index(let idx, _):
-                    typeIndex = idx
-                case .id(let name, _):
-                    // Try resolving in target type bindings first, then current component
-                    if let bindings = targetTypeBindings, let localIdx = bindings[name.value] {
-                        typeIndex = localIdx
-                    } else if let resolved = try? currentComponent.resolveTypeIndex(use: idxRef) {
-                        typeIndex = UInt32(resolved)
-                    } else {
-                        throw WatParserError(
-                            "Cannot resolve type reference '\(name.value)' in outer alias",
-                            location: parser.lexer.location()
-                        )
-                    }
-                }
-                target = .outer(outerCount: outerCount, typeIndex: typeIndex)
-
+                outerScope = try parser.expectIndexOrId()
+                targetRef = try parser.expectIndexOrId()
+                exportName = nil
             default:
-                throw WatParserError(
-                    "Unknown alias target '\(targetKeyword)'",
-                    location: parser.lexer.location()
-                )
+                throw WatParserError("Unknown alias target '\(targetKeyword)'", location: parser.lexer.location())
             }
 
-            // Parse sort: (type $binding) or (instance $binding)
             try parser.expect(.leftParen)
-            let sortKeyword = try parser.expectKeyword()
-            let sort: ComponentDefSort
-            switch sortKeyword {
-            case "type":
-                sort = .type
-            case "instance":
-                sort = .instance
-            default:
-                throw WatParserError(
-                    "Unknown alias sort '\(sortKeyword)'",
-                    location: parser.lexer.location()
-                )
+            let sort = try parseComponentDefSort(&parser)
+            let target: TypeAliasDecl.Target
+            if let outerScope {
+                let indexSort: OuterAliasKey.Sort
+                switch sort {
+                case .type: indexSort = .componentType
+                case .core(.type): indexSort = .coreType
+                default:
+                    throw WatParserError("Expected type or core type in outer alias", location: parser.lexer.location())
+                }
+                let (distance, index) = try resolveScopedType(targetRef, in: context.bindings, sort: indexSort, scope: outerScope)
+                target = .outer(outerCount: distance, typeIndex: index)
+            } else if let exportName, let instanceIndex = context.resolveInstance(targetRef) {
+                switch sort {
+                case .type, .instance: break
+                default:
+                    throw WatParserError("Expected type or instance in local export alias", location: parser.lexer.location())
+                }
+                target = .export(instanceIndex: instanceIndex, exportName: exportName)
+            } else {
+                throw WatParserError("Cannot resolve instance reference '\(targetRef)' in local type context", location: targetRef.location)
             }
 
             let bindingId = try parser.takeId()
@@ -1726,47 +1601,11 @@
         private mutating func parseComponentTypeDeclarations(_ parser: inout Parser, typeName: String? = nil) throws(WatParserError) -> [ComponentDecl] {
             try enterTypeNesting(&parser)
             defer { typeNestingDepth -= 1 }
-            var decls: [ComponentDecl] = []
             var localCtx = LocalTypeContext()
-            localCtx.name = typeName
-
-            // Push this context to the stack so it can be found by nested outer aliases
-            typeContextStack.append(localCtx)
-            let myStackIndex = typeContextStack.count - 1  // Remember our position
-            defer {
-                // Update the stack with the final context before popping
-                typeContextStack[myStackIndex] = localCtx
-                // Save to completedTypeContexts if it has a name
-                if let name = typeName {
-                    completedTypeContexts[name] = localCtx.typeBindings
-                }
-                typeContextStack.removeLast()
-            }
-
-            /// Helper to insert pending outer aliases before a declaration that uses them
-            func insertPendingOuterAliases() {
-                let pending = localCtx.takePendingOuterAliases()
-                for alias in pending {
-                    let aliasDecl = TypeAliasDecl(
-                        target: .outer(outerCount: alias.outerCount, typeIndex: alias.targetTypeIndex),
-                        sort: alias.sort == .coreType ? .core(.type) : .type,
-                        bindingId: nil
-                    )
-                    decls.append(.alias(aliasDecl))
-                }
-            }
-
-            /// Helper to insert pending inline types before a declaration that uses them
-            func insertPendingInlineTypes() {
-                let pending = localCtx.takePendingInlineTypes()
-                for typeDef in pending {
-                    decls.append(.type(typeDef))
-                }
-                let pendingCore = localCtx.takePendingInlineCoreTypes()
-                for coreTypeDef in pendingCore {
-                    decls.append(.coreType(coreTypeDef))
-                }
-            }
+            localCtx.bindings.name = typeName
+            typeContextStack.append(localCtx.bindings)
+            let stackIndex = typeContextStack.count - 1
+            defer { typeContextStack.removeLast() }
 
             while try parser.take(.leftParen) {
                 let declKeyword = try parser.expectKeyword()
@@ -1775,25 +1614,14 @@
                     // (core type ...) inside a component type definition
                     try parser.expectKeyword("type")
                     let coreTypeDef = try parseCoreTypeDef(&parser)
-                    localCtx.nextCoreTypeIndex += 1
-                    decls.append(.coreType(coreTypeDef))
+                    _ = localCtx.addInlineCoreType(coreTypeDef)
                 case "type":
                     let typeId = try parser.takeId()
                     let typeKind = try parseInlineTypeKind(&parser, localCtx: &localCtx, typeName: typeId?.value)
-                    // Insert any pending inline types created during parseInlineTypeKind
-                    // (e.g., tuple types inside a variant) before the type that references them
-                    insertPendingInlineTypes()
-                    _ = localCtx.registerType(name: typeId?.value)
-                    // Update our specific stack position immediately so nested types can see this type
-                    typeContextStack[myStackIndex] = localCtx
-                    decls.append(.type(ComponentTypeDef(id: typeId, kind: typeKind)))
+                    _ = localCtx.addInlineType(ComponentTypeDef(id: typeId, kind: typeKind))
                 case "import":
                     let importName = try parseComponentExternName(&parser)
                     let descriptor = try parseTypeExternDesc(&parser, localCtx: &localCtx)
-                    // Insert any pending outer aliases and inline types before this import
-                    // Outer aliases must come first since inline types may reference them
-                    insertPendingOuterAliases()
-                    insertPendingInlineTypes()
                     // Register type if this is a type import
                     if case .type(let typeId, _) = descriptor {
                         _ = localCtx.registerType(name: typeId)
@@ -1802,17 +1630,10 @@
                     if case .instance(let instanceId, _) = descriptor {
                         _ = localCtx.registerInstance(name: instanceId)
                     }
-                    // Always sync the stack: parseTypeExternDesc may have created
-                    // outer aliases and registered name bindings in localCtx
-                    typeContextStack[myStackIndex] = localCtx
-                    decls.append(.import(ExternDecl(name: importName, descriptor: descriptor)))
+                    localCtx.declarations.append(.import(ExternDecl(name: importName, descriptor: descriptor)))
                 case "export":
                     let exportName = try parseComponentExternName(&parser)
                     let descriptor = try parseTypeExternDesc(&parser, localCtx: &localCtx)
-                    // Insert any pending outer aliases and inline types before this export
-                    // Outer aliases must come first since inline types may reference them
-                    insertPendingOuterAliases()
-                    insertPendingInlineTypes()
                     // Register type IDs for reference resolution (e.g., (type $T2 ...) creates binding for $T2)
                     if case .type(let id, _) = descriptor {
                         _ = localCtx.registerType(name: id)
@@ -1821,9 +1642,7 @@
                     if case .instance(let id, _) = descriptor {
                         _ = localCtx.registerInstance(name: id)
                     }
-                    // Always sync the stack
-                    typeContextStack[myStackIndex] = localCtx
-                    decls.append(.export(ExternDecl(name: exportName, descriptor: descriptor)))
+                    localCtx.declarations.append(.export(ExternDecl(name: exportName, descriptor: descriptor)))
                 case "alias":
                     let aliasDecl = try parseLocalTypeAlias(&parser, context: &localCtx)
                     switch aliasDecl.sort {
@@ -1832,19 +1651,19 @@
                     case .type:
                         _ = localCtx.registerType(name: aliasDecl.bindingId?.value)
                     case .core(.type):
-                        localCtx.nextCoreTypeIndex += 1
+                        _ = localCtx.registerCoreType(name: aliasDecl.bindingId?.value)
                     default:
                         throw WatParserError("Unsupported alias sort in a type declaration", location: parser.lexer.location())
                     }
-                    typeContextStack[myStackIndex] = localCtx
-                    decls.append(.alias(aliasDecl))
+                    localCtx.declarations.append(.alias(aliasDecl))
                 default:
                     throw WatParserError("Unknown component type declaration '\(declKeyword)'", location: parser.lexer.location())
                 }
                 try parser.expect(.rightParen)
+                typeContextStack[stackIndex] = localCtx.bindings
             }
 
-            return decls
+            return localCtx.declarations
         }
 
         /// Parse the body of a composite value type after the keyword has been consumed.
@@ -1968,11 +1787,19 @@
         /// global (component-level) and local (type-body-level) contexts.
         private mutating func parseComponentValueTypeImpl(
             _ parser: inout Parser,
+            compositeKeyword: String? = nil,
             resolveTypeRef: (inout ComponentWatParser, Parser.IndexOrId) throws(WatParserError) -> ComponentTypeIndex,
             recurse: (inout ComponentWatParser, inout Parser) throws(WatParserError) -> ComponentDefValType,
             registerType: (inout ComponentWatParser, ComponentDefValType) throws(WatParserError) -> ComponentTypeIndex,
             toInlined: (inout ComponentWatParser, ComponentDefValType) throws(WatParserError) -> ComponentValType
         ) throws(WatParserError) -> ComponentDefValType {
+            if let compositeKeyword {
+                return try parseCompositeValueTypeBody(
+                    keyword: compositeKeyword, &parser,
+                    recurse: recurse, resolveTypeRef: resolveTypeRef, toInlined: toInlined
+                )
+            }
+
             // Type reference by $id
             if let typeRef = try parser.takeId() {
                 let typeIndex = try resolveTypeRef(&self, .id(typeRef, typeRef.location))
@@ -2050,17 +1877,13 @@
         /// and creates outer aliases as needed.
         private mutating func parseLocalComponentValueType(
             _ parser: inout Parser,
-            context: inout LocalTypeContext
+            context: inout LocalTypeContext,
+            compositeKeyword: String? = nil
         ) throws(WatParserError) -> ComponentDefValType {
             try parseComponentValueTypeImpl(
-                &parser,
+                &parser, compositeKeyword: compositeKeyword,
                 resolveTypeRef: { (p: inout ComponentWatParser, ref: Parser.IndexOrId) throws(WatParserError) -> ComponentTypeIndex in
-                    if let localIndex = context.resolveType(ref) {
-                        return ComponentTypeIndex(rawValue: Int(localIndex))
-                    }
-                    let outerIndex = UInt32(try p.currentComponent.resolveTypeIndex(use: ref))
-                    let localIndex = context.getOrCreateOuterAlias(outerCount: 1, targetTypeIndex: outerIndex)
-                    return ComponentTypeIndex(rawValue: Int(localIndex))
+                    ComponentTypeIndex(try p.resolveTypeRefInLocalContext(ref, localCtx: &context))
                 },
                 recurse: { (p: inout ComponentWatParser, parser: inout Parser) throws(WatParserError) -> ComponentDefValType in
                     try p.parseLocalComponentValueType(&parser, context: &context)
@@ -2095,7 +1918,7 @@
                 switch keyword {
                 case "instance":
                     // Parse inline instance type: (instance (export "name" ...) ...)
-                    let instanceTypeDef = try parseInstanceTypeDeclarations(&parser)
+                    let instanceTypeDef = try parseInstanceTypeDeclarations(&parser, typeName: typeName)
                     try parser.expect(.rightParen)
                     return .instance(instanceTypeDef)
 
@@ -2122,26 +1945,7 @@
                 // Handle composite value types via shared parser
                 case "list", "tuple", "option", "result", "record", "variant",
                     "flags", "enum", "own", "borrow":
-                    let valueType = try parseCompositeValueTypeBody(
-                        keyword: keyword, &parser,
-                        recurse: { (p: inout ComponentWatParser, parser: inout Parser) throws(WatParserError) -> ComponentDefValType in
-                            try p.parseLocalComponentValueType(&parser, context: &localCtx)
-                        },
-                        resolveTypeRef: { (p: inout ComponentWatParser, ref: Parser.IndexOrId) throws(WatParserError) -> ComponentTypeIndex in
-                            if let localIndex = localCtx.resolveType(ref) {
-                                return ComponentTypeIndex(rawValue: Int(localIndex))
-                            }
-                            let outerIndex = UInt32(try p.currentComponent.resolveTypeIndex(use: ref))
-                            let localIndex = localCtx.getOrCreateOuterAlias(outerCount: 1, targetTypeIndex: outerIndex)
-                            return ComponentTypeIndex(rawValue: Int(localIndex))
-                        },
-                        toInlined: { (p: inout ComponentWatParser, valueType: ComponentDefValType) throws(WatParserError) -> ComponentValType in
-                            if case .inlined(let inlined) = valueType { return inlined }
-                            let typeDef = ComponentTypeDef(id: nil, kind: .value(valueType))
-                            let idx = localCtx.addInlineType(typeDef)
-                            return .index(ComponentTypeIndex(rawValue: Int(idx)))
-                        }
-                    )
+                    let valueType = try parseLocalComponentValueType(&parser, context: &localCtx, compositeKeyword: keyword)
                     return .value(valueType)
 
                 case "resource":
@@ -2229,64 +2033,7 @@
                 return .subResource
             case "eq":
                 let typeRef = try parser.expectIndexOrId()
-                // Type equality handles both local and global references:
-                // - Numeric indices (e.g., (eq 0)) may refer to local types within inline definitions
-                // - Identifiers (e.g., (eq $T)) refer to types - check local context first, then outer scopes
-                let typeIndex: UInt32
-                switch typeRef {
-                case .index(let idx, _):
-                    // Keep numeric index as-is - it may be a local reference
-                    typeIndex = idx
-                case .id(let name, _):
-                    // Try local context first
-                    if let localIdx = localCtx.resolveType(typeRef) {
-                        typeIndex = localIdx
-                    } else {
-                        // Search outer type contexts in the stack
-                        var foundInOuter: (outerIndex: UInt32, outerCount: UInt32)? = nil
-                        let stackDepth = typeContextStack.count - 1
-                        if stackDepth >= 0 {
-                            // Search from innermost to outermost (skip the current context at top)
-                            for i in (0..<stackDepth).reversed() {
-                                let outerCtx = typeContextStack[i]
-                                if let outerIdx = outerCtx.typeBindings[name.value] {
-                                    // Found in this outer context
-                                    // outerCount is distance from current context to the target
-                                    let outerCount = UInt32(stackDepth - i)
-                                    foundInOuter = (outerIdx, outerCount)
-                                    break
-                                }
-                            }
-                        }
-
-                        if let (outerIdx, outerCount) = foundInOuter {
-                            // Create an outer alias in the current context
-                            let localIdx = localCtx.getOrCreateOuterAlias(outerCount: outerCount, targetTypeIndex: outerIdx)
-                            typeIndex = localIdx
-                        } else if let resolvedIndex = try? currentComponent.resolveTypeIndex(use: typeRef) {
-                            // Found in the enclosing component's type index space.
-                            // If we're inside a type definition (typeContextStack is non-empty),
-                            // we need an outer alias to bring it into the local scope.
-                            // The distance is typeContextStack.count (from the type body to the component).
-                            if !typeContextStack.isEmpty {
-                                let outerCount = UInt32(typeContextStack.count)
-                                let localIdx = localCtx.getOrCreateOuterAlias(outerCount: outerCount, targetTypeIndex: UInt32(resolvedIndex))
-                                typeIndex = localIdx
-                            } else {
-                                typeIndex = UInt32(resolvedIndex)
-                            }
-                        } else if !typeContextStack.isEmpty {
-                            // Inside a type definition, the type may be in an ancestor component.
-                            // Search the component stack directly to find it, then create a direct
-                            // outer alias from the type context to the target without intermediate
-                            // component-level aliases.
-                            let resolvedIdx = try resolveTypeInAncestorForTypeBound(typeRef, localCtx: &localCtx)
-                            typeIndex = resolvedIdx
-                        } else {
-                            throw WatParserError("Type '\(name.value)' not found in any scope for eq bound", location: name.location)
-                        }
-                    }
-                }
+                let typeIndex = try resolveTypeRefInLocalContext(typeRef, localCtx: &localCtx)
                 try parser.expect(.rightParen)
                 return .eq(typeIndex: typeIndex)
             default:
@@ -2295,40 +2042,6 @@
                     location: parser.lexer.location()
                 )
             }
-        }
-
-        /// Resolve a type reference in ancestor components for use inside a type definition body.
-        /// Creates an outer alias that reaches directly to the ancestor scope.
-        private mutating func resolveTypeInAncestorForTypeBound(
-            _ typeRef: Parser.IndexOrId,
-            localCtx: inout LocalTypeContext
-        ) throws(WatParserError) -> UInt32 {
-            let currentDepth = componentStack.count - 1
-            for i in stride(from: currentDepth - 1, through: 0, by: -1) {
-                let parent = componentStack[i]
-                let targetIdx: Int?
-                if let idx = try? parent.resolveTypeIndex(use: typeRef) {
-                    targetIdx = idx
-                } else {
-                    targetIdx = nil
-                }
-                if let idx = targetIdx {
-                    // outerCount from the type def body to the target:
-                    // typeContextStack.count levels from type to current component,
-                    // then (currentDepth - i) more to reach the ancestor.
-                    let componentDistance = UInt32(currentDepth - i)
-                    let typeDistance = UInt32(typeContextStack.count)
-                    let totalOuterCount = typeDistance + componentDistance
-                    return localCtx.getOrCreateOuterAlias(
-                        outerCount: totalOuterCount,
-                        targetTypeIndex: UInt32(idx)
-                    )
-                }
-            }
-            throw WatParserError(
-                "Type '\(typeRef)' not found in any enclosing scope for eq bound",
-                location: typeRef.location
-            )
         }
 
         /// Parse an extern descriptor for type imports/exports in component types.
@@ -2364,7 +2077,7 @@
                     _ = try parser.take(.leftParen)
                     _ = try parser.expectKeyword()  // "type"
                     let typeRef = try parser.expectIndexOrId()
-                    coreTypeIndex = try resolveCoreTypeRefInLocalContext(typeRef, localCtx: &localCtx)
+                    coreTypeIndex = try resolveTypeRefInLocalContext(typeRef, localCtx: &localCtx, sort: .coreType)
                     try parser.expect(.rightParen)
                 } else {
                     // No explicit type: parse inline module type body
@@ -2475,65 +2188,64 @@
             return localCtx.addInlineType(typeDef)
         }
 
-        /// Resolve a type reference in the context of a local type definition.
-        /// First checks the immediate local context, then walks up the type context stack
-        /// (for nested type definitions), and finally resolves from the outer component.
-        /// Generates outer aliases as needed, returning the local alias index.
-        private mutating func resolveTypeRefInLocalContext(
-            _ typeRef: Parser.IndexOrId,
-            localCtx: inout LocalTypeContext
-        ) throws(WatParserError) -> UInt32 {
-            // First check local context
-            if let localIndex = localCtx.resolveType(typeRef) {
-                return localIndex
+        /// Resolve a reference and compute its distance in the same walk.
+        /// A numeric reference without an explicit outer scope stays in the current scope.
+        private func resolveScopedType(
+            _ ref: Parser.IndexOrId,
+            in localBindings: LocalTypeContext.Bindings? = nil,
+            sort: OuterAliasKey.Sort = .componentType,
+            scope: Parser.IndexOrId? = nil
+        ) throws(WatParserError) -> (distance: UInt32, index: UInt32) {
+            if scope == nil, case .index(let index, _) = ref {
+                return (0, index)
             }
 
-            // Walk up the type context stack for enclosing type definitions
-            // (e.g., instance type inside component type)
-            // Skip the last entry since it's the current localCtx (already checked above)
-            if typeContextStack.count >= 2 {
-                let currentIdx = typeContextStack.count - 1
-                for i in (0..<currentIdx).reversed() {
-                    if let parentIndex = typeContextStack[i].resolveType(typeRef) {
-                        // Found in an enclosing type context.
-                        // Outer count = distance from current context to the found context
-                        let outerCount = UInt32(currentIdx - i)
-                        let aliasIndex = localCtx.getOrCreateOuterAlias(outerCount: outerCount, targetTypeIndex: parentIndex)
-                        // Register the name binding so nested contexts can find it
-                        if case .id(let name, _) = typeRef {
-                            localCtx.typeBindings[name.value] = aliasIndex
+            let typeDepth = typeContextStack.count
+            var scopeFound = false
+            for distance in 0..<(typeDepth + componentStack.count) {
+                let bindings =
+                    distance < typeDepth
+                    ? ((distance == 0 ? localBindings : nil) ?? typeContextStack[typeDepth - 1 - distance])
+                    : nil
+                let componentIndex = componentStack.count - 1 - (distance - typeDepth)
+                let scopeName = bindings == nil ? componentStack[componentIndex].id?.value : bindings?.name
+                switch scope {
+                case .index(let count, _) where count != UInt32(distance): continue
+                case .id(let name, _) where name.value != scopeName: continue
+                default: break
+                }
+                scopeFound = true
+                switch ref {
+                case .index(let index, _):
+                    return (UInt32(distance), index)
+                case .id(let name, _):
+                    let index =
+                        if let bindings {
+                            bindings.index(of: name.value, in: sort)
+                        } else {
+                            componentStack[componentIndex].index(of: name.value, in: sort).map(UInt32.init)
                         }
-                        return aliasIndex
+                    if let index {
+                        return (UInt32(distance), index)
                     }
                 }
+                // An explicit scope fixes the lookup target even if the name is missing.
+                if scope != nil { break }
             }
-
-            // Resolve from outer component and create an outer alias
-            let outerIndex = UInt32(try currentComponent.resolveTypeIndex(use: typeRef))
-            let aliasIndex = localCtx.getOrCreateOuterAlias(outerCount: 1, targetTypeIndex: outerIndex)
-            // Register the name binding so nested contexts can find it
-            if case .id(let name, _) = typeRef {
-                localCtx.typeBindings[name.value] = aliasIndex
+            if let scope, !scopeFound {
+                throw WatParserError("Scope '\(scope)' not found in enclosing scopes", location: scope.location)
             }
-            return aliasIndex
+            throw WatParserError("Type '\(ref)' not found in the selected scope", location: ref.location)
         }
 
-        /// Resolve a core type reference in the context of a local type definition.
-        /// Similar to resolveTypeRefInLocalContext but for core types.
-        /// Creates outer aliases as needed, returning the local core type alias index.
-        private mutating func resolveCoreTypeRefInLocalContext(
-            _ typeRef: Parser.IndexOrId,
-            localCtx: inout LocalTypeContext
+        private func resolveTypeRefInLocalContext(
+            _ ref: Parser.IndexOrId,
+            localCtx: inout LocalTypeContext,
+            sort: OuterAliasKey.Sort = .componentType
         ) throws(WatParserError) -> UInt32 {
-            // For numeric indices, use directly
-            if case .index(let idx, _) = typeRef {
-                return idx
-            }
-
-            // Resolve from outer component's core types map and create an outer alias
-            let outerIndex = UInt32(try currentComponent.coreTypesMap.resolveIndex(use: typeRef))
-            let aliasIndex = localCtx.getOrCreateOuterCoreAlias(outerCount: 1, targetCoreTypeIndex: outerIndex)
-            return aliasIndex
+            let (distance, index) = try resolveScopedType(ref, in: localCtx.bindings, sort: sort)
+            if distance == 0 { return index }
+            return localCtx.getOrCreateOuterAlias(sort: sort, outerCount: distance, targetTypeIndex: index)
         }
 
         private mutating func parseComponentFunc(_ parser: inout Parser) throws(WatParserError) {

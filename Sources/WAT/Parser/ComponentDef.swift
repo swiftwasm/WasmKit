@@ -695,10 +695,23 @@
         struct LocalTypeContext {
             init() {}
 
-            /// Name of this type definition (if any)
-            var name: String?
-            /// Local type names to indices within this type definition
-            var typeBindings: [String: UInt32] = [:]
+            struct Bindings {
+                var name: String?
+                var types: [String: UInt32] = [:]
+                var coreTypes: [String: UInt32] = [:]
+
+                func index(of name: String, in sort: OuterAliasKey.Sort) -> UInt32? {
+                    switch sort {
+                    case .componentType: types[name]
+                    case .coreType: coreTypes[name]
+                    case .coreModule, .component: nil
+                    }
+                }
+            }
+
+            var bindings = Bindings()
+            var declarations: [ComponentDecl] = []
+
             /// Instance names to indices (for component types with imports)
             var instanceBindings: [String: UInt32] = [:]
             /// Current type index counter
@@ -711,21 +724,11 @@
             /// Maps (outerCount, targetTypeIndex) to their local alias indices for deduplication.
             var outerTypeAliases: [OuterAliasKey: UInt32] = [:]
 
-            /// Pending outer alias declarations that need to be inserted.
-            var pendingOuterAliases: [(sort: OuterAliasKey.Sort, outerCount: UInt32, targetTypeIndex: UInt32, localAliasIndex: UInt32)] = []
-
-            /// Pending inline type definitions that need to be inserted.
-            /// These are anonymous types created from inline type syntax in imports/exports.
-            var pendingInlineTypes: [ComponentTypeDef] = []
-
-            /// Pending inline core type definitions that need to be inserted.
-            var pendingInlineCoreTypes: [CoreTypeDef] = []
-
             /// Register a type and optionally bind a name to its index
             mutating func registerType(name: String?) -> UInt32 {
                 let index = nextTypeIndex
                 if let name = name {
-                    typeBindings[name] = index
+                    bindings.types[name] = index
                 }
                 nextTypeIndex += 1
                 return index
@@ -741,14 +744,13 @@
                 return index
             }
 
-            /// Resolve a type reference to its local index
-            func resolveType(_ ref: Parser.IndexOrId) -> UInt32? {
-                switch ref {
-                case .index(let idx, _):
-                    return idx
-                case .id(let name, _):
-                    return typeBindings[name.value]
+            mutating func registerCoreType(name: String?) -> UInt32 {
+                let index = nextCoreTypeIndex
+                if let name {
+                    bindings.coreTypes[name] = index
                 }
+                nextCoreTypeIndex += 1
+                return index
             }
 
             /// Resolve an instance reference to its local index
@@ -761,55 +763,36 @@
                 }
             }
 
-            /// Get or create an outer alias for a type from an enclosing scope.
-            /// `outerCount` is the de Bruijn distance from this type definition to the target scope.
-            /// `targetTypeIndex` is the type index in the target scope.
-            /// Returns the local type index for the alias.
-            mutating func getOrCreateOuterAlias(outerCount: UInt32, targetTypeIndex: UInt32) -> UInt32 {
-                let key = OuterAliasKey(sort: .componentType, outerCount: outerCount, targetIndex: targetTypeIndex)
+            /// Allocate the index and append the alias in the same order.
+            mutating func getOrCreateOuterAlias(
+                sort: OuterAliasKey.Sort, outerCount: UInt32, targetTypeIndex: UInt32
+            ) -> UInt32 {
+                let key = OuterAliasKey(sort: sort, outerCount: outerCount, targetIndex: targetTypeIndex)
                 if let existingLocalIndex = outerTypeAliases[key] {
                     return existingLocalIndex
                 }
-
-                let localIndex = nextTypeIndex
-                nextTypeIndex += 1
-
-                outerTypeAliases[key] = localIndex
-                pendingOuterAliases.append((sort: .componentType, outerCount: outerCount, targetTypeIndex: targetTypeIndex, localAliasIndex: localIndex))
-
-                return localIndex
+                let isCore = sort == .coreType
+                let index = isCore ? registerCoreType(name: nil) : registerType(name: nil)
+                outerTypeAliases[key] = index
+                declarations.append(
+                    .alias(
+                        TypeAliasDecl(
+                            target: .outer(outerCount: outerCount, typeIndex: targetTypeIndex),
+                            sort: isCore ? .core(.type) : .type,
+                            bindingId: nil
+                        )))
+                return index
             }
 
-            /// Get or create an outer alias for a core type from an enclosing scope.
-            /// Returns the local core type index for the alias.
-            mutating func getOrCreateOuterCoreAlias(outerCount: UInt32, targetCoreTypeIndex: UInt32) -> UInt32 {
-                let key = OuterAliasKey(sort: .coreType, outerCount: outerCount, targetIndex: targetCoreTypeIndex)
-                if let existingLocalIndex = outerTypeAliases[key] {
-                    return existingLocalIndex
-                }
-
-                let localIndex = nextCoreTypeIndex
-                nextCoreTypeIndex += 1
-
-                outerTypeAliases[key] = localIndex
-                pendingOuterAliases.append((sort: .coreType, outerCount: outerCount, targetTypeIndex: targetCoreTypeIndex, localAliasIndex: localIndex))
-
-                return localIndex
-            }
-
-            /// Take pending outer aliases (clears the pending list)
-            mutating func takePendingOuterAliases() -> [(sort: OuterAliasKey.Sort, outerCount: UInt32, targetTypeIndex: UInt32, localAliasIndex: UInt32)] {
-                let aliases = pendingOuterAliases
-                pendingOuterAliases = []
-                return aliases
-            }
-
-            /// Add an inline type definition and return its local type index.
-            /// The type will be added to pendingInlineTypes for later insertion.
             mutating func addInlineType(_ typeDef: ComponentTypeDef) -> UInt32 {
-                let index = nextTypeIndex
-                nextTypeIndex += 1
-                pendingInlineTypes.append(typeDef)
+                let index = registerType(name: typeDef.id?.value)
+                declarations.append(.type(typeDef))
+                return index
+            }
+
+            mutating func addInlineCoreType(_ typeDef: CoreTypeDef) -> UInt32 {
+                let index = registerCoreType(name: typeDef.id?.value)
+                declarations.append(.coreType(typeDef))
                 return index
             }
 
@@ -843,32 +826,6 @@
                 return ComponentFuncType(params: params, result: result, isAsync: funcType.isAsync)
             }
 
-            /// Take pending inline types (clears the pending list)
-            mutating func takePendingInlineTypes() -> [ComponentTypeDef] {
-                let types = pendingInlineTypes
-                pendingInlineTypes = []
-                return types
-            }
-
-            /// Whether no inline type definitions are pending, without draining them.
-            var pendingInlineTypesIsEmpty: Bool {
-                pendingInlineTypes.isEmpty
-            }
-
-            /// Add an inline core type definition and return its local core type index.
-            mutating func addInlineCoreType(_ typeDef: CoreTypeDef) -> UInt32 {
-                let index = nextCoreTypeIndex
-                nextCoreTypeIndex += 1
-                pendingInlineCoreTypes.append(typeDef)
-                return index
-            }
-
-            /// Take pending inline core types (clears the pending list)
-            mutating func takePendingInlineCoreTypes() -> [CoreTypeDef] {
-                let types = pendingInlineCoreTypes
-                pendingInlineCoreTypes = []
-                return types
-            }
         }
 
         /// Alias declaration inside a type definition.
