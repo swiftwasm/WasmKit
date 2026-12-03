@@ -8,8 +8,8 @@ extension ResourceFunctionSyntax {
             throw ParseError(description: "`constructor` or identifier expected but got nothing")
         }
         switch token.kind {
-        case .constructor:
-            try lexer.expect(.constructor)
+        case .keyword(.constructor):
+            try lexer.expect(.keyword(.constructor))
             try lexer.expect(.leftParen)
 
             let funcStart = lexer.cursor.nextIndex
@@ -22,7 +22,7 @@ extension ResourceFunctionSyntax {
                 let type = try TypeReprSyntax.parse(lexer: &lexer)
                 return ParameterSyntax(name: name, type: type, textRange: start..<lexer.cursor.nextIndex)
             }
-            try lexer.expectSemicolon()
+            try lexer.expect(.semicolon)
             return .constructor(
                 .init(
                     syntax: NamedFunctionSyntax(
@@ -32,6 +32,7 @@ extension ResourceFunctionSyntax {
                         function: FunctionSyntax(
                             parameters: params,
                             results: .named([]),
+                            isAsync: false,
                             textRange: funcStart..<lexer.cursor.nextIndex
                         )
                     )
@@ -41,13 +42,13 @@ extension ResourceFunctionSyntax {
             let name = try Identifier.parse(lexer: &lexer)
             try lexer.expect(.colon)
             let ctor: (SyntaxNode<NamedFunctionSyntax>) -> ResourceFunctionSyntax
-            if lexer.eat(.static) {
+            if lexer.eat(.keyword(.static)) {
                 ctor = ResourceFunctionSyntax.static
             } else {
                 ctor = ResourceFunctionSyntax.method
             }
             let function = try FunctionSyntax.parse(lexer: &lexer)
-            try lexer.expectSemicolon()
+            try lexer.expect(.semicolon)
             return ctor(
                 .init(
                     syntax:
@@ -81,7 +82,8 @@ extension FunctionSyntax {
         }
 
         let start = lexer.cursor.nextIndex
-        try lexer.expect(.func)
+        let isAsync = lexer.eat(.keyword(.async))
+        try lexer.expect(.keyword(.func))
         let params = try parseParameters(lexer: &lexer, leftParen: true)
         let results: ResultListSyntax
         if lexer.eat(.rArrow) {
@@ -94,16 +96,16 @@ extension FunctionSyntax {
             results = .named([])
         }
 
-        return FunctionSyntax(parameters: params, results: results, textRange: start..<lexer.cursor.nextIndex)
+        return FunctionSyntax(parameters: params, results: results, isAsync: isAsync, textRange: start..<lexer.cursor.nextIndex)
     }
 }
 
 extension NamedFunctionSyntax {
-    static func parse(lexer: inout Lexer, documents: DocumentsSyntax) throws -> SyntaxNode<NamedFunctionSyntax> {
+    static func parse(lexer: inout Lexer, documents: DocumentsSyntax, attributes: [AttributeSyntax] = []) throws -> SyntaxNode<NamedFunctionSyntax> {
         let name = try Identifier.parse(lexer: &lexer)
         try lexer.expect(.colon)
         let function = try FunctionSyntax.parse(lexer: &lexer)
-        try lexer.expectSemicolon()
-        return .init(syntax: NamedFunctionSyntax(documents: documents, attributes: [], name: name, function: function))
+        try lexer.expect(.semicolon)
+        return .init(syntax: NamedFunctionSyntax(documents: documents, attributes: attributes, name: name, function: function))
     }
 }

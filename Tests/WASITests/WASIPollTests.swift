@@ -268,4 +268,28 @@ import WasmTypes
             }
         }
     #endif
+
+    // MARK: - Device descriptors
+
+    #if !os(WASI) && !os(Windows)
+        @Test(.disabled(if: TestSupport.pollUnavailable, "poll is not available on this platform"))
+        func theNullDeviceIsReadyForReadingAndWriting() throws {
+            let device = try #require(FileHandle(forUpdatingAtPath: "/dev/null"))
+            let fd = device.fileDescriptor
+            let bridge = try WASIBridgeToHost(fileSystem: .host().withStdio(stdin: fd, stdout: fd, stderr: fd))
+            try bridge.runAndClose { bridge in
+                let subscriptions = [
+                    WASIAbi.Subscription(userData: 1, union: .fdRead(0)),
+                    WASIAbi.Subscription(userData: 2, union: .fdWrite(1)),
+                ]
+                let (events, _) = try pollOneoff(bridge.underlying, subscriptions)
+                #expect(
+                    events == [
+                        .init(userData: 1, error: .SUCCESS, eventType: .fdRead, fdReadWrite: .init(nBytes: 0, flags: [])),
+                        .init(userData: 2, error: .SUCCESS, eventType: .fdWrite, fdReadWrite: .init(nBytes: 0, flags: [])),
+                    ])
+            }
+            try device.close()
+        }
+    #endif
 }

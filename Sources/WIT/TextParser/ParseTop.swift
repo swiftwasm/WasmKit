@@ -1,9 +1,9 @@
 extension SourceFileSyntax {
     static func parse(lexer: inout Lexer, fileName: String) throws -> SyntaxNode<SourceFileSyntax> {
         var packageId: PackageNameSyntax?
-        if lexer.peek()?.kind == .package {
+        if lexer.peek()?.kind == .keyword(.package) {
             packageId = try PackageNameSyntax.parse(lexer: &lexer)
-            try lexer.expectSemicolon()
+            try lexer.expect(.semicolon)
         }
 
         var items: [ASTItemSyntax] = []
@@ -19,7 +19,7 @@ extension SourceFileSyntax {
 
 extension PackageNameSyntax {
     static func parse(lexer: inout Lexer) throws -> PackageNameSyntax {
-        try lexer.expect(.package)
+        try lexer.expect(.keyword(.package))
         let namespace = try Identifier.parse(lexer: &lexer)
         try lexer.expect(.colon)
         let name = try Identifier.parse(lexer: &lexer)
@@ -35,6 +35,11 @@ extension Identifier {
         guard let token = lexer.lex() else {
             throw ParseError(description: "an identifier expected but got nothing")
         }
+        return try parse(token: token, lexer: lexer)
+    }
+
+    /// Parses an identifier from `token`, which `lexer` has already consumed.
+    static func parse(token: Lexer.Lexeme, lexer: Lexer) throws -> Identifier {
         let text: String
         switch token.kind {
         case .id:
@@ -45,8 +50,45 @@ extension Identifier {
             throw ParseError(description: "an identifier expected but got \(token.kind)")
         }
 
+        try validate(text: text)
         return Identifier(text: text, textRange: token.textRange)
     }
+
+    /// Throws unless `text` follows wasm-tools' identifier grammar.
+    private static func validate(text: String) throws {
+        func invalid(_ reason: String) -> ParseError {
+            ParseError(description: "invalid WIT identifier '\(text)': \(reason)")
+        }
+        guard let firstChar = text.first else { throw invalid("empty identifier") }
+        guard firstChar.isASCIILetter else { throw invalid("must start with an ASCII letter") }
+        for word in text.split(separator: "-", omittingEmptySubsequences: false) {
+            guard !word.isEmpty else { throw invalid("identifiers must have characters between '-'s") }
+            var wordIsUpper: Bool?
+            for ch in word {
+                if ch.isASCIIDigit { continue }
+                let isUpper: Bool
+                if ch.isASCIIUppercase {
+                    isUpper = true
+                } else if ch.isASCIILowercase {
+                    isUpper = false
+                } else {
+                    throw invalid("word '\(word)' contains an invalid character")
+                }
+                if let prior = wordIsUpper {
+                    guard prior == isUpper else { throw invalid("word '\(word)' mixes letter cases") }
+                } else {
+                    wordIsUpper = isUpper
+                }
+            }
+        }
+    }
+}
+
+extension Character {
+    fileprivate var isASCIILowercase: Bool { self >= "a" && self <= "z" }
+    fileprivate var isASCIIUppercase: Bool { self >= "A" && self <= "Z" }
+    fileprivate var isASCIILetter: Bool { isASCIILowercase || isASCIIUppercase }
+    fileprivate var isASCIIDigit: Bool { self >= "0" && self <= "9" }
 }
 
 extension Version {
@@ -139,17 +181,17 @@ extension ASTItemSyntax {
     ) throws -> ASTItemSyntax {
         let attributes = try AttributeSyntax.parseItems(lexer: &lexer)
         switch lexer.peek()?.kind {
-        case .interface:
+        case .keyword(.interface):
             return try .interface(
                 InterfaceSyntax.parse(
                     lexer: &lexer, documents: documents, attributes: attributes
                 ))
-        case .world:
+        case .keyword(.world):
             return try .world(
                 WorldSyntax.parse(
                     lexer: &lexer, documents: documents, attributes: attributes
                 ))
-        case .use:
+        case .keyword(.use):
             return try .use(
                 .init(
                     syntax: .parse(
@@ -166,20 +208,20 @@ extension TopLevelUseSyntax {
         lexer: inout Lexer,
         documents: DocumentsSyntax, attributes: [AttributeSyntax]
     ) throws -> TopLevelUseSyntax {
-        try lexer.expect(.use)
+        try lexer.expect(.keyword(.use))
         let item = try UsePathSyntax.parse(lexer: &lexer)
         var asName: Identifier?
-        if lexer.eat(.as) {
+        if lexer.eat(.keyword(.as)) {
             asName = try .parse(lexer: &lexer)
         }
-        try lexer.expectSemicolon()
+        try lexer.expect(.semicolon)
         return TopLevelUseSyntax(attributes: attributes, item: item, asName: asName)
     }
 }
 
 extension UseSyntax {
-    static func parse(lexer: inout Lexer) throws -> SyntaxNode<UseSyntax> {
-        try lexer.expect(.use)
+    static func parse(lexer: inout Lexer, attributes: [AttributeSyntax] = []) throws -> SyntaxNode<UseSyntax> {
+        try lexer.expect(.keyword(.use))
         let from = try UsePathSyntax.parse(lexer: &lexer)
         try lexer.expect(.period)
         try lexer.expect(.leftBrace)
@@ -187,7 +229,7 @@ extension UseSyntax {
         var names: [UseNameSyntax] = []
         while !lexer.eat(.rightBrace) {
             var name = try UseNameSyntax(name: .parse(lexer: &lexer))
-            if lexer.eat(.as) {
+            if lexer.eat(.keyword(.as)) {
                 name.asName = try .parse(lexer: &lexer)
             }
             names.append(name)
@@ -196,8 +238,8 @@ extension UseSyntax {
                 break
             }
         }
-        try lexer.expectSemicolon()
-        return .init(syntax: UseSyntax(attributes: [], from: from, names: names))
+        try lexer.expect(.semicolon)
+        return .init(syntax: UseSyntax(attributes: attributes, from: from, names: names))
     }
 }
 

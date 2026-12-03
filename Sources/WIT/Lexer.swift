@@ -44,11 +44,9 @@ struct Lexer {
     }
 
     var cursor: Cursor
-    let requireSemicolon: Bool
 
-    init(cursor: Cursor, requireSemicolon: Bool = false) {
+    init(cursor: Cursor) {
         self.cursor = cursor
-        self.requireSemicolon = requireSemicolon
     }
 
     mutating func advanceToEndOfBlockComment() -> Diagnostic? {
@@ -114,26 +112,9 @@ struct Lexer {
                     return LexKindResult(kind: .comment, diagnostic: diag)
                 }
                 return LexKindResult(kind: .slash)
-            case "=": return LexKindResult(kind: .equals)
-            case ",": return LexKindResult(kind: .comma)
-            case ":": return LexKindResult(kind: .colon)
-            case ".": return LexKindResult(kind: .period)
-            case ";": return LexKindResult(kind: .semicolon)
-            case "(": return LexKindResult(kind: .leftParen)
-            case ")": return LexKindResult(kind: .rightParen)
-            case "{": return LexKindResult(kind: .leftBrace)
-            case "}": return LexKindResult(kind: .rightBrace)
-            case "<": return LexKindResult(kind: .lessThan)
-            case ">": return LexKindResult(kind: .greaterThan)
-            case "*": return LexKindResult(kind: .star)
-            case "@": return LexKindResult(kind: .at)
             case "-":
-                if cursor.eat(">") {
-                    return LexKindResult(kind: .rArrow)
-                } else {
-                    return LexKindResult(kind: .minus)
-                }
-            case "+": return LexKindResult(kind: .plus)
+                // Before the identifier case, which also starts at `-`.
+                return LexKindResult(kind: cursor.eat(">") ? .rArrow : .minus)
             case "%":
                 var tmp = self.cursor
                 if let ch = tmp.next(), isKeyLikeStart(ch) {
@@ -155,51 +136,8 @@ struct Lexer {
                     self.cursor = tmp
                 }
 
-                switch String(self.cursor.input[startIndex..<self.cursor.nextIndex]) {
-                case "use": return LexKindResult(kind: .use)
-                case "type": return LexKindResult(kind: .type)
-                case "func": return LexKindResult(kind: .func)
-                case "u8": return LexKindResult(kind: .u8)
-                case "u16": return LexKindResult(kind: .u16)
-                case "u32": return LexKindResult(kind: .u32)
-                case "u64": return LexKindResult(kind: .u64)
-                case "s8": return LexKindResult(kind: .s8)
-                case "s16": return LexKindResult(kind: .s16)
-                case "s32": return LexKindResult(kind: .s32)
-                case "s64": return LexKindResult(kind: .s64)
-                case "float32": return LexKindResult(kind: .float32)
-                case "float64": return LexKindResult(kind: .float64)
-                case "char": return LexKindResult(kind: .char)
-                case "resource": return LexKindResult(kind: .resource)
-                case "own": return LexKindResult(kind: .own)
-                case "borrow": return LexKindResult(kind: .borrow)
-                case "record": return LexKindResult(kind: .record)
-                case "flags": return LexKindResult(kind: .flags)
-                case "variant": return LexKindResult(kind: .variant)
-                case "enum": return LexKindResult(kind: .enum)
-                case "union": return LexKindResult(kind: .union)
-                case "bool": return LexKindResult(kind: .bool)
-                case "string": return LexKindResult(kind: .string_)
-                case "option": return LexKindResult(kind: .option_)
-                case "result": return LexKindResult(kind: .result_)
-                case "future": return LexKindResult(kind: .future)
-                case "stream": return LexKindResult(kind: .stream)
-                case "list": return LexKindResult(kind: .list)
-                case "_": return LexKindResult(kind: .underscore)
-                case "as": return LexKindResult(kind: .as)
-                case "from": return LexKindResult(kind: .from_)
-                case "static": return LexKindResult(kind: .static)
-                case "interface": return LexKindResult(kind: .interface)
-                case "tuple": return LexKindResult(kind: .tuple)
-                case "world": return LexKindResult(kind: .world)
-                case "import": return LexKindResult(kind: .import)
-                case "export": return LexKindResult(kind: .export)
-                case "package": return LexKindResult(kind: .package)
-                case "constructor": return LexKindResult(kind: .constructor)
-                case "include": return LexKindResult(kind: .include)
-                case "with": return LexKindResult(kind: .with)
-                case _: return LexKindResult(kind: .id)
-                }
+                let text = String(self.cursor.input[startIndex..<self.cursor.nextIndex])
+                return LexKindResult(kind: WITKeyword(rawValue: text).map(TokenKind.keyword) ?? .id)
             case let ch where isASCIIDigit(ch):
                 var tmp = self.cursor
                 while let ch = tmp.next() {
@@ -209,8 +147,8 @@ struct Lexer {
                     self.cursor = tmp
                 }
                 return LexKindResult(kind: .integer)
-            default:
-                return nil
+            case let ch:
+                return TokenKind.singleScalarPunctuation[ch].map { LexKindResult(kind: $0) }
             }
         }
         return nil
@@ -261,14 +199,6 @@ struct Lexer {
         return lexme
     }
 
-    mutating func expectSemicolon() throws {
-        if self.requireSemicolon {
-            try self.expect(.semicolon)
-        } else {
-            self.eat(.semicolon)
-        }
-    }
-
     @discardableResult
     mutating func eat(_ expected: TokenKind) -> Bool {
         var other = self
@@ -299,7 +229,7 @@ extension Lexer: IteratorProtocol, Sequence {
     }
 }
 
-enum TokenKind: Equatable {
+enum TokenKind: Hashable {
     case whitespace
     case comment
 
@@ -321,52 +251,50 @@ enum TokenKind: Equatable {
     case plus
     case minus
 
-    case use
-    case type
-    case `func`
-    case u8
-    case u16
-    case u32
-    case u64
-    case s8
-    case s16
-    case s32
-    case s64
-    case float32
-    case float64
-    case char
-    case record
-    case resource
-    case own
-    case borrow
-    case flags
-    case variant
-    case `enum`
-    case union
-    case bool
-    case string_
-    case option_
-    case result_
-    case future
-    case stream
-    case list
-    case underscore
-    case `as`
-    case from_
-    case `static`
-    case interface
-    case tuple
-    case `import`
-    case export
-    case world
-    case package
-    case constructor
+    case keyword(WITKeyword)
 
     case id
     case explicitId
 
     case integer
+}
 
-    case include
-    case with
+enum WITKeyword: String, CaseIterable {
+    case use, type, `func`
+    case u8, u16, u32, u64, s8, s16, s32, s64
+    case f32, f64
+    case char, resource, own, borrow, record, flags, variant, `enum`, union
+    case bool, string, option, result, future, stream, list
+    case underscore = "_"
+    case `as`, from, `static`, async, interface, tuple, world, `import`, export, package, constructor, include, with
+}
+
+extension TokenKind {
+    /// The source text of each punctuation token. The lexer reads punctuation through this table,
+    /// and diagnostics print a token by it.
+    static let punctuation: [TokenKind: String] = [
+        .equals: "=", .comma: ",", .colon: ":", .period: ".", .semicolon: ";",
+        .leftParen: "(", .rightParen: ")", .leftBrace: "{", .rightBrace: "}",
+        .lessThan: "<", .greaterThan: ">", .rArrow: "->",
+        .star: "*", .at: "@", .slash: "/", .plus: "+", .minus: "-",
+    ]
+
+    /// The punctuation tokens spelled by one scalar, keyed by it.
+    static let singleScalarPunctuation: [UnicodeScalar: TokenKind] = Dictionary(
+        uniqueKeysWithValues: punctuation.compactMap { kind, text in
+            text.unicodeScalars.count == 1 ? (text.unicodeScalars.first!, kind) : nil
+        })
+}
+
+extension TokenKind: CustomStringConvertible {
+    var description: String {
+        switch self {
+        case .keyword(let keyword): return keyword.rawValue
+        case .whitespace: return "whitespace"
+        case .comment: return "comment"
+        case .id, .explicitId: return "identifier"
+        case .integer: return "integer"
+        default: return Self.punctuation[self]!
+        }
+    }
 }

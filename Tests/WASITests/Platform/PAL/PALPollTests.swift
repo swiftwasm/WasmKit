@@ -48,5 +48,23 @@ struct PALPollTests {
             #expect(states == [.readable])
             #expect(elapsed < .seconds(1))
         }
+
+        @Test(.disabled(if: TestSupport.pollUnavailable, "poll is not available on this platform"))
+        func theNullDeviceIsReadyInTheDirectionPolled() throws {
+            let device = try #require(FileHandle(forUpdatingAtPath: "/dev/null"))
+            let subscriptions = [
+                PlatformPoll.Subscription(fd: device.fileDescriptor, waitWrite: false),
+                PlatformPoll.Subscription(fd: device.fileDescriptor, waitWrite: true),
+            ]
+            let states = try PlatformPoll.poll(subscriptions: subscriptions, timeoutNanoseconds: 0)
+            #expect(states == [.readable, .writable])
+            try device.close()
+        }
+
+        @Test(.disabled(if: TestSupport.pollUnavailable, "poll is not available on this platform"))
+        func aDescriptorThatIsNotOpenIsAnError() throws {
+            let states = try PlatformPoll.poll(subscriptions: [PlatformPoll.Subscription(fd: .max, waitWrite: false)], timeoutNanoseconds: 0)
+            #expect(states == [.error])
+        }
     #endif
 }
