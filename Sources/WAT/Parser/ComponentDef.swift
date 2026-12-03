@@ -140,12 +140,15 @@
                 return index
             }
 
-            /// Add an unnamed type export entry.
+            /// Add a type export entry, optionally binding a name.
             /// Returns the type index.
             @discardableResult
-            mutating func addExport() -> Int {
+            mutating func addExport(name: Name?) throws(WatParserError) -> Int {
                 let index = entries.count
-                entries.append(.init(kind: .exportedType, name: nil))
+                entries.append(.init(kind: .exportedType, name: name))
+                if let name = name {
+                    try bindName(name, index: index)
+                }
                 return index
             }
 
@@ -235,6 +238,9 @@
             /// Destructor references for resource types.
             /// Maps component type index to the (instance, export name) pair for the destructor function.
             var destructorRefs: [Int: FuncIndex] = [:]
+
+            /// Maps an outer target, by sort, outer count and target index, to the local index of its implicit alias.
+            var implicitOuterAliasCache: [OuterAliasKey: Int] = [:]
 
             /// Pre-computed mapping from type indices to binary type indices.
             /// Computed during `normalizeDefinitions()`.
@@ -398,6 +404,9 @@
 
                     case .componentExport(let exportDef):
                         if case .type = exportDef.descriptor {
+                            if let typeIndex = exportDef.exportedTypeIndex {
+                                indexMapping[typeIndex] = currentBinaryIndex
+                            }
                             currentBinaryIndex += 1
                         }
 
@@ -428,7 +437,7 @@
                 case wat(Wat)
                 /// Pre-encoded core module binary: emitted directly.
                 case binary([UInt8])
-                /// Placeholder for alias modules (no encodable content).
+                /// Placeholder for alias and import modules (no encodable content).
                 case placeholder
             }
 
@@ -734,14 +743,17 @@
         }
 
         struct ExportDef {
+            /// The index in the type index space that a type export creates. Nil for exports of other sorts and for inline exports.
+            let exportedTypeIndex: Int?
             let exportName: ComponentExternName
             let descriptor: ExternDesc
             let typeAnnotation: ExportTypeAnnotation?  // Optional type annotation with sort
-            /// True for inline export annotations (e.g., (type $t (export "t") u32))
+            /// True for inline export annotations (e.g., (core module $m (export "m")))
             /// that should be deferred to the end during normalization.
             let isInline: Bool
 
-            init(exportName: ComponentExternName, descriptor: ExternDesc, typeAnnotation: ExportTypeAnnotation? = nil, isInline: Bool = false) {
+            init(exportedTypeIndex: Int?, exportName: ComponentExternName, descriptor: ExternDesc, typeAnnotation: ExportTypeAnnotation? = nil, isInline: Bool = false) {
+                self.exportedTypeIndex = exportedTypeIndex
                 self.exportName = exportName
                 self.descriptor = descriptor
                 self.typeAnnotation = typeAnnotation
