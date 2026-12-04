@@ -342,7 +342,7 @@ extension Execution {
                 return
             }
             let (growthBytes, growthOverflow) = pageCount.multipliedReportingOverflow(by: UInt64(MemoryEntity.pageSize))
-            // A growth the limits refuse does no work and costs nothing, so it must not suspend for fuel.
+            // A refused growth must not suspend for fuel.
             if !memory.refusesGrowth(by: delta) {
                 try reserveBytesCopied(growthOverflow ? .max : growthBytes, sp: sp, pc: pc, for: Instruction.MemoryGrowOperand.self)
             }
