@@ -140,7 +140,7 @@
                 Self.encodeAlias(aliasDef, encoder: &encoder)
 
             case .canon(let canonDef):
-                Self.encodeCanon(
+                try Self.encodeCanon(
                     canonDef,
                     encoder: &encoder
                 )
@@ -323,8 +323,14 @@
                 try encodeValueType(param.type, encoder: &encoder)
             }
 
-            // Result
-            if let result = funcType.result {
+            try encodeResultList(funcType.result, encoder: &encoder)
+        }
+
+        private static func encodeResultList(
+            _ result: ComponentDefValType?,
+            encoder: inout Encoder
+        ) throws(WatParserError) {
+            if let result {
                 encoder.append(ResultMarker.hasResult)
                 try encodeValueType(result, encoder: &encoder)
             } else {
@@ -362,12 +368,7 @@
                 encoder.writeUnsignedLEB128(UInt32(cases.count))
                 for caseField in cases {
                     encoder.encode(caseField.name)
-                    if let caseType = caseField.type {
-                        encoder.append(OptionalMarker.present)
-                        try encodeInlinedValueType(caseType, encoder: &encoder)
-                    } else {
-                        encoder.append(OptionalMarker.absent)
-                    }
+                    try encodeOptionalValueType(caseField.type, encoder: &encoder)
                     encoder.append(OptionalMarker.absent)  // refines: none
                 }
             case .tuple(let types):
@@ -393,18 +394,8 @@
                 try encodeInlinedValueType(innerType, encoder: &encoder)
             case .result(let okType, let errType):
                 encoder.append(CompositeValTypeOpcode.result)
-                if let okType {
-                    encoder.append(OptionalMarker.present)
-                    try encodeInlinedValueType(okType, encoder: &encoder)
-                } else {
-                    encoder.append(OptionalMarker.absent)
-                }
-                if let errType {
-                    encoder.append(OptionalMarker.present)
-                    try encodeInlinedValueType(errType, encoder: &encoder)
-                } else {
-                    encoder.append(OptionalMarker.absent)
-                }
+                try encodeOptionalValueType(okType, encoder: &encoder)
+                try encodeOptionalValueType(errType, encoder: &encoder)
             case .resource(let destructor):
                 encoder.append(DefinedTypeOpcode.resourceSync)
                 encoder.encode(ValueType.i32)
@@ -414,8 +405,26 @@
                 } else {
                     encoder.append(OptionalMarker.absent)
                 }
-            case .stream, .future:
-                throw WatParserError("Component value type not yet supported: \(valueType)", location: nil)
+            case .stream(let element, let end):
+                guard end == nil else {
+                    throw WatParserError("binary `stream` type cannot encode a WIT `end` type", location: nil)
+                }
+                encoder.append(CompositeValTypeOpcode.stream)
+                try encodeOptionalValueType(element, encoder: &encoder)
+            case .future(let element):
+                encoder.append(CompositeValTypeOpcode.future)
+                try encodeOptionalValueType(element, encoder: &encoder)
+            }
+        }
+
+        private static func encodeOptionalValueType(
+            _ valType: ComponentValType?, encoder: inout Encoder
+        ) throws(WatParserError) {
+            if let valType {
+                encoder.append(OptionalMarker.present)
+                try encodeInlinedValueType(valType, encoder: &encoder)
+            } else {
+                encoder.append(OptionalMarker.absent)
             }
         }
 
@@ -601,7 +610,7 @@
         private static func encodeCanon(
             _ canonDef: ComponentWatParser.CanonDef,
             encoder: inout Encoder
-        ) {
+        ) throws(WatParserError) {
             switch canonDef.kind {
             case .lift(let funcIndex):
                 encoder.append(CanonOpcode.lift)
@@ -634,6 +643,10 @@
             case .resourceRep(let typeRef):
                 encoder.append(CanonOpcode.resourceRep)
                 encoder.writeUnsignedLEB128(typeRef)
+
+            case .asyncBuiltin(let opcode, let immediate):
+                encoder.append(opcode)
+                try encodeAsyncImmediate(immediate, encoder: &encoder)
             }
         }
 
@@ -668,6 +681,54 @@
                     encoder.append(CanonOptionTag.callback)
                     encoder.writeUnsignedLEB128(funcIndex)
                 }
+            }
+        }
+
+        /// Encodes the immediates of an async canon built-in, the inverse of
+        /// `ComponentParser.parseAsyncCanonicalImmediates`.
+        private static func encodeAsyncImmediate(
+            _ immediate: ComponentWatParser.CanonDef.AsyncImmediate,
+            encoder: inout Encoder
+        ) throws(WatParserError) {
+            switch immediate {
+            case .none:
+                break
+
+            case .type(let typeIndex):
+                encoder.writeUnsignedLEB128(typeIndex)
+
+            case .typeWithOptions(let typeIndex, let options):
+                encoder.writeUnsignedLEB128(typeIndex)
+                encodeCanonOptions(options, encoder: &encoder)
+
+            case .typeWithAsyncFlag(let typeIndex, let isAsync):
+                encoder.writeUnsignedLEB128(typeIndex)
+                encoder.encodeFlag(isAsync)
+
+            case .asyncFlag(let isAsync):
+                encoder.encodeFlag(isAsync)
+
+            case .cancellableFlag(let cancellable):
+                encoder.encodeFlag(cancellable)
+
+            case .cancellableWithMemory(let cancellable, let memoryIndex):
+                encoder.encodeFlag(cancellable)
+                encoder.writeUnsignedLEB128(memoryIndex)
+
+            case .resultListWithOptions(let result, let options):
+                try encodeResultList(result, encoder: &encoder)
+                encodeCanonOptions(options, encoder: &encoder)
+
+            case .context(let valueType, let slot):
+                switch valueType {
+                case .i32: encoder.encode(ValueType.i32)
+                case .i64: encoder.encode(ValueType.i64)
+                }
+                encoder.writeUnsignedLEB128(slot)
+
+            case .typeWithTable(let coreTypeIndex, let tableIndex):
+                encoder.writeUnsignedLEB128(coreTypeIndex)
+                encoder.writeUnsignedLEB128(tableIndex)
             }
         }
 
@@ -807,6 +868,10 @@
             case .component: append(ComponentSortOpcode.component)
             case .instance: append(ComponentSortOpcode.instance)
             }
+        }
+
+        fileprivate mutating func encodeFlag(_ flag: Bool) {
+            output.append(flag ? 0x01 : 0x00)
         }
 
         /// Encode a sort name map subsection (subsection id 1) for the component name section.
