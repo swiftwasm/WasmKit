@@ -1,3 +1,4 @@
+import WasmParser
 import WasmTypes
 
 // Subtyping between canonical types (see TypeCanonicalization.swift), as
@@ -47,5 +48,16 @@ extension Array where Element == ValueType {
     func isSubtype(of other: [ValueType]) -> Bool {
         guard count == other.count else { return false }
         return zip(self, other).allSatisfy { $0.isSubtype(of: $1) }
+    }
+}
+
+extension Limits {
+    /// Whether a table or memory whose current limits are these satisfies an import declaring
+    /// `demanded`.
+    func satisfies(_ demanded: Limits) -> Bool {
+        guard isMemory64 == demanded.isMemory64, shared == demanded.shared, min >= demanded.min else { return false }
+        guard let demandedMax = demanded.max else { return true }
+        guard let suppliedMax = max else { return false }
+        return suppliedMax <= demandedMax
     }
 }

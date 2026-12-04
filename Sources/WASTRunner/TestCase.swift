@@ -370,6 +370,7 @@ extension WASTRunContext {
 
             do {
                 _ = try instantiate(module: module)
+                return .failed("trap expected: \(message)")
             } catch let error as Trap {
                 guard error.reason.description.contains(message) else {
                     return .failed("assertion mismatch: expected: \(message), actual: \(error.reason.description)")
@@ -465,6 +466,7 @@ extension WASTRunContext {
 
             do {
                 _ = try instantiate(module: module)
+                return .failed("link failure expected: \(message)")
             } catch let error as WasmKitError {
                 guard error.description.contains(message) else {
                     return .failed("assertion mismatch: expected: \(message), actual: \(error.description)")
