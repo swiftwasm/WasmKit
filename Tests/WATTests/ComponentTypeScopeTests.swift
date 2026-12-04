@@ -103,6 +103,28 @@
         }
 
         @Test
+        func nestedReferencesReuseAnImplicitAliasInTheParentScope() throws {
+            let shorthand = """
+                (component
+                  (type $f (func))
+                  (type (component
+                    (import "f" (func (type $f)))
+                    (type (instance (export "f" (func (type $f))))))))
+                """
+            let explicit = """
+                (component
+                  (type $f (func))
+                  (type (component
+                    (alias outer 1 0 (type $parent-f))
+                    (import "f" (func (type $parent-f)))
+                    (type (instance
+                      (alias outer 1 0 (type $local-f))
+                      (export "f" (func (type $local-f))))))))
+                """
+            #expect(try wat2wasm(shorthand) == wat2wasm(explicit))
+        }
+
+        @Test
         func namedOuterAliasUsesTheSelectedScopeDespiteShadowing() throws {
             let template = """
                 (component $root

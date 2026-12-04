@@ -2248,7 +2248,16 @@
         ) throws(WatParserError) -> UInt32 {
             let (distance, index) = try resolveScopedType(ref, in: localCtx.bindings, sort: sort)
             if distance == 0 { return index }
-            return localCtx.getOrCreateOuterAlias(sort: sort, outerCount: distance, targetTypeIndex: index)
+            let alias = localCtx.getOrCreateOuterAlias(sort: sort, outerCount: distance, targetTypeIndex: index)
+            if case .id(let name, _) = ref {
+                // Nested type bodies should reach the alias in the nearest enclosing scope.
+                if sort == .coreType {
+                    localCtx.bindings.coreTypes[name.value] = alias
+                } else {
+                    localCtx.bindings.types[name.value] = alias
+                }
+            }
+            return alias
         }
 
         private mutating func parseComponentFunc(_ parser: inout Parser) throws(WatParserError) {
