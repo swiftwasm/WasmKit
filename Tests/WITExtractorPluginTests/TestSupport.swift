@@ -117,9 +117,10 @@
     /// which starves a CI runner with few cores. SwiftPM locks its scratch directory, so tests that share one
     /// run one after another and reuse the build products.
     private let sharedScratchDirectory: Result<String, TestSupport.Error> = {
-        var template = [UInt8](
-            URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("WasmKit-plugin-tests.XXXXXX").path.utf8
-        ).map({ Int8($0) }) + [Int8(0)]
+        var template =
+            [UInt8](
+                URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("WasmKit-plugin-tests.XXXXXX").path.utf8
+            ).map({ Int8($0) }) + [Int8(0)]
         if mkdtemp(&template) == nil {
             return .failure(TestSupport.Error(errno: errno))
         }
