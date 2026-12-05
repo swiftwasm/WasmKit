@@ -5,7 +5,7 @@ name: Build and test
 #   - Nightly mode (`schedule`, `workflow_dispatch`, or a pull request labeled `test:full`): everything in PR mode
 #     plus the slow or conservative checks, i.e. unreleased toolchains, AddressSanitizer on every macOS job and
 #     every Apple platform build.
-# Jobs and matrix entries that only run in nightly mode say so next to the condition.
+# The `config` job alone decides the mode. Everything else reads its outputs.
 on:
   pull_request:
     # `labeled` starts a run when `test:full` is added. Any other label also restarts the run: skipping the jobs
@@ -30,17 +30,28 @@ env:
   WASI_SDK_CHECKSUM: "72eeab944b2ac44536aaaea2c5dc75fb30a0aa469f9ce59f831e08d2a8e60c48"
 
 jobs:
-  # Decides which matrix entries run. Entries marked `"nightly": true` run only in nightly mode.
+  # The single source of truth for what differs between the two modes.
   config:
     runs-on: ubuntu-latest
     outputs:
-      linux-matrix: ${{ steps.matrices.outputs.linux }}
-      android-matrix: ${{ steps.matrices.outputs.android }}
+      # 'true' in nightly mode.
+      nightly: ${{ steps.mode.outputs.nightly }}
+      # `swift test` flags of an AddressSanitizer run.
+      asan-args: ${{ steps.mode.outputs.asan-args }}
+      # Matrix entries marked `"nightly": true` below are present only in nightly mode.
+      linux-matrix: ${{ steps.mode.outputs.linux }}
+      android-matrix: ${{ steps.mode.outputs.android }}
     steps:
-      - id: matrices
+      - id: mode
         env:
           NIGHTLY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full') }}
         run: |
+          echo "nightly=$NIGHTLY" >> "$GITHUB_OUTPUT"
+
+          # Under AddressSanitizer the skipped WATTests suites, which interpret wasm-tools.wasm in debug WasmKit,
+          # take about 18 minutes instead of under a minute, so only non-ASan jobs run them.
+          echo "asan-args=--sanitize address --skip WATTests.ComponentTests --skip WATTests.EncoderTests --skip WATTests.ParseOnlyTests" >> "$GITHUB_OUTPUT"
+
           linux='[
             {"swift": "swift:6.3-noble", "test-args": "--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --enable-code-coverage", "build-benchmarks": true, "run-benchmarks": true, "build-dev-dashboard": true},
             {"swift": "swiftlang/swift:nightly-6.4.x-noble", "test-args": "--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler", "build-benchmarks": true, "nightly": true},
@@ -74,7 +85,8 @@ jobs:
 
   build-macos-snapshots:
     # Nightly only: unreleased toolchains, and the 6.4.x snapshot takes about an hour.
-    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) }}
+    needs: config
+    if: ${{ needs.config.outputs.nightly == 'true' }}
     runs-on: macos-26
     strategy:
       matrix:
@@ -103,14 +115,13 @@ jobs:
           ./Vendor/checkout-dependency --category component-model
 
           swift --version
-          # Under AddressSanitizer these three WATTests suites, which interpret wasm-tools.wasm in debug WasmKit,
-          # take about 18 minutes instead of under a minute, so only non-ASan jobs run them.
-          swift test --sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --skip WATTests.ComponentTests --skip WATTests.EncoderTests --skip WATTests.ParseOnlyTests ${{ matrix.test-args }}
+          swift test ${{ needs.config.outputs.asan-args }} --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler ${{ matrix.test-args }}
           # Release builds with these traits to replicate Swift CI configuration
           swift build -c release --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --product wasmkit-cli
           swift build --package-path Benchmarks
 
   build-macos:
+    needs: config
     strategy:
       matrix:
         include:
@@ -118,13 +129,13 @@ jobs:
           - os: macos-26
             xcode: Xcode_26.5
             # AddressSanitizer roughly doubles the test time, so PR mode runs it only on this job.
-            test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --skip WATTests.ComponentTests --skip WATTests.EncoderTests --skip WATTests.ParseOnlyTests"
+            test-args: "${{ needs.config.outputs.asan-args }} --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
             
           # Swift 6.4.3
           - os: xcode-27
             xcode: Xcode_27.2
             # The xcode-27 runners are the scarcest ones, so only nightly mode adds AddressSanitizer here.
-            test-args: "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) && '--sanitize address --skip WATTests.ComponentTests --skip WATTests.EncoderTests --skip WATTests.ParseOnlyTests ' || '' }}--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
+            test-args: "${{ needs.config.outputs.nightly == 'true' && needs.config.outputs.asan-args || '' }} --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
 
 
     runs-on: ${{ matrix.os }}
@@ -170,6 +181,9 @@ jobs:
             || { echo "::error::embedded-wat smoke test produced wrong output"; echo "$out"; exit 1; }
 
   build-xcode:
+    needs: config
+    # A required check: a job skipped because `config` failed would count as passed, so run regardless.
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v6
@@ -188,12 +202,12 @@ jobs:
           xcodebuild -scheme WasmKit-Package -showdestinations || true
       - run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=macOS
       - run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=iOS
-      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) }}  # nightly only
-        run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=watchOS
-      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) }}  # nightly only
-        run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=tvOS
-      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) }}  # nightly only
-        run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=visionOS
+      - name: Build for watchOS, tvOS and visionOS
+        if: ${{ needs.config.outputs.nightly == 'true' }}
+        run: |
+          for platform in watchOS tvOS visionOS; do
+            xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=$platform
+          done
 
   build-linux:
     needs: config
