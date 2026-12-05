@@ -2,11 +2,15 @@ name: Build and test
 
 # Two modes share this workflow:
 #   - PR mode (`pull_request`, `merge_group`, `push`): the fast, representative checks that gate a merge.
-#   - Nightly mode (`schedule`, `workflow_dispatch`): everything in PR mode plus the slow or conservative checks,
-#     i.e. unreleased toolchains, AddressSanitizer on every macOS job and every Apple platform build.
+#   - Nightly mode (`schedule`, `workflow_dispatch`, or a pull request labeled `test:full`): everything in PR mode
+#     plus the slow or conservative checks, i.e. unreleased toolchains, AddressSanitizer on every macOS job and
+#     every Apple platform build.
 # Jobs and matrix entries that only run in nightly mode say so next to the condition.
 on:
   pull_request:
+    # `labeled` starts a run when `test:full` is added. Any other label also restarts the run: skipping the jobs
+    # instead would report the required checks as passed without running them.
+    types: [opened, synchronize, reopened, labeled]
   merge_group:
   push:
     branches: [main]
@@ -35,7 +39,7 @@ jobs:
     steps:
       - id: matrices
         env:
-          NIGHTLY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          NIGHTLY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full') }}
         run: |
           linux='[
             {"swift": "swift:6.3-noble", "test-args": "--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --enable-code-coverage", "build-benchmarks": true, "run-benchmarks": true, "build-dev-dashboard": true},
@@ -70,7 +74,7 @@ jobs:
 
   build-macos-snapshots:
     # Nightly only: unreleased toolchains, and the 6.4.x snapshot takes about an hour.
-    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) }}
     runs-on: macos-26
     strategy:
       matrix:
@@ -120,7 +124,7 @@ jobs:
           - os: xcode-27
             xcode: Xcode_27.2
             # The xcode-27 runners are the scarcest ones, so only nightly mode adds AddressSanitizer here.
-            test-args: "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--sanitize address --skip WATTests.ComponentTests --skip WATTests.EncoderTests --skip WATTests.ParseOnlyTests ' || '' }}--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
+            test-args: "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) && '--sanitize address --skip WATTests.ComponentTests --skip WATTests.EncoderTests --skip WATTests.ParseOnlyTests ' || '' }}--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
 
 
     runs-on: ${{ matrix.os }}
@@ -184,11 +188,11 @@ jobs:
           xcodebuild -scheme WasmKit-Package -showdestinations || true
       - run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=macOS
       - run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=iOS
-      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}  # nightly only
+      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) }}  # nightly only
         run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=watchOS
-      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}  # nightly only
+      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) }}  # nightly only
         run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=tvOS
-      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}  # nightly only
+      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'test:full')) }}  # nightly only
         run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=visionOS
 
   build-linux:
