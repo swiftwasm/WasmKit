@@ -1797,17 +1797,10 @@
                         location: parser.lexer.location()
                     )
                 }
-                let elementLocation = parser.lexer.location()
                 var element: ComponentValType? = nil
                 if try !parser.take(.rightParen) {
                     element = try toInlined(&self, recurse(&self, &parser))
                     try parser.expect(.rightParen)
-                }
-                if keyword == "stream", case .primitive(.char)? = element {
-                    throw WatParserError(
-                        "(stream char) is not a valid stream element type",
-                        location: elementLocation
-                    )
                 }
                 return keyword == "stream" ? .stream(element: element, end: nil) : .future(element)
 

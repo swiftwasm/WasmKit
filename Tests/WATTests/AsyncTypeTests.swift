@@ -1,17 +1,25 @@
 #if ComponentModel
+    import Foundation
     import Testing
     import WAT
     import WasmKit
     import WasmParser
+    import WasmTools
 
     @Suite struct AsyncTypeTests {
         private static let asyncFeatures: WasmFeatureSet = .all.union([.componentModelAsync])
 
-        @Test func streamCharRejected() throws {
-            let error = #expect(throws: WatParserError.self) {
-                _ = try wat2wasm("(component (type (stream char)))", features: Self.asyncFeatures)
-            }
-            #expect(error?.description.contains("stream char") == true)
+        @Test(
+            .enabled("Vendor/wasm-tools-prebuilt is missing") {
+                FileManager.default.fileExists(atPath: await defaultWasmToolsPath)
+            })
+        func streamCharMatchesReferenceEncoding() throws {
+            let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .appendingPathComponent("ComponentModelFixtures/stream-char.wat")
+            let wat = try String(contentsOf: fixture, encoding: .utf8)
+            let expected = try WasmTools.wat2wasm(watContent: Array(wat.utf8))
+            let actual = try WAT.wat2wasm(wat, features: Self.asyncFeatures)
+            #expect(actual == expected)
         }
 
         @Test func streamTypeRequiresFlag() throws {
