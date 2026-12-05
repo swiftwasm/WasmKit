@@ -13,6 +13,9 @@ struct MallocMemoryGrowthTests {
         (module
           (memory (export "memory") 1)
           (func (export "grow") (param i32) (result i32) (memory.grow (local.get 0)))
+          (func (export "growAndLoad") (param i32) (result i32)
+            (drop (memory.grow (i32.const 1)))
+            (i32.load (local.get 0)))
           (func (export "load") (param i32) (result i32) (i32.load (local.get 0)))
           (func (export "store") (param i32 i32) (i32.store (local.get 0) (local.get 1)))
           ;; Whether every byte in [from, to) is zero; both multiples of 8.
@@ -67,7 +70,15 @@ struct MallocMemoryGrowthTests {
                 }
             }
         }
-        #expect(try fixture.instance.exports[memory: "memory"]?.byteCount == 300 * Self.page)
+        #expect(fixture.instance.exports[memory: "memory"]?.byteCount == 300 * Self.page)
+    }
+
+    @Test
+    func smallGrowthRefreshesMemoryCacheInTheSameCall() throws {
+        let fixture = try Fixture()
+        // Start the tested call with two pages so growing by one takes the small-growth path.
+        try #require(fixture("grow", [.i32(1)]) == [.i32(1)])
+        #expect(try fixture("growAndLoad", [.i32(UInt32(2 * Self.page))]) == [.i32(0)])
     }
 
     @Test
