@@ -148,7 +148,8 @@ struct StoreAllocatorTests {
             #"(module (import "host" "m" (memory 2)))"#, in: store, imports: ["host": ["m": memory]])
     }
 
-    @Test(arguments: [false, true])
+    // Supplying a shared memory needs one to be creatable, which it is not under ASan or on Windows.
+    @Test(arguments: SpectestTests.sharedMemorySupported ? [false, true] : [false])
     func memoryImportRefusesDifferentSharedFlag(supplied: Bool) throws {
         let store = Store(engine: Engine(configuration: EngineConfiguration(features: [.threads])))
         let suppliedType = MemoryType(min: 2, max: 4, shared: supplied)
