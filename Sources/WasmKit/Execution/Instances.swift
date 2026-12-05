@@ -585,6 +585,15 @@ public struct Table: Equatable {
             handle.withValue { $0.elements[index] = TableEntity.rawValue(newValue) }
         }
     }
+
+    package var count: Int { handle.elementCount }
+
+    /// Grows the table by `growthSize` elements set to `value`, as `table.grow` does.
+    ///
+    /// - Returns: `false` when the table's maximum or `store`'s resource limiter refuses the growth.
+    package func grow(by growthSize: UInt64, value: Reference, store: Store) throws -> Bool {
+        try handle.withValue { try $0.grow(by: growthSize, value: value, resourceLimiter: store.resourceLimiter) }
+    }
 }
 
 struct MemoryEntity: ~Copyable {

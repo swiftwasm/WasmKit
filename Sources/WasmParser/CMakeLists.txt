@@ -3,6 +3,7 @@ add_wasmkit_library(WasmParser
   Stream/ByteStream.swift
   Stream/FileHandleStream.swift
   BinaryInstructionDecoder.swift
+  DylinkSection.swift
   InstructionVisitor.swift
   LEB.swift
   ParsingLimits.swift
