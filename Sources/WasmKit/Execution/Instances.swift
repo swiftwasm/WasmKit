@@ -846,6 +846,10 @@ struct MemoryEntity: ~Copyable {
     let maxPageCount: UInt64
     let limit: Limits
 
+    /// The number of host windows open on this memory. While it is nonzero, `grow` refuses to add pages,
+    /// because growing the `malloc` backing frees the memory a window points into.
+    private var openWindowCount = 0
+
     /// The shared backing's `atomic.wait`/`notify` parking lot, or nil if not shared.
     var sharedParkingLot: AtomicParkingLot? {
         #if (os(macOS) || os(iOS) || os(Linux) || os(Android)) && !$Embedded
@@ -911,13 +915,35 @@ struct MemoryEntity: ~Copyable {
         return current
     }
 
+    fileprivate mutating func openWindow(offset: UInt, count: Int) -> UnsafeMutableRawBufferPointer {
+        guard let start = Int(exactly: offset) else {
+            preconditionFailure("Memory access out of bounds")
+        }
+        let (end, overflowed) = start.addingReportingOverflow(count)
+        precondition(count >= 0 && !overflowed && end <= byteCount, "Memory access out of bounds")
+        guard let base = baseAddress else {
+            preconditionFailure("Memory has no base address")
+        }
+        openWindowCount += 1
+        return UnsafeMutableRawBufferPointer(start: base.advanced(by: start), count: count)
+    }
+
+    fileprivate mutating func closeWindow() {
+        openWindowCount -= 1
+    }
+
     var boundsCheckLimit: Int { storage.boundsCheckLimit }
 
     var trapGuardReservationSize: Int { storage.trapGuardReservationSize }
 
-    /// Whether the memory's limits refuse growing it by `pageCount` pages, which ``grow(by:resourceLimiter:)``
-    /// would report as -1 without asking the resource limiter.
+    private var growthFailure: Value {
+        limit.isMemory64 ? .i64((-1 as Int64).unsigned) : .i32((-1 as Int32).unsigned)
+    }
+
+    /// Whether an open window or the memory's limits refuse growing it by `pageCount` pages.
+    /// ``grow(by:resourceLimiter:)`` reports such a growth as -1 without asking the resource limiter.
     func refusesGrowth(by pageCount: Int) -> Bool {
+        if openWindowCount != 0 { return pageCount != 0 }
         let (newPageCount, pageOverflow) = (byteCount / MemoryEntity.pageSize).addingReportingOverflow(pageCount)
         return pageOverflow || UInt64(newPageCount) > maxPageCount
             || newPageCount.multipliedReportingOverflow(by: MemoryEntity.pageSize).overflow
@@ -926,10 +952,16 @@ struct MemoryEntity: ~Copyable {
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#grow-mem>
     mutating func grow(by pageCount: Int, resourceLimiter: any ResourceLimiter) throws -> Value {
-        let oldPages = try storage.grow(by: pageCount, maxPageCount: maxPageCount, resourceLimiter: resourceLimiter)
-        guard oldPages >= 0 else {
-            return limit.isMemory64 ? .i64((-1 as Int64).unsigned) : .i32((-1 as Int32).unsigned)
+        let oldPages: Int
+        if openWindowCount == 0 {
+            oldPages = try storage.grow(by: pageCount, maxPageCount: maxPageCount, resourceLimiter: resourceLimiter)
+        } else if pageCount == 0 {
+            // `storage.grow` reallocates the `malloc` backing even by zero pages.
+            oldPages = byteCount / Self.pageSize
+        } else {
+            return growthFailure
         }
+        guard oldPages >= 0 else { return growthFailure }
         return limit.isMemory64 ? .i64(UInt64(oldPages)) : .i32(UInt32(oldPages))
     }
 
@@ -1007,6 +1039,20 @@ extension MemoryEntity: ValidatableEntity {
 typealias InternalMemory = EntityHandle<MemoryEntity>
 
 extension InternalMemory {
+    /// Runs `body` on a host window over the `count` bytes at `offset`.
+    @inline(__always)
+    func withWindow<R>(
+        offset: UInt,
+        count: Int,
+        _ body: (UnsafeMutableRawBufferPointer) throws -> R
+    ) rethrows -> R {
+        let window = withValue { $0.openWindow(offset: offset, count: count) }
+        defer { withValue { $0.closeWindow() } }
+        // Do not move `body` into an access: it may reenter the guest, and nesting two entity
+        // accesses miscompiles in a release build (see `memoryInit`).
+        return try body(window)
+    }
+
     /// Implements `memory.copy` from `sourceMemory` into this memory, which may
     /// be the same memory.
     func copy(from sourceMemory: InternalMemory, sourceOffset: UInt64, destOffset: UInt64, count: UInt64) throws {
@@ -1145,17 +1191,12 @@ extension Memory: GuestMemory {
         // An empty range is never dereferenced, so it may start anywhere,
         // including past the end of memory or in a memory with no storage.
         guard count > 0 else { return try body(UnsafeMutableRawBufferPointer(start: nil, count: 0)) }
-        return try handle.withValue { memory in
-            // Written so that neither side can overflow, whatever `offset` is.
-            guard count <= memory.byteCount, offset <= UInt(memory.byteCount - count) else {
-                throw Trap(.memoryOutOfBounds)
-            }
-            guard let base = memory.baseAddress else {
-                preconditionFailure("Memory has no base address")
-            }
-            let start = base.advanced(by: Int(offset))
-            return try body(UnsafeMutableRawBufferPointer(start: start, count: count))
+        let byteCount = self.byteCount
+        // Written so that neither side can overflow, whatever `offset` is.
+        guard count <= byteCount, offset <= UInt(byteCount - count) else {
+            throw Trap(.memoryOutOfBounds)
         }
+        return try handle.withWindow(offset: offset, count: count, body)
     }
 }
 
