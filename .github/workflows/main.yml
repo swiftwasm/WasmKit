@@ -63,7 +63,8 @@ jobs:
             {"swift-version": "6.4.3"},
             {"swift-version": "nightly-main", "ndk-version": "30", "full-test-only": true}
           ]'
-          filter='map(select(."full-test-only" != true or $full_test == "true")) | tojson'
+          # The flag is dropped so that it does not show up in job names.
+          filter='map(select(."full-test-only" != true or $full_test == "true") | del(."full-test-only")) | tojson'
           echo "linux=$(jq -c --arg full_test "$FULL_TEST" "$filter" <<<"$linux" | jq -r .)" >> "$GITHUB_OUTPUT"
           echo "android=$(jq -c --arg full_test "$FULL_TEST" "$filter" <<<"$android" | jq -r .)" >> "$GITHUB_OUTPUT"
 
