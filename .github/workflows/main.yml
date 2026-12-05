@@ -1,10 +1,18 @@
 name: Build and test
 
+# Two modes share this workflow:
+#   - PR mode (`pull_request`, `merge_group`, `push`): the fast, representative checks that gate a merge.
+#   - Nightly mode (`schedule`, `workflow_dispatch`): everything in PR mode plus the slow or conservative checks,
+#     i.e. unreleased toolchains, AddressSanitizer on every macOS job and every Apple platform build.
+# Jobs and matrix entries that only run in nightly mode say so next to the condition.
 on:
   pull_request:
   merge_group:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -18,6 +26,31 @@ env:
   WASI_SDK_CHECKSUM: "72eeab944b2ac44536aaaea2c5dc75fb30a0aa469f9ce59f831e08d2a8e60c48"
 
 jobs:
+  # Decides which matrix entries run. Entries marked `"nightly": true` run only in nightly mode.
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      linux-matrix: ${{ steps.matrices.outputs.linux }}
+      android-matrix: ${{ steps.matrices.outputs.android }}
+    steps:
+      - id: matrices
+        env:
+          NIGHTLY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          linux='[
+            {"swift": "swift:6.3-noble", "test-args": "--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --enable-code-coverage", "build-benchmarks": true, "run-benchmarks": true, "build-dev-dashboard": true},
+            {"swift": "swiftlang/swift:nightly-6.4.x-noble", "test-args": "--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler", "build-benchmarks": true, "nightly": true},
+            {"swift": "swiftlang/swift:nightly-main-noble", "test-args": "--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler", "build-benchmarks": true, "nightly": true}
+          ]'
+          android='[
+            {"swift-version": "6.3"},
+            {"swift-version": "6.4.3"},
+            {"swift-version": "nightly-main", "ndk-version": "30", "nightly": true}
+          ]'
+          filter='map(select(.nightly != true or $nightly == "true")) | tojson'
+          echo "linux=$(jq -c --arg nightly "$NIGHTLY" "$filter" <<<"$linux" | jq -r .)" >> "$GITHUB_OUTPUT"
+          echo "android=$(jq -c --arg nightly "$NIGHTLY" "$filter" <<<"$android" | jq -r .)" >> "$GITHUB_OUTPUT"
+
   check-autogen-diff:
     runs-on: ubuntu-latest
     container:
@@ -36,6 +69,8 @@ jobs:
           }
 
   build-macos-snapshots:
+    # Nightly only: unreleased toolchains, and the 6.4.x snapshot takes about an hour.
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-26
     strategy:
       matrix:
@@ -64,7 +99,9 @@ jobs:
           ./Vendor/checkout-dependency --category component-model
 
           swift --version
-          swift test --sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler ${{ matrix.test-args }}
+          # Under AddressSanitizer these three WATTests suites, which interpret wasm-tools.wasm in debug WasmKit,
+          # take about 18 minutes instead of under a minute, so only non-ASan jobs run them.
+          swift test --sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --skip WATTests.ComponentTests --skip WATTests.EncoderTests --skip WATTests.ParseOnlyTests ${{ matrix.test-args }}
           # Release builds with these traits to replicate Swift CI configuration
           swift build -c release --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --product wasmkit-cli
           swift build --package-path Benchmarks
@@ -76,12 +113,14 @@ jobs:
           # Swift 6.3.2
           - os: macos-26
             xcode: Xcode_26.5
-            test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
+            # AddressSanitizer roughly doubles the test time, so PR mode runs it only on this job.
+            test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --skip WATTests.ComponentTests --skip WATTests.EncoderTests --skip WATTests.ParseOnlyTests"
             
           # Swift 6.4.3
           - os: xcode-27
             xcode: Xcode_27.2
-            test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
+            # The xcode-27 runners are the scarcest ones, so only nightly mode adds AddressSanitizer here.
+            test-args: "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--sanitize address --skip WATTests.ComponentTests --skip WATTests.EncoderTests --skip WATTests.ParseOnlyTests ' || '' }}--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
 
 
     runs-on: ${{ matrix.os }}
@@ -145,25 +184,18 @@ jobs:
           xcodebuild -scheme WasmKit-Package -showdestinations || true
       - run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=macOS
       - run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=iOS
-      - run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=watchOS
-      - run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=tvOS
-      - run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=visionOS
+      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}  # nightly only
+        run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=watchOS
+      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}  # nightly only
+        run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=tvOS
+      - if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}  # nightly only
+        run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme WasmKit-Package -destination generic/platform=visionOS
 
   build-linux:
+    needs: config
     strategy:
       matrix:
-        include:
-          - swift: "swift:6.3-noble"
-            test-args: "--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --enable-code-coverage"
-            build-benchmarks: true
-            run-benchmarks: true
-            build-dev-dashboard: true
-          - swift: "swiftlang/swift:nightly-6.4.x-noble"
-            test-args: "--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
-            build-benchmarks: true
-          - swift: "swiftlang/swift:nightly-main-noble"
-            test-args: "--traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
-            build-benchmarks: true
+        include: ${{ fromJSON(needs.config.outputs.linux-matrix) }}
 
     runs-on: ubuntu-24.04
     name: "build-linux (${{ matrix.swift }}${{ matrix.label }})"
@@ -265,13 +297,10 @@ jobs:
     # Enough headroom for a cold run: a cache miss has to create the AVD and
     # boot the emulator twice before any test runs.
     timeout-minutes: 25
+    needs: config
     strategy:
       matrix:
-        include:
-          - swift-version: "6.3"
-          - swift-version: "6.4.3"
-          - swift-version: "nightly-main"
-            ndk-version: "30"
+        include: ${{ fromJSON(needs.config.outputs.android-matrix) }}
 
     steps:
       - uses: actions/checkout@v6
