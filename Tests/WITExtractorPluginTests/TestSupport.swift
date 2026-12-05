@@ -110,6 +110,27 @@
         }
     }
 
+    /// One SwiftPM scratch directory for every fixture build in this process, removed when it exits.
+    ///
+    /// Each `extract-wit` run builds `WITTool` and its dependencies, swift-syntax among them, before it can
+    /// extract anything. A scratch directory per test repeated that build once per test, all in parallel,
+    /// which starves a CI runner with few cores. SwiftPM locks its scratch directory, so tests that share one
+    /// run one after another and reuse the build products.
+    private let sharedScratchDirectory: Result<String, TestSupport.Error> = {
+        var template = [UInt8](
+            URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("WasmKit-plugin-tests.XXXXXX").path.utf8
+        ).map({ Int8($0) }) + [Int8(0)]
+        if mkdtemp(&template) == nil {
+            return .failure(TestSupport.Error(errno: errno))
+        }
+        atexit {
+            if case .success(let path) = sharedScratchDirectory {
+                _ = try? FileManager.default.removeItem(atPath: path)
+            }
+        }
+        return .success(String(decoding: template.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
+    }()
+
     /// SwiftPM copies downloaded swift-syntax prebuilts into its shared cache without inter-process locking, so
     /// concurrent resolutions on a cold cache race and one fails with "... already exists in file system".
     /// Resolve once up front so the parallel tests only read from the warm cache. A global `let` is initialized
@@ -117,11 +138,12 @@
     private let sharedCacheWarmUp: Result<Void, TestSupport.Error> = {
         do {
             let swift = try hostSwiftExecutable()
-            try TestSupport.withTemporaryDirectory { buildDir in
+            let scratch = try sharedScratchDirectory.get()
+            try TestSupport.withTemporaryDirectory { logDir in
                 try runSwift(
                     swift,
-                    ["package", "--package-path", fixtureURL("CrossModulePackage").path, "--scratch-path", buildDir, "resolve"],
-                    buildDir: buildDir)
+                    ["package", "--package-path", fixtureURL("CrossModulePackage").path, "--scratch-path", scratch, "resolve"],
+                    buildDir: logDir)
             }
             return .success(())
         } catch {
@@ -132,11 +154,12 @@
     func assertSwiftPackage(fixturePackage: String, _ trailingArguments: [String]) throws -> ExtractResult {
         try sharedCacheWarmUp.get()
         let swift = try hostSwiftExecutable()
+        let scratch = try sharedScratchDirectory.get()
         return try TestSupport.withTemporaryDirectory { buildDir in
             let outputMappingPath = URL(fileURLWithPath: buildDir).appendingPathComponent("output-mapping.json").path
             let arguments =
                 [
-                    "package", "--package-path", fixtureURL(fixturePackage).path, "--scratch-path", buildDir,
+                    "package", "--package-path", fixtureURL(fixturePackage).path, "--scratch-path", scratch,
                     "extract-wit", "--output-mapping", outputMappingPath,
                 ] + trailingArguments
             try runSwift(swift, arguments, buildDir: buildDir)
@@ -156,10 +179,11 @@
     func assertSwiftBuilds(fixturePackage: String) throws {
         try sharedCacheWarmUp.get()
         let swift = try hostSwiftExecutable()
-        try TestSupport.withTemporaryDirectory { buildDir in
+        let scratch = try sharedScratchDirectory.get()
+        try TestSupport.withTemporaryDirectory { logDir in
             try runSwift(
-                swift, ["build", "--package-path", fixtureURL(fixturePackage).path, "--scratch-path", buildDir],
-                buildDir: buildDir)
+                swift, ["build", "--package-path", fixtureURL(fixturePackage).path, "--scratch-path", scratch],
+                buildDir: logDir)
         }
     }
 
