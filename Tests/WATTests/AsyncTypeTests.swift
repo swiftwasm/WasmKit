@@ -11,7 +11,7 @@
 
         @Test(
             .enabled("Vendor/wasm-tools-prebuilt is missing") {
-                FileManager.default.fileExists(atPath: await defaultWasmToolsPath)
+                await MainActor.run { FileManager.default.fileExists(atPath: defaultWasmToolsPath) }
             })
         func streamCharMatchesReferenceEncoding() throws {
             let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
