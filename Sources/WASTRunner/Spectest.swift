@@ -183,7 +183,7 @@ package struct SpectestRunner {
                       (global (export "global_f64") f64 (f64.const 666.6))
 
                       (table (export "table") 10 20 funcref)
-                      (table (export "table64") 10 20 funcref)
+                      (table (export "table64") i64 10 20 funcref)
 
                       (memory (export "memory") 1 2)
 
@@ -195,9 +195,10 @@ package struct SpectestRunner {
                       (func (export "print_i32_f32") (param i32 f32))
                       (func (export "print_f64_f64") (param f64 f64))
                     )
-                """
+                """,
+                features: .default.union(.memory64)
             ),
-            features: [.referenceTypes]
+            features: [.referenceTypes, .memory64]
         )
     }
 

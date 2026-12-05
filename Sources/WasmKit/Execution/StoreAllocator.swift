@@ -315,37 +315,36 @@ extension StoreAllocator {
 
             case (.table(let tableType), .table(let table)):
                 let tableType = try canonicalizer.canonicalize(tableType)
-                if let max = table.limits.max, max < tableType.limits.min {
-                    throw WasmKitError(message: .incompatibleTableType(importEntry, actual: tableType, expected: table.tableType))
-                }
+                let provided = table.tableType
+                let currentSize = UInt64(table.elementCount)
                 // Element types must be equivalent: a table can be both read and written.
-                guard tableType.elementType == table.tableType.elementType else {
-                    throw WasmKitError(message: .incompatibleTableType(importEntry, actual: tableType, expected: table.tableType))
+                guard provided.elementType == tableType.elementType,
+                    provided.limits.isMemory64 == tableType.limits.isMemory64,
+                    provided.limits.shared == tableType.limits.shared,
+                    Limits.match(
+                        demandedMin: tableType.limits.min, demandedMax: tableType.limits.max,
+                        currentSize: currentSize, max: provided.limits.max)
+                else {
+                    // Report the size the table has now, which is what the import was checked against.
+                    var actual = provided
+                    actual.limits.min = currentSize
+                    throw WasmKitError(message: .incompatibleTableType(importEntry, actual: actual, expected: tableType))
                 }
                 importedTables.append(table)
 
             case (.memory(let memoryType), .memory(let memory)):
-                let limit = memory.withValue { $0.limit }
-
-                // Check shared flag matches
-                guard memoryType.shared == limit.shared else {
-                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: memoryType, expected: limit))
-                }
-                // Check memory64 flag matches
-                guard memoryType.isMemory64 == limit.isMemory64 else {
-                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: memoryType, expected: limit))
-                }
-                // Check limits compatibility: provided memory must satisfy imported memory type requirements.
-                // Note: The memory may have grown already, so compare against the current size.
-                let currentSizeInPages = UInt64(memory.withValue { $0.byteCount }) / UInt64(MemoryEntity.pageSize)
-                guard currentSizeInPages >= memoryType.min else {
-                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: memoryType, expected: limit))
-                }
-                // If the imported memory type has a max, the provided memory must have a max and be <= imported max.
-                if let importedMax = memoryType.max {
-                    guard let providedMax = limit.max, providedMax <= importedMax else {
-                        throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: memoryType, expected: limit))
-                    }
+                let provided = memory.limit
+                let currentSize = UInt64(memory.byteCount / MemoryEntity.pageSize)
+                guard provided.isMemory64 == memoryType.isMemory64,
+                    provided.shared == memoryType.shared,
+                    Limits.match(
+                        demandedMin: memoryType.min, demandedMax: memoryType.max,
+                        currentSize: currentSize, max: provided.max)
+                else {
+                    // Report the size the memory has now, which is what the import was checked against.
+                    var actual = provided
+                    actual.min = currentSize
+                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: actual, expected: memoryType))
                 }
                 importedMemories.append(memory)
 

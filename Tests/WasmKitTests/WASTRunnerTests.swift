@@ -96,6 +96,35 @@ import WasmKit
         }
     }
 
+    @Test func hostTable64Refuses32BitImport() throws {
+        try withScript(#"(module (table (import "spectest" "table64") 0 funcref))"#) { script in
+            let outcome = try SpectestRunner(configuration: EngineConfiguration())
+                .evaluate(test: script, reporter: NullSpectestProgressReporter())
+
+            #expect(outcome.failed == 1)
+            #expect(outcome.failures.first?.reason.contains("incompatible import type") == true)
+        }
+    }
+
+    @Test(arguments: [
+        (
+            "(assert_trap (module (func)) \"not a reason WasmKit reports\")",
+            "trap expected: not a reason WasmKit reports"
+        ),
+        (
+            "(assert_unlinkable (module (func)) \"not a reason WasmKit reports\")",
+            "link failure expected: not a reason WasmKit reports"
+        ),
+    ])
+    func unmetModuleExpectationFails(script: String, reason: String) throws {
+        try withScript(script) { script in
+            let outcome = try SpectestRunner(configuration: EngineConfiguration())
+                .evaluate(test: script, reporter: NullSpectestProgressReporter())
+            #expect(outcome.failed == 1)
+            #expect(outcome.failures.first?.reason == reason)
+        }
+    }
+
     /// Keeps the script out of `ExtraSuite`, which `SpectestTests` scans and would fail on it.
     private func withScript(_ text: String, _ body: (TestCase) throws -> Void) throws {
         let url = FileManager.default.temporaryDirectory

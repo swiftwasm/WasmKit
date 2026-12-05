@@ -49,3 +49,21 @@ extension Array where Element == ValueType {
         return zip(self, other).allSatisfy { $0.isSubtype(of: $1) }
     }
 }
+
+extension Limits {
+    /// Whether a table or memory that is currently `currentSize` units large and was declared with
+    /// maximum `max` can be imported where the module declares `demandedMin` and `demandedMax`.
+    ///
+    /// This is the limits matching rule of the spec: the size is checked against the demanded minimum
+    /// since the supplied entity may have grown after it was declared, while the maximum is the declared
+    /// one, which never changes.
+    static func match(
+        demandedMin: UInt64, demandedMax: UInt64?,
+        currentSize: UInt64, max: UInt64?
+    ) -> Bool {
+        guard currentSize >= demandedMin else { return false }
+        guard let demandedMax else { return true }
+        guard let max else { return false }
+        return max <= demandedMax
+    }
+}
