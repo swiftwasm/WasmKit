@@ -512,6 +512,21 @@
                 case resourceNew(UInt32)  // Type reference
                 case resourceDrop(UInt32)  // Type reference
                 case resourceRep(UInt32)  // Type reference
+                case asyncBuiltin(opcode: CanonOpcode, immediate: AsyncImmediate)
+            }
+
+            /// The immediates of an async canon built-in, in the shapes of `AsyncCanonicalImmediates`.
+            enum AsyncImmediate {
+                case none
+                case type(UInt32)
+                case typeWithOptions(UInt32, options: [Option])
+                case typeWithAsyncFlag(UInt32, async: Bool)
+                case asyncFlag(Bool)
+                case cancellableFlag(Bool)
+                case cancellableWithMemory(Bool, memoryIndex: UInt32)
+                case resultListWithOptions(ComponentDefValType?, options: [Option])
+                case context(CanonicalContextValueType, slot: UInt32)
+                case typeWithTable(type: UInt32, table: UInt32)
             }
 
             let kind: Kind
