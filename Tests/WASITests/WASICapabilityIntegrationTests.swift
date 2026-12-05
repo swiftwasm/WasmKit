@@ -33,7 +33,7 @@ import WasmKitWASI
                 fileSystem: .host().withStdio()
             )
             return try wasi.runAndClose { wasi in
-                let store = Store(engine: Engine())
+                let store = Store(engine: try Engine())
                 var imports = Imports()
                 wasi.link(to: &imports, store: store, capabilities: capabilities, stubUnlinked: stubUnlinked)
                 let module = try parseWasm(filePath: path.path)
@@ -75,7 +75,7 @@ import WasmKitWASI
         /// Guests import a fixed list regardless of what they call, so stubbing is
         /// what makes a subset usable at all.
         @Test func stubbingSatisfiesImportsNoCapabilityProvides() throws {
-            let store = Store(engine: Engine())
+            let store = Store(engine: try Engine())
             let wasi = try WASIBridgeToHost(fileSystem: .host().withStdio())
             try wasi.runAndClose { wasi in
                 var imports = Imports()
@@ -87,7 +87,7 @@ import WasmKitWASI
         }
 
         @Test func withoutStubbingAnUnprovidedImportFailsToInstantiate() throws {
-            let store = Store(engine: Engine())
+            let store = Store(engine: try Engine())
             let wasi = try WASIBridgeToHost(fileSystem: .host().withStdio())
             try wasi.runAndClose { wasi in
                 var imports = Imports()

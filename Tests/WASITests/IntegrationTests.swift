@@ -183,7 +183,7 @@ struct IntegrationTests {
             fileSystem: .host().withStdio().withPreopens(preopens)
         )
         try wasi.runAndClose { wasi in
-            let engine = Engine()
+            let engine = try Engine()
             let store = Store(engine: engine)
             var imports = Imports()
             wasi.link(to: &imports, store: store)

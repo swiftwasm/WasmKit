@@ -14,7 +14,7 @@ struct GuestControlledSizeTests {
         boundsChecking: EngineConfiguration.MemoryBoundsChecking? = nil
     ) throws -> (Instance, Store) {
         let module = try parseWasm(bytes: try wat2wasm(wat, features: .all), features: .all)
-        let engine = Engine(
+        let engine = try Engine(
             configuration: EngineConfiguration(
                 compilationMode: compilationMode, memoryBoundsChecking: boundsChecking
             )
@@ -130,7 +130,7 @@ struct GuestControlledSizeTests {
         // Software bounds checking uses the malloc backing, where growing moves
         // the buffer. Under mprotect the base is stable and the bug only shows
         // up as a spurious trap.
-        let engine = Engine(
+        let engine = try Engine(
             configuration: EngineConfiguration(compilationMode: .eager, memoryBoundsChecking: .software)
         )
         let store = Store(engine: engine)

@@ -32,7 +32,7 @@ import WAT
                     end))
                 """))
         for mode in [EngineConfiguration.CompilationMode.lazy, .eager] {
-            let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel, compilationMode: mode)))
+            let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel, compilationMode: mode)))
             let instance = try module.instantiate(store: store)
             for input: UInt32 in [0, 1, 2, 0x8000_0000, .max] {
                 let value = input &- 1
@@ -48,7 +48,7 @@ import WAT
         }
         #if Disassembler
             if threadingModel == .direct {
-                let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+                let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
                 let instance = try module.instantiate(store: store)
                 var listing = ""
                 try instance.dumpFunctions(to: &listing, module: module)
