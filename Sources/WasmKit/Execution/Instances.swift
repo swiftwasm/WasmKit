@@ -339,6 +339,12 @@ struct TableEntity: ~Copyable {
     let tableType: TableType
     var limits: Limits { tableType.limits }
 
+    var currentType: TableType {
+        var type = tableType
+        type.limits.min = UInt64(elements.count)
+        return type
+    }
+
     static func maxSize(isMemory64: Bool) -> UInt64 {
         return isMemory64 ? UInt64.max : UInt64(UInt32.max)
     }
@@ -899,6 +905,12 @@ struct MemoryEntity: ~Copyable {
 
     var byteCount: Int { storage.byteCount }
 
+    var currentType: MemoryType {
+        var current = limit
+        current.min = UInt64(byteCount / MemoryEntity.pageSize)
+        return current
+    }
+
     var boundsCheckLimit: Int { storage.boundsCheckLimit }
 
     var trapGuardReservationSize: Int { storage.trapGuardReservationSize }
@@ -1406,11 +1418,13 @@ extension InternalTable {
     func rawElement(at index: Int) -> Int { withValue { $0.elements[index] } }
     func reference(at index: Int) -> Reference { withValue { $0.reference(at: index) } }
     var tableType: TableType { withValue { $0.tableType } }
+    var currentType: TableType { withValue { $0.currentType } }
     var limits: Limits { withValue { $0.limits } }
 }
 
 extension InternalMemory {
     var limit: Limits { withValue { $0.limit } }
+    var currentType: MemoryType { withValue { $0.currentType } }
     var maxPageCount: UInt64 { withValue { $0.maxPageCount } }
     var byteCount: Int { withValue { $0.byteCount } }
     var data: UnsafeBufferPointer<UInt8> { withValue { $0.data } }

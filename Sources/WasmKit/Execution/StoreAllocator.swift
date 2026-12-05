@@ -315,37 +315,17 @@ extension StoreAllocator {
 
             case (.table(let tableType), .table(let table)):
                 let tableType = try canonicalizer.canonicalize(tableType)
-                if let max = table.limits.max, max < tableType.limits.min {
-                    throw WasmKitError(message: .incompatibleTableType(importEntry, actual: tableType, expected: table.tableType))
-                }
+                let current = table.currentType
                 // Element types must be equivalent: a table can be both read and written.
-                guard tableType.elementType == table.tableType.elementType else {
-                    throw WasmKitError(message: .incompatibleTableType(importEntry, actual: tableType, expected: table.tableType))
+                guard current.elementType == tableType.elementType, current.limits.satisfies(tableType.limits) else {
+                    throw WasmKitError(message: .incompatibleTableType(importEntry, actual: current, expected: tableType))
                 }
                 importedTables.append(table)
 
             case (.memory(let memoryType), .memory(let memory)):
-                let limit = memory.withValue { $0.limit }
-
-                // Check shared flag matches
-                guard memoryType.shared == limit.shared else {
-                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: memoryType, expected: limit))
-                }
-                // Check memory64 flag matches
-                guard memoryType.isMemory64 == limit.isMemory64 else {
-                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: memoryType, expected: limit))
-                }
-                // Check limits compatibility: provided memory must satisfy imported memory type requirements.
-                // Note: The memory may have grown already, so compare against the current size.
-                let currentSizeInPages = UInt64(memory.withValue { $0.byteCount }) / UInt64(MemoryEntity.pageSize)
-                guard currentSizeInPages >= memoryType.min else {
-                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: memoryType, expected: limit))
-                }
-                // If the imported memory type has a max, the provided memory must have a max and be <= imported max.
-                if let importedMax = memoryType.max {
-                    guard let providedMax = limit.max, providedMax <= importedMax else {
-                        throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: memoryType, expected: limit))
-                    }
+                let current = memory.currentType
+                guard current.satisfies(memoryType) else {
+                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: current, expected: memoryType))
                 }
                 importedMemories.append(memory)
 
