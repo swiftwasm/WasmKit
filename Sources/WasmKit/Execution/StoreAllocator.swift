@@ -321,7 +321,7 @@ extension StoreAllocator {
                 guard provided.elementType == tableType.elementType,
                     provided.limits.isMemory64 == tableType.limits.isMemory64,
                     provided.limits.shared == tableType.limits.shared,
-                    limitsMatch(
+                    Limits.match(
                         demandedMin: tableType.limits.min, demandedMax: tableType.limits.max,
                         currentSize: currentSize, max: provided.limits.max)
                 else {
@@ -337,7 +337,7 @@ extension StoreAllocator {
                 let currentSize = UInt64(memory.byteCount / MemoryEntity.pageSize)
                 guard provided.isMemory64 == memoryType.isMemory64,
                     provided.shared == memoryType.shared,
-                    limitsMatch(
+                    Limits.match(
                         demandedMin: memoryType.min, demandedMax: memoryType.max,
                         currentSize: currentSize, max: provided.max)
                 else {
