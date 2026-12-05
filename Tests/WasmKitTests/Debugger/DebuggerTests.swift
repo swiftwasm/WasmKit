@@ -422,7 +422,7 @@
 
         @Test(arguments: testedThreadingModels)
         func breakpoints(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(trivialModuleWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -450,7 +450,7 @@
         /// a value in flight between two instructions has to survive the stop between them.
         @Test(arguments: testedThreadingModels)
         func steppingPreservesAValueHeldInARegister(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let module = try parseWasm(bytes: try wat2wasm(registerHandoffWAT))
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
@@ -465,7 +465,7 @@
         /// Ensures that breakpoints and call stacks work across multiple function calls.
         @Test(arguments: testedThreadingModels)
         func lazyFunctionsCompilation(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(multiFunctionWAT)
             let module = try parseWasm(bytes: bytes)
 
@@ -498,7 +498,7 @@
 
         @Test(arguments: testedThreadingModels)
         func getLocal(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(manyLocalsWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -524,7 +524,7 @@
         /// the loop).
         @Test(arguments: testedThreadingModels)
         func stepFollowsBrIf(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(loopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -565,7 +565,7 @@
         /// resumes inside the loop body, not past the loop.
         @Test(arguments: testedThreadingModels)
         func stepFollowsBr(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(brLoopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -607,7 +607,7 @@
         /// resumes inside the loop body.
         @Test(arguments: testedThreadingModels)
         func stepFollowsBrTable(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(brTableLoopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -645,7 +645,7 @@
 
         @Test(arguments: testedThreadingModels)
         func stepEntersCall(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(callWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -667,7 +667,7 @@
 
         @Test(arguments: testedThreadingModels)
         func stepEntersCallIndirect(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(callIndirectWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -692,7 +692,7 @@
         @Test(arguments: testedThreadingModels)
         func stepFollowsReturnCall(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let features: WasmFeatureSet = [.tailCall]
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(returnCallWAT, features: features)
             let module = try parseWasm(bytes: bytes, features: features)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -720,7 +720,7 @@
         /// step completes (lands at a breakpoint) rather than running to completion.
         @Test(arguments: testedThreadingModels)
         func stepThroughRecursiveCall(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(recursiveCallWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -745,7 +745,7 @@
         /// via call_indirect) works correctly.
         @Test(arguments: testedThreadingModels)
         func stepThroughIndirectRecursiveCall(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(indirectRecursiveCallWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -770,7 +770,7 @@
 
         @Test(arguments: testedThreadingModels)
         func runPreservingFactorialBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(factorialWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -806,7 +806,7 @@
         /// breakpoint on each iteration. The loop runs 3 iterations ($i: 3->2->1->0).
         @Test(arguments: testedThreadingModels)
         func runPreservingBrIfBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(loopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -836,7 +836,7 @@
         /// at 2, the br breakpoint is hit once, then br_if $break exits the loop.
         @Test(arguments: testedThreadingModels)
         func runPreservingBrBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(brLoopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -859,7 +859,7 @@
         /// First hit: $i=1 (default -> $continue). Second hit: $i=0 (target[0] -> $break).
         @Test(arguments: testedThreadingModels)
         func runPreservingBrTableBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(brTableLoopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -885,7 +885,7 @@
         /// on `call $decrement` is re-hit on each of the 3 iterations.
         @Test(arguments: testedThreadingModels)
         func runPreservingCallBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(callInLoopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -928,7 +928,7 @@
         /// The breakpoint on `call_indirect` is re-hit on each of the 3 iterations.
         @Test(arguments: testedThreadingModels)
         func runPreservingCallIndirectInLoopBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(callIndirectInLoopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -974,7 +974,7 @@
         /// base case and returns.
         @Test(arguments: testedThreadingModels)
         func runPreservingRecursiveCallBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(recursiveCallWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1015,7 +1015,7 @@
         /// function. The breakpoint is re-hit for each recursive invocation through the table.
         @Test(arguments: testedThreadingModels)
         func runPreservingRecursiveCallIndirectBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(recursiveCallIndirectSelfWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1060,7 +1060,7 @@
         @Test(arguments: testedThreadingModels)
         func runPreservingRecursiveReturnCallBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let features: WasmFeatureSet = [.tailCall]
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(returnCallRecursiveWAT, features: features)
             let module = try parseWasm(bytes: bytes, features: features)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1094,7 +1094,7 @@
         /// verify both are hit on every loop iteration via `runPreservingCurrentBreakpoint`.
         @Test(arguments: testedThreadingModels)
         func counterDemoTwoBreakpointsAllIterations(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(counterDemoWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1149,7 +1149,7 @@
         /// from the if-body breakpoint.
         @Test(arguments: testedThreadingModels)
         func counterDemoBreakpointInsideIfBody(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(counterDemoWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1204,7 +1204,7 @@
         /// then calling `step()` should work.
         @Test(arguments: testedThreadingModels)
         func stepAfterBreakpointRemovedAtCurrentPc(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(trivialModuleWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1223,7 +1223,7 @@
         /// exact scenario: stop at `_start`, then step).
         @Test(arguments: testedThreadingModels)
         func stepFromFactorialEntrypoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(factorialWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1248,7 +1248,7 @@
         /// at a breakpoint via "continue", then switches to "step" mode.
         @Test(arguments: testedThreadingModels)
         func stepAfterRunPreservingBreakpoint(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(factorialWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1282,7 +1282,7 @@
         /// This simulates lldb-dap re-syncing breakpoints (remove all, re-add active ones).
         @Test(arguments: testedThreadingModels)
         func breakpointRemovedAndReaddedWhileStopped(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(factorialWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1320,7 +1320,7 @@
         /// it has landed, and with nothing of its owner's left, the debugger has nothing to stop for.
         @Test(arguments: testedThreadingModels)
         func stepLeavesNoBreakpointBehind(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(loopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1348,7 +1348,7 @@
         /// under it, which is not something its owner asked for.
         @Test(arguments: testedThreadingModels)
         func stepKeepsTheBreakpointItSteppedOff(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(loopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1371,7 +1371,7 @@
         /// breakpoint, that is a stop rather than a slot to run through.
         @Test(arguments: testedThreadingModels)
         func resumeStopsAtABreakpointOneInstructionAway(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(callInLoopWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1393,7 +1393,7 @@
         /// debugger to report to.
         @Test(arguments: testedThreadingModels)
         func removingAllBreakpointsRunsToCompletion(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(counterDemoWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1418,7 +1418,7 @@
         /// Verify the slide is bounded to the containing function.
         @Test(arguments: testedThreadingModels)
         func aBreakpointResolvesInsideTheFunctionThatContainsIt(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(twoCalleesWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1440,7 +1440,7 @@
         /// breakpoint there resolves into the function it starts.
         @Test(arguments: testedThreadingModels)
         func aBreakpointAtAFunctionsStartResolvesIntoIt(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(twoCalleesWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1457,7 +1457,7 @@
         /// the next function.
         @Test(arguments: testedThreadingModels)
         func anAddressPastItsFunctionDoesNotResolveIntoTheNext(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let bytes = try wat2wasm(twoCalleesWAT)
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
@@ -1482,7 +1482,7 @@
         /// do not displace this module's own addresses.
         @Test(arguments: testedThreadingModels)
         func anImportedFunctionDoesNotDisplaceThisModulesAddresses(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let libModule = try parseWasm(bytes: try wat2wasm(paddedLibraryWAT))
             let module = try parseWasm(bytes: try wat2wasm(importingModuleWAT))
 

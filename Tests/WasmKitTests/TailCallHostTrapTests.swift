@@ -162,7 +162,7 @@ struct TailCallHostTrapTests {
         host: @escaping (_ arguments: [Value], _ call: Int) throws -> [Value]
     ) throws -> Guest {
         let store = Store(
-            engine: Engine(
+            engine: try Engine(
                 configuration: EngineConfiguration(
                     threadingModel: threadingModel, features: features, memoryBoundsChecking: .software,
                     epochInterruption: epochInterruption)))
@@ -315,7 +315,7 @@ struct TailCallHostTrapTests {
     /// block is never run, and the call returns to the tail caller's caller.
     @Test(arguments: testedThreadingModels, Entry.allCases)
     func aHostTailCallReturnsWhereverItIs(threadingModel: EngineConfiguration.ThreadingModel, entry: Entry) throws {
-        let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel, features: Self.features)))
+        let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel, features: Self.features)))
         var marks = 0
         var imports = Imports()
         imports.define(

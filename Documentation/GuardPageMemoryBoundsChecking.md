@@ -1,19 +1,19 @@
-# mprotect-based memory bounds checking
+# Guard-page memory bounds checking
 
 ## Background
 
 WasmKit has two linear-memory allocation strategies:
 
 - `software`: linear memory accesses are checked explicitly in the interpreter before touching memory.
-- `mprotect`: wasm32 linear memories are backed by a large virtual address reservation whose inaccessible tail can be used to turn out-of-bounds accesses into synchronous faults.
+- `guardPages`: wasm32 linear memories are backed by a large virtual address reservation whose inaccessible tail can be used to turn out-of-bounds accesses into synchronous faults.
 
-The `mprotect` strategy is kept because it is still useful as the memory representation for future JIT code generation, where unchecked accesses can turn those faults into Wasm traps efficiently.
+The guard-page strategy is kept because it is still useful as the memory representation for future JIT code generation, where unchecked accesses can turn those faults into Wasm traps efficiently.
 
 ## Current state
 
 Today, WasmKit interpreters do **not** use `mprotect` faults to eliminate per-access bounds checks.
 
-Even when `EngineConfiguration.memoryBoundsChecking` is `.mprotect`, interpreter loads and stores still use the normal checked VM instructions. The `mprotect`-backed linear memory implementation remains available, but the interpreter does not emit separate unchecked load/store opcodes anymore.
+Even when `EngineConfiguration.memoryBoundsChecking` uses `.guardPages`, interpreter loads and stores still use the normal checked VM instructions. The `mprotect`-backed linear memory implementation remains available, but the interpreter does not emit separate unchecked load/store opcodes anymore.
 
 ## Why the interpreter does not use unchecked accesses
 
@@ -69,16 +69,14 @@ That machinery remains relevant for the `mprotect` memory implementation and fut
 
 ## Configuration behavior
 
-`EngineConfiguration.MemoryBoundsChecking` currently has two modes:
+`EngineConfiguration.MemoryBoundsChecking` has two modes:
 
-- `.mprotect`: prefer the `mprotect`-backed linear memory implementation when available
+- `.guardPages(signalHandling:)`: use the `mprotect`-backed linear memory implementation and turn guard-page faults into traps
 - `.software`: always use software bounds checks and the software-backed memory implementation
 
-The request is advisory. The engine falls back to `.software` when `mprotect` is unavailable or incompatible with the current configuration, such as:
+The signal-handling policy (`.automatic`, `.useRegistration(_:)` or `.useHostHandler`) decides how a fault reaches WasmKit. The user-facing guide to choosing one is the "Guard Pages and Signal Handling" article in `Sources/WasmKit/Docs.docc`.
 
-- platforms without the required `mprotect` / signal support
-- AddressSanitizer builds
-- token threading
+`.automatic` falls back to `.software` when guard pages are unavailable or its handlers cannot be installed: platforms without the required `mprotect` / signal support, AddressSanitizer builds, token threading, a failed `sigaction`, or an explicit registration holding the signals. The explicit policies never fall back; `Engine.init(configuration:interceptor:)` throws instead.
 
 ## Non-goals
 

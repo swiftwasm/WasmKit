@@ -325,7 +325,7 @@ package struct Run: AsyncParsableCommand {
     #if ComponentModel
         /// Run a WebAssembly component.
         func runComponent(component: ParsedComponent) throws {
-            let engine = Engine(configuration: deriveRuntimeConfiguration())
+            let engine = try Engine(configuration: deriveRuntimeConfiguration())
             let store = Store(engine: engine)
             let loader = ComponentLoader(store: store)
             let instance = try loader.instantiate(component: component)
@@ -467,7 +467,7 @@ package struct Run: AsyncParsableCommand {
 
     func instantiateWASI(module: Module, interceptor: EngineInterceptor?) throws -> (Store, () throws -> Void) {
         let wasi = try WASIBridgeToHost(configuration: deriveWASIConfiguration())
-        let engine = Engine(configuration: deriveRuntimeConfiguration(), interceptor: interceptor)
+        let engine = try Engine(configuration: deriveRuntimeConfiguration(), interceptor: interceptor)
         if wasiThreads {
             let processControl = WASIThreadsProcessControl(
                 terminateAfterMainReturn: { code in
@@ -529,7 +529,7 @@ package struct Run: AsyncParsableCommand {
             return nil
         }
 
-        let engine = Engine(configuration: deriveRuntimeConfiguration(), interceptor: interceptor)
+        let engine = try Engine(configuration: deriveRuntimeConfiguration(), interceptor: interceptor)
         let store = Store(engine: engine)
         applyFuelBudget(to: store)
         let instance = try module.instantiate(store: store)

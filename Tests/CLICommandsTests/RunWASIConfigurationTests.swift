@@ -11,7 +11,7 @@
             let run = try Run.parse(arguments)
             let bridge = try WASIBridgeToHost(configuration: run.deriveWASIConfiguration())
             return try bridge.runAndClose { wasi in
-                let store = Store(engine: Engine())
+                let store = Store(engine: try Engine())
                 var imports = Imports()
                 wasi.link(to: &imports, store: store)
                 let instance = try PreopenFixture.fixtureModule().instantiate(store: store, imports: imports)

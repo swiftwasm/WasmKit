@@ -346,7 +346,9 @@ extension Execution {
             if !memory.refusesGrowth(by: delta) {
                 try reserveBytesCopied(growthOverflow ? .max : growthBytes, sp: sp, pc: pc, for: Instruction.MemoryGrowOperand.self)
             }
-            let oldPageCount = try memory.grow(by: delta, resourceLimiter: store.value.resourceLimiter)
+            let oldPageCount = try withSuspendedTrapGuard {
+                try memory.grow(by: delta, resourceLimiter: store.value.resourceLimiter)
+            }
             // Charge only for a growth that happened: a refused one did no work. `grow` reports
             // refusal as -1 rather than throwing, hence the check against the old page count.
             let grew = memory.limit.isMemory64 ? oldPageCount.i64 != (-1 as Int64).unsigned : oldPageCount.i32 != (-1 as Int32).unsigned

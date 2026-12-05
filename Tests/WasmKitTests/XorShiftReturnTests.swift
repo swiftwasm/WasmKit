@@ -30,7 +30,7 @@ import WAT
                         local.get 0 local.get 0 i64.const \(shift) i64.shr_u i64.xor))
                     """))
             for mode in [EngineConfiguration.CompilationMode.lazy, .eager] {
-                let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel, compilationMode: mode)))
+                let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel, compilationMode: mode)))
                 let instance = try module.instantiate(store: store)
                 for x: UInt64 in [0, 1, .max, 0x8000_0000_0000_0000, 0x1234_5678_9abc_def0] {
                     let expected = x ^ (x &>> shift)
@@ -47,7 +47,7 @@ import WAT
             }
             #if Disassembler
                 if shift == 17 && threadingModel == .direct {
-                    let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+                    let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
                     let instance = try module.instantiate(store: store)
                     var listing = ""
                     try instance.dumpFunctions(to: &listing, module: module)
