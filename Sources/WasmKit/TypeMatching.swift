@@ -1,4 +1,3 @@
-import WasmParser
 import WasmTypes
 
 // Subtyping between canonical types (see TypeCanonicalization.swift), as
@@ -51,13 +50,18 @@ extension Array where Element == ValueType {
     }
 }
 
-extension Limits {
-    /// Whether a table or memory whose current limits are these satisfies an import declaring
-    /// `demanded`.
-    func satisfies(_ demanded: Limits) -> Bool {
-        guard isMemory64 == demanded.isMemory64, shared == demanded.shared, min >= demanded.min else { return false }
-        guard let demandedMax = demanded.max else { return true }
-        guard let suppliedMax = max else { return false }
-        return suppliedMax <= demandedMax
-    }
+/// Whether a table or memory that is currently `currentSize` units large and was declared with
+/// maximum `max` can be imported where the module declares `demandedMin` and `demandedMax`.
+///
+/// This is the limits matching rule of the spec: the size is checked against the demanded minimum
+/// since the supplied entity may have grown after it was declared, while the maximum is the declared
+/// one, which never changes.
+func limitsMatch(
+    demandedMin: UInt64, demandedMax: UInt64?,
+    currentSize: UInt64, max: UInt64?
+) -> Bool {
+    guard currentSize >= demandedMin else { return false }
+    guard let demandedMax else { return true }
+    guard let max else { return false }
+    return max <= demandedMax
 }

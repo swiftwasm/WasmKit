@@ -315,17 +315,36 @@ extension StoreAllocator {
 
             case (.table(let tableType), .table(let table)):
                 let tableType = try canonicalizer.canonicalize(tableType)
-                let current = table.currentType
+                let provided = table.tableType
+                let currentSize = UInt64(table.elementCount)
                 // Element types must be equivalent: a table can be both read and written.
-                guard current.elementType == tableType.elementType, current.limits.satisfies(tableType.limits) else {
-                    throw WasmKitError(message: .incompatibleTableType(importEntry, actual: current, expected: tableType))
+                guard provided.elementType == tableType.elementType,
+                    provided.limits.isMemory64 == tableType.limits.isMemory64,
+                    provided.limits.shared == tableType.limits.shared,
+                    limitsMatch(
+                        demandedMin: tableType.limits.min, demandedMax: tableType.limits.max,
+                        currentSize: currentSize, max: provided.limits.max)
+                else {
+                    // Report the size the table has now, which is what the import was checked against.
+                    var actual = provided
+                    actual.limits.min = currentSize
+                    throw WasmKitError(message: .incompatibleTableType(importEntry, actual: actual, expected: tableType))
                 }
                 importedTables.append(table)
 
             case (.memory(let memoryType), .memory(let memory)):
-                let current = memory.currentType
-                guard current.satisfies(memoryType) else {
-                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: current, expected: memoryType))
+                let provided = memory.limit
+                let currentSize = UInt64(memory.byteCount / MemoryEntity.pageSize)
+                guard provided.isMemory64 == memoryType.isMemory64,
+                    provided.shared == memoryType.shared,
+                    limitsMatch(
+                        demandedMin: memoryType.min, demandedMax: memoryType.max,
+                        currentSize: currentSize, max: provided.max)
+                else {
+                    // Report the size the memory has now, which is what the import was checked against.
+                    var actual = provided
+                    actual.min = currentSize
+                    throw WasmKitError(message: .incompatibleMemoryType(importEntry, actual: actual, expected: memoryType))
                 }
                 importedMemories.append(memory)
 
