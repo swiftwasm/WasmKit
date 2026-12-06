@@ -29,20 +29,16 @@
             let pkgName = context.rootPackage.packageName
             let fqWorldName = "\(pkgName.namespace.text):\(pkgName.name.text)/\(worldName)"
 
-            var encoder = Encoder()
-
-            // Component header (8 bytes)
-            encoder.writeComponentHeader()
+            var writer = ComponentSectionWriter()
 
             // Custom section: wit-component-encoding + version
-            encoder.section(id: ComponentSectionID.custom.rawValue) { enc in
-                enc.encode("wit-component-encoding")
-                enc.writeUnsignedLEB128(encodingVersion)
-            }
+            var encodingSection = Encoder()
+            encodingSection.encode("wit-component-encoding")
+            encodingSection.writeUnsignedLEB128(encodingVersion)
+            writer.appendSection(.custom, bytes: encodingSection.output)
 
             // Type section: 1 outer componenttype
-            try encoder.section(id: ComponentSectionID.type.rawValue) { enc in
-                enc.writeUnsignedLEB128(UInt32(1))
+            try writer.appendEntry(.type) { enc in
                 try encodeOuterComponentType(
                     world: world.syntax,
                     fqWorldName: fqWorldName,
@@ -52,15 +48,14 @@
             }
 
             // Export section: world short name → type 0
-            encoder.section(id: ComponentSectionID.export.rawValue) { enc in
-                enc.writeUnsignedLEB128(UInt32(1))
-                encodeImportExportName(worldName, encoder: &enc)
+            writer.appendEntry(.export) { enc in
+                enc.encodeExternName(worldName)
                 enc.output.append(ComponentSortOpcode.type.rawValue)
                 enc.writeUnsignedLEB128(UInt32(0))
                 enc.output.append(0x00)  // externdesc absent (0x00 marker per Binary.md export section)
             }
 
-            return encoder.output
+            return writer.finish().output
         }
 
         // MARK: - World lookup
@@ -97,7 +92,7 @@
 
             // Decl 1: export(fq-name → component(0))
             encoder.output.append(TypeDeclTag.export.rawValue)  // 0x04
-            encodeImportExportName(fqWorldName, encoder: &encoder)
+            encoder.encodeExternName(fqWorldName)
             encoder.output.append(ExternDescKind.component.rawValue)  // 0x04
             encoder.writeUnsignedLEB128(UInt32(0))
         }
@@ -145,7 +140,7 @@
                     declCount += 1
 
                     declEncoder.output.append(TypeDeclTag.export.rawValue)
-                    encodeImportExportName(typeDef.name.text, encoder: &declEncoder)
+                    declEncoder.encodeExternName(typeDef.name.text)
                     declEncoder.output.append(ExternDescKind.type.rawValue)
                     declEncoder.output.append(TypeBoundOpcode.eq.rawValue)
                     declEncoder.writeUnsignedLEB128(worldNamedTypes[typeDef.name.text]!)
@@ -184,7 +179,7 @@
                 declCount += 1
 
                 encoder.output.append(tag)
-                encodeImportExportName(name.text, encoder: &encoder)
+                encoder.encodeExternName(name.text)
                 encoder.output.append(ExternDescKind.instance.rawValue)
                 encoder.writeUnsignedLEB128(typeIdx)
                 declCount += 1
@@ -198,7 +193,7 @@
                 declCount += 1
 
                 encoder.output.append(tag)
-                encodeImportExportName(fqName, encoder: &encoder)
+                encoder.encodeExternName(fqName)
                 encoder.output.append(ExternDescKind.instance.rawValue)
                 encoder.writeUnsignedLEB128(typeIdx)
                 declCount += 1
@@ -211,7 +206,7 @@
                 declCount += 1
 
                 encoder.output.append(tag)
-                encodeImportExportName(name.text, encoder: &encoder)
+                encoder.encodeExternName(name.text)
                 encoder.output.append(ExternDescKind.function.rawValue)
                 encoder.writeUnsignedLEB128(typeIdx)
                 declCount += 1
@@ -273,7 +268,7 @@
                     declCount += 1
 
                     declEncoder.output.append(TypeDeclTag.export.rawValue)
-                    encodeImportExportName(typeDef.name.text, encoder: &declEncoder)
+                    declEncoder.encodeExternName(typeDef.name.text)
                     declEncoder.output.append(ExternDescKind.type.rawValue)
                     declEncoder.output.append(TypeBoundOpcode.eq.rawValue)
                     declEncoder.writeUnsignedLEB128(localNamedTypes[typeDef.name.text]!)
@@ -288,7 +283,7 @@
                     declCount += 1
 
                     declEncoder.output.append(TypeDeclTag.export.rawValue)
-                    encodeImportExportName(funcSyntax.name.text, encoder: &declEncoder)
+                    declEncoder.encodeExternName(funcSyntax.name.text)
                     declEncoder.output.append(ExternDescKind.function.rawValue)
                     declEncoder.writeUnsignedLEB128(typeIdx)
                     declCount += 1
@@ -458,16 +453,6 @@
             case .union:
                 throw Error.unsupportedFeature("union types not yet supported")
             }
-        }
-
-        // MARK: - Import/export name encoding
-
-        private static func encodeImportExportName(
-            _ name: String,
-            encoder: inout Encoder
-        ) {
-            encoder.output.append(NameVariant.plain.rawValue)  // 0x00
-            encoder.encode(name)
         }
     }
 
