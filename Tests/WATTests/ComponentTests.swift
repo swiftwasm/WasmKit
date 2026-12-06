@@ -46,34 +46,10 @@
             // The loader fills each index space in a fixed section order. It rejects these
             // wasm-tools encodings, which interleave aliases, `canon lower` and type exports.
             "wasmtime/adapter.wast": [97],
-            "wasmtime/fused.wast": [472, 508],
+            "wasmtime/fused.wast": [472, 508, 544, 592, 690, 728],
             "wasmtime/strings.wast": [4, 40, 76],
             // The text parser does not support `refines` on variant cases.
             "wasm-tools/definedtypes.wast": [3],
-            // The text parser does not support shorthand forms: inline `import` and `export` on
-            // components, core modules and instances, ids on exports, implicit outer aliases,
-            // `(core func (alias ...))`, and export projections other than a single `(func $i "name")`.
-            "async/closed-stream.wast": [4],
-            "async/deadlock.wast": [4],
-            "async/drop-stream.wast": [7],
-            "async/drop-waitable-set.wast": [5],
-            "values/trap-in-post-return.wast": [5],
-            "wasm-tools/alias.wast": [24, 68, 82, 162, 174, 203, 224, 231, 285],
-            "wasm-tools/export-introduces-alias.wast": [3],
-            "wasm-tools/func.wast": [60],
-            "wasm-tools/instantiate.wast": [57, 80, 98, 373, 542],
-            "wasm-tools/module-link.wast": [3, 12],
-            "wasm-tools/naming.wast": [105],
-            "wasm-tools/nested-modules.wast": [3],
-            "wasm-tools/resources.wast": [291, 396, 439, 465, 567, 577, 591, 609, 625, 657, 677, 721, 1022, 1080],
-            "wasm-tools/tags.wast": [17],
-            "wasm-tools/type-export-restrictions.wast": [107, 231, 244, 260, 319, 418, 468],
-            "wasm-tools/virtualize.wast": [3],
-            "wasmtime/instance.wast": [18, 104, 130, 191, 216, 224],
-            "wasmtime/modules.wast": [3, 34, 67, 108, 201, 292, 298, 315, 368, 416],
-            "wasmtime/nested.wast": [24, 36, 128, 149, 175, 213, 219, 264, 322, 374],
-            "wasmtime/resources.wast": [961, 1055],
-            "wasmtime/tags.wast": [3],
         ]
 
         static let features: WasmFeatureSet = WasmFeatureSet.all.union(.componentModelAsync)
@@ -316,6 +292,36 @@
                 try wat2wasm(#"(component (import "i" (instance $i)) (component $c) \#(field))"#)
             }
             #expect(error?.message == message)
+        }
+
+        @Test(arguments: [
+            ("(component\n  (component\n    (import \"f\" (func (type $nope)))))", 3, 29),
+            ("(component\n  (component\n    (type $t (list $nope))))", 3, 20),
+            ("(component\n  (export \"e\" (type $nope)))", 2, 21),
+        ])
+        func unresolvedOuterNameIsReportedAtTheName(text: String, line: Int, column: Int) throws {
+            let error = #expect(throws: WatParserError.self) {
+                try wat2wasm(text)
+            }
+            #expect(error?.message == "Type '$nope' not found in any enclosing scope")
+            let location = try #require(error?.location).computeLineAndColumn()
+            #expect(location.line == line)
+            #expect(location.column == column)
+        }
+
+        @Test
+        func valueExportBindsItsIdAndTakesTheNextValueIndex() throws {
+            let bytes = try wat2wasm(
+                #"(component (import "v" (value $v u32)) (export $e "e" (value $v)) (import "w" (value $w u32)) (export "f" (value $w)))"#
+            )
+            #expect(
+                bytes == [
+                    0x00, 0x61, 0x73, 0x6d, 0x0d, 0x00, 0x01, 0x00,
+                    0x0a, 0x06, 0x01, 0x00, 0x01, 0x76, 0x02, 0x79,
+                    0x0b, 0x07, 0x01, 0x00, 0x01, 0x65, 0x02, 0x00, 0x00,
+                    0x0a, 0x06, 0x01, 0x00, 0x01, 0x77, 0x02, 0x79,
+                    0x0b, 0x07, 0x01, 0x00, 0x01, 0x66, 0x02, 0x02, 0x00,
+                ])
         }
 
         @Test
