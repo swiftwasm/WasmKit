@@ -56,6 +56,7 @@ include(FetchContent)
 
 option(WASMKIT_BUILD_CLI "Build wasmkit-cli" ON)
 option(WASMKIT_ENABLE_FILESYSTEM "Enable FileSystem support" ON)
+option(WASMKIT_ENABLE_JAVASCRIPTCORE "Enable the JavaScriptCore execution backend" OFF)
 
 if(WASMKIT_BUILD_CLI)
   set(BUILD_TESTING OFF) # disable ArgumentParser tests

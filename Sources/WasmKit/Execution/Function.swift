@@ -246,6 +246,15 @@ extension InternalFunction {
             let entity = wasm
             let resolvedType = store.engine.resolveType(entity.type)
             try check(functionType: resolvedType, parameters: arguments, in: store.allocator.typeRegistry)
+
+            #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+                if store.engine.configuration.executionBackend == .javaScriptCore {
+                    let results = try entity.invokeThroughJavaScriptCore(funcType: resolvedType, arguments: arguments)
+                    try check(functionType: resolvedType, results: results, in: store.allocator.typeRegistry)
+                    return results
+                }
+            #endif
+
             return try executeWasm(
                 store: store,
                 function: self,

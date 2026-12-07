@@ -78,6 +78,8 @@ let package = Package(
         "MultiThread",
         // Textual instruction dumping (`wasmkit explore`).
         "Disassembler",
+        // Links JavaScriptCore and enables the `.javaScriptCore` execution backend.
+        "JavaScriptCoreBackend",
     ],
     targets: [
         cliCommandsTarget,
@@ -102,11 +104,29 @@ let package = Package(
                     name: "WAVE",
                     condition: .when(traits: ["ComponentModel"])
                 ),
+                .target(
+                    name: "WasmKitJSC",
+                    condition: .when(traits: ["JavaScriptCoreBackend"])
+                ),
             ],
             exclude: ["CMakeLists.txt"],
             swiftSettings: engineSwiftSettings
         ),
         .target(name: "_CWasmKit"),
+        .target(
+            name: "WasmKitJSC",
+            dependencies: ["WasmTypes"],
+            exclude: ["CMakeLists.txt"],
+            swiftSettings: swiftSettings,
+            linkerSettings: [
+                .linkedFramework("JavaScriptCore", .when(platforms: DarwinPlatforms))
+            ]
+        ),
+        .testTarget(
+            name: "WasmKitJSCTests",
+            dependencies: ["WasmKitJSC"],
+            swiftSettings: swiftSettings
+        ),
         .target(
             name: "WasmKitFuzzing",
             dependencies: ["WasmKit"],

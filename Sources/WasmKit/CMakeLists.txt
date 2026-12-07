@@ -87,3 +87,14 @@ target_compile_options(WasmKit PRIVATE
 
 target_link_wasmkit_libraries(WasmKit PUBLIC
   _CWasmKit WasmParser WasmTypes)
+
+if(WASMKIT_ENABLE_JAVASCRIPTCORE)
+  target_sources(WasmKit PRIVATE
+    Execution/JavaScriptCoreState.swift
+    Execution/Module+JavaScriptCore.swift
+    Execution/TrapReason+JavaScriptCore.swift
+    Execution/WasmFunctionEntity+JavaScriptCore.swift)
+  target_compile_options(WasmKit PRIVATE
+    $<$<COMPILE_LANGUAGE:Swift>:-DJavaScriptCoreBackend>)
+  target_link_wasmkit_libraries(WasmKit PUBLIC WasmKitJSC)
+endif()

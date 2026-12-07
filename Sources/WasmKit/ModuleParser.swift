@@ -10,14 +10,25 @@ import WasmParser
 ///
 /// > Note: <https://webassembly.github.io/spec/core/binary/index.html>
 public func parseWasm(bytes: some Sequence<UInt8>, engine: Engine, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {
-    let parser = Parser(bytes: ArraySlice(bytes), features: features)
-    let module = try parseModule(parser: parser, engine: engine, features: features)
-    return module
+    try parseModule(bytes: ArraySlice(bytes), engine: engine, features: features)
 }
 
 @available(*, unavailable, renamed: "parseWasm(bytes:engine:features:)")
 public func parseWasm(bytes: some Sequence<UInt8>, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {
     fatalError()
+}
+
+/// Parses `bytes` as a module and keeps them as its binary when `engine` runs on JavaScriptCore.
+func parseModule(bytes: ArraySlice<UInt8>, engine: Engine, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {
+    let module = try parseModule(parser: Parser(bytes: bytes, features: features), engine: engine, features: features)
+    #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+        if engine.keepsModuleBinary {
+            var module = module
+            module.sourceBytes = bytes
+            return module
+        }
+    #endif
+    return module
 }
 
 /// > Note:

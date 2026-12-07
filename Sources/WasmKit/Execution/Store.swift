@@ -1,6 +1,10 @@
 import WasmParser
 import _CWasmKit
 
+#if JavaScriptCoreBackend && canImport(JavaScriptCore)
+    import WasmKitJSC
+#endif
+
 /// A budget for WebAssembly execution, measured in fuel.
 ///
 /// One unit of fuel is roughly one executed WebAssembly operator; bulk memory and table
@@ -92,6 +96,19 @@ public final class Store {
     let allocator: StoreAllocator
     /// The engine associated with this store.
     public let engine: Engine
+
+    #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+        private var _javaScriptCoreContextGroup: JSCContextGroup?
+
+        var javaScriptCoreContextGroup: JSCContextGroup {
+            get throws(JSCError) {
+                if let existing = _javaScriptCoreContextGroup { return existing }
+                let created = try JSCContextGroup()
+                _javaScriptCoreContextGroup = created
+                return created
+            }
+        }
+    #endif
 
     /// Create a new store associated with the given engine.
     public init(engine: Engine) {

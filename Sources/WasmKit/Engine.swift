@@ -132,6 +132,24 @@ public struct EngineConfiguration: Sendable {
     /// The compilation mode to use for WebAssembly modules.
     public var compilationMode: CompilationMode
 
+    @nonexhaustive public enum ExecutionBackend: Sendable {
+        case interpreter
+
+        #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+            /// JavaScriptCore's WebAssembly implementation.
+            ///
+            /// `parseWasm(filePath:engine:features:)` and `parseWasm(fileHandle:engine:features:)` read the whole file into memory
+            /// for this backend.
+            ///
+            /// Instantiating a module throws when the engine has ``EngineConfiguration/fuelMetering``,
+            /// ``EngineConfiguration/epochInterruption`` or an interceptor, and for a debuggable instance.
+            case javaScriptCore
+        #endif
+    }
+
+    /// The execution backend to run functions with. (Default: interpreter)
+    public var executionBackend: ExecutionBackend
+
     /// The stack size in bytes for the virtual machine interpreter. (Default: 512KB)
     ///
     /// Note: Typically, there are three kinds of stacks in a WebAssembly execution:
@@ -241,6 +259,7 @@ public struct EngineConfiguration: Sendable {
         fuelMetering: Bool = false,
         epochInterruption: Bool = false,
         maxTypeCount: Int? = nil,
+        executionBackend: ExecutionBackend = .interpreter
     ) {
         self.threadingModel = threadingModel ?? .defaultForCurrentPlatform
         self.compilationMode = compilationMode ?? .lazy
@@ -250,6 +269,7 @@ public struct EngineConfiguration: Sendable {
         self.fuelMetering = fuelMetering
         self.epochInterruption = epochInterruption
         self.maxTypeCount = maxTypeCount ?? TypeRegistry.defaultCapacity
+        self.executionBackend = executionBackend
     }
 }
 
@@ -259,5 +279,15 @@ extension Engine {
     }
     func internType(_ type: FunctionType) throws(WasmKitError) -> InternedFuncType {
         return try typeRegistry.intern(type)
+    }
+}
+
+extension Engine {
+    var keepsModuleBinary: Bool {
+        #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+            return configuration.executionBackend == .javaScriptCore
+        #else
+            return false
+        #endif
     }
 }
