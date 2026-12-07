@@ -123,7 +123,7 @@
                 break
 
             case .coreModule(let moduleBytes):
-                let module = try parseModule(parser: WasmParser.Parser(bytes: moduleBytes), engine: engine)
+                let module = try parseModule(bytes: moduleBytes, engine: engine)
                 coreModules.append(module)
 
             case .coreInstanceSection(let instances):

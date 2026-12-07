@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 import WASTRunner
 import WasmKit
@@ -126,17 +125,14 @@ import WasmKit
     }
 
     /// Keeps the script out of `ExtraSuite`, which `SpectestTests` scans and would fail on it.
-    private func withScript(_ text: String, _ body: (TestCase) throws -> Void) throws {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("wast-runner-\(UUID().uuidString).wast")
-        try Data(text.utf8).write(to: url)
-        do {
-            let script = try #require(TestCase.load(include: [], exclude: [], in: [url.path]).first)
+    private func withScript(
+        _ text: String,
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ body: (TestCase) throws -> Void
+    ) throws {
+        try withTemporaryFile(pathExtension: "wast", containing: Array(text.utf8), sourceLocation: sourceLocation) { path in
+            let script = try #require(TestCase.load(include: [], exclude: [], in: [path]).first, sourceLocation: sourceLocation)
             try body(script)
-        } catch {
-            try FileManager.default.removeItem(at: url)
-            throw error
         }
-        try FileManager.default.removeItem(at: url)
     }
 }

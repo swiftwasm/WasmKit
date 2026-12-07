@@ -76,12 +76,12 @@ jobs:
           # Swift 6.3.2
           - os: macos-26
             xcode: Xcode_26.5
-            test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
+            test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler,JavaScriptCoreBackend"
             
           # Swift 6.4.3
           - os: xcode-27
             xcode: Xcode_27.2
-            test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
+            test-args: "--sanitize address --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler,JavaScriptCoreBackend"
 
 
     runs-on: ${{ matrix.os }}
@@ -114,6 +114,7 @@ jobs:
           EOS
       - run: ./Vendor/checkout-dependency --category default --category component-model
       - run: swift test ${{ matrix.test-args }}
+      - run: swift build -c release --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler,JavaScriptCoreBackend --product wasmkit-cli
       - name: Build & smoke-test embedded-wat example with Embedded Swift
         run: |
           swift_bin="${{ steps.setup-development.outputs.toolchain-path }}/usr/bin/swift"

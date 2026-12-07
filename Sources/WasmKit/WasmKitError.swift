@@ -185,6 +185,22 @@ extension WasmKitError.Message {
         Self("expect \(expected) but got \(got)")
     }
 
+    static var fuelMeteringRequiresInterpreter: Self {
+        Self("fuel metering requires the interpreter execution backend")
+    }
+
+    static var epochInterruptionRequiresInterpreter: Self {
+        Self("epoch interruption requires the interpreter execution backend")
+    }
+
+    static var interceptorRequiresInterpreter: Self {
+        Self("an engine interceptor requires the interpreter execution backend")
+    }
+
+    static var debuggingRequiresInterpreter: Self {
+        Self("debugging requires the interpreter execution backend")
+    }
+
     static var sizeMinimumMustNotExceedMaximum: Self {
         Self("size minimum must not be greater than maximum")
     }

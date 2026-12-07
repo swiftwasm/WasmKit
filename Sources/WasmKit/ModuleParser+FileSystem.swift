@@ -11,6 +11,11 @@
     ///
     /// > Note: <https://webassembly.github.io/spec/core/binary/index.html>
     public func parseWasm(filePath: String, engine: Engine, features: WasmFeatureSet = .default) throws -> Module {
+        if engine.keepsModuleBinary {
+            let fileHandle = try FileIO.openForReading(path: filePath)
+            defer { FileIO.closeFile(fileHandle) }
+            return try parseWasm(fileHandle: fileHandle, engine: engine, features: features)
+        }
         let parser = try WasmParser.Parser(filePath: filePath, features: features)
         return try parseModule(parser: parser, engine: engine, features: features)
     }
@@ -33,6 +38,9 @@
     ///   group or declares an invalid supertype, or if `engine` would hold more than
     ///   ``EngineConfiguration/maxTypeCount`` types.
     public func parseWasm(fileHandle: CInt, engine: Engine, features: WasmFeatureSet = .default) throws -> Module {
+        if engine.keepsModuleBinary {
+            return try parseModule(bytes: ArraySlice(FileIO.readToEnd(fileHandle)), engine: engine, features: features)
+        }
         let parser = try WasmParser.Parser(fileHandle: fileHandle, features: features)
         let module = try parseModule(parser: parser, engine: engine, features: features)
         return module

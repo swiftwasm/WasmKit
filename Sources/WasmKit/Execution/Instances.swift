@@ -90,6 +90,10 @@ package struct InstanceEntity /* : ~Copyable */ {
 
     var instructionMapping: DebuggerInstructionMapping
 
+    #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+        package var javaScriptCoreState: JavaScriptCoreState? = nil
+    #endif
+
     static var empty: InstanceEntity {
         InstanceEntity(
             types: [],
@@ -616,6 +620,10 @@ struct MemoryEntity: ~Copyable {
             )
         }
 
+        init() {
+            buffer = UnsafeMutableBufferPointer(start: nil, count: 0)
+        }
+
         var data: UnsafeBufferPointer<UInt8> {
             UnsafeBufferPointer(buffer)
         }
@@ -853,15 +861,7 @@ struct MemoryEntity: ~Copyable {
     }
 
     init(_ memoryType: MemoryType, engineConfiguration: EngineConfiguration, resourceLimiter: any ResourceLimiter) throws {
-        // A memory64 minimum can name more pages than `Int` can hold bytes for, so
-        // the byte count has to be computed before it can be range-checked.
-        let (initialBytes, initialOverflow) = Int(clamping: memoryType.min).multipliedReportingOverflow(by: Self.pageSize)
-        guard !initialOverflow else {
-            throw Trap(.initialMemorySizeExceedsLimit(byteSize: Int.max))
-        }
-        guard try resourceLimiter.limitMemoryGrowth(to: initialBytes) else {
-            throw Trap(.initialMemorySizeExceedsLimit(byteSize: initialBytes))
-        }
+        let initialBytes = try Self.initialByteCount(of: memoryType, resourceLimiter: resourceLimiter)
 
         let defaultMaxPageCount = Self.maxPageCount(isMemory64: memoryType.isMemory64)
         let maxPages = memoryType.max ?? defaultMaxPageCount
@@ -879,6 +879,29 @@ struct MemoryEntity: ~Copyable {
 
         maxPageCount = maxPages
         limit = memoryType
+    }
+
+    #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+        /// Creates an entity with no bytes for a memory JavaScriptCore allocates and initializes.
+        init(allocatedByJavaScriptCore memoryType: MemoryType, resourceLimiter: any ResourceLimiter) throws {
+            _ = try Self.initialByteCount(of: memoryType, resourceLimiter: resourceLimiter)
+            storage = .malloc(MallocStorage())
+            maxPageCount = memoryType.max ?? Self.maxPageCount(isMemory64: memoryType.isMemory64)
+            limit = memoryType
+        }
+    #endif
+
+    private static func initialByteCount(of memoryType: MemoryType, resourceLimiter: any ResourceLimiter) throws -> Int {
+        // A memory64 minimum can name more pages than `Int` can hold bytes for, so
+        // the byte count has to be computed before it can be range-checked.
+        let (initialBytes, initialOverflow) = Int(clamping: memoryType.min).multipliedReportingOverflow(by: Self.pageSize)
+        guard !initialOverflow else {
+            throw Trap(.initialMemorySizeExceedsLimit(byteSize: Int.max))
+        }
+        guard try resourceLimiter.limitMemoryGrowth(to: initialBytes) else {
+            throw Trap(.initialMemorySizeExceedsLimit(byteSize: initialBytes))
+        }
+        return initialBytes
     }
 
     #if (os(macOS) || os(iOS) || os(Linux) || os(Android)) && !$Embedded
@@ -977,6 +1000,14 @@ struct MemoryEntity: ~Copyable {
         guard bytes.count > 0 else { return }
         bytes.withUnsafeBufferPointer { source in
             baseAddress!.advanced(by: offset).assumingMemoryBound(to: UInt8.self).update(from: source.baseAddress!, count: bytes.count)
+        }
+    }
+
+    func checkInitialBounds(offset: Int, count: Int) throws(Trap) {
+        let (end, overflow) = offset.addingReportingOverflow(count)
+        // `initialByteCount(of:resourceLimiter:)` checked that the product fits in `Int`.
+        guard !overflow, end <= Int(limit.min) * Self.pageSize else {
+            throw Trap(.memoryOutOfBounds)
         }
     }
 

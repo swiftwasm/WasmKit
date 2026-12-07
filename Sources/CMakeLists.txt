@@ -1,4 +1,7 @@
 add_subdirectory(_CWasmKit)
+if(WASMKIT_ENABLE_JAVASCRIPTCORE)
+  add_subdirectory(WasmKitJSC)
+endif()
 add_subdirectory(CWasmKitWASIThreads)
 add_subdirectory(WasmKit)
 add_subdirectory(WasmKitWASI)

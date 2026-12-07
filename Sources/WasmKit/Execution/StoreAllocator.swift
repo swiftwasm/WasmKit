@@ -419,7 +419,14 @@ extension StoreAllocator {
         let memories = try allocateEntities(
             imports: importedMemories,
             internals: module.internalMemories,
-            allocateHandle: { m, _ in try allocate(memoryType: m, engineConfiguration: engine.configuration, resourceLimiter: resourceLimiter) }
+            allocateHandle: { m, _ in
+                #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+                    if engine.configuration.executionBackend == .javaScriptCore {
+                        return try allocate(javaScriptCoreMemoryType: m, resourceLimiter: resourceLimiter)
+                    }
+                #endif
+                return try allocate(memoryType: m, engineConfiguration: engine.configuration, resourceLimiter: resourceLimiter)
+            }
         )
 
         // Step 5.
@@ -595,6 +602,13 @@ extension StoreAllocator {
             let pointer = memories.allocate(
                 initializing: MemoryEntity(memoryType, sharedStorage: sharedStorage)
             )
+            return InternalMemory(unsafe: pointer)
+        }
+    #endif
+
+    #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+        func allocate(javaScriptCoreMemoryType memoryType: MemoryType, resourceLimiter: any ResourceLimiter) throws -> InternalMemory {
+            let pointer = try memories.allocate(initializing: MemoryEntity(allocatedByJavaScriptCore: memoryType, resourceLimiter: resourceLimiter))
             return InternalMemory(unsafe: pointer)
         }
     #endif

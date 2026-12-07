@@ -88,6 +88,10 @@ public struct Module: Sendable {
     let tagTypes: [TypeIndex]
     let features: WasmFeatureSet
     let dataCount: UInt32?
+    #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+        /// The binary this module was parsed from, kept only when its engine runs on JavaScriptCore.
+        var sourceBytes: ArraySlice<UInt8>? = nil
+    #endif
 
     init(
         engine: Engine,
@@ -218,6 +222,7 @@ public struct Module: Sendable {
         guard store.engine === engine else {
             throw WasmKitError(message: .moduleFromDifferentEngine)
         }
+        try Self.checkExecutionBackend(store.engine, isDebuggable: isDebuggable)
         try ModuleValidator(module: self).validate()
 
         // Steps 5-8.
@@ -242,11 +247,21 @@ public struct Module: Sendable {
         let constEvalContext = ConstEvaluationContext(instance: instance, store: store)
         // Step 12-13.
 
-        // Steps 14-15.
-        try initializeActiveElementSegments(instance: instance, constEvalContext: constEvalContext)
+        // Steps 14-17. `new WebAssembly.Instance` runs the start function. Eager compilation below
+        // is for the interpreter.
+        #if JavaScriptCoreBackend && canImport(JavaScriptCore)
+            if store.engine.configuration.executionBackend == .javaScriptCore {
+                let state = try makeJavaScriptCoreState(instance: instance, store: store) {
+                    try initializeActiveSegments(
+                        instance: instance, constEvalContext: constEvalContext, writesDefinedMemories: false)
+                }
+                instance.withValue { $0.javaScriptCoreState = state }
+                return instance
+            }
+        #endif
 
-        // Step 16.
-        try initializeActiveDataSegments(instance: instance, constEvalContext: constEvalContext)
+        // Steps 14-16.
+        try initializeActiveSegments(instance: instance, constEvalContext: constEvalContext, writesDefinedMemories: true)
 
         // Step 17.
         if let startIndex = start {
@@ -265,11 +280,35 @@ public struct Module: Sendable {
         return instance
     }
 
+    private static func checkExecutionBackend(_ engine: Engine, isDebuggable: Bool) throws(WasmKitError) {
+        guard engine.configuration.executionBackend != .interpreter else { return }
+        if engine.configuration.fuelMetering {
+            throw WasmKitError(message: .fuelMeteringRequiresInterpreter)
+        }
+        if engine.configuration.epochInterruption {
+            throw WasmKitError(message: .epochInterruptionRequiresInterpreter)
+        }
+        if engine.hasInterceptor {
+            throw WasmKitError(message: .interceptorRequiresInterpreter)
+        }
+        if isDebuggable {
+            throw WasmKitError(message: .debuggingRequiresInterpreter)
+        }
+    }
+
     /// Materialize lazily-computed elements in this module
     @available(*, deprecated, message: "Module materialization is no longer supported. Instantiate the module explicitly instead.")
     public mutating func materializeAll() throws {}
 
     // MARK: - Segment Initialization Helpers
+
+    private func initializeActiveSegments(
+        instance: InternalInstance, constEvalContext: ConstEvaluationContext, writesDefinedMemories: Bool
+    ) throws {
+        try initializeActiveElementSegments(instance: instance, constEvalContext: constEvalContext)
+        try initializeActiveDataSegments(
+            instance: instance, constEvalContext: constEvalContext, writesDefinedMemories: writesDefinedMemories)
+    }
 
     /// Initialize active element segments into instance tables.
     private func initializeActiveElementSegments(
@@ -319,10 +358,11 @@ public struct Module: Sendable {
 
     /// Initialize active data segments into instance memories.
     private func initializeActiveDataSegments(
-        instance: InternalInstance, constEvalContext: ConstEvaluationContext
+        instance: InternalInstance, constEvalContext: ConstEvaluationContext, writesDefinedMemories: Bool
     ) throws {
         for case .active(let data) in self.data {
             let memory = try instance.memories[validating: Int(data.index), MemoryEntity.createOutOfBoundsError]
+            let writes = writesDefinedMemories || Int(data.index) < moduleImports.numberOfMemories
             let isMemory64 = memory.withValue { $0.limit.isMemory64 }
             let offsetValue = try data.offset.evaluate(
                 context: constEvalContext,
@@ -343,7 +383,11 @@ public struct Module: Sendable {
                 guard let destination = Int(exactly: offset) else {
                     throw Trap(.memoryOutOfBounds)
                 }
-                try memory.write(offset: destination, bytes: data.initializer)
+                if writes {
+                    try memory.write(offset: destination, bytes: data.initializer)
+                } else {
+                    try memory.checkInitialBounds(offset: destination, count: data.initializer.count)
+                }
             }
         }
     }

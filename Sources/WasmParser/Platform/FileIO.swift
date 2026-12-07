@@ -1,6 +1,6 @@
 // Minimal platform shim for the read-only file access needed by
-// `FileHandleStreamSource`. Not a general-purpose file API: WasmParser only
-// ever opens a binary for sequential reading.
+// `FileHandleStreamSource` and WasmKit's module parser. Not a general-purpose
+// file API: a binary is only ever opened for sequential reading.
 #if FileSystem
 
     #if canImport(Darwin)
@@ -17,10 +17,10 @@
         import ucrt
     #endif
 
-    enum FileIO {
+    package enum FileIO {
         /// Opens the file at `path` for reading in binary mode and returns a
         /// platform file descriptor owned by the caller.
-        static func openForReading(path: String) throws(WasmParserError) -> CInt {
+        package static func openForReading(path: String) throws(WasmParserError) -> CInt {
             #if os(Windows)
                 var fd: CInt = -1
                 let error = path.withCString(encodedAs: UTF16.self) { widePath in
@@ -52,6 +52,16 @@
             return result
         }
 
+        /// Reads from the current offset of `fd` to the end of the file.
+        package static func readToEnd(_ fd: CInt) throws(WasmParserError) -> [UInt8] {
+            var contents: [UInt8] = []
+            while true {
+                let chunk = try readBytes(fd, upToCount: 64 * 1024)
+                if chunk.isEmpty { return contents }
+                contents += chunk
+            }
+        }
+
         /// Returns the number of bytes read (>= 0), or a negative errno value
         /// on failure.
         private static func rawRead(_ fd: CInt, into buffer: UnsafeMutableRawBufferPointer) -> Int {
@@ -75,7 +85,7 @@
         /// Closes a file descriptor previously returned by `openForReading`.
         /// Errors are ignored; the descriptor was opened read-only, so no
         /// buffered data can be lost.
-        static func closeFile(_ fd: CInt) {
+        package static func closeFile(_ fd: CInt) {
             #if os(Windows)
                 _ = _close(fd)
             #else
