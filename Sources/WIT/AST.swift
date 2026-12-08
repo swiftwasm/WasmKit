@@ -173,7 +173,7 @@ public enum HandleSyntax: Equatable, Hashable, Sendable {
     case own(resource: Identifier)
     case borrow(resource: Identifier)
 
-    var id: Identifier {
+    package var id: Identifier {
         switch self {
         case .own(let resource): return resource
         case .borrow(let resource): return resource
@@ -182,7 +182,7 @@ public enum HandleSyntax: Equatable, Hashable, Sendable {
 }
 
 public struct ResourceSyntax: Equatable, Hashable, Sendable {
-    var functions: [ResourceFunctionSyntax]
+    package var functions: [ResourceFunctionSyntax]
 }
 
 public enum ResourceFunctionSyntax: Equatable, Hashable, Sendable {
@@ -240,8 +240,8 @@ public struct ResultSyntax: Equatable, Hashable, Sendable {
 }
 
 public struct StreamSyntax: Equatable, Hashable, Sendable {
-    var element: TypeReprSyntax?
-    var end: TypeReprSyntax?
+    package var element: TypeReprSyntax?
+    package var end: TypeReprSyntax?
 }
 
 public struct NamedFunctionSyntax: Equatable, Hashable, SyntaxNodeProtocol {
@@ -313,7 +313,7 @@ public struct UseNameSyntax: Equatable, Hashable, Sendable {
 
 public struct IncludeSyntax: Equatable, Hashable, Sendable {
     var attributes: [AttributeSyntax]
-    var from: UsePathSyntax
+    package var from: UsePathSyntax
     var names: [IncludeNameSyntax]
 }
 

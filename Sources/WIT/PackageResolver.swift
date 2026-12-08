@@ -50,6 +50,14 @@ public final class PackageResolver: Hashable {
         packages.append(packageUnit)
     }
 
+    package func findPackage(by packageName: PackageNameSyntax) -> PackageUnit? {
+        findPackage(
+            namespace: packageName.namespace.text,
+            package: packageName.name.text,
+            version: packageName.version
+        )
+    }
+
     func findPackage(
         namespace: String,
         package: String,

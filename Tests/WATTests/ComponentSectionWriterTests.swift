@@ -1,8 +1,7 @@
 #if ComponentModel
     import ComponentModel
     import Testing
-
-    @testable import WAT
+    import WAT
 
     struct ComponentSectionWriterTests {
         private static let header: [UInt8] = [0x00, 0x61, 0x73, 0x6D, 0x0D, 0x00, 0x01, 0x00]

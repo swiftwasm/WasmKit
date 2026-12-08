@@ -42,6 +42,10 @@ extension Diagnostic {
         return Diagnostic(message: "Cannot find interface '\(identifier)' in scope", textRange: textRange)
     }
 
+    static func cannotFindWorld(of identifier: String, textRange: TextRange?) -> Diagnostic {
+        return Diagnostic(message: "Cannot find world '\(identifier)' in scope", textRange: textRange)
+    }
+
     static func expectedResourceType(_ type: WITType, textRange: TextRange?) -> Diagnostic {
         return Diagnostic(message: "Non-resource type \(type)", textRange: textRange)
     }
