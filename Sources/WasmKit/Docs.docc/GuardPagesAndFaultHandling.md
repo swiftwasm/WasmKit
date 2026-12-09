@@ -1,4 +1,4 @@
-# Guard Pages and Signal Handling
+# Guard Pages and Fault Handling
 
 Choose how out-of-bounds memory accesses reach WasmKit when linear memory is protected by guard pages.
 
@@ -11,21 +11,21 @@ signal into a WebAssembly trap. Shared memories require this, because another th
 at any time.
 
 Signal handlers belong to the whole process, and other components may want them too: crash
-reporters, language runtimes, or your own fault handling. ``EngineConfiguration/MemoryBoundsChecking/SignalHandling``
+reporters, language runtimes, or your own fault handling. ``EngineConfiguration/MemoryBoundsChecking/FaultHandling``
 says how WasmKit fits in with them:
 
 | Policy | Who installs the handler | When to use it |
 | --- | --- | --- |
 | `.automatic` | WasmKit, when the first engine is created | Most applications |
 | `.useRegistration(_:)` | You, by calling ``ProcessSignalRegistration/install()`` | You need to control when the handler is installed and removed, and in which order relative to other handlers |
-| `.useHostHandler` | You, as your own handler function | You already own `SIGSEGV`/`SIGBUS` and want to decide what happens to every signal |
+| `.useHostSignalHandler` | You, as your own handler function | You already own `SIGSEGV`/`SIGBUS` and want to decide what happens to every signal |
 
 To turn guard pages off, use ``EngineConfiguration/MemoryBoundsChecking/software``. Every access is
 then checked in software and no signal handlers are involved.
 
 ## Use the automatic policy
 
-The default configuration uses guard pages with automatic signal handling, so most code needs
+The default configuration uses guard pages with automatic fault handling, so most code needs
 nothing:
 
 ```swift
@@ -37,7 +37,7 @@ which is the same as:
 ```swift
 let configuration = EngineConfiguration(
     memoryBoundsChecking: .guardPages(
-        signalHandling: .automatic
+        faultHandling: .automatic
     )
 )
 let engine = try Engine(configuration: configuration)
@@ -63,12 +63,18 @@ if checking.usesGuardPages {
 > unhandled signals on to it. Otherwise guest out-of-bounds accesses crash the process. If you can't
 > guarantee that, use one of the explicit policies below.
 
+> Note: On Apple platforms, the kernel reports a fault as a Mach exception before it becomes a
+> signal. Crash reporters that listen for Mach exceptions on the task therefore see guest
+> out-of-bounds accesses before any signal handler, whatever the installation order, and may
+> report them as crashes. A future version of the automatic policy may use Mach exceptions on these
+> platforms to handle guest faults first.
+
 ## Control registration with a process signal registration
 
-Use ``EngineConfiguration/MemoryBoundsChecking/SignalHandling/useRegistration(_:)`` when the timing
+Use ``EngineConfiguration/MemoryBoundsChecking/FaultHandling/useRegistration(_:)`` when the timing
 or order of handler installation matters. For example, you might install WasmKit's handler after a
-crash reporter, so that WasmKit sees faults first and passes everything else to the reporter. Or a
-plugin that embeds WasmKit might remove the handler before it is unloaded.
+crash reporter that uses signals, so that WasmKit sees faults first and passes everything else to
+the reporter. Or a plugin that embeds WasmKit might remove the handler before it is unloaded.
 
 ``ProcessSignalRegistration/install()`` installs the handlers and returns a handle. Engines that use
 the handle keep it in use until they are deallocated:
@@ -82,7 +88,7 @@ let registration = try ProcessSignalRegistration.install()
 do {
     let configuration = EngineConfiguration(
         memoryBoundsChecking: .guardPages(
-            signalHandling: .useRegistration(registration)
+            faultHandling: .useRegistration(registration)
         )
     )
     let engine = try Engine(configuration: configuration)
@@ -116,7 +122,7 @@ uninstalled.
 
 ## Handle the signals yourself
 
-Use ``EngineConfiguration/MemoryBoundsChecking/SignalHandling/useHostHandler`` when your application
+Use ``EngineConfiguration/MemoryBoundsChecking/FaultHandling/useHostSignalHandler`` when your application
 installs its own `SIGSEGV` and `SIGBUS` handler and should stay the only one. WasmKit installs
 nothing. Instead, your handler asks ``Engine/tryHandleWasmMemoryFault(signal:info:context:)``
 whether the signal is a guest trap:
@@ -160,7 +166,7 @@ func installFaultHandler() {
 installFaultHandler()
 let configuration = EngineConfiguration(
     memoryBoundsChecking: .guardPages(
-        signalHandling: .useHostHandler
+        faultHandling: .useHostSignalHandler
     )
 )
 let engine = try Engine(configuration: configuration)
@@ -181,7 +187,7 @@ Your handler must follow these rules:
 Faults in host functions, resource limiter callbacks, and interceptor callbacks are not guest
 traps, even when a guest call is in progress further up the stack. With every policy, such a fault
 goes to the handler that would see it without WasmKit: your handler with
-``EngineConfiguration/MemoryBoundsChecking/SignalHandling/useHostHandler``, and otherwise the
+``EngineConfiguration/MemoryBoundsChecking/FaultHandling/useHostSignalHandler``, and otherwise the
 handler that WasmKit's forwards to.
 
 ## Topics
@@ -189,7 +195,7 @@ handler that WasmKit's forwards to.
 ### Configuration
 
 - ``EngineConfiguration/MemoryBoundsChecking``
-- ``EngineConfiguration/MemoryBoundsChecking/SignalHandling``
+- ``EngineConfiguration/MemoryBoundsChecking/FaultHandling``
 - ``EngineConfiguration/MemoryBoundsChecking/usesGuardPages``
 - ``Engine/init(configuration:interceptor:)``
 

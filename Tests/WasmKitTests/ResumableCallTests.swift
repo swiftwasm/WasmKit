@@ -13,7 +13,7 @@ struct ResumableCallTests {
     private static func makeStore(
         threadingModel: EngineConfiguration.ThreadingModel, fuelMetering: Bool = true, epochInterruption: Bool = false
     ) -> Store {
-        // The default `.automatic` signal handling never throws.
+        // The default `.automatic` fault handling never throws.
         Store(
             engine: try! Engine(
                 configuration: EngineConfiguration(

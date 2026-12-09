@@ -3,8 +3,8 @@
 /// An explicit, process-wide installation of WasmKit's `SIGSEGV` and `SIGBUS` handlers.
 ///
 /// Create one with ``install()``, use it from engines configured with
-/// ``EngineConfiguration/MemoryBoundsChecking/SignalHandling/useRegistration(_:)``, and remove the
-/// handlers with ``uninstall()`` once those engines are gone. See <doc:GuardPagesAndSignalHandling>.
+/// ``EngineConfiguration/MemoryBoundsChecking/FaultHandling/useRegistration(_:)``, and remove the
+/// handlers with ``uninstall()`` once those engines are gone. See <doc:GuardPagesAndFaultHandling>.
 public final class ProcessSignalRegistration: @unchecked Sendable, Equatable {
     /// An error installing, using or uninstalling a registration.
     public enum RegistrationError: Swift.Error, Equatable {
@@ -12,7 +12,7 @@ public final class ProcessSignalRegistration: @unchecked Sendable, Equatable {
         /// build, or the engine uses the `token` threading model.
         case unsupportedPlatform
         /// WasmKit's handlers are already installed, by another registration or by an engine
-        /// with ``EngineConfiguration/MemoryBoundsChecking/SignalHandling/automatic`` signal handling.
+        /// with ``EngineConfiguration/MemoryBoundsChecking/FaultHandling/automatic`` fault handling.
         case alreadyInstalled
         /// An engine still uses the registration.
         case inUse
@@ -46,7 +46,7 @@ public final class ProcessSignalRegistration: @unchecked Sendable, Equatable {
 
     /// Installs the process handlers for SIGSEGV and SIGBUS. Coordinate this
     /// operation with other libraries that register handlers for those signals.
-    /// Engines with `.automatic` signal handling install the same handlers for
+    /// Engines with `.automatic` fault handling install the same handlers for
     /// the life of the process; after that, this throws `alreadyInstalled`.
     /// While this registration is installed, `.automatic` engines use software
     /// bounds checks. Keep this handle to uninstall later. Dropping it leaves

@@ -20,7 +20,7 @@ import WAT
         }
     }
 
-    // The default `.automatic` signal handling never throws.
+    // The default `.automatic` fault handling never throws.
     private let sharedMemorySupported = SharedMemoryStorage.isSupported(
         engineConfiguration: try! Engine(configuration: .init(features: [.threads])).configuration,
         isMemory64: false

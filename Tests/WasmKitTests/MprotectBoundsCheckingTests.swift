@@ -4,7 +4,7 @@ import WAT
 @testable import WasmKit
 
 private let boundsCheckingModesUnderTest: [EngineConfiguration.MemoryBoundsChecking] =
-    Engine.isAddressSanitizerEnabled ? [.software] : [.guardPages(signalHandling: .automatic), .software]
+    Engine.isAddressSanitizerEnabled ? [.software] : [.guardPages(faultHandling: .automatic), .software]
 
 @Suite
 struct MprotectBoundsCheckingTests {
@@ -38,10 +38,10 @@ struct MprotectBoundsCheckingTests {
         // unavailable, and a memory must be guard-page backed exactly when it did not:
         // this is what catches the C and Swift platform conditions drifting apart.
         do {
-            let engine = try Engine(configuration: .init(memoryBoundsChecking: .guardPages(signalHandling: .automatic)))
+            let engine = try Engine(configuration: .init(memoryBoundsChecking: .guardPages(faultHandling: .automatic)))
             #if (os(macOS) || os(iOS) || os(Linux) || os(Android)) && (arch(x86_64) || arch(arm64))
                 if engine.configuration.threadingModel == .direct {
-                    #expect(engine.configuration.memoryBoundsChecking == .guardPages(signalHandling: .automatic))
+                    #expect(engine.configuration.memoryBoundsChecking == .guardPages(faultHandling: .automatic))
                 }
             #endif
             let store = Store(engine: engine)
@@ -49,7 +49,7 @@ struct MprotectBoundsCheckingTests {
             let instance = try module.instantiate(store: store)
             let memory = try #require(instance.exports[memory: "memory"])
             let reservationSize = memory.handle.withValue { $0.trapGuardReservationSize }
-            #expect((reservationSize > 0) == (engine.configuration.memoryBoundsChecking == .guardPages(signalHandling: .automatic)))
+            #expect((reservationSize > 0) == (engine.configuration.memoryBoundsChecking == .guardPages(faultHandling: .automatic)))
         }
 
         // With software

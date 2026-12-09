@@ -66,7 +66,7 @@ struct TrapGuardTests {
 
         @Test(.enabled(if: TrapGuardTests.guardPagesAvailable))
         func outOfBoundsAccessesTrapAndTheNextCallRuns() throws {
-            let fixture = try GuardedFixture(boundsChecking: .guardPages(signalHandling: .automatic), host: nil)
+            let fixture = try GuardedFixture(boundsChecking: .guardPages(faultHandling: .automatic), host: nil)
             var stack = ExecutionStack(engine: fixture.store.engine)
             let before = currentSignalMask()
             for _ in 0..<10 {
@@ -82,7 +82,7 @@ struct TrapGuardTests {
         /// process would hang or be killed, which is why each check comes before the next fault.
         @Test(.enabled(if: TrapGuardTests.guardPagesAvailable))
         func signalMaskIsUnchangedByGuardedTraps() throws {
-            let fixture = try GuardedFixture(boundsChecking: .guardPages(signalHandling: .automatic), host: nil)
+            let fixture = try GuardedFixture(boundsChecking: .guardPages(faultHandling: .automatic), host: nil)
             var stack = ExecutionStack(engine: fixture.store.engine)
             try withBlockedSignals([SIGUSR1, SIGUSR2]) {
                 let before = currentSignalMask()
@@ -104,7 +104,7 @@ struct TrapGuardTests {
         /// are delivered on the faulting stack and `sigaltstack` refuses to replace it.
         @Test(.enabled(if: TrapGuardTests.guardPagesAvailable))
         func alternateSignalStackIsLeftAfterGuardedTraps() throws {
-            let fixture = try GuardedFixture(boundsChecking: .guardPages(signalHandling: .automatic), host: nil)
+            let fixture = try GuardedFixture(boundsChecking: .guardPages(faultHandling: .automatic), host: nil)
             var stack = ExecutionStack(engine: fixture.store.engine)
             let size = 1 << 16
             let first = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
@@ -152,11 +152,11 @@ struct TrapGuardTests {
         /// when the inner call ends, and the mask is unchanged after both.
         @Test(.enabled(if: TrapGuardTests.guardPagesAvailable))
         func nestedGuardedTrapsEachReachTheirOwnGuard() throws {
-            let inner = try GuardedFixture(boundsChecking: .guardPages(signalHandling: .automatic), host: nil)
+            let inner = try GuardedFixture(boundsChecking: .guardPages(faultHandling: .automatic), host: nil)
             let load = try inner("load")
             var innerTraps = 0
             var innerAddress: UInt32 = 0
-            let fixture = try GuardedFixture(boundsChecking: .guardPages(signalHandling: .automatic)) { store in
+            let fixture = try GuardedFixture(boundsChecking: .guardPages(faultHandling: .automatic)) { store in
                 Function(store: store, parameters: [], results: []) { _, _ in
                     var stack = ExecutionStack(engine: inner.store.engine)
                     do {
@@ -196,7 +196,7 @@ struct TrapGuardTests {
                 try #require(throws: ProcessSignalRegistration.RegistrationError.alreadyInstalled) {
                     _ = try ProcessSignalRegistration.install()
                 }
-                let mode = EngineConfiguration.MemoryBoundsChecking.guardPages(signalHandling: .useRegistration(registration))
+                let mode = EngineConfiguration.MemoryBoundsChecking.guardPages(faultHandling: .useRegistration(registration))
                 do {
                     let fixture = try GuardedFixture(boundsChecking: mode, host: nil)
                     try #require(throws: ProcessSignalRegistration.RegistrationError.inUse) {
@@ -230,7 +230,7 @@ struct TrapGuardTests {
         @Test(.enabled(if: TrapGuardTests.guardPagesAvailable))
         func automaticAndExplicitRegistrationsExcludeEachOther() async {
             await #expect(processExitsWith: .success) {
-                let automatic = EngineConfiguration(threadingModel: .direct, memoryBoundsChecking: .guardPages(signalHandling: .automatic))
+                let automatic = EngineConfiguration(threadingModel: .direct, memoryBoundsChecking: .guardPages(faultHandling: .automatic))
                 let registration = try ProcessSignalRegistration.install()
                 try #require(try Engine(configuration: automatic).configuration.memoryBoundsChecking == .software)
                 try registration.uninstall()
@@ -239,7 +239,7 @@ struct TrapGuardTests {
                 try #require(throws: ProcessSignalRegistration.RegistrationError.alreadyInstalled) {
                     _ = try ProcessSignalRegistration.install()
                 }
-                let fixture = try GuardedFixture(boundsChecking: .guardPages(signalHandling: .automatic), host: nil)
+                let fixture = try GuardedFixture(boundsChecking: .guardPages(faultHandling: .automatic), host: nil)
                 var stack = ExecutionStack(engine: fixture.store.engine)
                 let trap = try #require(throws: Trap.self) {
                     try fixture("load").invoke([.i32(65536)], on: &stack)
@@ -257,7 +257,7 @@ struct TrapGuardTests {
                     }
                     _exit(42)
                 }
-                let mode = EngineConfiguration.MemoryBoundsChecking.guardPages(signalHandling: .useHostHandler)
+                let mode = EngineConfiguration.MemoryBoundsChecking.guardPages(faultHandling: .useHostSignalHandler)
                 let inner = try GuardedFixture(boundsChecking: mode, host: nil)
                 let load = try inner("load")
                 let outer = try GuardedFixture(boundsChecking: mode) { store in

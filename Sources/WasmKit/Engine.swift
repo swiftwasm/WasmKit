@@ -45,9 +45,9 @@ public final class Engine {
     ///   - configuration: The engine configuration.
     ///   - interceptor: An optional runtime interceptor to intercept execution of instructions.
     /// - Throws: A ``ProcessSignalRegistration/RegistrationError`` when an explicit guard-page
-    ///   signal-handling policy cannot be honoured: guard pages are unavailable for this
+    ///   fault-handling policy cannot be honoured: guard pages are unavailable for this
     ///   configuration, or the registration it names has been uninstalled. The default
-    ///   ``EngineConfiguration/MemoryBoundsChecking/SignalHandling/automatic`` policy never
+    ///   ``EngineConfiguration/MemoryBoundsChecking/FaultHandling/automatic`` policy never
     ///   throws; it falls back to software bounds checks.
     public init(
         configuration: EngineConfiguration = EngineConfiguration(),
@@ -74,7 +74,7 @@ public final class Engine {
             case .useRegistration(let registration):
                 try registration.acquire()
                 signalRegistration = registration
-            case .useHostHandler:
+            case .useHostSignalHandler:
                 signalRegistration = nil
             }
         }
@@ -178,28 +178,30 @@ public struct EngineConfiguration: Sendable {
 
     /// Linear memory bounds checking strategy.
     ///
-    /// See <doc:GuardPagesAndSignalHandling> for choosing a signal-handling policy.
+    /// See <doc:GuardPagesAndFaultHandling> for choosing a fault-handling policy.
     public enum MemoryBoundsChecking: Sendable, Equatable {
         /// Always use software bounds checks.
         case software
         /// Reserve guard pages around linear memory and turn faults in them into traps.
-        case guardPages(signalHandling: SignalHandling)
+        case guardPages(faultHandling: FaultHandling)
 
         /// How faults in guard pages reach WasmKit.
-        public enum SignalHandling: Sendable, Equatable {
-            /// WasmKit installs its handlers for the life of the process on first use.
-            /// The engine uses software checks instead when guard pages are unavailable
-            /// or the handlers cannot be installed.
+        public enum FaultHandling: Sendable, Equatable {
+            /// WasmKit sets up fault handling for the life of the process on first use, with
+            /// whatever mechanism suits the platform. Today that is `SIGSEGV` and `SIGBUS`
+            /// handlers everywhere. The engine uses software checks instead when guard pages
+            /// are unavailable or fault handling cannot be set up.
             case automatic
-            /// Use an installed ``ProcessSignalRegistration``.
+            /// Use the `SIGSEGV` and `SIGBUS` handlers of an installed
+            /// ``ProcessSignalRegistration``.
             case useRegistration(ProcessSignalRegistration)
             /// The host calls ``Engine/tryHandleWasmMemoryFault(signal:info:context:)`` from its
-            /// signal handler.
-            case useHostHandler
+            /// own `SIGSEGV` and `SIGBUS` handler.
+            case useHostSignalHandler
         }
 
-        @available(*, deprecated, message: "Use .guardPages(signalHandling: .automatic)")
-        public static var mprotect: Self { .guardPages(signalHandling: .automatic) }
+        @available(*, deprecated, message: "Use .guardPages(faultHandling: .automatic)")
+        public static var mprotect: Self { .guardPages(faultHandling: .automatic) }
 
         /// Whether linear memory is protected by guard pages.
         public var usesGuardPages: Bool {
@@ -211,7 +213,7 @@ public struct EngineConfiguration: Sendable {
         }
 
         static var defaultForCurrentPlatform: MemoryBoundsChecking {
-            .guardPages(signalHandling: .automatic)
+            .guardPages(faultHandling: .automatic)
         }
     }
 

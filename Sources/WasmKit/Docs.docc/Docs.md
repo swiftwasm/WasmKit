@@ -105,7 +105,7 @@ See [examples](https://github.com/swiftwasm/WasmKit/tree/main/Examples) for exec
 
 ### Memory Bounds Checking
 
-- <doc:GuardPagesAndSignalHandling>
+- <doc:GuardPagesAndFaultHandling>
 - ``EngineConfiguration/MemoryBoundsChecking``
 - ``ProcessSignalRegistration``
 

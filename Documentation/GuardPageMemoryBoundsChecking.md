@@ -71,10 +71,10 @@ That machinery remains relevant for the `mprotect` memory implementation and fut
 
 `EngineConfiguration.MemoryBoundsChecking` has two modes:
 
-- `.guardPages(signalHandling:)`: use the `mprotect`-backed linear memory implementation and turn guard-page faults into traps
+- `.guardPages(faultHandling:)`: use the `mprotect`-backed linear memory implementation and turn guard-page faults into traps
 - `.software`: always use software bounds checks and the software-backed memory implementation
 
-The signal-handling policy (`.automatic`, `.useRegistration(_:)` or `.useHostHandler`) decides how a fault reaches WasmKit. The user-facing guide to choosing one is the "Guard Pages and Signal Handling" article in `Sources/WasmKit/Docs.docc`.
+The fault-handling policy (`.automatic`, `.useRegistration(_:)` or `.useHostSignalHandler`) decides how a fault reaches WasmKit. The user-facing guide to choosing one is the "Guard Pages and Fault Handling" article in `Sources/WasmKit/Docs.docc`.
 
 `.automatic` falls back to `.software` when guard pages are unavailable or its handlers cannot be installed: platforms without the required `mprotect` / signal support, AddressSanitizer builds, token threading, a failed `sigaction`, or an explicit registration holding the signals. The explicit policies never fall back; `Engine.init(configuration:interceptor:)` throws instead.
 
