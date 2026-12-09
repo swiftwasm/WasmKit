@@ -13,6 +13,7 @@ public final class Engine {
     /// The engine configuration.
     public let configuration: EngineConfiguration
     let interceptor: EngineInterceptor?
+    private let signalRegistration: ProcessSignalRegistration?
     let funcTypeInterner: Interner<FunctionType>
 
     /// The head slot of the `returnCrossInstance` handler under this engine's
@@ -43,20 +44,39 @@ public final class Engine {
     /// - Parameters:
     ///   - configuration: The engine configuration.
     ///   - interceptor: An optional runtime interceptor to intercept execution of instructions.
+    /// - Throws: A ``ProcessSignalRegistration/RegistrationError`` when an explicit guard-page
+    ///   fault-handling policy cannot be honoured: guard pages are unavailable for this
+    ///   configuration, or the registration it names has been uninstalled. The default
+    ///   ``EngineConfiguration/MemoryBoundsChecking/FaultHandling/automatic`` policy never
+    ///   throws; it falls back to software bounds checks.
     public init(
         configuration: EngineConfiguration = EngineConfiguration(),
         interceptor: EngineInterceptor? = nil
-    ) {
+    ) throws {
         var configuration = configuration
 
-        // If mprotect-based memory bounds checking is unavailable on the current platform,
-        // incompatible with AddressSanitizer, or explicitly requested with token threading,
-        // fall back to software bounds checking.
-        if WASMKIT_MPROTECT_BOUND_CHECKING == 0
-            || Engine.isAddressSanitizerEnabled
-            || (configuration.memoryBoundsChecking == .mprotect && configuration.threadingModel == .token)
-        {
-            configuration.memoryBoundsChecking = .software
+        let supportsGuardPages =
+            WASMKIT_MPROTECT_BOUND_CHECKING == 1
+            && !Engine.isAddressSanitizerEnabled && configuration.threadingModel == .direct
+        switch configuration.memoryBoundsChecking {
+        case .software:
+            signalRegistration = nil
+        case .guardPages(let handling):
+            switch handling {
+            case .automatic:
+                signalRegistration = nil
+                // Anything that keeps the handlers from being installed degrades to software checks.
+                if !supportsGuardPages || !ProcessSignalRegistration.installAutomatically() {
+                    configuration.memoryBoundsChecking = .software
+                }
+            case _ where !supportsGuardPages:
+                throw ProcessSignalRegistration.RegistrationError.unsupportedPlatform
+            case .useRegistration(let registration):
+                try registration.acquire()
+                signalRegistration = registration
+            case .useHostSignalHandler:
+                signalRegistration = nil
+            }
         }
 
         self.configuration = configuration
@@ -68,6 +88,10 @@ public final class Engine {
         self.crossInstanceReturnSlot = Instruction.returnCrossInstance(.init()).headSlot(
             threadingModel: configuration.threadingModel
         )
+    }
+
+    deinit {
+        signalRegistration?.release()
     }
 
     /// Migration aid for the old ``Runtime/instantiate(module:)``
@@ -153,22 +177,43 @@ public struct EngineConfiguration: Sendable {
     public var features: WasmFeatureSet
 
     /// Linear memory bounds checking strategy.
-    public enum MemoryBoundsChecking: Sendable {
-        /// Request `mprotect` + signal based traps, but fall back to software checks if unavailable.
-        case mprotect
+    ///
+    /// See <doc:GuardPagesAndFaultHandling> for choosing a fault-handling policy.
+    public enum MemoryBoundsChecking: Sendable, Equatable {
         /// Always use software bounds checks.
         case software
+        /// Reserve guard pages around linear memory and turn faults in them into traps.
+        case guardPages(faultHandling: FaultHandling)
+
+        /// How faults in guard pages reach WasmKit.
+        public enum FaultHandling: Sendable, Equatable {
+            /// WasmKit sets up fault handling for the life of the process on first use, with
+            /// whatever mechanism suits the platform. Today that is `SIGSEGV` and `SIGBUS`
+            /// handlers everywhere. The engine uses software checks instead when guard pages
+            /// are unavailable or fault handling cannot be set up.
+            case automatic
+            /// Use the `SIGSEGV` and `SIGBUS` handlers of an installed
+            /// ``ProcessSignalRegistration``.
+            case useRegistration(ProcessSignalRegistration)
+            /// The host calls ``Engine/tryHandleWasmMemoryFault(signal:info:context:)`` from its
+            /// own `SIGSEGV` and `SIGBUS` handler.
+            case useHostSignalHandler
+        }
+
+        @available(*, deprecated, message: "Use .guardPages(faultHandling: .automatic)")
+        public static var mprotect: Self { .guardPages(faultHandling: .automatic) }
+
+        /// Whether linear memory is protected by guard pages.
+        public var usesGuardPages: Bool {
+            self != .software
+        }
 
         static var canUseMprotectMemoryBoundsChecking: Bool {
             return WASMKIT_MPROTECT_BOUND_CHECKING == 1
         }
 
         static var defaultForCurrentPlatform: MemoryBoundsChecking {
-            if canUseMprotectMemoryBoundsChecking {
-                return .mprotect
-            } else {
-                return .software
-            }
+            .guardPages(faultHandling: .automatic)
         }
     }
 

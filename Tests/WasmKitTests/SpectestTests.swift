@@ -19,7 +19,8 @@ struct SpectestTests {
         // A shared memory type only validates with the threads feature.
         var configuration = EngineConfiguration()
         configuration.features.insert(.threads)
-        let store = Store(engine: Engine(configuration: configuration))
+        // The default `.automatic` fault handling never throws.
+        let store = Store(engine: try! Engine(configuration: configuration))
         return (try? Memory(store: store, type: MemoryType(min: 1, max: 1, shared: true))) != nil
     }()
 

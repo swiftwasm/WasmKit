@@ -125,7 +125,7 @@ import WasmTypes
         stdout: CustomPlatformInjectionTests.SinkFile? = nil,
         _ body: (Guest<Memory>) throws -> Void
     ) throws {
-        let memory = try Memory(store: Store(engine: Engine()), type: MemoryType(min: 1, max: 1))
+        let memory = try Memory(store: Store(engine: try Engine()), type: MemoryType(min: 1, max: 1))
         try withGuest(in: memory, files: files, hostDirectory: hostDirectory, stdout: stdout, body)
     }
 
@@ -444,7 +444,7 @@ import WasmTypes
             stderr: CustomPlatformInjectionTests.SinkFile())
         let bridge = try WASIBridgeToHost(fileSystem: fileSystem)
         try bridge.runAndClose { bridge in
-            let store = Store(engine: Engine())
+            let store = Store(engine: try Engine())
             var imports = Imports()
             bridge.link(to: &imports, store: store)
             let instance = try parseWasm(bytes: Self.writerModule).instantiate(store: store, imports: imports)

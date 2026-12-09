@@ -33,7 +33,7 @@
     struct DebuggerVariableTests {
         @Test(arguments: testedThreadingModels)
         func localValuesSurviveStepIntoAcrossFrames(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let module = try parseWasm(bytes: try wat2wasm(localsAcrossFramesWAT))
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
@@ -59,7 +59,7 @@
 
         @Test
         func localValuesReadPastMixedWidthParametersAndLocals() throws {
-            let store = Store(engine: Engine())
+            let store = Store(engine: try Engine())
             let module = try parseWasm(bytes: try wat2wasm(mixedWidthFrameWAT))
             var debugger = try Debugger(module: module, store: store, imports: [:])
 

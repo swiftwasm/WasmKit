@@ -27,7 +27,7 @@
         /// allocation, which AddressSanitizer reports as a heap-buffer-overflow.
         @Test(arguments: testedThreadingModels)
         func steppingOverAHostCallDoesNotReadTheCalleeAsWasm(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let module = try parseWasm(bytes: try wat2wasm(hostCallWAT))
 
             var imports = Imports()

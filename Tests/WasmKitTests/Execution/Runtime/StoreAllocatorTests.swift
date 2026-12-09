@@ -40,7 +40,7 @@ struct StoreAllocatorTests {
                         (memory (;0;) 0)
                         (export "a" (memory 0)))
                     """))
-            let engine = Engine()
+            let engine = try Engine()
             let store = Store(engine: engine)
             _ = try module.instantiate(store: store)
             weakAllocator = store.allocator
@@ -50,7 +50,7 @@ struct StoreAllocatorTests {
 
     @Test(arguments: [Limits(min: 2, max: 5), Limits(min: 2), Limits(min: 1, max: 4)])
     func tableImportRefusesTableOutsideLimits(provided: Limits) throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let table = try Table(store: store, type: TableType(elementType: .funcRef, limits: provided))
         let declared = TableType(elementType: .funcRef, limits: Limits(min: 2, max: 4))
         try expectImportTypeMismatch(
@@ -62,7 +62,7 @@ struct StoreAllocatorTests {
 
     @Test
     func grownTableSatisfiesLargerImportMinimum() throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let exporter = try instantiateWat(
             """
             (module
@@ -79,7 +79,7 @@ struct StoreAllocatorTests {
 
     @Test
     func grownMemorySatisfiesLargerImportMinimum() throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let exporter = try instantiateWat(
             """
             (module
@@ -96,7 +96,7 @@ struct StoreAllocatorTests {
 
     @Test(arguments: [Limits(min: 2, max: 4), Limits(min: 3, max: 3), Limits(min: 4, max: 4)])
     func tableImportAcceptsTableWithinLimits(provided: Limits) throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let table = try Table(store: store, type: TableType(elementType: .funcRef, limits: provided))
         _ = try instantiateWat(
             #"(module (import "host" "t" (table 2 4 funcref)))"#, in: store, imports: ["host": ["t": table]])
@@ -104,7 +104,7 @@ struct StoreAllocatorTests {
 
     @Test(arguments: [MemoryType(min: 2, max: 4), MemoryType(min: 3, max: 3)])
     func memoryImportAcceptsMemoryWithinLimits(provided: MemoryType) throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let memory = try Memory(store: store, type: provided)
         _ = try instantiateWat(
             #"(module (import "host" "m" (memory 2 4)))"#, in: store, imports: ["host": ["m": memory]])
@@ -112,7 +112,7 @@ struct StoreAllocatorTests {
 
     @Test(arguments: [MemoryType(min: 2, max: 5), MemoryType(min: 2), MemoryType(min: 1, max: 4)])
     func memoryImportRefusesMemoryOutsideLimits(provided: MemoryType) throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let memory = try Memory(store: store, type: provided)
         try expectImportTypeMismatch(
             #"(module (import "host" "m" (memory 2 4)))"#,
@@ -123,7 +123,7 @@ struct StoreAllocatorTests {
 
     @Test
     func memoryImportMismatchReportsProvidedTypeAsActual() throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let memory = try Memory(store: store, type: MemoryType(min: 1))
         try expectImportTypeMismatch(
             #"(module (import "host" "m" (memory 2)))"#,
@@ -134,7 +134,7 @@ struct StoreAllocatorTests {
 
     @Test(arguments: [Limits(min: 2), Limits(min: 2, max: 4), Limits(min: 5, max: 5)])
     func tableImportWithoutMaximumAcceptsAnyMaximum(provided: Limits) throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let table = try Table(store: store, type: TableType(elementType: .funcRef, limits: provided))
         _ = try instantiateWat(
             #"(module (import "host" "t" (table 2 funcref)))"#, in: store, imports: ["host": ["t": table]])
@@ -142,7 +142,7 @@ struct StoreAllocatorTests {
 
     @Test(arguments: [MemoryType(min: 2), MemoryType(min: 2, max: 4), MemoryType(min: 5, max: 5)])
     func memoryImportWithoutMaximumAcceptsAnyMaximum(provided: MemoryType) throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let memory = try Memory(store: store, type: provided)
         _ = try instantiateWat(
             #"(module (import "host" "m" (memory 2)))"#, in: store, imports: ["host": ["m": memory]])
@@ -151,7 +151,7 @@ struct StoreAllocatorTests {
     // Supplying a shared memory needs one to be creatable, which it is not under ASan or on Windows.
     @Test(arguments: SpectestTests.sharedMemorySupported ? [false, true] : [false])
     func memoryImportRefusesDifferentSharedFlag(supplied: Bool) throws {
-        let store = Store(engine: Engine(configuration: EngineConfiguration(features: [.threads])))
+        let store = Store(engine: try Engine(configuration: EngineConfiguration(features: [.threads])))
         let suppliedType = MemoryType(min: 2, max: 4, shared: supplied)
         let memory = try Memory(store: store, type: suppliedType)
         let declared = supplied ? "(memory 2 4)" : "(memory 2 4 shared)"
@@ -165,7 +165,7 @@ struct StoreAllocatorTests {
     @Test(arguments: [false, true])
     func memoryImportRefusesDifferentMemory64Flag(supplied: Bool) throws {
         let features: WasmFeatureSet = [.memory64]
-        let store = Store(engine: Engine(configuration: EngineConfiguration(features: features)))
+        let store = Store(engine: try Engine(configuration: EngineConfiguration(features: features)))
         let suppliedType = MemoryType(min: 2, max: 4, isMemory64: supplied)
         let memory = try Memory(store: store, type: suppliedType)
         let declared = supplied ? "(memory 2 4)" : "(memory i64 2 4)"
@@ -178,7 +178,7 @@ struct StoreAllocatorTests {
 
     @Test
     func tableImportRefusesSharedTable() throws {
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let suppliedType = TableType(elementType: .funcRef, limits: Limits(min: 2, max: 4, shared: true))
         let table = try Table(store: store, type: suppliedType)
         try expectImportTypeMismatch(

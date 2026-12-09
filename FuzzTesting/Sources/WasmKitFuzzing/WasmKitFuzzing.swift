@@ -22,7 +22,7 @@ public func fuzzInstantiation(bytes: [UInt8]) throws {
     // To ensure that the module instantiation will stop eventually.
     module.dropStartFunction()
 
-    let engine = Engine(configuration: EngineConfiguration(compilationMode: .eager))
+    let engine = try Engine(configuration: EngineConfiguration(compilationMode: .eager))
     let store = Store(engine: engine)
     store.resourceLimiter = FuzzerResourceLimiter()
 

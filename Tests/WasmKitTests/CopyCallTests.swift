@@ -31,7 +31,7 @@ import WAT
                     end
                     call $identity))
                 """))
-        let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+        let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
         let instance = try module.instantiate(store: store)
         let single = try #require(instance.exports[function: "single"])
         let swap = try #require(instance.exports[function: "swap"])
@@ -45,7 +45,7 @@ import WAT
             #expect(try branch([.i64(x), .i32(1)]) == [.i64(x)])
         }
         #if Disassembler
-            let dumpStore = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+            let dumpStore = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
             let dumpInstance = try module.instantiate(store: dumpStore)
             var listing = ""
             try dumpInstance.dumpFunctions(to: &listing, module: module)

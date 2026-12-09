@@ -30,7 +30,7 @@ import WAT
                     end
                     global.set $g global.get $g))
                 """))
-        let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+        let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
         let instance = try module.instantiate(store: store)
         let f = try #require(instance.exports[function: "f"])
         let sub = try #require(instance.exports[function: "sub"])
@@ -46,7 +46,7 @@ import WAT
             #expect(try join([.i32(x), .i32(1)]) == [.i32(x)])
         }
         #if Disassembler
-            let dumpStore = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+            let dumpStore = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
             let dumpInstance = try module.instantiate(store: dumpStore)
             var listing = ""
             try dumpInstance.dumpFunctions(to: &listing, module: module)
