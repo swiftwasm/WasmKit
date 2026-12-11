@@ -35,13 +35,21 @@ import WIT
     }
 
     @Test func worldInPackage() throws {
-        let context = try context("package local:app;\nworld app {}", "package wasi:cli@0.3.0;\nworld command {}")
-        let (_, package) = try context.lookupWorld(reference: "wasi:cli/command@0.3.0")
+        let resolver = PackageResolver()
+        let root = try resolver.register(packageSources: [
+            try SourceFileSyntax.parse("package local:app;\nworld app {}", fileName: "app.wit")
+        ])
+        let package = try resolver.register(packageSources: [
+            try SourceFileSyntax.parse("package wasi:cli@0.3.0;\ninterface types {}", fileName: "types.wit"),
+            try SourceFileSyntax.parse("world command {}", fileName: "command.wit"),
+        ])
+        let context = SemanticsContext(rootPackage: root, packageResolver: resolver)
         let (world, sourceFile) = try context.lookupWorld(name: "command", contextPackage: package)
         #expect(world.name.text == "command")
-        #expect(sourceFile.fileName == "test.wit")
-        let error = #expect(throws: (any Error).self) { try context.lookupWorld(name: "app", contextPackage: package) }
-        #expect(error.map { "\($0)" } == "Cannot find world 'app' in scope")
+        #expect(sourceFile.fileName == "command.wit")
+        #expect(throws: SemanticsError.diagnostic(.cannotFindWorld(of: "app", textRange: nil))) {
+            try context.lookupWorld(name: "app", contextPackage: package)
+        }
     }
 
     @Test func packageByName() throws {
@@ -58,19 +66,32 @@ import WIT
 
     @Test func missingWorld() throws {
         let context = try context("package local:app;\nworld a {}")
-        let error = #expect(throws: (any Error).self) { try context.lookupWorld(reference: "b") }
-        #expect(error.map { "\($0)" } == "Cannot find world 'b' in scope")
+        #expect(throws: SemanticsError.diagnostic(.cannotFindWorld(of: "b", textRange: nil))) {
+            try context.lookupWorld(reference: "b")
+        }
     }
 
     @Test func missingPackage() throws {
         let context = try context("package local:app;\nworld a {}")
-        let error = #expect(throws: (any Error).self) { try context.lookupWorld(reference: "other:pkg/a") }
-        #expect(error.map { "\($0)" } == "No such package 'other:pkg'")
+        #expect {
+            try context.lookupWorld(reference: "other:pkg/a")
+        } throws: { error in
+            guard case SemanticsError.diagnostic(let diagnostic) = error else { return false }
+            return diagnostic.message == "No such package 'other:pkg'"
+        }
     }
 
     @Test func trailingTokens() throws {
         let context = try context("package local:app;\nworld app {}", "package wasi:cli@0.3.0;\nworld command {}")
-        let error = #expect(throws: (any Error).self) { try context.lookupWorld(reference: "wasi:cli/command@0.3.0 extra") }
-        #expect(error.map { "\($0)" } == "Cannot find world 'wasi:cli/command@0.3.0 extra' in scope")
+        #expect(throws: SemanticsError.diagnostic(.cannotFindWorld(of: "wasi:cli/command@0.3.0 extra", textRange: nil))) {
+            try context.lookupWorld(reference: "wasi:cli/command@0.3.0 extra")
+        }
+    }
+
+    @Test func unparsableReference() throws {
+        let context = try context("package local:app;\nworld app {}")
+        #expect(throws: SemanticsError.diagnostic(.cannotFindWorld(of: "local:", textRange: nil))) {
+            try context.lookupWorld(reference: "local:")
+        }
     }
 }

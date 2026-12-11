@@ -45,4 +45,11 @@ import WIT
         }
         #expect(includeNames == ["base"])
     }
+
+    @Test func packageItemName() throws {
+        let versioned = try SourceFileSyntax.parse("package wasi:cli@0.3.0-rc.1;", fileName: "a.wit")
+        let versionless = try SourceFileSyntax.parse("package local:app;", fileName: "b.wit")
+        #expect(versioned.packageId?.qualifiedName(of: "run") == "wasi:cli/run@0.3.0-rc.1")
+        #expect(versionless.packageId?.qualifiedName(of: "run") == "local:app/run")
+    }
 }

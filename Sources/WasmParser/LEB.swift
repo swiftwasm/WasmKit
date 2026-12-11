@@ -80,3 +80,11 @@ func decodeLEB128<IntType, Source>(
 
     return IntType(bitPattern: result)
 }
+
+/// Decodes an unsigned LEB128 integer from the start of `source`, ignoring the bytes after it.
+package func decodeLEB128<IntType, Source>(
+    source: Source
+) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: UnsignedInteger, Source: ByteStreamSource {
+    var stream = ByteStream(source)
+    return try decodeLEB128(stream: &stream)
+}

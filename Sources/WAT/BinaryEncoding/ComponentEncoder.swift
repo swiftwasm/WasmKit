@@ -678,7 +678,7 @@
     }
 
     extension Encoder {
-        fileprivate mutating func encodeFlag(_ flag: Bool) {
+        package mutating func encodeFlag(_ flag: Bool) {
             output.append(flag ? 0x01 : 0x00)
         }
 

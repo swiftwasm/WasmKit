@@ -1,23 +1,3 @@
-private struct ValidationRequest: EvaluationRequest {
-    let unit: PackageUnit
-    let packageResolver: PackageResolver
-
-    func evaluate(evaluator: Evaluator) throws -> [String: [Diagnostic]] {
-        var diagnostics: [String: [Diagnostic]] = [:]
-        for sourceFile in unit.sourceFiles {
-            var validator = PackageValidator(
-                packageUnit: unit,
-                packageResolver: packageResolver,
-                evaluator: evaluator,
-                sourceFile: sourceFile
-            )
-            try validator.walk(sourceFile.syntax)
-            diagnostics[sourceFile.fileName] = validator.diagnostics
-        }
-        return diagnostics
-    }
-}
-
 private struct PackageValidator: ASTVisitor {
     let packageUnit: PackageUnit
     let packageResolver: PackageResolver
@@ -193,17 +173,18 @@ private struct PackageValidator: ASTVisitor {
                 ),
                 name: useName.name.text
             )
-            try catchingDiagnostic { [evaluator] in
+            try catchingDiagnostic { [evaluator] () throws(SemanticsError) in
                 _ = try evaluator.evaluate(request: request)
             }
         }
     }
 
-    mutating func catchingDiagnostic<R>(textRange: TextRange? = nil, _ body: () throws -> R) throws -> R? {
-        do {
+    mutating func catchingDiagnostic<R>(
+        textRange: TextRange? = nil, _ body: () throws(SemanticsError) -> R
+    ) throws(SemanticsError) -> R? {
+        do throws(SemanticsError) {
             return try body()
-        } catch let error as DiagnosticError {
-            var diagnostic = error.diagnostic
+        } catch .diagnostic(var diagnostic) {
             if diagnostic.textRange == nil {
                 diagnostic.textRange = textRange
             }
@@ -217,7 +198,7 @@ private struct PackageValidator: ASTVisitor {
             fatalError("TypeRepr outside of declaration context!?")
         }
         let request = TypeResolutionRequest(context: declContext, typeRepr: typeRepr)
-        return try self.catchingDiagnostic(textRange: textRange) { [evaluator] in
+        return try self.catchingDiagnostic(textRange: textRange) { [evaluator] () throws(SemanticsError) in
             try evaluator.evaluate(request: request)
         }
     }
@@ -234,7 +215,7 @@ private struct PackageValidator: ASTVisitor {
             packageUnit: packageUnit,
             sourceFile: declContext?.parentSourceFile
         )
-        return try self.catchingDiagnostic { [evaluator] in
+        return try self.catchingDiagnostic { [evaluator] () throws(SemanticsError) in
             try evaluator.evaluate(request: request)
         }
     }
@@ -242,7 +223,18 @@ private struct PackageValidator: ASTVisitor {
 
 extension PackageUnit {
     func validate(evaluator: Evaluator, packageResolver: PackageResolver) throws -> [String: [Diagnostic]] {
-        try evaluator.evaluate(request: ValidationRequest(unit: self, packageResolver: packageResolver))
+        var diagnostics: [String: [Diagnostic]] = [:]
+        for sourceFile in sourceFiles {
+            var validator = PackageValidator(
+                packageUnit: self,
+                packageResolver: packageResolver,
+                evaluator: evaluator,
+                sourceFile: sourceFile
+            )
+            try validator.walk(sourceFile.syntax)
+            diagnostics[sourceFile.fileName] = validator.diagnostics
+        }
+        return diagnostics
     }
 }
 
