@@ -35,11 +35,18 @@ import WIT
     }
 
     @Test func worldInPackage() throws {
-        let context = try context("package local:app;\nworld app {}", "package wasi:cli@0.3.0;\nworld command {}")
-        let (_, package) = try context.lookupWorld(reference: "wasi:cli/command@0.3.0")
+        let resolver = PackageResolver()
+        let root = try resolver.register(packageSources: [
+            try SourceFileSyntax.parse("package local:app;\nworld app {}", fileName: "app.wit")
+        ])
+        let package = try resolver.register(packageSources: [
+            try SourceFileSyntax.parse("package wasi:cli@0.3.0;\ninterface types {}", fileName: "types.wit"),
+            try SourceFileSyntax.parse("world command {}", fileName: "command.wit"),
+        ])
+        let context = SemanticsContext(rootPackage: root, packageResolver: resolver)
         let (world, sourceFile) = try context.lookupWorld(name: "command", contextPackage: package)
         #expect(world.name.text == "command")
-        #expect(sourceFile.fileName == "test.wit")
+        #expect(sourceFile.fileName == "command.wit")
         let error = #expect(throws: (any Error).self) { try context.lookupWorld(name: "app", contextPackage: package) }
         #expect(error.map { "\($0)" } == "Cannot find world 'app' in scope")
     }

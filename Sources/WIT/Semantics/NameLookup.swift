@@ -171,11 +171,10 @@ struct LookupInterfaceForUsePathRequest: EvaluationRequest {
         switch use {
         case .id(let id):
             // Bare form `iface.{type}` refers to an interface defined in the same package.
-            packageUnit = self.packageUnit
-            (interface, sourceFile) = try evaluator.evaluate(
+            (interface, sourceFile, packageUnit) = try evaluator.evaluate(
                 request: LookupLocalInterfaceRequest(
                     packageResolver: packageResolver,
-                    packageUnit: packageUnit,
+                    packageUnit: self.packageUnit,
                     sourceFile: self.sourceFile, name: id.text
                 )
             )
@@ -203,7 +202,8 @@ struct LookupLocalInterfaceRequest: EvaluationRequest {
 
     func evaluate(evaluator: Evaluator) throws -> (
         interface: SyntaxNode<InterfaceSyntax>,
-        sourceFile: SyntaxNode<SourceFileSyntax>
+        sourceFile: SyntaxNode<SourceFileSyntax>,
+        packageUnit: PackageUnit
     ) {
         if let sourceFile {
             for case .use(let use) in sourceFile.items {
@@ -215,7 +215,7 @@ struct LookupLocalInterfaceRequest: EvaluationRequest {
                 }
                 guard found else { continue }
 
-                let (interface, sourceFile, _) = try evaluator.evaluate(
+                return try evaluator.evaluate(
                     request: LookupInterfaceForUsePathRequest(
                         use: use.item,
                         packageResolver: packageResolver,
@@ -223,12 +223,11 @@ struct LookupLocalInterfaceRequest: EvaluationRequest {
                         sourceFile: sourceFile
                     )
                 )
-                return (interface, sourceFile)
             }
         }
         for sourceFile in packageUnit.sourceFiles {
             for case .interface(let iface) in sourceFile.items {
-                if iface.name.text == name { return (iface, sourceFile) }
+                if iface.name.text == name { return (iface, sourceFile, packageUnit) }
             }
         }
         throw DiagnosticError(diagnostic: .cannotFindInterface(of: name, textRange: nil))
@@ -332,10 +331,41 @@ extension SemanticsContext {
         contextPackage: PackageUnit,
         sourceFile: SyntaxNode<SourceFileSyntax>? = nil
     ) throws -> (interface: SyntaxNode<InterfaceSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>) {
-        try evaluator.evaluate(
+        let found = try evaluator.evaluate(
             request: LookupLocalInterfaceRequest(
                 packageResolver: packageResolver,
                 packageUnit: contextPackage, sourceFile: sourceFile, name: name
+            )
+        )
+        return (found.interface, found.sourceFile)
+    }
+
+    package func lookupInterface(
+        usePath: UsePathSyntax,
+        contextPackage: PackageUnit,
+        sourceFile: SyntaxNode<SourceFileSyntax>?
+    ) throws -> (interface: SyntaxNode<InterfaceSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>, packageUnit: PackageUnit) {
+        try evaluator.evaluate(
+            request: LookupInterfaceForUsePathRequest(
+                use: usePath, packageResolver: packageResolver, packageUnit: contextPackage, sourceFile: sourceFile
+            )
+        )
+    }
+
+    package func lookupType(
+        named name: String,
+        in interface: SyntaxNode<InterfaceSyntax>,
+        sourceFile: SyntaxNode<SourceFileSyntax>,
+        contextPackage: PackageUnit
+    ) throws -> WITType {
+        try evaluator.evaluate(
+            request: TypeNameLookupRequest(
+                context: .init(
+                    kind: .interface(interface, sourceFile: sourceFile, context: .package(contextPackage.packageName)),
+                    packageUnit: contextPackage,
+                    packageResolver: packageResolver
+                ),
+                name: name
             )
         )
     }
