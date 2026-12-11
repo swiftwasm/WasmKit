@@ -2,12 +2,26 @@ struct ParseError: Error, CustomStringConvertible {
     let description: String
 }
 
-struct DiagnosticError: Error, CustomStringConvertible {
-    let diagnostic: Diagnostic
-    var description: String { diagnostic.message }
+package enum SemanticsError: Error, Equatable, CustomStringConvertible {
+    case diagnostic(Diagnostic)
+    case cycle(activeRequestDescriptions: [String])
+
+    package var description: String {
+        switch self {
+        case .diagnostic(let diagnostic):
+            return diagnostic.message
+        case .cycle(let activeRequestDescriptions):
+            var description = "==== Cycle detected! ====\n"
+            for (index, request) in activeRequestDescriptions.enumerated() {
+                let indent = String(repeating: "  ", count: index)
+                description += "\(indent)\\- \(request)\n"
+            }
+            return description
+        }
+    }
 }
 
-public struct Diagnostic: Sendable {
+public struct Diagnostic: Equatable, Sendable {
 
     public let message: String
     var textRange: TextRange?
@@ -34,15 +48,15 @@ extension Diagnostic {
         return Diagnostic(message: "Expected identifier", textRange: textRange)
     }
 
-    static func cannotFindType(of identifier: String, textRange: TextRange?) -> Diagnostic {
+    package static func cannotFindType(of identifier: String, textRange: TextRange?) -> Diagnostic {
         return Diagnostic(message: "Cannot find type '\(identifier)' in scope", textRange: textRange)
     }
 
-    static func cannotFindInterface(of identifier: String, textRange: TextRange?) -> Diagnostic {
+    package static func cannotFindInterface(of identifier: String, textRange: TextRange?) -> Diagnostic {
         return Diagnostic(message: "Cannot find interface '\(identifier)' in scope", textRange: textRange)
     }
 
-    static func cannotFindWorld(of identifier: String, textRange: TextRange?) -> Diagnostic {
+    package static func cannotFindWorld(of identifier: String, textRange: TextRange?) -> Diagnostic {
         return Diagnostic(message: "Cannot find world '\(identifier)' in scope", textRange: textRange)
     }
 

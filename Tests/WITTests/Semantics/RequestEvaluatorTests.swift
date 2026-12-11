@@ -6,14 +6,14 @@ import Testing
 struct RequestEvaluatorTests {
     struct MyRequest<T>: EvaluationRequest {
         let key: Int
-        let evaluate: (Evaluator) throws -> T
+        let evaluate: (Evaluator) throws(SemanticsError) -> T
 
-        init(key: Int, evaluate: @escaping (Evaluator) throws -> T = { _ in }) {
+        init(key: Int, evaluate: @escaping (Evaluator) throws(SemanticsError) -> T = { _ in }) {
             self.key = key
             self.evaluate = evaluate
         }
 
-        func evaluate(evaluator: Evaluator) throws -> T {
+        func evaluate(evaluator: Evaluator) throws(SemanticsError) -> T {
             return try self.evaluate(evaluator)
         }
 
@@ -25,8 +25,6 @@ struct RequestEvaluatorTests {
             hasher.combine(key)
         }
     }
-
-    struct MyError: Error {}
 
     @Test func memoization() throws {
         var invoked = 0
@@ -44,43 +42,47 @@ struct RequestEvaluatorTests {
 
     @Test func cycleDetection() throws {
         let evaluator = Evaluator()
-        var capturedError: Error?
-        do {
+        var capturedError: SemanticsError?
+        do throws(SemanticsError) {
             try evaluator.evaluate(
                 request: MyRequest(
                     key: 1,
-                    evaluate: {
-                        try $0.evaluate(
+                    evaluate: { evaluator throws(SemanticsError) in
+                        try evaluator.evaluate(
                             request: MyRequest(
                                 key: 2,
-                                evaluate: {
-                                    try $0.evaluate(request: MyRequest(key: 1))  // again request key=1
+                                evaluate: { evaluator throws(SemanticsError) in
+                                    try evaluator.evaluate(request: MyRequest(key: 1))  // again request key=1
                                 }
                             )
                         )
                     }
                 )
             )
-            #expect((false), "CyclicalRequestError expected")
+            Issue.record("expected a cycle")
         } catch {
             capturedError = error
         }
 
-        let cyclicalRequestError = try #require(capturedError as? Evaluator.CyclicalRequestError)
-        #expect(cyclicalRequestError.activeRequestDescriptions.count == 3)
+        guard case .cycle(let activeRequestDescriptions) = try #require(capturedError) else {
+            Issue.record("expected a cycle, got \(String(describing: capturedError))")
+            return
+        }
+        #expect(activeRequestDescriptions.count == 3)
     }
 
     @Test func throwingRequest() throws {
         var invoked = 0
-        let request = MyRequest(key: 1) { _ in
+        let failure = SemanticsError.diagnostic(Diagnostic(message: "failed", textRange: nil))
+        let request = MyRequest(key: 1) { _ throws(SemanticsError) in
             invoked += 1
-            throw MyError()
+            throw failure
         }
         let evaluator = Evaluator()
-        #expect(throws: (any Error).self) {
+        #expect(throws: failure) {
             try evaluator.evaluate(request: request)
         }
-        #expect(throws: (any Error).self) {
+        #expect(throws: failure) {
             try evaluator.evaluate(request: request)
         }
         // Ensure the evaluation method is called only once even though

@@ -1,7 +1,7 @@
 protocol EvaluationRequest: Hashable {
     associatedtype Output
 
-    func evaluate(evaluator: Evaluator) throws -> Output
+    func evaluate(evaluator: Evaluator) throws(SemanticsError) -> Output
 }
 
 /// A central gate of computation that evaluates "requests" and caches their output, tracking dependencies graph.
@@ -11,7 +11,7 @@ protocol EvaluationRequest: Hashable {
 /// This technique is heavily inspired by https://github.com/apple/swift/blob/main/docs/RequestEvaluator.md
 internal class Evaluator {
     /// A cache that stores the result by request as a key
-    private var cache: [AnyHashable: Result<Any, any Error>] = [:]
+    private var cache: [AnyHashable: Result<Any, SemanticsError>] = [:]
     /// A stack of current evaluating requests used to diagnostic report.
     /// The last element is the most recent request.
     private var activeRequests: [any EvaluationRequest] = []
@@ -27,7 +27,7 @@ internal class Evaluator {
     ///            Otherwise, returns the cached result.
     /// - Throws: Whatever is thrown by the `evaluate` method of the given request
     ///           and cyclic dependencies error if found.
-    func evaluate<R: EvaluationRequest>(request: R) throws -> R.Output {
+    func evaluate<R: EvaluationRequest>(request: R) throws(SemanticsError) -> R.Output {
         let requestAsHashable = AnyHashable(request)
         if let cached = cache[requestAsHashable] {
             return try cached.get() as! R.Output
@@ -35,14 +35,14 @@ internal class Evaluator {
 
         // Check cyclical request
         if activeRequestsSet.contains(requestAsHashable) {
-            throw CyclicalRequestError(activeRequestDescriptions: activeRequests.map { "\($0)" } + ["\(request)"])
+            throw .cycle(activeRequestDescriptions: activeRequests.map { "\($0)" } + ["\(request)"])
         }
 
         // Push the given request as an active request
         activeRequests.append(request)
         activeRequestsSet.insert(requestAsHashable)
 
-        let result: Result<Any, any Error>
+        let result: Result<Any, SemanticsError>
         defer {
             // Pop the request from active requests
             activeRequests.removeLast()
@@ -51,28 +51,13 @@ internal class Evaluator {
             // Cache the result by request as a key
             cache[requestAsHashable] = result
         }
-        do {
+        do throws(SemanticsError) {
             let output = try request.evaluate(evaluator: self)
             result = .success(output)
             return output
         } catch {
             result = .failure(error)
             throw error
-        }
-    }
-}
-
-extension Evaluator {
-    struct CyclicalRequestError: Error, CustomStringConvertible {
-        let activeRequestDescriptions: [String]
-
-        var description: String {
-            var description = "==== Cycle detected! ====\n"
-            for (index, request) in activeRequestDescriptions.enumerated() {
-                let indent = String(repeating: "  ", count: index)
-                description += "\(indent)\\- \(request)\n"
-            }
-            return description
         }
     }
 }

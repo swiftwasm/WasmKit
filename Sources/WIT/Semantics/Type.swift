@@ -100,7 +100,7 @@ struct TypeResolutionRequest: EvaluationRequest {
     let context: DeclContext
     let typeRepr: TypeReprSyntax
 
-    func evaluate(evaluator: Evaluator) throws -> WITType {
+    func evaluate(evaluator: Evaluator) throws(SemanticsError) -> WITType {
         switch typeRepr {
         case .bool: return .bool
         case .u8: return .u8
@@ -139,7 +139,7 @@ struct TypeResolutionRequest: EvaluationRequest {
             case .borrow: return .handleBorrow(resource)
             }
         case .tuple(let typeReprs):
-            let types = try typeReprs.map { typeRepr in
+            let types = try typeReprs.map { typeRepr throws(SemanticsError) in
                 try evaluator.evaluate(request: self.copy(with: typeRepr))
             }
             return .tuple(types)
@@ -147,15 +147,15 @@ struct TypeResolutionRequest: EvaluationRequest {
             let elementTy = try evaluator.evaluate(request: self.copy(with: elementRepr))
             return .option(elementTy)
         case .result(let result):
-            let okTy = try result.ok.map { try evaluator.evaluate(request: self.copy(with: $0)) }
-            let errorTy = try result.error.map { try evaluator.evaluate(request: self.copy(with: $0)) }
+            let okTy = try result.ok.map { repr throws(SemanticsError) in try evaluator.evaluate(request: self.copy(with: repr)) }
+            let errorTy = try result.error.map { repr throws(SemanticsError) in try evaluator.evaluate(request: self.copy(with: repr)) }
             return .result(ok: okTy, error: errorTy)
         case .future(let elementRepr):
-            let elementTy = try elementRepr.map { try evaluator.evaluate(request: self.copy(with: $0)) }
+            let elementTy = try elementRepr.map { repr throws(SemanticsError) in try evaluator.evaluate(request: self.copy(with: repr)) }
             return .future(elementTy)
         case .stream(let stream):
-            let elementTy = try stream.element.map { try evaluator.evaluate(request: self.copy(with: $0)) }
-            let endTy = try stream.end.map { try evaluator.evaluate(request: self.copy(with: $0)) }
+            let elementTy = try stream.element.map { repr throws(SemanticsError) in try evaluator.evaluate(request: self.copy(with: repr)) }
+            let endTy = try stream.end.map { repr throws(SemanticsError) in try evaluator.evaluate(request: self.copy(with: repr)) }
             return .stream(element: elementTy, end: endTy)
         }
     }
@@ -169,10 +169,10 @@ struct ResourceTypeNameLookupRequest: EvaluationRequest {
     let context: DeclContext
     let name: String
 
-    func evaluate(evaluator: Evaluator) throws -> WITResource {
+    func evaluate(evaluator: Evaluator) throws(SemanticsError) -> WITResource {
         let type = try evaluator.evaluate(request: TypeNameLookupRequest(context: context, name: name))
         guard case .resource(let resource) = type else {
-            throw DiagnosticError(diagnostic: .expectedResourceType(type, textRange: nil))
+            throw .diagnostic(.expectedResourceType(type, textRange: nil))
         }
         return resource
     }
@@ -185,7 +185,7 @@ public struct TypeResolutionContext {
 }
 
 extension TypeReprSyntax {
-    func resolve(evaluator: Evaluator, in context: DeclContext) throws -> WITType {
+    func resolve(evaluator: Evaluator, in context: DeclContext) throws(SemanticsError) -> WITType {
         try evaluator.evaluate(
             request: TypeResolutionRequest(context: context, typeRepr: self)
         )
@@ -213,7 +213,7 @@ extension SemanticsContext {
         try resolve(typeRepr, kind: .world(world, sourceFile: sourceFile), contextPackage: contextPackage)
     }
 
-    func resolve(_ typeRepr: TypeReprSyntax, kind: DeclContext.Kind, contextPackage: PackageUnit) throws -> WITType {
+    func resolve(_ typeRepr: TypeReprSyntax, kind: DeclContext.Kind, contextPackage: PackageUnit) throws(SemanticsError) -> WITType {
         try evaluator.evaluate(
             request: TypeResolutionRequest(
                 context: .init(kind: kind, packageUnit: contextPackage, packageResolver: packageResolver),

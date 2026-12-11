@@ -1,4 +1,4 @@
-typealias TextRange = Range<String.UnicodeScalarView.Index>
+package typealias TextRange = Range<String.UnicodeScalarView.Index>
 
 struct Lexer {
     struct Cursor {
