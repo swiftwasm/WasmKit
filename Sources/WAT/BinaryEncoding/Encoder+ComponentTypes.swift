@@ -24,6 +24,17 @@
             }
         }
 
+        package mutating func encodeResourceType(destructor: UInt32?) {
+            append(DefinedTypeOpcode.resourceSync)
+            encode(ValueType.i32)
+            if let destructor {
+                append(OptionalMarker.present)
+                writeUnsignedLEB128(destructor)
+            } else {
+                append(OptionalMarker.absent)
+            }
+        }
+
         /// Writes the binary form of a defined value type.
         ///
         /// - Throws: `WatParserError` for a `stream` with an `end` type. The binary format has no `end` type.
@@ -81,14 +92,7 @@
                 encodeOptional(okType)
                 encodeOptional(errType)
             case .resource(let destructor):
-                append(DefinedTypeOpcode.resourceSync)
-                encode(ValueType.i32)
-                if let dtor = destructor {
-                    append(OptionalMarker.present)
-                    writeUnsignedLEB128(UInt32(dtor.rawValue))
-                } else {
-                    append(OptionalMarker.absent)
-                }
+                encodeResourceType(destructor: destructor?.rawValue)
             case .stream(let element, let end):
                 guard end == nil else {
                     throw WatParserError("binary `stream` type cannot encode a WIT `end` type", location: nil)

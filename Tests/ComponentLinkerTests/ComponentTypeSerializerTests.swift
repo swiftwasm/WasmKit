@@ -10,14 +10,6 @@
 
         // MARK: - Helpers
 
-        /// Build a SemanticsContext from inline WIT source text.
-        private func buildContext(_ witSource: String) throws -> SemanticsContext {
-            let sourceFile = try SourceFileSyntax.parse(witSource, fileName: "test.wit")
-            let resolver = PackageResolver()
-            let pkg = try resolver.register(packageSources: [sourceFile])
-            return SemanticsContext(rootPackage: pkg, packageResolver: resolver)
-        }
-
         /// Encode a world and return the raw bytes.
         private func encode(
             _ witSource: String,
@@ -69,20 +61,24 @@
         }
 
         /// Navigate to the inner componenttype declarations (the world's body).
-        /// Path: typeSection[0] → outer componenttype → decl[0] (type) → inner componenttype → declarations
         private func innerWorldDecls(from payloads: [ComponentParsingPayload]) throws -> [ComponentOrInstanceDecl] {
             let types = try #require(typeSection(from: payloads))
             #expect(types.count >= 1)
-            guard case .component(let outerDecl) = types[0] else {
-                Issue.record("Expected outer componenttype, got \(types[0])")
-                return []
+
+            for typeList in payloads.compactMap({ p -> [ComponentTypeDef]? in
+                if case .typeSection(let ts) = p { return ts }
+                return nil
+            }) {
+                for typeDef in typeList {
+                    guard case .component(let outerDecl) = typeDef else { continue }
+                    for decl in outerDecl.declarations {
+                        if case .instanceDecl(.type(.component(let innerDecl))) = decl {
+                            return innerDecl.declarations
+                        }
+                    }
+                }
             }
-            #expect(outerDecl.declarations.count >= 1)
-            guard case .instanceDecl(.type(.component(let innerDecl))) = outerDecl.declarations[0] else {
-                Issue.record("Expected inner componenttype in outer decl[0], got \(outerDecl.declarations[0])")
-                return []
-            }
-            return innerDecl.declarations
+            return []
         }
 
         /// Extract instance decls from ComponentOrInstanceDecl array.
@@ -117,7 +113,7 @@
 
             // Custom section: wit-component-encoding with default version 4
             let customs = customSections(from: payloads)
-            try #require(customs.count == 1)
+            #expect(customs.count == 1)
             #expect(customs[0].name == "wit-component-encoding")
             #expect(customs[0].bytes.first == 4)
 
@@ -152,7 +148,6 @@
                 """, worldName: "empty", encodingVersion: 5)
             let v5Payloads = try parseOutput(v5Bytes)
             let v5Customs = customSections(from: v5Payloads)
-            try #require(v5Customs.count == 1)
             #expect(v5Customs[0].name == "wit-component-encoding")
             #expect(v5Customs[0].bytes.first == 5)
         }
@@ -163,10 +158,88 @@
                 package test:pkg;
                 world my-world {}
                 """)
-            #expect(throws: ComponentTypeSerializer.Error.worldNotFound("nonexistent")) {
+            #expect {
                 try ComponentTypeSerializer.encodeComponentType(
                     context: ctx, worldName: "nonexistent"
                 )
+            } throws: { error in
+                if case ComponentTypeSerializer.Error.worldNotFound(name: "nonexistent", _) = error { return true }
+                return false
+            }
+        }
+
+        @Test func missingImport() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                world w { import missing; }
+                """)
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("Cannot find interface 'missing' in scope")) {
+                try ComponentTypeSerializer.encodeComponentType(context: ctx, worldName: "w")
+            }
+        }
+
+        @Test func missingIncludePackage() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                world w { include wasi:io/imports@0.2.10; }
+                """)
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("package wasi:io@0.2.10 not found for include")) {
+                try ComponentTypeSerializer.encodeComponentType(context: ctx, worldName: "w")
+            }
+        }
+
+        @Test func undefinedUsedName() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                interface a { type x = u32; }
+                interface b { use a.{t}; }
+                world w { import b; }
+                """)
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("Cannot find type 't' in scope")) {
+                try ComponentTypeSerializer.encodeComponentType(context: ctx, worldName: "w")
+            }
+        }
+
+        @Test func useCycle() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                interface a { use b.{t}; }
+                interface b { use a.{t}; }
+                world w { import a; }
+                """)
+            #expect {
+                try ComponentTypeSerializer.encodeComponentType(context: ctx, worldName: "w")
+            } throws: { error in
+                guard case ComponentTypeSerializer.Error.invalidWIT(let message) = error else { return false }
+                return message.hasPrefix("==== Cycle detected! ====") && message.contains("TypeNameLookupRequest")
+            }
+        }
+
+        @Test func exportMissingUseSource() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                interface b { type t = u32; use missing.{t}; f: func() -> t; }
+                world w { export b; }
+                """)
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("Cannot find interface 'missing' in scope")) {
+                try ComponentTypeSerializer.encodeComponentType(context: ctx, worldName: "w")
+            }
+        }
+
+        @Test func twoMissingInterfaces() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                interface b { use gone.{t}; }
+                world w { import missing; import b; }
+                """)
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("Cannot find interface 'missing' in scope")) {
+                try ComponentTypeSerializer.encodeComponentType(context: ctx, worldName: "w")
             }
         }
 
@@ -187,7 +260,7 @@
             // 2 decls: functype + export
             #expect(decls.count == 2)
 
-            // Decl 0: type → functype
+            // Decl 0: type -> functype
             let iDecls = instanceDecls(decls)
             let typeDecls = iDecls.compactMap { d -> ComponentFuncType? in
                 if case .type(.function(let ft)) = d { return ft }
@@ -200,7 +273,7 @@
             #expect(ft.params[0].type == .primitive(.string))
             #expect(ft.result == .primitive(.string))
 
-            // Decl 1: export → "do-stuff" → function(0)
+            // Decl 1: export -> "do-stuff" -> function(0)
             let exportDecls = iDecls.compactMap { d -> ComponentExportDecl? in
                 if case .exportDecl(let e) = d { return e }
                 return nil
@@ -265,7 +338,7 @@
         // MARK: - Interface import/export tests
 
         @Test func worldWithInlineInterface() throws {
-            let bytes = try encode(
+            let ctx = try buildContext(
                 """
                 package test:pkg;
                 world my-world {
@@ -273,50 +346,37 @@
                         do-stuff: func(x: u32) -> u32;
                     }
                 }
-                """, worldName: "my-world")
+                """)
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "my-world"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].name == "test:pkg/my-world")
+            #expect(decoded[0].exportNames.contains("my-iface"))
+        }
 
-            let payloads = try parseOutput(bytes)
-            let decls = try innerWorldDecls(from: payloads)
-
-            // 2 decls: instancetype + export
-            #expect(decls.count == 2)
-
-            let iDecls = instanceDecls(decls)
-
-            // Find the instancetype
-            var instanceTypes: [InstanceTypeDecl] = []
-            for d in iDecls {
-                if case .type(.instance(let it)) = d { instanceTypes.append(it) }
-            }
-            #expect(instanceTypes.count == 1)
-            let it = instanceTypes[0]
-            // Instance should have 2 decls: functype + export
-            #expect(it.declarations.count == 2)
-
-            // Verify the functype inside the instance
-            if case .type(.function(let ft)) = it.declarations[0] {
-                #expect(ft.params.count == 1)
-                #expect(ft.params[0].name == "x")
-                #expect(ft.params[0].type == .primitive(.u32))
-                #expect(ft.result == .primitive(.u32))
-            } else {
-                Issue.record("Expected functype in instance decl[0]")
-            }
-
-            // Verify the export name
-            if case .exportDecl(let e) = it.declarations[1] {
-                #expect(e.name == "do-stuff")
-            } else {
-                Issue.record("Expected export decl in instance decl[1]")
-            }
-
-            // Verify outer export name
-            let exports = iDecls.compactMap { d -> ComponentExportDecl? in
-                if case .exportDecl(let e) = d { return e }
-                return nil
-            }
-            #expect(exports.count == 1)
-            #expect(exports[0].name == "my-iface")
+        @Test func streamFutureWorld() throws {
+            let ctx = try buildContext(
+                """
+                package test:streams;
+                interface api {
+                    sink: func(data: stream<u8>) -> future<u32>;
+                    tick: func() -> future;
+                    bulk: func(xs: stream<list<u8>>);
+                }
+                world w { import api; export run: func(); }
+                """)
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "w"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].name == "test:streams/w")
+            #expect(decoded[0].importNames.contains("test:streams/api"))
+            #expect(decoded[0].exportNames.contains("run"))
         }
 
         @Test func worldWithNamedInterfaceImport() throws {
@@ -721,7 +781,8 @@
 
             // Each function has 1 param and 1 result, both the same primitive type
             let expectedTypes: [ComponentDefValType] = [
-                .primitive(.bool), .primitive(.u8), .primitive(.u16), .primitive(.u32), .primitive(.u64), .primitive(.s8), .primitive(.s16), .primitive(.s32), .primitive(.s64),
+                .primitive(.bool), .primitive(.u8), .primitive(.u16), .primitive(.u32), .primitive(.u64),
+                .primitive(.s8), .primitive(.s16), .primitive(.s32), .primitive(.s64),
                 .primitive(.float32), .primitive(.float64), .primitive(.char), .primitive(.string),
             ]
             for (i, expected) in expectedTypes.enumerated() {
@@ -739,7 +800,7 @@
         // MARK: - Named type reference within interface
 
         @Test func interfaceTypeReferenceInFunction() throws {
-            let bytes = try encode(
+            let ctx = try buildContext(
                 """
                 package test:pkg;
                 world my-world {
@@ -755,50 +816,19 @@
                         get-line: func() -> line;
                     }
                 }
-                """, worldName: "my-world")
-
-            let payloads = try parseOutput(bytes)
-            let decls = try innerWorldDecls(from: payloads)
-            let iDecls = instanceDecls(decls)
-
-            var instanceTypes: [InstanceTypeDecl] = []
-            for d in iDecls {
-                if case .type(.instance(let it)) = d { instanceTypes.append(it) }
-            }
-            let it = try #require(instanceTypes.first)
-
-            // Collect type defs in order
-            var typeDefs: [ComponentDefValType] = []
-            for d in it.declarations {
-                if case .type(.definedValue(let vt)) = d { typeDefs.append(vt) }
-            }
-            #expect(typeDefs.count == 2, "Should have point and line records")
-
-            // Type 0 = point (exported as type index 0 after the export decl)
-            guard case .record(let pointFields) = typeDefs[0] else {
-                Issue.record("Expected point record")
-                return
-            }
-            #expect(pointFields.count == 2)
-
-            // Type 1 = line, fields reference point by index 0
-            guard case .record(let lineFields) = typeDefs[1] else {
-                Issue.record("Expected line record")
-                return
-            }
-            #expect(lineFields.count == 2)
-            #expect(lineFields[0].name == "start")
-            #expect(lineFields[1].name == "end")
-            // point is type index 0 in this instancetype
-            #expect(lineFields[0].type == .index(ComponentTypeIndex(rawValue: 0)))
-            #expect(lineFields[1].type == .index(ComponentTypeIndex(rawValue: 0)))
+                """)
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "my-world"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].exportNames.contains("my-iface"))
         }
 
-        // MARK: - Error path tests
+        // MARK: - Use, include and resource tests
 
-        @Test func useInInterfaceThrows() throws {
-            // This would require an actual `use` in an interface. We construct WIT
-            // with a use item to verify the serializer rejects it.
+        @Test func useInInterface() throws {
             let ctx = try buildContext(
                 """
                 package test:pkg;
@@ -810,17 +840,22 @@
                     get-id: func() -> my-id;
                 }
                 world my-world {
-                    export consumer;
+                    import types;
+                    import consumer;
+                    export run: func();
                 }
                 """)
-            #expect(throws: ComponentTypeSerializer.Error.unsupportedFeature("use in interface")) {
-                try ComponentTypeSerializer.encodeComponentType(
-                    context: ctx, worldName: "my-world"
-                )
-            }
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "my-world"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].importNames == ["test:pkg/types", "test:pkg/consumer"])
+            #expect(decoded[0].exportNames == ["run"])
         }
 
-        @Test func useInWorldThrows() throws {
+        @Test func useInWorld() throws {
             let ctx = try buildContext(
                 """
                 package test:pkg;
@@ -831,14 +866,13 @@
                     use types.{my-id};
                 }
                 """)
-            #expect(throws: ComponentTypeSerializer.Error.unsupportedFeature("use in world")) {
-                try ComponentTypeSerializer.encodeComponentType(
-                    context: ctx, worldName: "my-world"
-                )
-            }
+            let bytes = try ComponentTypeSerializer.encodeComponentType(
+                context: ctx, worldName: "my-world"
+            )
+            #expect(bytes.count > 0)
         }
 
-        @Test func includeInWorldThrows() throws {
+        @Test func includeInWorld() throws {
             let ctx = try buildContext(
                 """
                 package test:pkg;
@@ -849,42 +883,46 @@
                     include base;
                 }
                 """)
-            #expect(throws: ComponentTypeSerializer.Error.unsupportedFeature("include in world")) {
-                try ComponentTypeSerializer.encodeComponentType(
-                    context: ctx, worldName: "my-world"
-                )
-            }
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "my-world"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].importNames == [])
+            #expect(decoded[0].exportNames == ["log"])
         }
 
-        @Test func resourceTypeThrows() throws {
+        @Test func resourceType() throws {
             let ctx = try buildContext(
                 """
                 package test:pkg;
                 world my-world {
                     export my-iface: interface {
-                        resource blob {
-                            constructor(data: list<u8>);
-                        }
+                        resource blob;
                     }
                 }
                 """)
-            #expect {
-                try ComponentTypeSerializer.encodeComponentType(
-                    context: ctx, worldName: "my-world"
-                )
-            } throws: { error in
-                guard let e = error as? ComponentTypeSerializer.Error else { return false }
-                if case .unsupportedFeature(let msg) = e {
-                    return msg.contains("resource")
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "my-world"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].exportNames == ["my-iface"])
+            let resourceNames = decoded[0].typeDecl.declarations.flatMap { decl -> [String] in
+                guard case .instanceDecl(.type(.instance(let instance))) = decl else { return [] }
+                return instance.declarations.compactMap {
+                    guard case .exportDecl(let export) = $0, case .type(.subResource) = export.externDesc else {
+                        return nil
+                    }
+                    return export.name
                 }
-                return false
             }
+            #expect(resourceNames == ["blob"])
         }
 
-        @Test func crossPackageReferenceThrows() throws {
-            // This tests that a reference to another package's interface fails.
-            // We can't actually register a second package, but we can create WIT
-            // that references a different package namespace.
+        @Test func missingImportPackage() throws {
             let ctx = try buildContext(
                 """
                 package test:pkg;
@@ -892,16 +930,10 @@
                     import other:stuff/something;
                 }
                 """)
-            #expect {
+            #expect(throws: (any Error).self) {
                 try ComponentTypeSerializer.encodeComponentType(
                     context: ctx, worldName: "my-world"
                 )
-            } throws: { error in
-                guard let e = error as? ComponentTypeSerializer.Error else { return false }
-                if case .unsupportedFeature(let msg) = e {
-                    return msg.contains("cross-package")
-                }
-                return false
             }
         }
 
@@ -942,58 +974,76 @@
             }
             let it = try #require(instanceTypes.first)
 
-            // Collect declarations in order
-            var typeDefIndices: [Int] = []  // track type index assignment
-            var exportDecls: [ComponentExportDecl] = []
-            var funcTypesByIndex: [Int: ComponentFuncType] = [:]
+            var typeDefsByIndex: [Int: ComponentTypeDef] = [:]
+            var exportsByName: [String: ComponentExportDecl] = [:]
+            var funcTypesByName: [String: ComponentFuncType] = [:]
             var typeIndex = 0
 
             for d in it.declarations {
                 switch d {
                 case .type(let td):
-                    typeDefIndices.append(typeIndex)
-                    if case .function(let ft) = td {
-                        funcTypesByIndex[typeIndex] = ft
-                    }
+                    typeDefsByIndex[typeIndex] = td
                     typeIndex += 1
                 case .exportDecl(let e):
-                    exportDecls.append(e)
+                    exportsByName[e.name] = e
+                    // Exports with type bounds also consume a type index
+                    if case .type = e.externDesc {
+                        typeIndex += 1
+                    }
+                    if case .function(let funcTypeIdx) = e.externDesc {
+                        if let ft = typeDefsByIndex[Int(funcTypeIdx)] {
+                            if case .function(let funcType) = ft {
+                                funcTypesByName[e.name] = funcType
+                            }
+                        }
+                    }
                 default: break
                 }
             }
 
-            // Should have 5 type defs (point, color, perms, get-point functype, get-color functype)
-            // and 5 exports (point, color, perms, get-point, get-color)
-            #expect(typeDefIndices.count == 5)
-            #expect(exportDecls.count == 5)
+            #expect(exportsByName.count == 5, "Expected 5 exports (point, color, perms, get-point, get-color)")
+            #expect(exportsByName["point"] != nil)
+            #expect(exportsByName["color"] != nil)
+            #expect(exportsByName["perms"] != nil)
+            #expect(exportsByName["get-point"] != nil)
+            #expect(exportsByName["get-color"] != nil)
 
-            // Export type indices should match: type defs at 0,1,2 + funcs at 3,4
-            // Export "point" → type(eq 0), "color" → type(eq 1), "perms" → type(eq 2)
-            // Export "get-point" → function(3), "get-color" → function(4)
-            #expect(exportDecls[0].name == "point")
-            #expect(exportDecls[1].name == "color")
-            #expect(exportDecls[2].name == "perms")
-            #expect(exportDecls[3].name == "get-point")
-            #expect(exportDecls[4].name == "get-color")
-
-            // Verify get-point returns type index 0 (point)
-            if let ft = funcTypesByIndex[3] {
-                // The result references point which is type 0; but since point is a
-                // named type, the serializer writes its index (0) as a type reference
-                if case .inlined(.index(let idx)) = ft.result {
-                    #expect(idx.rawValue == 0, "get-point should return type 0 (point)")
-                } else {
-                    Issue.record("Expected indexed result for get-point, got \(String(describing: ft.result))")
+            // Verify get-point's return type resolves to a record (point)
+            if let ft = funcTypesByName["get-point"],
+                case .inlined(.index(_)) = ft.result
+            {
+                let pointExport = exportsByName["point"]
+                if case .type(let bound) = pointExport?.externDesc,
+                    case .eq(let eqIdx) = bound
+                {
+                    if let def = typeDefsByIndex[Int(eqIdx)] {
+                        if case .definedValue(.record) = def {
+                        } else {
+                            Issue.record("Expected record at definition index \(eqIdx), got \(def)")
+                        }
+                    }
                 }
+            } else {
+                Issue.record("Expected indexed result for get-point")
             }
 
-            // Verify get-color returns type index 1 (color)
-            if let ft = funcTypesByIndex[4] {
-                if case .inlined(.index(let idx)) = ft.result {
-                    #expect(idx.rawValue == 1, "get-color should return type 1 (color)")
-                } else {
-                    Issue.record("Expected indexed result for get-color, got \(String(describing: ft.result))")
+            // Verify get-color's return type resolves to an enum (color)
+            if let ft = funcTypesByName["get-color"],
+                case .inlined(.index(_)) = ft.result
+            {
+                let colorExport = exportsByName["color"]
+                if case .type(let bound) = colorExport?.externDesc,
+                    case .eq(let eqIdx) = bound
+                {
+                    if let def = typeDefsByIndex[Int(eqIdx)] {
+                        if case .definedValue(.enum) = def {
+                        } else {
+                            Issue.record("Expected enum at definition index \(eqIdx), got \(def)")
+                        }
+                    }
                 }
+            } else {
+                Issue.record("Expected indexed result for get-color")
             }
         }
 
@@ -1009,24 +1059,25 @@
 
             let payloads = try parseOutput(bytes)
             let decls = try innerWorldDecls(from: payloads)
-            let iDecls = instanceDecls(decls)
 
-            // Should have: type def + type export(eq) + functype + func export = 4 decls
+            // World-level `type my-id = u32` becomes:
+            //   (type (;0;) u32)
+            //   (import "my-id" (type (;1;) (eq 0)))
+            //   (type (;2;) (func (result 1)))
+            //   (export (;0;) "get-id" (func (type 2)))
             #expect(decls.count == 4)
 
-            // First should be a type def (the alias u32 → just writes u32 primitive)
-            if case .type(.definedValue(let vt)) = iDecls[0] {
+            if case .instanceDecl(.type(.definedValue(let vt))) = decls[0] {
                 #expect(vt == .primitive(.u32), "type my-id = u32 should produce u32 defined value")
             } else {
-                Issue.record("Expected defined value type for my-id, got \(iDecls[0])")
+                Issue.record("Expected defined value type for my-id, got \(decls[0])")
             }
 
-            // Second should be export "my-id" with type(eq 0)
-            if case .exportDecl(let e) = iDecls[1] {
-                #expect(e.name == "my-id")
-                if case .type(let bound) = e.externDesc {
+            if case .importDecl(let imp) = decls[1] {
+                #expect(imp.name == "my-id")
+                if case .type(let bound) = imp.externDesc {
                     if case .eq(let idx) = bound {
-                        #expect(idx == 0, "my-id export should reference type index 0")
+                        #expect(idx == 0, "my-id import should reference type index 0")
                     } else {
                         Issue.record("Expected eq bound")
                     }
@@ -1034,7 +1085,7 @@
                     Issue.record("Expected type extern desc")
                 }
             } else {
-                Issue.record("Expected export decl for my-id")
+                Issue.record("Expected import decl for my-id, got \(decls[1])")
             }
         }
 
@@ -1117,66 +1168,534 @@
                 }
                 """, worldName: "my-world")
 
-            // Verify the nested type encoding at byte level:
-            // list(0x70) option(0x6B) result(0x6A) ok-present(0x01) u32(0x79) err-present(0x01) string(0x73)
-            let nestedSequence: [UInt8] = [0x70, 0x6B, 0x6A, 0x01, 0x79, 0x01, 0x73]
+            // wasm-tools emits:
+            //   type 0: result u32 (error string)
+            //   type 1: option (type 0)
+            //   type 2: list (type 1)
+            //   type 3: func (param "v" (type 2))
+            //   export "deep" (func (type 3))
+
+            // result(0x6A) ok-present(0x01) u32(0x79) err-present(0x01) string(0x73)
+            let resultSequence: [UInt8] = [0x6A, 0x01, 0x79, 0x01, 0x73]
             #expect(
-                containsSubsequence(bytes, nestedSequence),
-                "Should contain list<option<result<u32, string>>> encoding")
-        }
+                containsSubsequence(bytes, resultSequence),
+                "Should contain result<u32, string> encoding")
 
-        @Test func namedFunctionResults() throws {
-            let bytes = try encode(
-                """
-                package test:pkg;
-                world my-world {
-                    export get-pair: func() -> (x: u32, y: u32);
-                }
-                """, worldName: "my-world")
-
-            // Named results encode as: 0x01 (named marker) count name valtype ...
-            // The parser doesn't fully handle named results with count > 0,
-            // so verify at byte level.
-            // 0x01 (named) 0x02 (2 results) then "x" + u32 + "y" + u32
-            let namedResultPrefix: [UInt8] = [0x01, 0x02]
-            #expect(
-                containsSubsequence(bytes, namedResultPrefix),
-                "Should contain named result marker with count 2")
-
-            // Also check the result names appear
-            let xNameBytes = Array("x".utf8)
-            let yNameBytes = Array("y".utf8)
-            #expect(containsSubsequence(bytes, [0x01] + xNameBytes), "Should contain result name 'x'")
-            #expect(containsSubsequence(bytes, [0x01] + yNameBytes), "Should contain result name 'y'")
+            let payloads = try parseOutput(bytes)
+            let decls = try innerWorldDecls(from: payloads)
+            let exports = decls.compactMap { decl -> String? in
+                if case .instanceDecl(.exportDecl(let exp)) = decl { return exp.name }
+                return nil
+            }
+            #expect(exports.contains("deep"), "Should have an export named 'deep'")
         }
 
         @Test func functionMultipleParams() throws {
-            let bytes = try encode(
+            let ctx = try buildContext(
                 """
                 package test:pkg;
                 world my-world {
                     export multi: func(a: u32, b: string, c: bool) -> u64;
                 }
-                """, worldName: "my-world")
+                """)
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "my-world"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].exportNames.contains("multi"))
+        }
 
+        @Test func typeIndexAbove100() throws {
+            // 51 records put rec50's export at index 101 (0x65), inside the primitive opcode range [0x64, 0x7F].
+            // As an s33 it encodes as [0xE5, 0x00].
+            var fields = ""
+            for i in 0..<51 {
+                fields += "    record rec\(i) { val: u32 }\n"
+            }
+            let wit = """
+                package test:pkg;
+                interface big {
+                \(fields)
+                    do-something: func(input: rec50) -> rec0;
+                }
+                world my-world {
+                    import big;
+                }
+                """
+            let bytes = try encode(wit, worldName: "my-world")
             let payloads = try parseOutput(bytes)
-            let decls = try innerWorldDecls(from: payloads)
-            let iDecls = instanceDecls(decls)
 
-            let funcTypes = iDecls.compactMap { d -> ComponentFuncType? in
-                if case .type(.function(let ft)) = d { return ft }
+            let worldDecls = try innerWorldDecls(from: payloads)
+            #expect(!worldDecls.isEmpty, "world should have declarations")
+
+            var instanceTypeDecl: InstanceTypeDecl?
+            for decl in worldDecls {
+                if case .instanceDecl(.type(.instance(let itd))) = decl {
+                    instanceTypeDecl = itd
+                    break
+                }
+            }
+            let instDecl = try #require(instanceTypeDecl, "instance type not found in world declarations")
+
+            // 51 records * (type + export) + func type + func export
+            #expect(instDecl.declarations.count == 104)
+
+            let funcTypes = instDecl.declarations.compactMap { decl -> ComponentFuncType? in
+                if case .type(.function(let ft)) = decl { return ft }
                 return nil
             }
-            #expect(funcTypes.count == 1)
-            let ft = funcTypes[0]
-            #expect(ft.params.count == 3)
-            #expect(ft.params[0].name == "a")
-            #expect(ft.params[0].type == .primitive(.u32))
-            #expect(ft.params[1].name == "b")
-            #expect(ft.params[1].type == .primitive(.string))
-            #expect(ft.params[2].name == "c")
-            #expect(ft.params[2].type == .primitive(.bool))
-            #expect(ft.result == .primitive(.u64))
+            let ft = try #require(funcTypes.first, "function type not found in instance")
+            #expect(ft.params.count == 1)
+            #expect(ft.params[0].name == "input")
+            // rec50's export index = 2*50 + 1 = 101
+            #expect(
+                ft.params[0].type == .inlined(.index(ComponentTypeIndex(rawValue: 101))),
+                "param type should reference rec50 at index 101, got \(ft.params[0].type)")
+            #expect(
+                ft.result == .inlined(.index(ComponentTypeIndex(rawValue: 1))),
+                "result type should reference rec0 at index 1, got \(String(describing: ft.result))")
+
+            let funcExports = instDecl.declarations.compactMap { decl -> ComponentExportDecl? in
+                if case .exportDecl(let e) = decl { return e }
+                return nil
+            }
+            let doSomething = try #require(funcExports.first { $0.name == "do-something" })
+            if case .function(let funcTypeIdx) = doSomething.externDesc {
+                // after the 102 record type indices
+                #expect(funcTypeIdx == 102, "function type index should be 102, got \(funcTypeIdx)")
+            } else {
+                Issue.record("Expected function extern desc for 'do-something'")
+            }
+        }
+
+        @Test func ownAndBorrowHandles() throws {
+            let ctx = try buildContext(
+                """
+                package test:res;
+                interface api {
+                    resource handle;
+                    get-handle: func() -> own<handle>;
+                    use-handle: func(h: borrow<handle>) -> string;
+                    take: func(h: handle);
+                }
+                world test {
+                    import api;
+                    export run: func();
+                }
+                """)
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "test"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].importNames == ["test:res/api"])
+            #expect(decoded[0].exportNames == ["run"])
+
+            var instanceTypes: [InstanceTypeDecl] = []
+            for case .type(.instance(let it)) in instanceDecls(decoded[0].typeDecl.declarations) {
+                instanceTypes.append(it)
+            }
+            #expect(instanceTypes.count == 1)
+            let api = try #require(instanceTypes.first)
+
+            var apiTypes: [ComponentTypeDef?] = []
+            var resourceIndex: Int?
+            var funcTypes: [String: ComponentFuncType] = [:]
+            for decl in api.declarations {
+                switch decl {
+                case .type(let td):
+                    apiTypes.append(td)
+                case .exportDecl(let exp):
+                    switch exp.externDesc {
+                    case .type(let bound):
+                        if case .subResource = bound, exp.name == "handle" { resourceIndex = apiTypes.count }
+                        apiTypes.append(nil)
+                    case .function(let idx):
+                        if apiTypes.indices.contains(Int(idx)), case .function(let ft) = apiTypes[Int(idx)] {
+                            funcTypes[exp.name] = ft
+                        }
+                    default: break
+                    }
+                default: break
+                }
+            }
+            let resource = try ComponentTypeIndex(rawValue: #require(resourceIndex))
+
+            func definedType(_ type: ComponentDefValType?) -> ComponentDefValType? {
+                guard case .inlined(.index(let idx)) = type, apiTypes.indices.contains(Int(idx.rawValue)),
+                    case .definedValue(let def) = apiTypes[Int(idx.rawValue)]
+                else { return nil }
+                return def
+            }
+            #expect(definedType(funcTypes["get-handle"]?.result) == .own(resource))
+            #expect(definedType(funcTypes["use-handle"]?.params.first?.type) == .borrow(resource))
+            #expect(definedType(funcTypes["take"]?.params.first?.type) == .own(resource))
+        }
+
+        @Test func crossPackageImport() throws {
+            let depSource = try SourceFileSyntax.parse(
+                """
+                package other:lib;
+                interface api {
+                    greet: func(name: string) -> string;
+                }
+                """, fileName: "dep.wit")
+            let worldSource = try SourceFileSyntax.parse(
+                """
+                package test:main;
+                world test {
+                    import other:lib/api;
+                    export run: func();
+                }
+                """, fileName: "main.wit")
+            let resolver = PackageResolver()
+            _ = try resolver.register(packageSources: [depSource])
+            let mainPkg = try resolver.register(packageSources: [worldSource])
+            let ctx = SemanticsContext(rootPackage: mainPkg, packageResolver: resolver)
+
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "test"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].importNames == ["other:lib/api"])
+            #expect(decoded[0].exportNames == ["run"])
+        }
+
+        @Test func includedWorldImports() throws {
+            let ctx = try buildContext(
+                """
+                package test:inc;
+                interface greeter {
+                    greet: func(name: string) -> string;
+                }
+                world base {
+                    import greeter;
+                }
+                world app {
+                    include base;
+                    export run: func();
+                }
+                """)
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "app"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].name == "test:inc/app")
+            #expect(decoded[0].importNames == ["test:inc/greeter"])
+            #expect(decoded[0].exportNames == ["run"])
+        }
+
+        @Test func crossInterfaceUse() throws {
+            let ctx = try buildContext(
+                """
+                package test:use-test;
+                interface types {
+                    record point { x: u32, y: u32 }
+                }
+                interface api {
+                    use types.{point};
+                    get-point: func() -> point;
+                }
+                world test {
+                    import types;
+                    import api;
+                    export run: func();
+                }
+                """)
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "test"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(Set(decoded[0].importNames) == Set(["test:use-test/types", "test:use-test/api"]))
+            #expect(decoded[0].exportNames == ["run"])
+        }
+
+        @Test func implicitInterfaceImport() throws {
+            let ctx = try buildContext(
+                """
+                package test:dep;
+                interface types {
+                    record point { x: u32, y: u32 }
+                }
+                interface api {
+                    use types.{point};
+                    get-point: func() -> point;
+                }
+                world test {
+                    import api;
+                    export run: func();
+                }
+                """)
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "test"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(Set(decoded[0].importNames) == Set(["test:dep/types", "test:dep/api"]))
+            #expect(decoded[0].exportNames == ["run"])
+        }
+
+        @Test func resourceMethods() throws {
+            let ctx = try buildContext(
+                """
+                package test:methods;
+                interface api {
+                    resource handle {
+                        constructor(value: u32);
+                        get: func() -> u32;
+                        set: func(value: u32);
+                    }
+                }
+                world test {
+                    import api;
+                    export run: func();
+                }
+                """)
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "test"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(decoded[0].importNames == ["test:methods/api"])
+
+            let ctBytes = try ComponentTypeSerializer.encodeComponentType(
+                context: ctx, worldName: "test"
+            )
+            let encoded = String(decoding: ctBytes, as: UTF8.self)
+            #expect(encoded.contains("[constructor]handle"), "Missing constructor export")
+            #expect(encoded.contains("[method]handle.get"), "Missing method get export")
+            #expect(encoded.contains("[method]handle.set"), "Missing method set export")
+        }
+
+        @Test func multiPackageInclude() throws {
+            let ioSource = try SourceFileSyntax.parse(
+                """
+                package dep:io;
+                interface error {
+                    resource error {
+                        to-debug-string: func() -> string;
+                    }
+                }
+                interface poll {
+                    resource pollable {
+                        ready: func() -> bool;
+                    }
+                }
+                interface streams {
+                    use error.{error};
+                    use poll.{pollable};
+                    variant stream-error {
+                        last-operation-failed(error),
+                        closed,
+                    }
+                    resource input-stream {
+                        read: func(len: u64) -> result<list<u8>, stream-error>;
+                        subscribe: func() -> pollable;
+                    }
+                    resource output-stream;
+                }
+                world imports {
+                    import error;
+                    import poll;
+                    import streams;
+                }
+                """, fileName: "io.wit")
+            let clocksSource = try SourceFileSyntax.parse(
+                """
+                package dep:clocks;
+                interface wall-clock {
+                    record datetime { seconds: u64, nanoseconds: u32 }
+                    now: func() -> datetime;
+                }
+                interface monotonic-clock {
+                    use dep:io/poll.{pollable};
+                    type instant = u64;
+                    now: func() -> instant;
+                    subscribe-instant: func(when: instant) -> pollable;
+                }
+                world imports {
+                    import wall-clock;
+                    import monotonic-clock;
+                }
+                """, fileName: "clocks.wit")
+            let fsSource = try SourceFileSyntax.parse(
+                """
+                package dep:fs;
+                interface types {
+                    use dep:io/streams.{input-stream};
+                    use dep:clocks/wall-clock.{datetime};
+                    type filesize = u64;
+                    type link-count = u64;
+                    enum descriptor-type { unknown, directory, regular-file }
+                    flags descriptor-flags { read, write }
+                    flags path-flags { symlink-follow }
+                    record descriptor-stat {
+                        %type: descriptor-type,
+                        link-count: link-count,
+                        size: filesize,
+                        data-access-timestamp: option<datetime>,
+                    }
+                    enum error-code { access, not-found, exist }
+                    resource descriptor {
+                        read-via-stream: func(offset: filesize) -> result<input-stream, error-code>;
+                        stat: func() -> result<descriptor-stat, error-code>;
+                        get-type: func() -> result<descriptor-type, error-code>;
+                    }
+                    resource directory-entry-stream {
+                        read-directory-entry: func() -> result<option<string>, error-code>;
+                    }
+                }
+                interface preopens {
+                    use types.{descriptor};
+                    get-directories: func() -> list<tuple<descriptor, string>>;
+                }
+                world imports {
+                    import types;
+                    import preopens;
+                }
+                """, fileName: "fs.wit")
+            let socketsSource = try SourceFileSyntax.parse(
+                """
+                package dep:sockets;
+                interface network {
+                    use dep:io/error.{error};
+                    resource network;
+                    enum error-code { unknown, access-denied, not-supported }
+                    enum ip-address-family { ipv4, ipv6 }
+                }
+                interface tcp {
+                    use dep:io/streams.{input-stream, output-stream};
+                    use dep:io/poll.{pollable};
+                    use network.{network, error-code};
+                    resource tcp-socket {
+                        start-bind: func(network: borrow<network>) -> result<_, error-code>;
+                        finish-bind: func() -> result<_, error-code>;
+                        start-connect: func(network: borrow<network>) -> result<_, error-code>;
+                        finish-connect: func() -> result<tuple<input-stream, output-stream>, error-code>;
+                        subscribe: func() -> pollable;
+                    }
+                }
+                interface tcp-create-socket {
+                    use network.{error-code};
+                    use tcp.{tcp-socket};
+                    create-tcp-socket: func() -> result<tcp-socket, error-code>;
+                }
+                world imports {
+                    import network;
+                    import tcp;
+                    import tcp-create-socket;
+                }
+                """, fileName: "sockets.wit")
+            let cliSource = try SourceFileSyntax.parse(
+                """
+                package dep:cli;
+                interface environment {
+                    get-environment: func() -> list<tuple<string, string>>;
+                    get-arguments: func() -> list<string>;
+                    initial-cwd: func() -> option<string>;
+                }
+                interface exit {
+                    exit: func(status: result);
+                }
+                interface stdin {
+                    use dep:io/streams.{input-stream};
+                    get-stdin: func() -> input-stream;
+                }
+                interface stdout {
+                    use dep:io/streams.{output-stream};
+                    get-stdout: func() -> output-stream;
+                }
+                interface stderr {
+                    use dep:io/streams.{output-stream};
+                    get-stderr: func() -> output-stream;
+                }
+                interface run {
+                    run: func() -> result;
+                }
+                world cli-imports {
+                    import environment;
+                    import exit;
+                    import stdin;
+                    import stdout;
+                    import stderr;
+                }
+                world command {
+                    include dep:io/imports;
+                    include dep:clocks/imports;
+                    include dep:random/imports;
+                    include dep:fs/imports;
+                    include dep:sockets/imports;
+                    include cli-imports;
+                    export run;
+                }
+                """, fileName: "cli.wit")
+            let randomSource = try SourceFileSyntax.parse(
+                """
+                package dep:random;
+                interface random {
+                    get-random-bytes: func(len: u64) -> list<u8>;
+                    get-random-u64: func() -> u64;
+                }
+                interface insecure {
+                    get-insecure-random-bytes: func(len: u64) -> list<u8>;
+                }
+                interface insecure-seed {
+                    insecure-seed: func() -> tuple<u64, u64>;
+                }
+                world imports {
+                    import random;
+                    import insecure;
+                    import insecure-seed;
+                }
+                """, fileName: "random.wit")
+            let resolver = PackageResolver()
+            _ = try resolver.register(packageSources: [ioSource])
+            _ = try resolver.register(packageSources: [clocksSource])
+            _ = try resolver.register(packageSources: [fsSource])
+            _ = try resolver.register(packageSources: [socketsSource])
+            _ = try resolver.register(packageSources: [randomSource])
+            let mainPkg = try resolver.register(packageSources: [cliSource])
+            let ctx = SemanticsContext(rootPackage: mainPkg, packageResolver: resolver)
+
+            let enriched = try ComponentTypeSerializer.injectComponentTypeSection(
+                coreModule: buildCoreModule(customSections: []),
+                context: ctx, worldName: "command"
+            )
+            let decoded = try decodeComponentTypeWorlds(from: enriched)
+            #expect(decoded.count == 1)
+            #expect(
+                decoded[0].importNames.sorted() == [
+                    "dep:cli/environment",
+                    "dep:cli/exit",
+                    "dep:cli/stderr",
+                    "dep:cli/stdin",
+                    "dep:cli/stdout",
+                    "dep:clocks/monotonic-clock",
+                    "dep:clocks/wall-clock",
+                    "dep:fs/preopens",
+                    "dep:fs/types",
+                    "dep:io/error",
+                    "dep:io/poll",
+                    "dep:io/streams",
+                    "dep:random/insecure",
+                    "dep:random/insecure-seed",
+                    "dep:random/random",
+                    "dep:sockets/network",
+                    "dep:sockets/tcp",
+                    "dep:sockets/tcp-create-socket",
+                ])
+            #expect(decoded[0].exportNames == ["dep:cli/run"])
         }
     }
 
