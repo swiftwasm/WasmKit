@@ -4,6 +4,7 @@
     import Testing
     import WAT
     import WasmParser
+    import WasmTools
     import WIT
 
     @Suite
@@ -885,10 +886,286 @@
                     use types.{my-id};
                 }
                 """)
-            let bytes = try ComponentTypeSerializer.encodeComponentType(
-                context: ctx, worldName: "my-world"
-            )
-            #expect(bytes.count > 0)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 my-id",
+                    "import my-id type eq 1",
+                ])
+        }
+
+        @Test func renamedWorldUse() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type my-id = u32;
+                }
+                world my-world {
+                    use types.{my-id as id2};
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 my-id",
+                    "import id2 type eq 1",
+                ])
+        }
+
+        @Test func worldUseInFunction() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type my-id = u32;
+                }
+                world my-world {
+                    import types;
+                    use types.{my-id};
+                    export f: func(x: my-id);
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 my-id",
+                    "import my-id type eq 1",
+                    "type func(x: 2)",
+                    "export f func type 3",
+                ])
+        }
+
+        @Test func worldUseInAlias() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type my-id = u32;
+                }
+                interface other {
+                    g: func();
+                }
+                world my-world {
+                    import other;
+                    use types.{my-id};
+                    type local = list<my-id>;
+                    export f: func() -> local;
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/other instance type 0",
+                    "type instance",
+                    "import test:pkg/types instance type 1",
+                    "alias export 1 my-id",
+                    "import my-id type eq 2",
+                    "type list 3",
+                    "import local type eq 4",
+                    "type func() -> 5",
+                    "export f func type 6",
+                ])
+        }
+
+        @Test func multipleWorldUses() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    resource r;
+                    type a = u8;
+                    type b = u16;
+                }
+                world my-world {
+                    use types.{r, a};
+                    use types.{b};
+                    export f: func(x: borrow<r>, y: a, z: b);
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 r",
+                    "import r type eq 1",
+                    "alias export 0 a",
+                    "import a type eq 3",
+                    "alias export 0 b",
+                    "import b type eq 5",
+                    "type borrow 2",
+                    "type func(x: 7, y: 4, z: 6)",
+                    "export f func type 8",
+                ])
+        }
+
+        @Test func worldUseResource() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    resource r;
+                }
+                world my-world {
+                    use types.{r};
+                    export f: func(x: borrow<r>) -> r;
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 r",
+                    "import r type eq 1",
+                    "type borrow 2",
+                    "type own 2",
+                    "type func(x: 3) -> 4",
+                    "export f func type 5",
+                ])
+        }
+
+        @Test func worldTypeComposites() throws {
+            let source = """
+                package test:pkg;
+                interface types { resource r; }
+                world my-world {
+                    use types.{r};
+                    type x = list<r>;
+                    type y = list<tuple<u8, u8>>;
+                    type z = option<r>;
+                    export f: func(a: x, b: y, c: z);
+                    export g: func(a: list<r>, b: option<r>);
+                }
+                """
+            let lines = try worldDeclarationLines(buildContext(source), world: "my-world")
+            #expect(
+                Array(lines.prefix(13)) == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 r",
+                    "import r type eq 1",
+                    "type own 2",
+                    "type list 3",
+                    "import x type eq 4",
+                    "type tuple u8 u8",
+                    "type list 6",
+                    "import y type eq 7",
+                    "type own 2",
+                    "type option 9",
+                    "import z type eq 10",
+                ])
+            let payload = try ComponentTypeSerializer.encodeComponentType(
+                context: buildContext(source), worldName: "my-world")
+            let result = try runWasmTools(
+                args: ["validate", "--features", "all", "/payload.wasm"],
+                inputFiles: [WasmToolsInputFile(guestPath: "/payload.wasm", content: payload)])
+            #expect(result.exitCode == 0, Comment(rawValue: result.stderrString))
+        }
+
+        @Test func duplicateUseAndType() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type a = u8;
+                }
+                world my-world {
+                    use types.{a};
+                    type a = u16;
+                }
+                """)
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("name 'a' is defined more than once")) {
+                try worldDeclarationLines(ctx, world: "my-world")
+            }
+        }
+
+        @Test func duplicateWorldUse() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type a = u8;
+                }
+                world my-world {
+                    use types.{a};
+                    use types.{a};
+                }
+                """)
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("name 'a' is defined more than once")) {
+                try worldDeclarationLines(ctx, world: "my-world")
+            }
+        }
+
+        @Test func fileAliasWorldUse() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                use x as y;
+                interface x { type t = u8; }
+                world my-world { use y.{t}; export f: func() -> t; }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import foo:bar/x instance type 0",
+                    "alias export 0 t",
+                    "import t type eq 1",
+                    "type func() -> 2",
+                    "export f func type 3",
+                ])
+        }
+
+        @Test func fileAliasWorldImport() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                use x as y;
+                interface x { type t = u8; }
+                world my-world { import y; }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(lines == ["type instance", "import foo:bar/x instance type 0"])
+        }
+
+        @Test func sharedWorldUseAlias() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type my-id = u32;
+                }
+                interface other {
+                    use types.{my-id};
+                    g: func(x: my-id);
+                }
+                world my-world {
+                    use types.{my-id};
+                    import other;
+                    export f: func(x: my-id);
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 my-id",
+                    "type instance",
+                    "import test:pkg/other instance type 2",
+                    "import my-id type eq 1",
+                    "type func(x: 3)",
+                    "export f func type 4",
+                ])
         }
 
         @Test func includeInWorld() throws {
