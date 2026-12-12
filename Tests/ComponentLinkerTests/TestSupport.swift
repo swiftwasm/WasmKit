@@ -2,8 +2,9 @@
     import ComponentLinker
     import ComponentModel
     import Testing
-    import WasmParser
     import WIT
+    import WasmParser
+    import WasmTools
 
     func buildContext(_ witSource: String) throws -> SemanticsContext {
         let sourceFile = try SourceFileSyntax.parse(witSource, fileName: "test.wit")
@@ -55,6 +56,19 @@
         return try #require(ComponentTypeDecoder.decodeComponentTypeWorlds(from: module).first).typeDecl.declarations.map(declarationLine)
     }
 
+    /// Encodes `world` and returns the export names of each instance type in the decoded world type.
+    func instanceExports(_ context: SemanticsContext, world: String) throws -> [[String]] {
+        let module = try ComponentTypeSerializer.injectComponentTypeSection(
+            coreModule: buildCoreModule(customSections: []), context: context, worldName: world)
+        return try #require(ComponentTypeDecoder.decodeComponentTypeWorlds(from: module).first).typeDecl.declarations.compactMap { declaration in
+            guard case .instanceDecl(.type(.instance(let instance))) = declaration else { return nil }
+            return instance.declarations.compactMap { member in
+                guard case .exportDecl(let export) = member else { return nil }
+                return export.name
+            }
+        }
+    }
+
     private func declarationLine(_ declaration: ComponentOrInstanceDecl) -> String {
         switch declaration {
         case .importDecl(let imp): return "import \(imp.name) \(externLine(imp.externDesc))"
@@ -89,12 +103,37 @@
         }
     }
 
+    /// Returns the module that `wasm-tools component embed --dummy` writes for world `my-world` of `wit`.
+    func referenceModule(_ wit: String) throws -> [UInt8] {
+        let result = try runWasmTools(
+            args: ["component", "embed", "--dummy", "/w.wit", "-w", "my-world", "-o", "/out.wasm"],
+            inputFiles: [WasmToolsInputFile(guestPath: "/w.wit", content: wit)],
+            outputPaths: ["/out.wasm"])
+        try #require(result.exitCode == 0, Comment(rawValue: result.stderrString))
+        return try #require(result.outputFiles.first).content
+    }
+
+    /// Returns the payload of the `component-type` custom section of `referenceModule(wit)`.
+    func referencePayload(_ wit: String) throws -> [UInt8] {
+        Array(try #require(ComponentTypeDecoder.extractComponentTypeSections(from: referenceModule(wit)).first).bytes)
+    }
+
+    /// Encodes `world` and returns, for each instance type declared in the world type, one line per declaration.
+    func instanceDeclarationLines(_ context: SemanticsContext, world: String) throws -> [[String]] {
+        let module = try ComponentTypeSerializer.injectComponentTypeSection(
+            coreModule: buildCoreModule(customSections: []), context: context, worldName: world)
+        return try #require(ComponentTypeDecoder.decodeComponentTypeWorlds(from: module).first).typeDecl.declarations.compactMap { declaration in
+            guard case .instanceDecl(.type(.instance(let instance))) = declaration else { return nil }
+            return instance.declarations.map { declarationLine(.instanceDecl($0)) }
+        }
+    }
+
     private func valueLine(_ type: ComponentDefValType) -> String {
         switch type {
         case .inlined(.index(let index)): return "\(index.rawValue)"
         case .inlined(.primitive(let primitive)): return "\(primitive)"
-        case .list(.index(let index)): return "list \(index.rawValue)"
-        case .option(.index(let index)): return "option \(index.rawValue)"
+        case .list(let element): return "list \(elementLine(element))"
+        case .option(let element): return "option \(elementLine(element))"
         case .tuple(let elements): return "tuple " + elements.map(elementLine).joined(separator: " ")
         case .own(let index): return "own \(index.rawValue)"
         case .borrow(let index): return "borrow \(index.rawValue)"
