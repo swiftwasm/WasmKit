@@ -126,22 +126,142 @@
             let sourceFile: SyntaxNode<SourceFileSyntax>
         }
 
-        private enum WorldExtern {
-            case interface(ResolvedInterface)
-            case inlineInterface(name: String, items: [InterfaceItemSyntax])
-            case function(name: String, FunctionSyntax)
+        private struct InlineInterface {
+            var name: String
+            let items: [InterfaceItemSyntax]
+            let package: PackageUnit
+            let sourceFile: SyntaxNode<SourceFileSyntax>
         }
 
-        private enum ResolvedWorldItem {
-            case `import`(WorldExtern)
-            case export(WorldExtern)
-            case type(TypeDefSyntax)
-            case use(ResolvedUse)
+        private enum WorldExtern {
+            case interface(ResolvedInterface)
+            case inlineInterface(InlineInterface)
+            case function(name: String, FunctionSyntax)
+
+            /// Identifies the extern among the world's imports, or among its exports.
+            var key: String {
+                switch self {
+                case .interface(let interface): return interface.fullyQualifiedName
+                case .inlineInterface(let inline): return "inline \(inline.name)"
+                case .function(let name, _): return name
+                }
+            }
+
+            func renamed(_ names: [String: String]) -> WorldExtern {
+                switch self {
+                case .interface: return self
+                case .inlineInterface(var inline):
+                    inline.name = names[inline.name] ?? inline.name
+                    return .inlineInterface(inline)
+                case .function(let name, let function): return .function(name: names[name] ?? name, function)
+                }
+            }
         }
 
         private struct ResolvedUse {
             let use: UseSyntax
             let source: ResolvedInterface
+
+            var key: String {
+                "\(source.fullyQualifiedName) " + use.names.map { ($0.asName ?? $0.name).text }.joined(separator: ",")
+            }
+        }
+
+        private enum ImportSeed {
+            /// Import the interface, after its dependencies.
+            case interface(WorldExtern)
+            /// Import the dependencies of an exported interface, walking through the world's other exports.
+            case exportDependencies(WorldExtern)
+        }
+
+        /// The items of a world with its includes merged in, each kind in emission order.
+        private struct WorldItems {
+            var importSeeds: [ImportSeed] = []
+            var uses: [ResolvedUse] = []
+            var types: [TypeDefSyntax] = []
+            var functionImports: [WorldExtern] = []
+            var functionExports: [WorldExtern] = []
+            var interfaceExports: [WorldExtern] = []
+
+            mutating func merge(_ included: WorldItems) {
+                appendNew(included.uses, to: &uses, key: \.key)
+                appendNew(included.types, to: &types, key: \.name.text)
+                appendNew(included.functionImports, to: &functionImports, key: \.key)
+                appendNew(included.functionExports, to: &functionExports, key: \.key)
+                appendNew(included.interfaceExports, to: &interfaceExports, key: \.key)
+            }
+
+            private func appendNew<T>(_ items: [T], to list: inout [T], key: (T) -> String) {
+                var keys = Set(list.map(key))
+                for item in items where keys.insert(key(item)).inserted {
+                    list.append(item)
+                }
+            }
+
+            func renamed(_ names: [String: String]) -> WorldItems {
+                guard !names.isEmpty else { return self }
+                var result = self
+                result.importSeeds = importSeeds.map { seed in
+                    switch seed {
+                    case .interface(let extern): return .interface(extern.renamed(names))
+                    case .exportDependencies(let extern): return .exportDependencies(extern.renamed(names))
+                    }
+                }
+                result.functionImports = functionImports.map { $0.renamed(names) }
+                result.functionExports = functionExports.map { $0.renamed(names) }
+                result.interfaceExports = interfaceExports.map { $0.renamed(names) }
+                return result
+            }
+        }
+
+        /// Places each interface after the interfaces it uses, depth-first in `use` order.
+        private struct WorldInterfaceOrder {
+            var useSources: UseSourceCache
+            /// The world's exported package interfaces, by fully qualified name.
+            let exported: [String: WorldExtern]
+            private(set) var imports: [WorldExtern] = []
+            private(set) var exports: [WorldExtern] = []
+            private var importKeys: Set<String> = []
+            private var exportKeys: Set<String> = []
+            private var walkedExports: Set<String> = []
+
+            init(useSources: UseSourceCache, exported: [String: WorldExtern]) {
+                self.useSources = useSources
+                self.exported = exported
+            }
+
+            mutating func placeImport(_ extern: WorldExtern) throws(Error) {
+                guard importKeys.insert(extern.key).inserted else { return }
+                for resolvedUse in try useSources.uses(of: extern) {
+                    try placeImport(.interface(resolvedUse.source))
+                }
+                imports.append(extern)
+            }
+
+            /// Imports what `extern` uses. For a used interface that the world exports, imports that interface's
+            /// dependencies instead.
+            mutating func placeDependencies(ofExport extern: WorldExtern) throws(Error) {
+                for resolvedUse in try useSources.uses(of: extern) {
+                    let name = resolvedUse.source.fullyQualifiedName
+                    if let export = exported[name] {
+                        if walkedExports.insert(name).inserted {
+                            try placeDependencies(ofExport: export)
+                        }
+                    } else {
+                        try placeImport(.interface(resolvedUse.source))
+                    }
+                }
+            }
+
+            mutating func placeExport(_ extern: WorldExtern) throws(Error) {
+                guard exportKeys.insert(extern.key).inserted else { return }
+                for resolvedUse in try useSources.uses(of: extern) {
+                    if let export = exported[resolvedUse.source.fullyQualifiedName] {
+                        try placeExport(export)
+                    }
+                }
+                exports.append(extern)
+            }
         }
 
         /// The resolved `use` items of each interface, keyed by the interface's fully qualified name.
@@ -155,14 +275,30 @@
 
             mutating func uses(of interface: ResolvedInterface) throws(Error) -> [ResolvedUse] {
                 if let cached = entries[interface.fullyQualifiedName] { return cached }
+                let uses = try resolveUses(
+                    interface.interface.items, package: interface.owningPackage, sourceFile: interface.sourceFile)
+                entries[interface.fullyQualifiedName] = uses
+                return uses
+            }
+
+            mutating func uses(of extern: WorldExtern) throws(Error) -> [ResolvedUse] {
+                switch extern {
+                case .interface(let interface): return try uses(of: interface)
+                case .inlineInterface(let inline):
+                    return try resolveUses(inline.items, package: inline.package, sourceFile: inline.sourceFile)
+                case .function: return []
+                }
+            }
+
+            private func resolveUses(
+                _ items: [InterfaceItemSyntax], package: PackageUnit, sourceFile: SyntaxNode<SourceFileSyntax>
+            ) throws(Error) -> [ResolvedUse] {
                 var uses: [ResolvedUse] = []
-                for case .use(let useNode) in interface.interface.items {
+                for case .use(let useNode) in items {
                     let source = try resolveInterfacePath(
-                        useNode.syntax.from, context: context, contextPackage: interface.owningPackage,
-                        sourceFile: interface.sourceFile)
+                        useNode.syntax.from, context: context, contextPackage: package, sourceFile: sourceFile)
                     uses.append(ResolvedUse(use: useNode.syntax, source: source))
                 }
-                entries[interface.fullyQualifiedName] = uses
                 return uses
             }
         }
@@ -173,32 +309,37 @@
             context: SemanticsContext,
             worldPackage: PackageUnit
         ) throws(Error) -> [ComponentOrInstanceDecl] {
-            var resolvedItems: [ResolvedWorldItem] = []
-            try collectWorldItems(
-                worldItems: world.items, fromPackage: worldPackage, sourceFile: sourceFile,
-                context: context, into: &resolvedItems
-            )
+            let items = try collectWorldItems(
+                worldItems: world.items, fromPackage: worldPackage, sourceFile: sourceFile, context: context)
 
-            var useSources = UseSourceCache(context: context)
-            try resolveImplicitImports(items: &resolvedItems, useSources: &useSources)
-
-            try topologicallySortImports(&resolvedItems, useSources: &useSources)
-
-            var builder = WorldTypeBuilder(context: context, useSources: useSources)
-            for item in resolvedItems {
-                switch item {
-                case .import(let extern): try builder.addExtern(extern, isImport: true)
-                case .export(let extern): try builder.addExtern(extern, isImport: false)
-                case .type(let typeDef): try builder.addType(typeDef)
-                case .use(let resolvedUse): try builder.addUse(resolvedUse.use, source: resolvedUse.source)
+            var exported: [String: WorldExtern] = [:]
+            for case .interface(let interface) in items.interfaceExports {
+                exported[interface.fullyQualifiedName] = .interface(interface)
+            }
+            var order = WorldInterfaceOrder(useSources: UseSourceCache(context: context), exported: exported)
+            for seed in items.importSeeds {
+                switch seed {
+                case .interface(let extern): try order.placeImport(extern)
+                case .exportDependencies(let extern): try order.placeDependencies(ofExport: extern)
                 }
             }
+            for extern in items.interfaceExports {
+                try order.placeExport(extern)
+            }
+
+            var builder = WorldTypeBuilder(context: context, useSources: order.useSources)
+            for extern in order.imports { try builder.addExtern(extern, isImport: true) }
+            for resolvedUse in items.uses { try builder.addUse(resolvedUse.use, source: resolvedUse.source) }
+            for typeDef in items.types { try builder.addType(typeDef) }
+            for extern in items.functionImports { try builder.addExtern(extern, isImport: true) }
+            for extern in items.functionExports { try builder.addExtern(extern, isImport: false) }
+            for extern in order.exports { try builder.addExtern(extern, isImport: false) }
             return builder.declarations
         }
 
         private struct WorldTypeBuilder {
-            private struct ExportAlias: Hashable {
-                let instanceIndex: UInt32
+            private struct InterfaceType: Hashable {
+                let interface: String
                 let name: String
             }
 
@@ -206,8 +347,9 @@
             private var useSources: UseSourceCache
             private(set) var declarations: [ComponentOrInstanceDecl] = []
             private var types = LocalTypeContext()
-            private var instanceIndices: [String: UInt32] = [:]  // fully qualified interface name to instance index
-            private var aliases: [ExportAlias: UInt32] = [:]
+            private var importedInstances: [String: UInt32] = [:]  // fully qualified interface name to instance index
+            private var exportedInstances: [String: UInt32] = [:]
+            private var aliases: [InterfaceType: UInt32] = [:]
             private var resourceNames: Set<String> = []
             private var nextInstanceIndex: UInt32 = 0
 
@@ -219,48 +361,46 @@
             mutating func addExtern(_ extern: WorldExtern, isImport: Bool) throws(Error) {
                 switch extern {
                 case .interface(let interface):
-                    try addInterface(interface, isImport: isImport)
-                case .inlineInterface(let name, let items):
-                    let instanceType = try buildInstanceType(items: items, outerAliases: [:])
-                    appendInstance(instanceType, name: name, isImport: isImport)
+                    try addInterface(
+                        name: interface.fullyQualifiedName, items: interface.interface.items,
+                        uses: useSources.uses(of: extern), isImport: isImport)
+                case .inlineInterface(let inline):
+                    try addInterface(
+                        name: inline.name, items: inline.items, uses: useSources.uses(of: extern), isImport: isImport)
                 case .function(let name, let function):
                     try addFunction(name: name, function, isImport: isImport)
                 }
             }
 
-            private mutating func addInterface(_ interface: ResolvedInterface, isImport: Bool) throws(Error) {
+            private mutating func addInterface(
+                name: String, items: [InterfaceItemSyntax], uses: [ResolvedUse], isImport: Bool
+            ) throws(Error) {
                 var outerAliases: [String: UInt32] = [:]  // local name to outer type index
                 var usedResourceNames: Set<String> = []
-                for resolvedUse in try useSources.uses(of: interface) {
+                for resolvedUse in uses {
                     for useName in resolvedUse.use.names {
                         let localName = (useName.asName ?? useName.name).text
-                        if try isResource(named: localName, in: interface) {
+                        if try isResource(named: useName.name.text, in: resolvedUse.source) {
                             usedResourceNames.insert(localName)
                         }
-                    }
-                    if let sourceInstanceIndex = instanceIndices[resolvedUse.source.fullyQualifiedName] {
-                        for useName in resolvedUse.use.names {
-                            outerAliases[(useName.asName ?? useName.name).text] = aliasExport(
-                                instanceIndex: sourceInstanceIndex, name: useName.name.text)
+                        if let aliasIdx = typeAlias(
+                            resolvedUse.source.fullyQualifiedName, useName.name.text, preferExport: !isImport)
+                        {
+                            outerAliases[localName] = aliasIdx
                         }
                     }
                 }
 
                 let instanceType = try buildInstanceType(
-                    items: interface.interface.items, outerAliases: outerAliases, usedResourceNames: usedResourceNames
+                    items: items, outerAliases: outerAliases, usedResourceNames: usedResourceNames
                 )
-                if isImport {
-                    instanceIndices[interface.fullyQualifiedName] = nextInstanceIndex
-                }
-                appendInstance(instanceType, name: interface.fullyQualifiedName, isImport: isImport)
+                appendInstance(instanceType, name: name, isImport: isImport)
             }
 
             private mutating func addFunction(name: String, _ function: FunctionSyntax, isImport: Bool) throws(Error) {
                 let funcType = try convertFuncType(function, ctx: &types, resourceNames: resourceNames)
-                let extracted = types.extractFuncTypeComposites(funcType)
+                let funcTypeIdx = types.hoistFunctionType(funcType)
                 appendPendingTypes()
-                let funcTypeIdx = types.registerType(name: nil)
-                declarations.append(.instanceDecl(.type(.function(extracted))))
                 appendExtern(name: name, .function(typeIndex: funcTypeIdx), isImport: isImport)
             }
 
@@ -281,9 +421,6 @@
             }
 
             mutating func addUse(_ use: UseSyntax, source: ResolvedInterface) throws(Error) {
-                guard let instanceIdx = instanceIndices[source.fullyQualifiedName] else {
-                    throw .invalidWIT("interface \(source.fullyQualifiedName) used by the world is not imported")
-                }
                 for useName in use.names {
                     let localName = (useName.asName ?? useName.name).text
                     guard types.typeBindings[localName] == nil else {
@@ -292,17 +429,21 @@
                     if try isResource(named: useName.name.text, in: source) {
                         resourceNames.insert(localName)
                     }
-                    let aliasIdx = aliasExport(instanceIndex: instanceIdx, name: useName.name.text)
+                    guard let aliasIdx = typeAlias(source.fullyQualifiedName, useName.name.text, preferExport: false) else {
+                        throw .invalidWIT("interface \(source.fullyQualifiedName) used by the world is not imported")
+                    }
                     declarations.append(
                         .importDecl(ComponentImportDecl(name: localName, externDesc: .type(.eq(typeIndex: aliasIdx)))))
                     _ = types.registerType(name: localName)
                 }
             }
 
-            /// Returns the type index of the alias of export `name` of instance `instanceIndex`, declaring the alias on first use.
-            mutating func aliasExport(instanceIndex: UInt32, name: String) -> UInt32 {
-                let key = ExportAlias(instanceIndex: instanceIndex, name: name)
+            /// Returns the type index of the alias of type `name` of `interface`, declaring the alias on first use.
+            private mutating func typeAlias(_ interface: String, _ name: String, preferExport: Bool) -> UInt32? {
+                let key = InterfaceType(interface: interface, name: name)
                 if let existingIdx = aliases[key] { return existingIdx }
+                guard let instanceIndex = (preferExport ? exportedInstances[interface] : nil) ?? importedInstances[interface]
+                else { return nil }
                 declarations.append(
                     .instanceDecl(.alias(ComponentAlias(sort: .type, target: .export(instanceIndex: instanceIndex, name: name)))))
                 let aliasIdx = types.registerType(name: nil)
@@ -334,8 +475,11 @@
                 declarations.append(.instanceDecl(.type(instanceType)))
                 appendExtern(name: name, .instance(typeIndex: instanceTypeIdx), isImport: isImport)
                 if isImport {
-                    nextInstanceIndex += 1
+                    importedInstances[name] = nextInstanceIndex
+                } else {
+                    exportedInstances[name] = nextInstanceIndex
                 }
+                nextInstanceIndex += 1
             }
 
             private mutating func appendExtern(name: String, _ externDesc: ComponentExternDesc, isImport: Bool) {
@@ -358,102 +502,118 @@
             var decls: [InstanceDecl] = []
 
             var resourceNames: Set<String> = usedResourceNames
-            for case .typeDef(let td) in items {
-                if case .resource = td.body { resourceNames.insert(td.name.text) }
+            var typeDefs: [TypeDefSyntax] = []
+            for case .typeDef(let typeDefNode) in items {
+                typeDefs.append(typeDefNode.syntax)
+                if case .resource = typeDefNode.syntax.body { resourceNames.insert(typeDefNode.syntax.name.text) }
             }
 
-            let sortedItems = items.sorted { a, b in
-                func rank(_ item: InterfaceItemSyntax) -> Int {
-                    switch item {
-                    case .use: return 0
-                    case .typeDef(let td):
-                        switch td.body {
-                        case .alias: return 1
-                        case .enum, .flags: return 2
-                        case .record, .variant, .union: return 3
-                        case .resource: return 4
-                        }
-                    case .function: return 5
+            for case .use(let useNode) in items {
+                for useName in useNode.syntax.names {
+                    let localName = (useName.asName ?? useName.name).text
+                    if let outerIdx = outerAliases[localName] {
+                        decls.append(.alias(ComponentAlias(sort: .type, target: .outer(count: 1, index: outerIdx))))
+                        let aliasIdx = ctx.registerType(name: nil as String?)
+                        // Binary.md: an `exportdecl` adds a type index.
+                        _ = ctx.registerType(name: localName)
+                        decls.append(
+                            .exportDecl(ComponentExportDecl(name: localName, externDesc: .type(.eq(typeIndex: aliasIdx)))))
                     }
                 }
-                return rank(a) < rank(b)
             }
 
-            // Methods may reference resources declared after their own.
-            var deferredResourceMethods: [(ResourceSyntax, String)] = []
-
-            for item in sortedItems {
-                switch item {
-                case .use(let useNode):
-                    let use = useNode.syntax
-                    for useName in use.names {
-                        let localName = (useName.asName ?? useName.name).text
-                        if let outerIdx = outerAliases[localName] {
-                            decls.append(.alias(ComponentAlias(sort: .type, target: .outer(count: 1, index: outerIdx))))
-                            let aliasIdx = ctx.registerType(name: nil as String?)
-                            // Binary.md: an `exportdecl` adds a type index.
-                            _ = ctx.registerType(name: localName)
-                            decls.append(
-                                .exportDecl(ComponentExportDecl(name: localName, externDesc: .type(.eq(typeIndex: aliasIdx)))))
-                        }
-                    }
-
-                case .typeDef(let typeDefNode):
-                    let typeDef = typeDefNode.syntax
-                    if case .resource(let resource) = typeDef.body {
-                        let resourceIdx = ctx.registerType(name: typeDef.name.text)
-                        _ = resourceIdx
-                        decls.append(
-                            .exportDecl(ComponentExportDecl(name: typeDef.name.text, externDesc: .type(.subResource))))
-                        deferredResourceMethods.append((resource, typeDef.name.text))
-                    } else {
-                        let valType = try convertTypeDefBody(typeDef.body, ctx: &ctx, resourceNames: resourceNames)
-                        if case .inlined(.index(let refIdx)) = valType {
-                            // `type u = t` converts to a bare index. A bare index is not a valid defined value type.
-                            assert(ctx.pendingInlineTypesIsEmpty)
-                            let exportIdx = ctx.registerType(name: typeDef.name.text)
-                            _ = exportIdx
-                            decls.append(
-                                .exportDecl(ComponentExportDecl(name: typeDef.name.text, externDesc: .type(.eq(typeIndex: UInt32(refIdx.rawValue))))))
-                        } else {
-                            // Hoisted composites must precede the type that uses them.
-                            for inlineType in ctx.takePendingInlineTypes() {
-                                decls.append(.type(inlineType))
-                                // `extractCompositeValueType` registered these indices.
-                            }
-                            let typeIdx = ctx.registerType(name: nil as String?)
-                            decls.append(.type(.definedValue(valType)))
-                            let exportIdx = ctx.registerType(name: typeDef.name.text)
-                            _ = exportIdx
-                            decls.append(
-                                .exportDecl(ComponentExportDecl(name: typeDef.name.text, externDesc: .type(.eq(typeIndex: typeIdx)))))
-                        }
-                    }
-
-                case .function(let funcNode):
-                    let funcSyntax = funcNode.syntax
-                    let funcType = try convertFuncType(funcSyntax.function, ctx: &ctx, resourceNames: resourceNames)
-                    let extracted = ctx.extractFuncTypeComposites(funcType)
+            let localNames = Set(typeDefs.map(\.name.text))
+            var dependencies: [String: [String]] = [:]
+            for typeDef in typeDefs {
+                dependencies[typeDef.name.text] = referencedTypeNames(typeDef.body).filter(localNames.contains)
+            }
+            var unplaced = typeDefs
+            var placedNames: Set<String> = []
+            // wasm-tools places the earliest declared type with all its local dependencies placed.
+            while let earliest = unplaced.first {
+                guard
+                    let nextIndex = unplaced.firstIndex(where: {
+                        dependencies[$0.name.text, default: []].allSatisfy(placedNames.contains)
+                    })
+                else {
+                    let blocking =
+                        dependencies[earliest.name.text, default: []].first { !placedNames.contains($0) }
+                        ?? earliest.name.text
+                    throw .invalidWIT("type `\(blocking)` depends on itself")
+                }
+                let typeDef = unplaced.remove(at: nextIndex)
+                placedNames.insert(typeDef.name.text)
+                if case .resource = typeDef.body {
+                    _ = ctx.registerType(name: typeDef.name.text)
+                    decls.append(.exportDecl(ComponentExportDecl(name: typeDef.name.text, externDesc: .type(.subResource))))
+                    continue
+                }
+                let valType = try convertTypeDefBody(typeDef.body, ctx: &ctx, resourceNames: resourceNames)
+                if case .inlined(.index(let refIdx)) = valType {
+                    // `type u = t` converts to a bare index. A bare index is not a valid defined value type.
+                    assert(ctx.pendingInlineTypesIsEmpty)
+                    _ = ctx.registerType(name: typeDef.name.text)
+                    decls.append(
+                        .exportDecl(ComponentExportDecl(name: typeDef.name.text, externDesc: .type(.eq(typeIndex: UInt32(refIdx.rawValue))))))
+                } else {
+                    // Hoisted composites must precede the type that uses them.
                     for inlineType in ctx.takePendingInlineTypes() {
                         decls.append(.type(inlineType))
+                        // `extractCompositeValueType` registered these indices.
                     }
-                    let idx = ctx.registerType(name: nil as String?)
-                    decls.append(.type(.function(extracted)))
+                    let typeIdx = ctx.registerType(name: nil as String?)
+                    decls.append(.type(.definedValue(valType)))
+                    _ = ctx.registerType(name: typeDef.name.text)
                     decls.append(
-                        .exportDecl(ComponentExportDecl(name: funcSyntax.name.text, externDesc: .function(typeIndex: idx))))
+                        .exportDecl(ComponentExportDecl(name: typeDef.name.text, externDesc: .type(.eq(typeIndex: typeIdx)))))
                 }
             }
 
-            for (resource, resourceName) in deferredResourceMethods {
-                try buildResourceMethods(
-                    resource: resource,
-                    resourceName: resourceName,
-                    ctx: &ctx, decls: &decls,
-                    resourceNames: resourceNames
-                )
+            for typeDef in typeDefs {
+                if case .resource(let resource) = typeDef.body {
+                    try buildResourceMethods(
+                        resource: resource,
+                        resourceName: typeDef.name.text,
+                        ctx: &ctx, decls: &decls,
+                        resourceNames: resourceNames
+                    )
+                }
+            }
+
+            for case .function(let funcNode) in items {
+                let funcSyntax = funcNode.syntax
+                let funcType = try convertFuncType(funcSyntax.function, ctx: &ctx, resourceNames: resourceNames)
+                let idx = ctx.hoistFunctionType(funcType)
+                for inlineType in ctx.takePendingInlineTypes() {
+                    decls.append(.type(inlineType))
+                }
+                decls.append(
+                    .exportDecl(ComponentExportDecl(name: funcSyntax.name.text, externDesc: .function(typeIndex: idx))))
             }
 
             return .instance(InstanceTypeDecl(declarations: decls))
+        }
+
+        private static func referencedTypeNames(_ body: TypeDefBodySyntax) -> [String] {
+            func names(_ type: TypeReprSyntax) -> [String] {
+                switch type {
+                case .bool, .u8, .u16, .u32, .u64, .s8, .s16, .s32, .s64, .float32, .float64, .char, .string: return []
+                case .name(let id): return [id.text]
+                case .handle(let handle): return [handle.id.text]
+                case .list(let element), .option(let element): return names(element)
+                case .tuple(let elements): return elements.flatMap(names)
+                case .result(let result): return [result.ok, result.error].compactMap { $0 }.flatMap(names)
+                case .future(let element): return element.map(names) ?? []
+                case .stream(let stream): return [stream.element, stream.end].compactMap { $0 }.flatMap(names)
+                }
+            }
+            switch body {
+            case .record(let record): return record.fields.flatMap { names($0.type) }
+            case .variant(let variant): return variant.cases.compactMap(\.type).flatMap(names)
+            case .union(let union): return union.cases.flatMap { names($0.type) }
+            case .alias(let alias): return names(alias.typeRepr)
+            case .enum, .flags, .resource: return []
+            }
         }
 
         // MARK: - Resource methods
@@ -469,36 +629,28 @@
 
             for resourceFunc in resource.functions {
                 let exportName: String
-                var funcType: ComponentFuncType
+                let funcType: ComponentFuncType
 
                 switch resourceFunc {
                 case .constructor(let f):
                     exportName = "[constructor]\(resourceName)"
-                    funcType = try convertFuncType(f.function, ctx: &ctx, resourceNames: resourceNames)
-                    let ownType: ComponentDefValType = .own(ComponentTypeIndex(rawValue: Int(resourceTypeIdx)))
-                    funcType = ComponentFuncType(
-                        params: funcType.params, result: ownType, isAsync: funcType.isAsync)
+                    funcType = try convertFuncType(
+                        f.function, role: .constructor(resourceIndex: resourceTypeIdx), ctx: &ctx, resourceNames: resourceNames)
 
                 case .method(let f):
                     exportName = "[method]\(resourceName).\(f.name.text)"
-                    let baseFuncType = try convertFuncType(f.function, ctx: &ctx, resourceNames: resourceNames)
-                    let borrowType: ComponentDefValType = .borrow(ComponentTypeIndex(rawValue: Int(resourceTypeIdx)))
-                    var methodParams = [ComponentFuncType.Param(name: "self", type: borrowType)]
-                    methodParams.append(contentsOf: baseFuncType.params)
-                    funcType = ComponentFuncType(
-                        params: methodParams, result: baseFuncType.result, isAsync: baseFuncType.isAsync)
+                    funcType = try convertFuncType(
+                        f.function, role: .method(resourceIndex: resourceTypeIdx), ctx: &ctx, resourceNames: resourceNames)
 
                 case .static(let f):
                     exportName = "[static]\(resourceName).\(f.name.text)"
                     funcType = try convertFuncType(f.function, ctx: &ctx, resourceNames: resourceNames)
                 }
 
-                let extracted = ctx.extractFuncTypeComposites(funcType)
+                let idx = ctx.hoistFunctionType(funcType)
                 for inlineType in ctx.takePendingInlineTypes() {
                     decls.append(.type(inlineType))
                 }
-                let idx = ctx.registerType(name: nil as String?)
-                decls.append(.type(.function(extracted)))
                 decls.append(
                     .exportDecl(ComponentExportDecl(name: exportName, externDesc: .function(typeIndex: idx))))
             }
@@ -507,10 +659,15 @@
         // MARK: - Type index space
 
         /// The type index space of one component or instance type, with the hoisted composites still awaiting their declarations.
+        ///
+        /// Anonymous value types and function types are declared once per index space and reused by structural
+        /// equality. Named definitions are registered with `registerType` and never enter either cache.
         private struct LocalTypeContext {
             var typeBindings: [String: UInt32] = [:]
             var nextTypeIndex: UInt32 = 0
             private var pendingInlineTypes: [ComponentTypeDef] = []
+            private var anonymousTypeIndices: [ComponentDefValType: UInt32] = [:]
+            private var functionTypeIndices: [ComponentFuncType: UInt32] = [:]
 
             mutating func registerType(name: String?) -> UInt32 {
                 let index = nextTypeIndex
@@ -523,17 +680,22 @@
 
             mutating func extractCompositeValueType(_ type: ComponentDefValType) -> ComponentDefValType {
                 if case .inlined = type { return type }
+                if let index = anonymousTypeIndices[type] {
+                    return .indexed(ComponentTypeIndex(rawValue: Int(index)))
+                }
                 let index = registerType(name: nil)
+                anonymousTypeIndices[type] = index
                 pendingInlineTypes.append(.definedValue(type))
                 return .indexed(ComponentTypeIndex(rawValue: Int(index)))
             }
 
-            mutating func extractFuncTypeComposites(_ funcType: ComponentFuncType) -> ComponentFuncType {
-                let params = funcType.params.map { param in
-                    ComponentFuncType.Param(name: param.name, type: extractCompositeValueType(param.type))
-                }
-                let result = funcType.result.map { extractCompositeValueType($0) }
-                return ComponentFuncType(params: params, result: result, isAsync: funcType.isAsync)
+            /// Returns the index of `funcType`, queueing its declaration on first use.
+            mutating func hoistFunctionType(_ funcType: ComponentFuncType) -> UInt32 {
+                if let index = functionTypeIndices[funcType] { return index }
+                let index = registerType(name: nil)
+                functionTypeIndices[funcType] = index
+                pendingInlineTypes.append(.function(funcType))
+                return index
             }
 
             mutating func takePendingInlineTypes() -> [ComponentTypeDef] {
@@ -548,27 +710,44 @@
 
         // MARK: - Type conversion (WIT to ComponentModel)
 
+        private enum FunctionRole {
+            case freestanding
+            /// Takes `self: borrow<resource>` before the declared parameters.
+            case method(resourceIndex: UInt32)
+            /// Returns `own<resource>`.
+            case constructor(resourceIndex: UInt32)
+        }
+
+        /// Converts `function`, hoisting the composite types of each parameter in order, then those of the result.
         private static func convertFuncType(
             _ function: FunctionSyntax,
+            role: FunctionRole = .freestanding,
             ctx: inout LocalTypeContext,
             resourceNames: Set<String> = []
         ) throws(Error) -> ComponentFuncType {
             var params: [ComponentFuncType.Param] = []
+            if case .method(let resourceIndex) = role {
+                let borrowType = ctx.extractCompositeValueType(.borrow(ComponentTypeIndex(rawValue: Int(resourceIndex))))
+                params.append(ComponentFuncType.Param(name: "self", type: borrowType))
+            }
             for param in function.parameters {
                 let type = try convertTypeRepr(param.type, ctx: &ctx, resourceNames: resourceNames)
-                params.append(ComponentFuncType.Param(name: param.name.text, type: type))
+                params.append(ComponentFuncType.Param(name: param.name.text, type: ctx.extractCompositeValueType(type)))
             }
             let result: ComponentDefValType?
-            switch function.results {
-            case .anon(let type):
+            switch (role, function.results) {
+            case (.constructor(let resourceIndex), _):
+                result = .own(ComponentTypeIndex(rawValue: Int(resourceIndex)))
+            case (_, .anon(let type)):
                 result = try convertTypeRepr(type, ctx: &ctx, resourceNames: resourceNames)
-            case .named(let namedResults):
+            case (_, .named(let namedResults)):
                 guard namedResults.isEmpty else {
                     throw .unsupportedFeature("named function results")
                 }
                 result = nil
             }
-            return ComponentFuncType(params: params, result: result, isAsync: function.isAsync)
+            let hoistedResult: ComponentDefValType? = if let result { ctx.extractCompositeValueType(result) } else { nil }
+            return ComponentFuncType(params: params, result: hoistedResult, isAsync: function.isAsync)
         }
 
         /// Converts `type`, leaving composite types for the caller to hoist.
@@ -719,33 +898,57 @@
             worldItems: [WorldItemSyntax],
             fromPackage: PackageUnit,
             sourceFile: SyntaxNode<SourceFileSyntax>,
-            context: SemanticsContext,
-            into items: inout [ResolvedWorldItem]
-        ) throws(Error) {
+            context: SemanticsContext
+        ) throws(Error) -> WorldItems {
+            var items = WorldItems()
+            var interfaceImports: [ImportSeed] = []
+            var useSources: [ImportSeed] = []
+            var exportDependencies: [ImportSeed] = []
+            var included: [WorldItems] = []
             for item in worldItems {
                 switch item {
                 case .import(let imp):
-                    items.append(
-                        .import(try resolveExtern(imp.kind, package: fromPackage, sourceFile: sourceFile, context: context)))
+                    let extern = try resolveExtern(imp.kind, package: fromPackage, sourceFile: sourceFile, context: context)
+                    if case .function = extern {
+                        items.functionImports.append(extern)
+                    } else {
+                        interfaceImports.append(.interface(extern))
+                    }
                 case .export(let exp):
-                    items.append(
-                        .export(try resolveExtern(exp.kind, package: fromPackage, sourceFile: sourceFile, context: context)))
+                    let extern = try resolveExtern(exp.kind, package: fromPackage, sourceFile: sourceFile, context: context)
+                    if case .function = extern {
+                        items.functionExports.append(extern)
+                    } else {
+                        items.interfaceExports.append(extern)
+                        exportDependencies.append(.exportDependencies(extern))
+                    }
                 case .type(let td):
-                    items.append(.type(td.syntax))
+                    items.types.append(td.syntax)
                 case .include(let include):
                     let (targetPkg, targetWorld, targetSourceFile) = try lookupIncludedWorld(
                         include.from, fromPackage: fromPackage, context: context
                     )
-                    try collectWorldItems(
-                        worldItems: targetWorld.items, fromPackage: targetPkg, sourceFile: targetSourceFile,
-                        context: context, into: &items
-                    )
+                    var renames: [String: String] = [:]
+                    for name in include.names {
+                        renames[name.name.text] = name.asName.text
+                    }
+                    included.append(
+                        try collectWorldItems(
+                            worldItems: targetWorld.items, fromPackage: targetPkg, sourceFile: targetSourceFile,
+                            context: context
+                        ).renamed(renames))
                 case .use(let use):
                     let source = try resolveInterfacePath(
                         use.syntax.from, context: context, contextPackage: fromPackage, sourceFile: sourceFile)
-                    items.append(.use(ResolvedUse(use: use.syntax, source: source)))
+                    items.uses.append(ResolvedUse(use: use.syntax, source: source))
+                    useSources.append(.interface(.interface(source)))
                 }
             }
+            items.importSeeds = interfaceImports + included.flatMap(\.importSeeds) + useSources + exportDependencies
+            for world in included {
+                items.merge(world)
+            }
+            return items
         }
 
         private static func resolveExtern(
@@ -761,94 +964,8 @@
             case .function(let name, let function):
                 return .function(name: name.text, function)
             case .interface(let name, let items):
-                return .inlineInterface(name: name.text, items: items)
+                return .inlineInterface(InlineInterface(name: name.text, items: items, package: package, sourceFile: sourceFile))
             }
-        }
-
-        // MARK: - Implicit import resolution
-
-        private static func resolveImplicitImports(
-            items: inout [ResolvedWorldItem],
-            useSources: inout UseSourceCache
-        ) throws(Error) {
-            var importedFQNs: Set<String> = []
-            var queue: [ResolvedInterface] = []
-            for case .import(.interface(let interface)) in items {
-                importedFQNs.insert(interface.fullyQualifiedName)
-                queue.append(interface)
-            }
-
-            func importImplicitly(_ interface: ResolvedInterface) {
-                guard importedFQNs.insert(interface.fullyQualifiedName).inserted else { return }
-                items.append(.import(.interface(interface)))
-                queue.append(interface)
-            }
-
-            for case .use(let resolvedUse) in items {
-                importImplicitly(resolvedUse.source)
-            }
-
-            var qi = 0
-            while qi < queue.count {
-                let interface = queue[qi]
-                qi += 1
-                for resolvedUse in try useSources.uses(of: interface) {
-                    importImplicitly(resolvedUse.source)
-                }
-            }
-        }
-
-        // MARK: - Topological sort
-
-        private static func topologicallySortImports(
-            _ items: inout [ResolvedWorldItem],
-            useSources: inout UseSourceCache
-        ) throws(Error) {
-            var imports: [WorldExtern] = []
-            var nonImports: [ResolvedWorldItem] = []
-            for item in items {
-                switch item {
-                case .import(let extern): imports.append(extern)
-                default: nonImports.append(item)
-                }
-            }
-
-            var nameToIndex: [String: Int] = [:]
-            for (i, extern) in imports.enumerated() {
-                if case .interface(let interface) = extern {
-                    nameToIndex[interface.fullyQualifiedName] = i
-                }
-            }
-
-            var deps: [[Int]] = Array(repeating: [], count: imports.count)
-            for (i, extern) in imports.enumerated() {
-                guard case .interface(let interface) = extern else { continue }
-                for resolvedUse in try useSources.uses(of: interface) {
-                    if let depIdx = nameToIndex[resolvedUse.source.fullyQualifiedName] {
-                        deps[i].append(depIdx)
-                    }
-                }
-            }
-
-            var inDegree = Array(repeating: 0, count: imports.count)
-            for i in 0..<imports.count { inDegree[i] = deps[i].count }
-            var queue = (0..<imports.count).filter { inDegree[$0] == 0 }
-            var sorted: [Int] = []
-            var qi = 0
-            while qi < queue.count {
-                let node = queue[qi]
-                qi += 1
-                sorted.append(node)
-                for i in 0..<imports.count {
-                    if deps[i].contains(node) {
-                        inDegree[i] -= 1
-                        if inDegree[i] == 0 { queue.append(i) }
-                    }
-                }
-            }
-            if sorted.count < imports.count { sorted = Array(0..<imports.count) }
-
-            items = sorted.map { .import(imports[$0]) } + nonImports
         }
 
         // MARK: - Interface path resolution
