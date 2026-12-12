@@ -28,7 +28,7 @@ struct TypeNameLookup {
     let name: String
     let evaluator: Evaluator
 
-    func lookup() throws -> WITType {
+    func lookup() throws(SemanticsError) -> WITType {
         switch context.kind {
         case .interface(let interface, _, _):
             return try lookupInterface(interface.items)
@@ -39,7 +39,7 @@ struct TypeNameLookup {
         }
     }
 
-    func lookupInterface(_ interfaceItems: [InterfaceItemSyntax]) throws -> WITType {
+    func lookupInterface(_ interfaceItems: [InterfaceItemSyntax]) throws(SemanticsError) -> WITType {
         for item in interfaceItems {
             switch item {
             case .function: break
@@ -53,10 +53,10 @@ struct TypeNameLookup {
                 }
             }
         }
-        throw DiagnosticError(diagnostic: .cannotFindType(of: name, textRange: nil))
+        throw .diagnostic(.cannotFindType(of: name, textRange: nil))
     }
 
-    func lookupWorld(_ world: SyntaxNode<WorldSyntax>) throws -> WITType {
+    func lookupWorld(_ world: SyntaxNode<WorldSyntax>) throws(SemanticsError) -> WITType {
         for item in world.items {
             switch item {
             case .import, .export, .include: break
@@ -70,10 +70,10 @@ struct TypeNameLookup {
                 }
             }
         }
-        throw DiagnosticError(diagnostic: .cannotFindType(of: name, textRange: nil))
+        throw .diagnostic(.cannotFindType(of: name, textRange: nil))
     }
 
-    func lookupUse(_ use: SyntaxNode<UseSyntax>) throws -> WITType? {
+    func lookupUse(_ use: SyntaxNode<UseSyntax>) throws(SemanticsError) -> WITType? {
         for useName in use.names {
             let found: Bool
             if let asName = useName.asName {
@@ -117,7 +117,7 @@ struct TypeNameLookupRequest: EvaluationRequest {
     let context: DeclContext
     let name: String
 
-    func evaluate(evaluator: Evaluator) throws -> WITType {
+    func evaluate(evaluator: Evaluator) throws(SemanticsError) -> WITType {
         let lookup = TypeNameLookup(context: context, name: name, evaluator: evaluator)
         return try lookup.lookup()
     }
@@ -127,11 +127,11 @@ struct LookupPackageRequest: EvaluationRequest {
     let packageResolver: PackageResolver
     let packageName: PackageNameSyntax
 
-    func evaluate(evaluator: Evaluator) throws -> PackageUnit {
+    func evaluate(evaluator: Evaluator) throws(SemanticsError) -> PackageUnit {
         guard
             let pkgUnit = packageResolver.findPackage(by: packageName)
         else {
-            throw DiagnosticError(diagnostic: .noSuchPackage(packageName, textRange: packageName.textRange))
+            throw .diagnostic(.noSuchPackage(packageName, textRange: packageName.textRange))
         }
         return pkgUnit
     }
@@ -141,7 +141,7 @@ struct LookupInterfaceInPackageRequest: EvaluationRequest {
     let packageUnit: PackageUnit
     let name: String
 
-    func evaluate(evaluator: Evaluator) throws -> (
+    func evaluate(evaluator: Evaluator) throws(SemanticsError) -> (
         interface: SyntaxNode<InterfaceSyntax>,
         sourceFile: SyntaxNode<SourceFileSyntax>
     ) {
@@ -150,7 +150,7 @@ struct LookupInterfaceInPackageRequest: EvaluationRequest {
                 if iface.name.text == name { return (iface, sourceFile) }
             }
         }
-        throw DiagnosticError(diagnostic: .cannotFindInterface(of: name, textRange: nil))
+        throw .diagnostic(.cannotFindInterface(of: name, textRange: nil))
     }
 }
 
@@ -160,7 +160,7 @@ struct LookupInterfaceForUsePathRequest: EvaluationRequest {
     let packageUnit: PackageUnit
     let sourceFile: SyntaxNode<SourceFileSyntax>?
 
-    func evaluate(evaluator: Evaluator) throws -> (
+    func evaluate(evaluator: Evaluator) throws(SemanticsError) -> (
         interface: SyntaxNode<InterfaceSyntax>,
         sourceFile: SyntaxNode<SourceFileSyntax>,
         packageUnit: PackageUnit
@@ -171,11 +171,10 @@ struct LookupInterfaceForUsePathRequest: EvaluationRequest {
         switch use {
         case .id(let id):
             // Bare form `iface.{type}` refers to an interface defined in the same package.
-            packageUnit = self.packageUnit
-            (interface, sourceFile) = try evaluator.evaluate(
+            (interface, sourceFile, packageUnit) = try evaluator.evaluate(
                 request: LookupLocalInterfaceRequest(
                     packageResolver: packageResolver,
-                    packageUnit: packageUnit,
+                    packageUnit: self.packageUnit,
                     sourceFile: self.sourceFile, name: id.text
                 )
             )
@@ -201,9 +200,10 @@ struct LookupLocalInterfaceRequest: EvaluationRequest {
     let sourceFile: SyntaxNode<SourceFileSyntax>?
     let name: String
 
-    func evaluate(evaluator: Evaluator) throws -> (
+    func evaluate(evaluator: Evaluator) throws(SemanticsError) -> (
         interface: SyntaxNode<InterfaceSyntax>,
-        sourceFile: SyntaxNode<SourceFileSyntax>
+        sourceFile: SyntaxNode<SourceFileSyntax>,
+        packageUnit: PackageUnit
     ) {
         if let sourceFile {
             for case .use(let use) in sourceFile.items {
@@ -215,7 +215,7 @@ struct LookupLocalInterfaceRequest: EvaluationRequest {
                 }
                 guard found else { continue }
 
-                let (interface, sourceFile, _) = try evaluator.evaluate(
+                return try evaluator.evaluate(
                     request: LookupInterfaceForUsePathRequest(
                         use: use.item,
                         packageResolver: packageResolver,
@@ -223,15 +223,14 @@ struct LookupLocalInterfaceRequest: EvaluationRequest {
                         sourceFile: sourceFile
                     )
                 )
-                return (interface, sourceFile)
             }
         }
         for sourceFile in packageUnit.sourceFiles {
             for case .interface(let iface) in sourceFile.items {
-                if iface.name.text == name { return (iface, sourceFile) }
+                if iface.name.text == name { return (iface, sourceFile, packageUnit) }
             }
         }
-        throw DiagnosticError(diagnostic: .cannotFindInterface(of: name, textRange: nil))
+        throw .diagnostic(.cannotFindInterface(of: name, textRange: nil))
     }
 }
 
@@ -249,7 +248,7 @@ extension DeclContext {
 }
 
 extension TypeDefSyntax {
-    fileprivate func asWITType(evaluator: Evaluator, context: DeclContext) throws -> WITType {
+    fileprivate func asWITType(evaluator: Evaluator, context: DeclContext) throws(SemanticsError) -> WITType {
         switch body {
         case .flags(let flags):
             return .flags(
@@ -273,11 +272,11 @@ extension TypeDefSyntax {
             return try .record(
                 WITRecord(
                     name: self.name.text,
-                    fields: record.fields.map {
+                    fields: record.fields.map { field throws(SemanticsError) in
                         try WITRecord.Field(
-                            name: $0.name.text,
-                            type: $0.type.resolve(evaluator: evaluator, in: context),
-                            syntax: $0
+                            name: field.name.text,
+                            type: field.type.resolve(evaluator: evaluator, in: context),
+                            syntax: field
                         )
                     },
                     parent: context.definitionContext
@@ -287,11 +286,11 @@ extension TypeDefSyntax {
             return try .variant(
                 WITVariant(
                     name: self.name.text,
-                    cases: variant.cases.map {
+                    cases: variant.cases.map { variantCase throws(SemanticsError) in
                         try WITVariant.Case(
-                            name: $0.name.text,
-                            type: $0.type?.resolve(evaluator: evaluator, in: context),
-                            syntax: $0
+                            name: variantCase.name.text,
+                            type: variantCase.type?.resolve(evaluator: evaluator, in: context),
+                            syntax: variantCase
                         )
                     },
                     parent: context.definitionContext
@@ -301,10 +300,10 @@ extension TypeDefSyntax {
             return try .union(
                 WITUnion(
                     name: self.name.text,
-                    cases: union.cases.map {
+                    cases: union.cases.map { unionCase throws(SemanticsError) in
                         try WITUnion.Case(
-                            type: $0.type.resolve(evaluator: evaluator, in: context),
-                            syntax: $0
+                            type: unionCase.type.resolve(evaluator: evaluator, in: context),
+                            syntax: unionCase
                         )
                     },
                     parent: context.definitionContext
@@ -332,19 +331,50 @@ extension SemanticsContext {
         contextPackage: PackageUnit,
         sourceFile: SyntaxNode<SourceFileSyntax>? = nil
     ) throws -> (interface: SyntaxNode<InterfaceSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>) {
-        try evaluator.evaluate(
+        let found = try evaluator.evaluate(
             request: LookupLocalInterfaceRequest(
                 packageResolver: packageResolver,
                 packageUnit: contextPackage, sourceFile: sourceFile, name: name
+            )
+        )
+        return (found.interface, found.sourceFile)
+    }
+
+    package func lookupInterface(
+        usePath: UsePathSyntax,
+        contextPackage: PackageUnit,
+        sourceFile: SyntaxNode<SourceFileSyntax>?
+    ) throws(SemanticsError) -> (interface: SyntaxNode<InterfaceSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>, packageUnit: PackageUnit) {
+        try evaluator.evaluate(
+            request: LookupInterfaceForUsePathRequest(
+                use: usePath, packageResolver: packageResolver, packageUnit: contextPackage, sourceFile: sourceFile
+            )
+        )
+    }
+
+    package func lookupType(
+        named name: String,
+        in interface: SyntaxNode<InterfaceSyntax>,
+        sourceFile: SyntaxNode<SourceFileSyntax>,
+        contextPackage: PackageUnit
+    ) throws(SemanticsError) -> WITType {
+        try evaluator.evaluate(
+            request: TypeNameLookupRequest(
+                context: .init(
+                    kind: .interface(interface, sourceFile: sourceFile, context: .package(contextPackage.packageName)),
+                    packageUnit: contextPackage,
+                    packageResolver: packageResolver
+                ),
+                name: name
             )
         )
     }
 
     package func lookupWorld(
         name: String, contextPackage: PackageUnit
-    ) throws -> (world: SyntaxNode<WorldSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>) {
+    ) throws(SemanticsError) -> (world: SyntaxNode<WorldSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>) {
         guard let found = world(named: name, in: contextPackage) else {
-            throw DiagnosticError(diagnostic: .cannotFindWorld(of: name, textRange: nil))
+            throw .diagnostic(.cannotFindWorld(of: name, textRange: nil))
         }
         return found
     }
@@ -354,30 +384,45 @@ extension SemanticsContext {
     /// A reference is a world name in the root package, or `namespace:package/world@version`.
     package func lookupWorld(
         reference: String
-    ) throws -> (world: SyntaxNode<WorldSyntax>, package: PackageUnit) {
+    ) throws(SemanticsError) -> (world: SyntaxNode<WorldSyntax>, package: PackageUnit) {
         // A keyword-named world such as `%enum` does not lex as a path.
         if let (world, _) = world(named: reference, in: rootPackage) {
             return (world, rootPackage)
         }
         var lexer = Lexer(cursor: Lexer.Cursor(input: reference))
-        let path = try UsePathSyntax.parse(lexer: &lexer)
+        let path: UsePathSyntax
+        do {
+            path = try UsePathSyntax.parse(lexer: &lexer)
+        } catch {
+            throw .diagnostic(.cannotFindWorld(of: reference, textRange: nil))
+        }
         // The parse stops at the first complete path.
         guard lexer.isEOF else {
-            throw DiagnosticError(diagnostic: .cannotFindWorld(of: reference, textRange: nil))
+            throw .diagnostic(.cannotFindWorld(of: reference, textRange: nil))
         }
+        let (world, _, package) = try lookupWorld(usePath: path, contextPackage: rootPackage)
+        return (world, package)
+    }
+
+    /// Returns the world `usePath` names, looking a bare name up in `contextPackage`.
+    package func lookupWorld(
+        usePath: UsePathSyntax, contextPackage: PackageUnit
+    ) throws(SemanticsError) -> (
+        world: SyntaxNode<WorldSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>, package: PackageUnit
+    ) {
         let package: PackageUnit
         let name: Identifier
-        switch path {
+        switch usePath {
         case .id(let id):
-            (package, name) = (rootPackage, id)
+            (package, name) = (contextPackage, id)
         case .package(let packageName, let id):
             guard let found = packageResolver.findPackage(by: packageName) else {
-                throw DiagnosticError(diagnostic: .noSuchPackage(packageName, textRange: nil))
+                throw .diagnostic(.noSuchPackage(packageName, textRange: nil))
             }
             (package, name) = (found, id)
         }
-        let (world, _) = try lookupWorld(name: name.text, contextPackage: package)
-        return (world, package)
+        let (world, sourceFile) = try lookupWorld(name: name.text, contextPackage: package)
+        return (world, sourceFile, package)
     }
 
     private func world(

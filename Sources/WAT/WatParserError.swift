@@ -1,5 +1,5 @@
 /// An error type thrown during WAT (WebAssembly Text Format) parsing.
-public struct WatParserError: Swift.Error {
+public struct WatParserError: Swift.Error, Equatable {
     package let message: String
     public let location: Location?
 

@@ -65,6 +65,13 @@ public struct PackageNameSyntax: Equatable, Hashable, CustomStringConvertible, S
             return "\(namespace.text):\(name.text)"
         }
     }
+
+    /// Returns `namespace:name/<item>@<version>`, without `@<version>` for a versionless package.
+    package func qualifiedName(of item: String) -> String {
+        let id = "\(namespace.text):\(name.text)/\(item)"
+        guard let version else { return id }
+        return "\(id)@\(version)"
+    }
 }
 
 public struct TopLevelUseSyntax: Equatable, Hashable, SyntaxNodeProtocol {
