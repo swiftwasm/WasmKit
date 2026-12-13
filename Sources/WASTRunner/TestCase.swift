@@ -523,7 +523,10 @@ extension WASTRunContext {
                     throw SpectestError("ref.null \(heapType) is not supported yet")
                 }
             case .refExtern(let value): return .ref(.extern(Int(value)))
-            case .refFunc(let value): return .ref(.function(Int(value)))
+            case .refFunc:
+                // A function reference names a function of a store; a script
+                // has no way to say which one.
+                throw SpectestError("ref.func as an argument is not supported")
             case .refHost:
                 throw SpectestError("ref.host is not supported yet")
             }
@@ -673,8 +676,10 @@ extension Value {
             return Float32(bitPattern: lhs).isNaN
         case (.ref(.extern(let lhs?)), .refExtern(let rhs)):
             return rhs.map { lhs == $0 } ?? true
-        case (.ref(.function(let lhs?)), .refFunc(let rhs)):
-            return rhs.map { lhs == $0 } ?? true
+        case (.ref(.function(_?)), .refFunc(let rhs)):
+            // A script can only expect some non-null function: it has no way
+            // to name one of a store.
+            return rhs == nil
         case (.ref(.extern(nil)), .refNull(.abstract(.externRef))),
             (.ref(.function(nil)), .refNull(.abstract(.funcRef))),
             (.ref(.function(nil)), .refNull(.concrete)),

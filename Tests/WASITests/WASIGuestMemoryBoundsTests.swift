@@ -52,7 +52,7 @@ import WasmTypes
         let memory: M
         let functions: [String: WASIHostFunction<M>]
 
-        func call(_ name: String, _ arguments: [Value]) throws -> [Value] {
+        func call(_ name: String, _ arguments: [WASIValue]) throws -> [WASIValue] {
             try #require(functions[name]).implementation(memory, arguments)
         }
     }
@@ -134,14 +134,14 @@ import WasmTypes
     struct PointerCase: Sendable, CustomTestStringConvertible {
         let function: String
         let argument: String
-        let arguments: [Value]
+        let arguments: [WASIValue]
         /// Whether the call reaches the pointer only after it polls. Where
         /// polling is unavailable, the call answers `ENOTSUP` first.
         let afterPolling: Bool
 
         var testDescription: String { "\(function) \(argument)" }
 
-        init(_ function: String, _ argument: String, _ arguments: [Value], afterPolling: Bool = false) {
+        init(_ function: String, _ argument: String, _ arguments: [WASIValue], afterPolling: Bool = false) {
             self.function = function
             self.argument = argument
             self.arguments = arguments
@@ -150,15 +150,15 @@ import WasmTypes
     }
 
     static let pointerCases: [PointerCase] = {
-        let end = Value.i32(Address.end)
-        let dir = Value.i32(Descriptor.directory)
-        let file = Value.i32(Descriptor.file)
-        let path = Value.i32(Address.path)
-        let link = Value.i32(Address.link)
-        let iovs = Value.i32(Address.iovs)
-        let subscriptions = Value.i32(Address.subscriptions)
-        let events = Value.i32(Address.events)
-        let result = Value.i32(Address.result)
+        let end = WASIValue.i32(Address.end)
+        let dir = WASIValue.i32(Descriptor.directory)
+        let file = WASIValue.i32(Descriptor.file)
+        let path = WASIValue.i32(Address.path)
+        let link = WASIValue.i32(Address.link)
+        let iovs = WASIValue.i32(Address.iovs)
+        let subscriptions = WASIValue.i32(Address.subscriptions)
+        let events = WASIValue.i32(Address.events)
+        let result = WASIValue.i32(Address.result)
         return [
             PointerCase("args_get", "argv", [end, result]),
             PointerCase("args_get", "argv_buf", [result, end]),
@@ -234,7 +234,7 @@ import WasmTypes
         try withGuest { guest in
             // A pointer that the call never reaches is not an error.
             if pointerCase.afterPolling && TestSupport.pollUnavailable {
-                let unsupported = [Value.i32(UInt32(WASIAbi.Errno.ENOTSUP.rawValue))]
+                let unsupported = [WASIValue.i32(UInt32(WASIAbi.Errno.ENOTSUP.rawValue))]
                 let result = try guest.call(pointerCase.function, pointerCase.arguments)
                 #expect(result == unsupported)
                 return
@@ -280,9 +280,9 @@ import WasmTypes
     /// anywhere.
     @Test func anEmptyRangeOutsideMemoryIsNotAnError() throws {
         try withGuest { guest in
-            let file = Value.i32(Descriptor.file)
-            let result = Value.i32(Address.result)
-            let farOutside = Value.i32(Address.farOutside)
+            let file = WASIValue.i32(Descriptor.file)
+            let result = WASIValue.i32(Address.result)
+            let farOutside = WASIValue.i32(Address.farOutside)
             #expect(try guest.call("fd_write", [file, farOutside, .i32(0), result]) == [.i32(0)])
             #expect(try guest.call("fd_write", [file, .i32(Address.iovsEmptyOutside), .i32(1), result]) == [.i32(0)])
             #expect(try guest.call("fd_read", [file, .i32(Address.iovsEmptyOutside), .i32(1), result]) == [.i32(0)])
@@ -304,8 +304,8 @@ import WasmTypes
             for index in 0..<UInt32(1025) {
                 guest.memory.write(iovec: (Address.data, 1), at: iovecs + index * 8)
             }
-            let success = [Value.i32(0)]
-            let invalid = [Value.i32(UInt32(WASIAbi.Errno.EINVAL.rawValue))]
+            let success = [WASIValue.i32(0)]
+            let invalid = [WASIValue.i32(UInt32(WASIAbi.Errno.EINVAL.rawValue))]
 
             let written = try guest.call("fd_write", [.i32(1), .i32(iovecs), .i32(1024), .i32(Address.result)])
             #expect(written == success)
@@ -368,9 +368,9 @@ import WasmTypes
         let top = UInt64(1) << 32
         func near(_ distance: UInt64) -> UInt32 { UInt32(top - distance) }
         try withGuest(in: FourGiBMemory(), files: ["b.txt": Array("b".utf8)]) { guest in
-            let file = Value.i32(Descriptor.file)
-            let directory = Value.i32(Descriptor.directory)
-            let success = [Value.i32(0)]
+            let file = WASIValue.i32(Descriptor.file)
+            let directory = WASIValue.i32(Descriptor.directory)
+            let success = [WASIValue.i32(0)]
 
             #expect(try guest.call("fd_filestat_get", [file, .i32(near(64))]) == success)
             #expect(try guest.call("fd_fdstat_get", [file, .i32(near(24))]) == success)
@@ -389,7 +389,7 @@ import WasmTypes
             // answers `ENOTSUP` after the range passes the bounds check.
             guest.memory.write(Array(repeating: 0, count: 48), at: near(48))
             let polled = try guest.call("poll_oneoff", [.i32(near(48)), .i32(Address.events), .i32(1), .i32(Address.result)])
-            let unsupported = [Value.i32(UInt32(WASIAbi.Errno.ENOTSUP.rawValue))]
+            let unsupported = [WASIValue.i32(UInt32(WASIAbi.Errno.ENOTSUP.rawValue))]
             #expect(polled == (TestSupport.pollUnavailable ? unsupported : success))
 
             // The first entry, `a.txt`, fills the buffer, and `b.txt` follows it.
@@ -409,9 +409,9 @@ import WasmTypes
         let top = UInt64(1) << 32
         func near(_ distance: UInt64) -> UInt32 { UInt32(top - distance) }
         try withGuest(in: FourGiBMemory(), files: ["b.txt": Array("b".utf8)]) { guest in
-            let file = Value.i32(Descriptor.file)
-            let directory = Value.i32(Descriptor.directory)
-            let cases: [(String, [Value])] = [
+            let file = WASIValue.i32(Descriptor.file)
+            let directory = WASIValue.i32(Descriptor.directory)
+            let cases: [(String, [WASIValue])] = [
                 // A struct whose last fields would lie past 4 GiB.
                 ("fd_fdstat_get", [file, .i32(near(20))]),
                 ("fd_filestat_get", [file, .i32(near(60))]),

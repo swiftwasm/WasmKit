@@ -351,7 +351,7 @@ struct TableEntity: ~Copyable {
     /// the spec suite stores `(ref.extern 0)` -- so those are biased by one.
     /// ``UntypedValue`` already reserves the top bit for null, so a valid
     /// address is below `1 << 63` and the bias cannot wrap onto `0`.
-    static func rawValue(_ reference: Reference) -> Int {
+    static func rawValue(_ reference: RawReference) -> Int {
         switch reference {
         case .function(let address):
             return address ?? 0
@@ -361,7 +361,7 @@ struct TableEntity: ~Copyable {
     }
 
     /// Rebuilds a typed reference from a raw slot, using the table's element type.
-    static func reference(_ raw: Int, type: ReferenceType) -> Reference {
+    static func reference(_ raw: Int, type: ReferenceType) -> RawReference {
         switch type.heapType {
         case .abstract(.externRef):
             return .extern(raw == 0 ? nil : raw &- 1)
@@ -375,12 +375,12 @@ struct TableEntity: ~Copyable {
         }
     }
 
-    func reference(at index: Int) -> Reference {
+    func reference(at index: Int) -> RawReference {
         Self.reference(elements[index], type: tableType.elementType)
     }
 
     /// Creates a table whose elements start as `initialValue`, or null.
-    init(_ tableType: TableType, initialValue: Reference? = nil, resourceLimiter: any ResourceLimiter) throws {
+    init(_ tableType: TableType, initialValue: RawReference? = nil, resourceLimiter: any ResourceLimiter) throws {
         // The validator caps a declared table size at `UInt32.max`, which still
         // exceeds `Int` on a 32-bit host, so the conversion has to be checked.
         guard let numberOfElements = Int(exactly: tableType.limits.min) else {
@@ -418,7 +418,7 @@ struct TableEntity: ~Copyable {
         return Int(exactly: newSize)
     }
 
-    mutating func grow(by growthSize: UInt64, value: Reference, resourceLimiter: any ResourceLimiter) throws -> Bool {
+    mutating func grow(by growthSize: UInt64, value: RawReference, resourceLimiter: any ResourceLimiter) throws -> Bool {
         guard let newElementCount = newElementCount(growingBy: growthSize) else {
             return false
         }
@@ -443,7 +443,7 @@ struct TableEntity: ~Copyable {
         try self.initialize(segment.references, from: source, to: destination, count: count)
     }
 
-    mutating func initialize(_ references: [Reference], from source: Int, to destination: Int, count: Int) throws {
+    mutating func initialize(_ references: [RawReference], from source: Int, to destination: Int, count: Int) throws {
         let (destinationEnd, destinationOverflow) = destination.addingReportingOverflow(count)
         let (sourceEnd, sourceOverflow) = source.addingReportingOverflow(count)
 
@@ -461,7 +461,7 @@ struct TableEntity: ~Copyable {
         }
     }
 
-    mutating func fill(repeating value: Reference, from index: Int, count: Int) throws {
+    mutating func fill(repeating value: RawReference, from index: Int, count: Int) throws {
         let (end, overflow) = index.addingReportingOverflow(count)
         guard !overflow, end <= elements.count else { throw Trap(.tableOutOfBounds(end)) }
         guard count > 0 else { return }
@@ -540,11 +540,13 @@ extension InternalTable {
 /// <https://webassembly.github.io/spec/core/exec/runtime.html#table-instances>
 public struct Table: Equatable {
     let handle: InternalTable
-    let allocator: StoreAllocator
+    let store: Store
 
-    init(handle: InternalTable, allocator: StoreAllocator) {
+    var allocator: StoreAllocator { store.allocator }
+
+    init(handle: InternalTable, store: Store) {
         self.handle = handle
-        self.allocator = allocator
+        self.store = store
     }
 
     /// Creates a new WebAssembly `table` instance with the given type.
@@ -569,7 +571,7 @@ public struct Table: Equatable {
     public init(store: Store, type: TableType) throws {
         self.init(
             handle: try store.allocator.allocate(tableType: type, resourceLimiter: store.resourceLimiter),
-            allocator: store.allocator
+            store: store
         )
     }
 
@@ -578,11 +580,47 @@ public struct Table: Equatable {
         handle.tableType
     }
 
+    /// The number of elements in the table.
+    public var count: Int {
+        handle.withValue { $0.elements.count }
+    }
+
     /// Accesses the element at the given index.
+    ///
+    /// Setting an element checks it as ``set(_:to:)`` does, but stops
+    /// execution where that method throws.
+    ///
+    /// - Precondition: `index` is less than ``count``, and a reference set
+    ///   belongs to the table's store and has the table's element type.
     public subscript(index: Int) -> Reference {
-        get { handle.withValue { $0.reference(at: index) } }
+        get {
+            precondition(index >= 0 && index < count, "table index \(index) out of bounds")
+            return Reference(handle.withValue { $0.reference(at: index) }, store: store)
+        }
         nonmutating set {
-            handle.withValue { $0.elements[index] = TableEntity.rawValue(newValue) }
+            do {
+                try set(index, to: newValue)
+            } catch {
+                preconditionFailure("\(error)")
+            }
+        }
+    }
+
+    /// Sets the element at `index` to `reference`.
+    ///
+    /// - Throws: `Trap` if `index` is out of bounds, or `reference` does not
+    ///   have the table's element type.
+    /// - Precondition: `reference` belongs to the table's store.
+    public func set(_ index: Int, to reference: Reference) throws {
+        let raw = reference.raw(in: store)
+        try handle.withValue { table in
+            guard index >= 0 && index < table.elements.count else {
+                throw Trap(.tableOutOfBounds(index))
+            }
+            guard raw.matches(table.tableType.elementType) else {
+                throw Trap(.tableElementTypeMismatch(expected: table.tableType.elementType, got: raw))
+            }
+            table.elements[index] = TableEntity.rawValue(raw)
         }
     }
 }
@@ -913,7 +951,7 @@ struct MemoryEntity: ~Copyable {
 
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#grow-mem>
-    mutating func grow(by pageCount: Int, resourceLimiter: any ResourceLimiter) throws -> Value {
+    mutating func grow(by pageCount: Int, resourceLimiter: any ResourceLimiter) throws -> RawValue {
         let oldPages = try storage.grow(by: pageCount, maxPageCount: maxPageCount, resourceLimiter: resourceLimiter)
         guard oldPages >= 0 else {
             return limit.isMemory64 ? .i64((-1 as Int64).unsigned) : .i32((-1 as Int32).unsigned)
@@ -1158,7 +1196,7 @@ struct GlobalEntity /* : ~Copyable */ {
     /// (`globalGet`/`globalGetV128`) instead of testing a tag at run time.
     var rawStorage: V128Storage
 
-    var value: Value {
+    var value: RawValue {
         get {
             switch globalType.valueType {
             case .v128:
@@ -1173,7 +1211,7 @@ struct GlobalEntity /* : ~Copyable */ {
     }
     let globalType: GlobalType
 
-    private static func rawStorage(of value: Value) -> V128Storage {
+    private static func rawStorage(of value: RawValue) -> V128Storage {
         switch value {
         case .v128(let v):
             return V128Storage(v)
@@ -1182,7 +1220,7 @@ struct GlobalEntity /* : ~Copyable */ {
         }
     }
 
-    init(globalType: GlobalType, initialValue: Value) throws {
+    init(globalType: GlobalType, initialValue: RawValue) throws {
         try initialValue.checkType(globalType.valueType)
         self.rawStorage = GlobalEntity.rawStorage(of: initialValue)
         self.globalType = globalType
@@ -1202,18 +1240,23 @@ typealias InternalGlobal = EntityHandle<GlobalEntity>
 /// <https://webassembly.github.io/spec/core/exec/runtime.html#global-instances>
 public struct Global: Equatable {
     let handle: InternalGlobal
-    let allocator: StoreAllocator
+    let store: Store
+
+    var allocator: StoreAllocator { store.allocator }
 
     /// The value of the global instance.
     public var value: Value {
-        handle.value
+        Value(handle.value, store: store)
     }
 
     /// Assigns a new value to the global instance.
     ///
     /// - Parameter value: The new value to assign.
-    /// - Throws: `Trap` if the global is immutable.
+    /// - Throws: `Trap` if the global is immutable, or `value` does not have
+    ///   the global's type.
+    /// - Precondition: A reference in `value` belongs to the global's store.
     public func assign(_ value: Value) throws {
+        let value = value.raw(in: store)
         try handle.withValue { global in
             guard global.globalType.mutability == .variable else {
                 throw Trap(.cannotAssignToImmutableGlobal)
@@ -1223,9 +1266,9 @@ public struct Global: Equatable {
         }
     }
 
-    init(handle: InternalGlobal, allocator: StoreAllocator) {
+    init(handle: InternalGlobal, store: Store) {
         self.handle = handle
-        self.allocator = allocator
+        self.store = store
     }
 
     /// Initializes a new global instance with the given type and initial value.
@@ -1259,9 +1302,11 @@ public struct Global: Equatable {
     /// let imports: Imports = ["env": ["i32-global": i32Global]]
     /// let instance = try module.instantiate(store: store, imports: imports)
     /// ```
+    ///
+    /// - Precondition: A reference in `value` belongs to `store`.
     public init(store: Store, type: GlobalType, value: Value) throws {
-        let handle = try store.allocator.allocate(globalType: type, initialValue: value)
-        self.init(handle: handle, allocator: store.allocator)
+        let handle = try store.allocator.allocate(globalType: type, initialValue: value.raw(in: store))
+        self.init(handle: handle, store: store)
     }
 }
 
@@ -1292,7 +1337,7 @@ public struct Tag: Equatable {
 /// <https://webassembly.github.io/spec/core/exec/runtime.html#element-instances>
 struct ElementSegmentEntity {
     let type: ReferenceType
-    var references: [Reference]
+    var references: [RawReference]
 
     mutating func drop() {
         self.references = []
@@ -1348,11 +1393,11 @@ public enum ExternalValue: Equatable {
         case .function(let function):
             self = .function(Function(handle: function, store: store))
         case .table(let table):
-            self = .table(Table(handle: table, allocator: store.allocator))
+            self = .table(Table(handle: table, store: store))
         case .memory(let memory):
             self = .memory(Memory(handle: memory, allocator: store.allocator))
         case .global(let global):
-            self = .global(Global(handle: global, allocator: store.allocator))
+            self = .global(Global(handle: global, store: store))
         case .tag(let tag):
             self = .tag(Tag(handle: tag, allocator: store.allocator))
         }
@@ -1404,7 +1449,7 @@ extension InternalTable {
     var elementCount: Int { withValue { $0.elements.count } }
     /// The raw slot at `index`; `0` is the null reference.
     func rawElement(at index: Int) -> Int { withValue { $0.elements[index] } }
-    func reference(at index: Int) -> Reference { withValue { $0.reference(at: index) } }
+    func reference(at index: Int) -> RawReference { withValue { $0.reference(at: index) } }
     var tableType: TableType { withValue { $0.tableType } }
     var limits: Limits { withValue { $0.limits } }
 }
@@ -1418,14 +1463,14 @@ extension InternalMemory {
 }
 
 extension InternalGlobal {
-    var value: Value { withValue { $0.value } }
+    var value: RawValue { withValue { $0.value } }
     var globalType: GlobalType { withValue { $0.globalType } }
     var rawStorage: V128Storage { withValue { $0.rawStorage } }
 }
 
 extension InternalElementSegment {
     var type: ReferenceType { withValue { $0.type } }
-    var references: [Reference] { withValue { $0.references } }
+    var references: [RawReference] { withValue { $0.references } }
 }
 
 extension InternalDataSegment {

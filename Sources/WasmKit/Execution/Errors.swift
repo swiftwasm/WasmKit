@@ -70,15 +70,15 @@ public struct WasmKitException: Error, CustomStringConvertible {
     /// Used only for equality comparison when matching catch clauses.
     let tagIdentity: Int
     /// The exception payload values.
-    let payload: [Value]
+    let payload: [RawValue]
 
-    init(tag: InternalTag, payload: [Value]) {
+    init(tag: InternalTag, payload: [RawValue]) {
         self.tagIdentity = tag.bitPattern
         self.payload = payload
     }
 
     public var description: String {
-        "wasm exception (payload: [\(Value.descriptionList(payload))])"
+        "wasm exception (payload: [\(RawValue.descriptionList(payload))])"
     }
 
     /// Returns true if this exception's tag matches the given tag handle.
@@ -173,11 +173,14 @@ extension TrapReason.Message {
     static func initialMemorySizeExceedsLimit(byteSize: Int) -> Self {
         Self("initial memory size exceeds the resource limit: \(byteSize) bytes")
     }
-    static func parameterTypesMismatch(expected: [ValueType], got: [Value]) -> Self {
-        Self("parameter types don't match, expected [\(ValueType.descriptionList(expected))], got [\(Value.descriptionList(got))]")
+    static func parameterTypesMismatch(expected: [ValueType], got: [RawValue]) -> Self {
+        Self("parameter types don't match, expected [\(ValueType.descriptionList(expected))], got [\(RawValue.descriptionList(got))]")
     }
-    static func resultTypesMismatch(expected: [ValueType], got: [Value]) -> Self {
-        Self("result types don't match, expected [\(ValueType.descriptionList(expected))], got [\(Value.descriptionList(got))]")
+    static func resultTypesMismatch(expected: [ValueType], got: [RawValue]) -> Self {
+        Self("result types don't match, expected [\(ValueType.descriptionList(expected))], got [\(RawValue.descriptionList(got))]")
+    }
+    static func tableElementTypeMismatch(expected: ReferenceType, got: RawReference) -> Self {
+        Self("table element type doesn't match, expected \(expected), got \(got)")
     }
     static var cannotAssignToImmutableGlobal: Self {
         Self("cannot assign to an immutable global")

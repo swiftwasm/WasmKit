@@ -71,7 +71,7 @@ extension Execution {
 /// <https://webassembly.github.io/spec/core/exec/instructions.html#reference-instructions>
 extension Execution {
     mutating func refNull(sp: Sp, immediate: Instruction.RefNullOperand) {
-        let value: Value
+        let value: RawValue
         switch immediate.type {
         case .externRef:
             value = .ref(.extern(nil))
@@ -87,7 +87,7 @@ extension Execution {
     mutating func refIsNull(sp: Sp, immediate: Instruction.RefIsNullOperand) {
         let value = sp[immediate.value]
 
-        let result: Value
+        let result: RawValue
         if value.isNullRef {
             result = .i32(1)
         } else {

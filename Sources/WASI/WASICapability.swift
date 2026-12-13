@@ -7,7 +7,7 @@ import WasmTypes
 /// access, propagates and stops the guest.
 func wasiFunction<M: GuestMemory & SendableMetatype>(
     type: FunctionType,
-    implementation: @Sendable @escaping (M, [Value]) throws -> [Value]
+    implementation: @Sendable @escaping (M, [WASIValue]) throws -> [WASIValue]
 ) -> WASIHostFunction<M> {
     return WASIHostFunction(type: type) { caller, arguments in
         do {

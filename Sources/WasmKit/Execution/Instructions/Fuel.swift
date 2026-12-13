@@ -79,7 +79,7 @@ extension Execution {
 
     @inline(__always)
     static func bytesOfElements(_ count: UInt64) -> UInt64 {
-        let (bytes, overflow) = count.multipliedReportingOverflow(by: UInt64(MemoryLayout<Reference>.stride))
+        let (bytes, overflow) = count.multipliedReportingOverflow(by: UInt64(MemoryLayout<RawReference>.stride))
         return overflow ? .max : bytes
     }
 

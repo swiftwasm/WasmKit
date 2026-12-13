@@ -381,7 +381,7 @@ extension Sp {
         nonmutating set { write(index, .f64(newValue)) }
     }
 
-    func loadValue(at reg: VReg, type: ValueType) -> Value {
+    func loadValue(at reg: VReg, type: ValueType) -> RawValue {
         switch type {
         case .v128:
             let lo = self[reg].storage
@@ -392,7 +392,7 @@ extension Sp {
         }
     }
 
-    func storeValue(_ value: Value, at reg: VReg, type: ValueType) {
+    func storeValue(_ value: RawValue, at reg: VReg, type: ValueType) {
         switch type {
         case .v128:
             guard case .v128(let v) = value else {
@@ -483,8 +483,8 @@ private func runRoot(
     store: StoreRef,
     handle: InternalFunction,
     type: FunctionType,
-    arguments: [Value]
-) throws -> [Value] {
+    arguments: [RawValue]
+) throws -> [RawValue] {
     let sp = try Execution.layOutRootFrame(at: sp, type: type, arguments: arguments)
     try withUnsafeTemporaryAllocation(of: CodeSlot.self, capacity: 2) { rootISeq in
         rootISeq[0] = Instruction.endOfExecution(.init()).headSlot(
@@ -505,9 +505,9 @@ func executeWasm(
     store: Store,
     function handle: InternalFunction,
     type: FunctionType,
-    arguments: [Value],
+    arguments: [RawValue],
     stack executionStack: inout ExecutionStack
-) throws -> [Value] {
+) throws -> [RawValue] {
     // A plain call cannot be suspended, even inside a resumable call: the host function that
     // made it would have to be suspended with it.
     let wasSuspendable = store.isSuspendable
@@ -526,7 +526,7 @@ extension Execution {
     ///
     /// The root frame has no function and no caller. Its parameter area, where the callee reads
     /// its arguments from and writes its results to, starts at the returned pointer.
-    static func layOutRootFrame(at base: Sp, type: FunctionType, arguments: [Value]) throws -> Sp {
+    static func layOutRootFrame(at base: Sp, type: FunctionType, arguments: [RawValue]) throws -> Sp {
         // Advance the stack pointer to be able to reference negative indices
         // for saving slots.
         let sp = base.advanced(by: StackLayout.numberOfSavingSlots)
@@ -565,7 +565,7 @@ extension Execution {
     }
 
     /// Reads the results a call of `type` left in the root frame at `sp`.
-    static func readRootResults(sp: Sp, type: FunctionType) -> [Value] {
+    static func readRootResults(sp: Sp, type: FunctionType) -> [RawValue] {
         let layout = ParameterAreaLayout(type: type)
         return type.results.enumerated().map { (i, resultType) in
             sp.loadValue(at: layout.resultReg(i), type: resultType)
@@ -1133,13 +1133,15 @@ extension Execution {
         // nothing. A host function written against the array-based API is
         // wrapped when it is created, so there is only this one shape here.
         let implementation = function.implementation
+        let store = caller.store
         try withUnsafeTemporaryAllocation(of: Value.self, capacity: parameterTypes.count) {
             parameters throws -> Void in
             for index in 0..<parameterTypes.count {
                 parameters.initializeElement(
                     at: index,
-                    to: parameterArea.loadValue(
-                        at: layout.paramReg(index), type: parameterTypes[index]))
+                    to: Value(
+                        parameterArea.loadValue(at: layout.paramReg(index), type: parameterTypes[index]),
+                        store: store))
             }
             defer { parameters.deinitialize() }
 
@@ -1158,9 +1160,13 @@ extension Execution {
                 defer { results.deinitialize() }
                 try implementation(caller, UnsafeBufferPointer(parameters), results)
                 for index in 0..<resultTypes.count {
-                    parameterArea.storeValue(
-                        results[index], at: layout.resultReg(index),
-                        type: resultTypes[index])
+                    let result = results[index].raw(in: store)
+                    // A reference the guest takes as some type has to be one: it
+                    // calls a function reference without checking its type, for one.
+                    if case .ref = resultTypes[index], !result.matches(resultTypes[index]) {
+                        throw Trap(.resultTypesMismatch(expected: resultTypes, got: Array(results).raw(in: store)))
+                    }
+                    parameterArea.storeValue(result, at: layout.resultReg(index), type: resultTypes[index])
                 }
             }
         }

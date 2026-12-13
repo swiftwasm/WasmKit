@@ -392,7 +392,9 @@
         /// Records the entrypoint's results, which it left in the root frame.
         private mutating func recordEntrypointReturn() {
             let rootSp = self.stack.slots.advanced(by: StackLayout.numberOfSavingSlots)
-            self.state = .entrypointReturned(Execution.readRootResults(sp: rootSp, type: self.entrypointFunction.type))
+            self.state = .entrypointReturned(
+                Execution.readRootResults(sp: rootSp, type: self.entrypointFunction.type)
+                    .publicValues(in: self.entrypointFunction.store))
         }
 
         /// Steps by a single Wasm instruction in the module instantiated by the debugger stopped at a breakpoint.

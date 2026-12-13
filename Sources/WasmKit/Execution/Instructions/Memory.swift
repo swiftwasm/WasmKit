@@ -322,7 +322,7 @@ extension Execution {
 
         memory.withValue { memory in
             let pageCount = memory.byteCount / MemoryEntity.pageSize
-            let value: Value = memory.limit.isMemory64 ? .i64(UInt64(pageCount)) : .i32(UInt32(pageCount))
+            let value: RawValue = memory.limit.isMemory64 ? .i64(UInt64(pageCount)) : .i32(UInt32(pageCount))
             sp[immediate.result] = UntypedValue(value)
         }
     }
