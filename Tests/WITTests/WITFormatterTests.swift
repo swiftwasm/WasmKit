@@ -9,6 +9,13 @@ struct WITFormatterTests {
             sourceFile: try SourceFileSyntax.parse(text, fileName: "test.wit").syntax, includeDocs: includeDocs)
     }
 
+    @Test func includeWithNames() throws {
+        let output = try format("package a:b;\nworld w { include x with { y as z } include v; }\n")
+        #expect(output.contains("include x with { y as z }\n"))
+        #expect(output.contains("include v;\n"))
+        #expect(try format(output) == output)
+    }
+
     @Test func fileItemsKeepSourceOrder() throws {
         let text = """
             package a:b;

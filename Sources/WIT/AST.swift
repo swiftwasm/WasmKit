@@ -321,12 +321,12 @@ public struct UseNameSyntax: Equatable, Hashable, Sendable {
 public struct IncludeSyntax: Equatable, Hashable, Sendable {
     var attributes: [AttributeSyntax]
     package var from: UsePathSyntax
-    var names: [IncludeNameSyntax]
+    package var names: [IncludeNameSyntax]
 }
 
 public struct IncludeNameSyntax: Equatable, Hashable, Sendable {
-    var name: Identifier
-    var asName: Identifier
+    package var name: Identifier
+    package var asName: Identifier
 }
 
 public struct Identifier: Equatable, Hashable, CustomStringConvertible, Sendable {

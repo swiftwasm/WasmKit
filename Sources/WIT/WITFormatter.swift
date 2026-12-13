@@ -190,12 +190,13 @@ public struct WITFormatter<Output: TextOutputStream>: ~Copyable {
 
     mutating func writeInclude(_ include: IncludeSyntax, indent: Int) {
         writeAttributes(include.attributes, indent: indent)
-        var text = "include \(formatUsePath(include.from))"
+        let text = "include \(formatUsePath(include.from))"
         if !include.names.isEmpty {
             let names = include.names.map { "\(ident($0.name)) as \(ident($0.asName))" }.joined(separator: ", ")
-            text += " with { \(names) }"
+            line(text + " with { \(names) }", indent: indent)
+        } else {
+            line(text + ";", indent: indent)
         }
-        line(text + ";", indent: indent)
     }
 
     // MARK: - Docs and attributes

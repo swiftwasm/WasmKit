@@ -120,8 +120,9 @@ extension IncludeSyntax {
                 let asName = try Identifier.parse(lexer: &lexer)
                 return IncludeNameSyntax(name: name, asName: asName)
             }
+        } else {
+            try lexer.expect(.semicolon)
         }
-        try lexer.expect(.semicolon)
         return IncludeSyntax(attributes: attributes, from: from, names: names)
     }
 }
