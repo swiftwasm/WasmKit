@@ -68,7 +68,6 @@ public struct WITFormatter<Output: TextOutputStream>: ~Copyable {
     }
 
     mutating func writeTopLevelUse(_ use: TopLevelUseSyntax) {
-        writeAttributes(use.attributes, indent: 0)
         var text = "use \(formatUsePath(use.item))"
         if let asName = use.asName {
             text += " as \(ident(asName))"
@@ -222,12 +221,7 @@ public struct WITFormatter<Output: TextOutputStream>: ~Copyable {
         for attr in attrs {
             switch attr {
             case .since(let since):
-                var text = "@since(version = \(since.version)"
-                if let feature = since.feature {
-                    text += ", feature = \(ident(feature))"
-                }
-                text += ")"
-                line(text, indent: indent)
+                line("@since(version = \(since.version))", indent: indent)
             case .unstable(let unstable):
                 line("@unstable(feature = \(ident(unstable.feature)))", indent: indent)
             case .deprecated(let deprecated):

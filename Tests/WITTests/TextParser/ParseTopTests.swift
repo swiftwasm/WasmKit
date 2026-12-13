@@ -115,7 +115,7 @@ struct ParseTopTests {
 
     @Test func topLevelUseAs() throws {
         var lexer = Lexer(cursor: .init(input: "use abc as xyz;"))
-        let use = try TopLevelUseSyntax.parse(lexer: &lexer, documents: .init(comments: []), attributes: [])
+        let use = try TopLevelUseSyntax.parse(lexer: &lexer, documents: .init(comments: []))
         #expect(use.item.name.text == "abc")
         #expect(use.asName?.text == "xyz")
     }
@@ -138,7 +138,7 @@ struct ParseTopTests {
 
     @Test func usePath() throws {
         var lexer = Lexer(cursor: .init(input: "use ns1:pkg1/item1@1.0.0;"))
-        let use = try TopLevelUseSyntax.parse(lexer: &lexer, documents: .init(comments: []), attributes: [])
+        let use = try TopLevelUseSyntax.parse(lexer: &lexer, documents: .init(comments: []))
         #expect(use.item.name.text == "item1")
         guard case .package(let id, _) = use.item else {
             Issue.record("expected package but got \(use.item)")
@@ -149,34 +149,22 @@ struct ParseTopTests {
     }
 
     @Test func attributeSince() throws {
-        var lexer = Lexer(
-            cursor: .init(
-                input: """
-                    @since(version = 1.0.0)
-                    @since(version = 1.0.0, feature = foo-bar)
-                    """
-            ))
+        var lexer = Lexer(cursor: .init(input: "@since(version = 1.0.0)"))
         let attributes = try AttributeSyntax.parseItems(lexer: &lexer)
-        guard attributes.count == 2 else {
-            Issue.record("expected 2 attributes but got \(attributes)")
+        #expect(attributes.count == 1)
+        guard case .since(let attribute) = attributes.first else {
+            Issue.record("expected since but got \(attributes)")
             return
         }
-        do {
-            guard case .since(let attribute) = attributes[0] else {
-                Issue.record("expected since but got \(attributes[0])")
-                return
-            }
-            #expect(attribute.version.description == "1.0.0")
-            #expect(attribute.feature?.text == nil)
+        #expect(attribute.version.description == "1.0.0")
+    }
+
+    @Test func sinceFeatureRejected() throws {
+        let error = try #require(throws: ParseError.self) {
+            var lexer = Lexer(cursor: .init(input: "@since(version = 1.0.0, feature = foo-bar)"))
+            _ = try AttributeSyntax.parseItems(lexer: &lexer)
         }
-        do {
-            guard case .since(let attribute) = attributes[1] else {
-                Issue.record("expected since but got \(attributes[1])")
-                return
-            }
-            #expect(attribute.version.description == "1.0.0")
-            #expect(attribute.feature?.text == "foo-bar")
-        }
+        #expect(error.description == ") expected but got ,")
     }
 
     @Test func attributeUnstable() throws {
@@ -191,14 +179,126 @@ struct ParseTopTests {
     }
 
     @Test func attributeDeprecated() throws {
-        var lexer = Lexer(cursor: .init(input: "@deprecated(version = 1.0.3)"))
+        var lexer = Lexer(cursor: .init(input: "@since(version = 1.0.0) @deprecated(version = 1.0.3)"))
         let attributes = try AttributeSyntax.parseItems(lexer: &lexer)
-        #expect(attributes.count == 1)
-        guard case .deprecated(let attribute) = attributes.first else {
-            Issue.record("expected since but got \(attributes)")
+        #expect(attributes.count == 2)
+        guard case .deprecated(let attribute) = attributes.last else {
+            Issue.record("expected deprecated but got \(attributes)")
             return
         }
         #expect(attribute.version.description == "1.0.3")
+    }
+
+    @Test func unstableDeprecated() throws {
+        var lexer = Lexer(cursor: .init(input: "@unstable(feature = foo) @deprecated(version = 1.0.3)"))
+        let attributes = try AttributeSyntax.parseItems(lexer: &lexer)
+        guard attributes.count == 2, case .unstable = attributes[0], case .deprecated = attributes[1] else {
+            Issue.record("expected unstable and deprecated but got \(attributes)")
+            return
+        }
+    }
+
+    @Test func deprecatedWithoutGate() throws {
+        let error = try #require(throws: ParseError.self) {
+            var lexer = Lexer(cursor: .init(input: "@deprecated(version = 1.0.3)"))
+            _ = try AttributeSyntax.parseItems(lexer: &lexer)
+        }
+        #expect(error.description == "cannot specify both @deprecated without @since or @unstable")
+    }
+
+    @Test(arguments: [
+        "@since(version = 1.0.0) @unstable(feature = foo)",
+        "@unstable(feature = foo) @since(version = 1.0.0)",
+    ])
+    func sinceWithUnstable(input: String) throws {
+        let error = try #require(throws: ParseError.self) {
+            var lexer = Lexer(cursor: .init(input: input))
+            _ = try AttributeSyntax.parseItems(lexer: &lexer)
+        }
+        #expect(error.description == "cannot specify both @since and @unstable")
+    }
+
+    @Test(arguments: [
+        ("@since(version = 1.0.0) @since(version = 1.0.0)", "since"),
+        ("@since(version = 1.0.0) @since(version = 0.1.0)", "since"),
+        ("@since(version = 1.0.0) @since(version = 1.0.0) @since(version = 1.0.0)", "since"),
+        ("@unstable(feature = a) @unstable(feature = b)", "unstable"),
+        ("@since(version = 1.0.0) @deprecated(version = 0.1.0) @deprecated(version = 0.2.0)", "deprecated"),
+    ])
+    func duplicateAttribute(input: String, name: String) throws {
+        let error = try #require(throws: ParseError.self) {
+            var lexer = Lexer(cursor: .init(input: input))
+            _ = try AttributeSyntax.parseItems(lexer: &lexer)
+        }
+        #expect(error.description == "cannot specify @\(name) twice")
+    }
+
+    @Test(arguments: [
+        ("@since(version = 1.0.0) @unstable(feature = f) @since(version = 1.0.0)", "since"),
+        ("@unstable(feature = f) @since(version = 1.0.0) @unstable(feature = f)", "unstable"),
+        ("@since(version = 1.0.0) @unstable(feature = f) @deprecated(version = 1.0.0) @deprecated(version = 1.0.0)", "deprecated"),
+        ("@deprecated(version = 1.0.0) @deprecated(version = 1.0.0)", "deprecated"),
+        ("@since(version = 1.0.0) @deprecated(version = 1.0.0) @since(version = 1.0.0)", "since"),
+        ("@since(version = 1.0.0) @deprecated(version = 1.0.0) @deprecated(version = 1.0.0) @since(version = 1.0.0)", "deprecated"),
+        ("@deprecated(version = 1.0.0) @since(version = 1.0.0) @since(version = 1.0.0) @deprecated(version = 1.0.0)", "since"),
+    ])
+    func duplicatePrecedence(input: String, name: String) throws {
+        let error = try #require(throws: ParseError.self) {
+            var lexer = Lexer(cursor: .init(input: input))
+            _ = try AttributeSyntax.parseItems(lexer: &lexer)
+        }
+        #expect(error.description == "cannot specify @\(name) twice")
+    }
+
+    @Test(arguments: [
+        ("@since(version = 1.0.0) @since(version = 1.0.0) @unstable(bogus = f)", "feature expected but got bogus"),
+        ("@since(version = 1.0.0) @since(version = 1.0.0) @bogus", "Unexpected attribute: bogus"),
+    ])
+    func syntaxErrorBeforeDuplicate(input: String, message: String) throws {
+        let error = try #require(throws: ParseError.self) {
+            var lexer = Lexer(cursor: .init(input: input))
+            _ = try AttributeSyntax.parseItems(lexer: &lexer)
+        }
+        #expect(error.description == message)
+    }
+
+    @Test(
+        arguments: [
+            ("", " world w {}"),
+            ("", " interface i {}"),
+            ("interface i { ", " type t = u32; }"),
+            ("interface i { ", " resource r; }"),
+            ("interface i { ", " f: func(); }"),
+            ("interface i { resource r { ", " m: func(); } }"),
+            ("world w { ", " import i; }"),
+            ("world w { ", " export i; }"),
+            ("world w { ", " use i.{t}; }"),
+            ("interface j { ", " use i.{t}; }"),
+            ("world w { ", " include v; }"),
+        ],
+        [
+            ("@since(version = 1.0.0) @since(version = 1.0.0)", "since"),
+            ("@unstable(feature = f) @unstable(feature = f)", "unstable"),
+            ("@since(version = 1.0.0) @deprecated(version = 1.0.0) @deprecated(version = 1.0.0)", "deprecated"),
+        ]
+    )
+    func duplicateOnEveryItem(item: (String, String), duplicate: (String, String)) throws {
+        let (prefix, suffix) = item
+        let (attributes, name) = duplicate
+        let input = "package t:p@1.0.0;\n\(prefix)\(attributes)\(suffix)"
+        let error = try #require(throws: ParseError.self) {
+            var lexer = Lexer(cursor: .init(input: input))
+            _ = try SourceFileSyntax.parse(lexer: &lexer)
+        }
+        #expect(error.description == "cannot specify @\(name) twice")
+    }
+
+    @Test func topLevelUseAttributes() throws {
+        let error = try #require(throws: ParseError.self) {
+            var lexer = Lexer(cursor: .init(input: "@unstable(feature = foo) use ns:pkg/item@1.0.0 as alias;"))
+            _ = try SourceFileSyntax.parse(lexer: &lexer)
+        }
+        #expect(error.description == "attributes not allowed on top-level use")
     }
 
     @Test(arguments: WITKeyword.allCases.map(\.rawValue))
