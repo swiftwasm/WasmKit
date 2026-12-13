@@ -441,10 +441,10 @@ jobs:
       - name: Build / Test
         uses: vmactions/freebsd-vm@v1
         env:
-          SWIFT_WEB_URL: "https://download.swift.org/tmp-ci-nightly/development/freebsd-14_ci_latest.tar.gz"
+          SWIFT_WEB_URL: "https://download.swift.org/tmp-ci-nightly/development/freebsd-15_ci_latest.tar.gz"
         with:
           envs: 'SWIFT_WEB_URL'
-          release: 14.3
+          release: 15.1
           arch: x86_64
           sync: rsync
           copyback: false
