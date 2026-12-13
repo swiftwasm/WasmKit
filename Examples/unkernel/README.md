@@ -59,9 +59,9 @@ interpreter compiled to Wasm. Both columns here are without the JIT:
 
 | | WasmKit | Node (V8), `--no-jit` |
 | --- | --- | --- |
-| Launch to the Alpine prompt | 1.5 s | 0.3 s |
-| `sh` loop of 100000 `i=$((i+1))` | 122 s | 9.9 s |
-| `seq 20000 \| sort -r \| md5sum` | 19.5 s | 0.95 s |
+| Launch to the Alpine prompt | 1.4 s | 0.3 s |
+| `sh` loop of 100000 `i=$((i+1))` | 108 s | 9.9 s |
+| `seq 20000 \| sort -r \| md5sum` | 16.3 s | 0.95 s |
 
 Kernel work (boot, syscalls, page faults) is compiled kernel code, so it is
 only a few times slower than V8. User programs pay twice: WasmKit
@@ -72,12 +72,12 @@ kwemu's JIT takes out the inner interpreter for hot code. On WasmKit
 
 | | `--no-jit` | JIT (default) |
 | --- | --- | --- |
-| `sh` loop of 20000 `i=$((i+1))` | 26.5 s | 15.2 s |
-| `seq 20000 \| sort -r \| md5sum` | 20.3 s | 9.3 s |
-| `apk update` | 23.7 s | 14.7 s |
-| `wget https://example.com/` | 7.8 s | 6.1 s |
+| `sh` loop of 20000 `i=$((i+1))` | 21.3 s | 10.7 s |
+| `seq 20000 \| sort -r \| md5sum` | 16.0 s | 6.5 s |
+| `apk update` | 18.0 s | 10.3 s |
+| `wget https://example.com/` | 5.8 s | 4.5 s |
 
-The JIT compiled about 360 blocks (2.5 MiB of Wasm) in about 12 ms in
+The JIT compiled about 360 blocks (2.5 MiB of Wasm) in about 10 ms in
 these runs. Offering SIMD (`UNKERNEL_JIT_CAPS`, bit 5) or wide multiplies
 (bit 10) made no measurable difference. An HTTPS handshake spends about
 4 s of guest CPU in busybox's `ssl_client`, which the JIT speeds up least.
