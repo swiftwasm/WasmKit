@@ -164,7 +164,7 @@ import WasmTypes
     public typealias FileSize = UInt64
 
     /// A 16-bit ABI flag field, or `EINVAL` if the guest sent a wider value.
-    static func flagsField(_ value: Value) throws -> UInt16 {
+    static func flagsField(_ value: WASIValue) throws -> UInt16 {
         guard let field = UInt16(exactly: value.i32) else {
             throw Errno.EINVAL
         }
@@ -824,6 +824,29 @@ public struct WASIExitCode: Error {
     public let code: UInt32
 }
 
+/// A value a WASI host function takes or returns. WASI Preview 1 passes only
+/// integers.
+public enum WASIValue: Equatable, Sendable {
+    /// Value of a 32-bit signed or unsigned integer.
+    case i32(UInt32)
+    /// Value of a 64-bit signed or unsigned integer.
+    case i64(UInt64)
+
+    /// Returns the value as a 32-bit integer.
+    /// - Precondition: The value is of type `i32`.
+    public var i32: UInt32 {
+        guard case .i32(let result) = self else { fatalError() }
+        return result
+    }
+
+    /// Returns the value as a 64-bit integer.
+    /// - Precondition: The value is of type `i64`.
+    public var i64: UInt64 {
+        guard case .i64(let result) = self else { fatalError() }
+        return result
+    }
+}
+
 /// A WASI host function, specialised for the guest memory type it will be
 /// called with.
 ///
@@ -832,7 +855,7 @@ public struct WASIExitCode: Error {
 /// generic guest-memory accessors through an existential.
 public struct WASIHostFunction<M: GuestMemory & SendableMetatype>: Sendable {
     public let type: FunctionType
-    public let implementation: @Sendable (M, [Value]) throws -> [Value]
+    public let implementation: @Sendable (M, [WASIValue]) throws -> [WASIValue]
 }
 
 public struct WASIHostModule<M: GuestMemory & SendableMetatype>: Sendable {

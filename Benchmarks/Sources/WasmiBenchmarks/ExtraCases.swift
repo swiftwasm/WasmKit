@@ -8,8 +8,8 @@ import WasmKit
 struct ExtraCase {
     let name: String
     let wat: String
-    let input: Value
-    let expected: Value
+    let input: UInt64
+    let expected: UInt64
 }
 
 extension ExtraCase {
@@ -92,7 +92,7 @@ extension ExtraCase {
                 end
                 local.get 1))
             """,
-        input: Value.i64(1_000_000),
-        expected: Value.i64(0x8998_10C3_8D01_1B76)
+        input: 1_000_000,
+        expected: 0x8998_10C3_8D01_1B76
     )
 }

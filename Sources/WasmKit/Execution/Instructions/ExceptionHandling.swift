@@ -11,7 +11,7 @@ extension Execution {
         let instance = currentInstance(sp: sp)
         let tag = instance.tags[Int(immediate.tagIndex)]
         let tagType = store.value.engine.resolveType(tag.type)
-        var payload: [Value] = []
+        var payload: [RawValue] = []
         payload.reserveCapacity(tagType.parameters.count)
         var slotOffset = VReg.zero
         for paramType in tagType.parameters {

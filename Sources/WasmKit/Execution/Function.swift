@@ -94,15 +94,15 @@ public struct Function: Equatable {
         _ body: @escaping Implementation, results: [ValueType]
     ) -> RawImplementation {
         { caller, parameters, out in
+            let store = caller.store
             let produced = try body(caller, Array(parameters))
-            guard produced.count == results.count else {
-                throw Trap(.resultTypesMismatch(expected: results, got: produced))
+            let rawProduced = produced.raw(in: store)
+            guard rawProduced.count == results.count else {
+                throw Trap(.resultTypesMismatch(expected: results, got: rawProduced))
             }
-            for index in 0..<produced.count {
-                do {
-                    try produced[index].checkType(results[index])
-                } catch {
-                    throw Trap(.resultTypesMismatch(expected: results, got: produced))
+            for index in 0..<rawProduced.count {
+                guard rawProduced[index].matches(results[index]) else {
+                    throw Trap(.resultTypesMismatch(expected: results, got: rawProduced))
                 }
                 out[index] = produced[index]
             }
@@ -136,7 +136,7 @@ public struct Function: Equatable {
     @discardableResult
     public func invoke(_ arguments: [Value] = []) throws -> [Value] {
         var stack = ExecutionStack(engine: store.engine)
-        return try handle.invoke(arguments, store: store, stack: &stack)
+        return try invoke(arguments, on: &stack)
     }
 
     /// Invokes a function of the given address with the given parameters.
@@ -155,7 +155,8 @@ public struct Function: Equatable {
     public func invoke(
         _ arguments: [Value] = [], on stack: inout ExecutionStack
     ) throws -> [Value] {
-        return try handle.invoke(arguments, store: store, stack: &stack)
+        return try handle.invoke(arguments.raw(in: store), store: store, stack: &stack)
+            .publicValues(in: store)
     }
 
     @discardableResult
@@ -230,8 +231,8 @@ extension InternalFunction: ValidatableEntity {
 
 extension InternalFunction {
     func invoke(
-        _ arguments: [Value], store: Store, stack: inout ExecutionStack
-    ) throws -> [Value] {
+        _ arguments: [RawValue], store: Store, stack: inout ExecutionStack
+    ) throws -> [RawValue] {
         if isWasm {
             let entity = wasm
             let resolvedType = store.engine.resolveType(entity.type)
@@ -249,34 +250,36 @@ extension InternalFunction {
         }
     }
 
-    func invokeHost(_ arguments: [Value], store: Store) throws -> [Value] {
+    func invokeHost(_ arguments: [RawValue], store: Store) throws -> [RawValue] {
         let entity = host
         let resolvedType = store.engine.resolveType(entity.type)
         try check(functionType: resolvedType, parameters: arguments)
         let caller = Caller(instanceHandle: nil, store: store)
-        var results = [Value](repeating: .i32(0), count: resolvedType.results.count)
+        let publicArguments = arguments.publicValues(in: store)
+        var publicResults = [Value](repeating: .i32(0), count: resolvedType.results.count)
         let implementation = entity.implementation
-        try arguments.withUnsafeBufferPointer { parameters in
-            try results.withUnsafeMutableBufferPointer { out in
+        try publicArguments.withUnsafeBufferPointer { parameters in
+            try publicResults.withUnsafeMutableBufferPointer { out in
                 try implementation(caller, parameters, out)
             }
         }
+        let results = publicResults.raw(in: store)
         try check(functionType: resolvedType, results: results)
         return results
     }
 
-    private func check(expectedTypes: [ValueType], values: [Value]) -> Bool {
+    private func check(expectedTypes: [ValueType], values: [RawValue]) -> Bool {
         guard expectedTypes.count == values.count else { return false }
         return zip(values, expectedTypes).allSatisfy { $0.matches($1) }
     }
 
-    private func check(functionType: FunctionType, parameters: [Value]) throws {
+    private func check(functionType: FunctionType, parameters: [RawValue]) throws {
         guard check(expectedTypes: functionType.parameters, values: parameters) else {
             throw Trap(.parameterTypesMismatch(expected: functionType.parameters, got: parameters))
         }
     }
 
-    private func check(functionType: FunctionType, results: [Value]) throws {
+    private func check(functionType: FunctionType, results: [RawValue]) throws {
         guard check(expectedTypes: functionType.results, values: results) else {
             throw Trap(.resultTypesMismatch(expected: functionType.results, got: results))
         }
@@ -468,10 +471,8 @@ enum CodeBody {
     }
 }
 
-extension Reference {
-    static func function(from value: InternalFunction) -> Reference {
-        // TODO: Consider having internal reference representation instead
-        //       of public one in WasmTypes
+extension RawReference {
+    static func function(from value: InternalFunction) -> RawReference {
         return .function(value.bitPattern)
     }
 }

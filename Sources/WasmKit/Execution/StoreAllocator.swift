@@ -443,7 +443,7 @@ extension StoreAllocator {
             allocateHandle: { table, _ in
                 let (tableType, initializer) = table
                 let canonicalType = try canonicalizer.canonicalize(tableType)
-                var initialValue: Reference?
+                var initialValue: RawReference?
                 if let initializer {
                     let expectedType = ValueType.ref(canonicalType.elementType)
                     try initializer.checkType(expectedType, context: constTypeContext)
@@ -615,7 +615,7 @@ extension StoreAllocator {
 
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#alloc-table>
-    func allocate(tableType: TableType, initialValue: Reference? = nil, resourceLimiter: any ResourceLimiter) throws -> InternalTable {
+    func allocate(tableType: TableType, initialValue: RawReference? = nil, resourceLimiter: any ResourceLimiter) throws -> InternalTable {
         let pointer = try tables.allocate(initializing: TableEntity(tableType, initialValue: initialValue, resourceLimiter: resourceLimiter))
         return InternalTable(unsafe: pointer)
     }
@@ -642,7 +642,7 @@ extension StoreAllocator {
 
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#alloc-global>
-    func allocate(globalType: GlobalType, initialValue: Value) throws -> InternalGlobal {
+    func allocate(globalType: GlobalType, initialValue: RawValue) throws -> InternalGlobal {
         let pointer = try globals.allocate(initializing: GlobalEntity(globalType: globalType, initialValue: initialValue))
         return InternalGlobal(unsafe: pointer)
     }
@@ -656,7 +656,7 @@ extension StoreAllocator {
 
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#element-segments>
-    private func allocate(elementType: ReferenceType, references: [Reference]) -> InternalElementSegment {
+    private func allocate(elementType: ReferenceType, references: [RawReference]) -> InternalElementSegment {
         let pointer = elements.allocate(initializing: ElementSegmentEntity(type: elementType, references: references))
         return InternalElementSegment(unsafe: pointer)
     }

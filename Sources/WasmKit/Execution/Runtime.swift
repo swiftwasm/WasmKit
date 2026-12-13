@@ -144,7 +144,7 @@ public final class Runtime {
     }
 
     @available(*, unavailable, message: "Use `Function.invoke` instead")
-    public func invoke(_ address: FunctionAddress, with parameters: [Value] = []) throws -> [Value] {
+    public func invoke(_ address: Int, with parameters: [Value] = []) throws -> [Value] {
         fatalError()
     }
 }

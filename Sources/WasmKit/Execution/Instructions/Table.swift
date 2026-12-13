@@ -109,7 +109,7 @@ extension Execution {
     fileprivate func setTableElement(
         table: InternalTable,
         _ elementIndex: Int,
-        _ reference: Reference
+        _ reference: RawReference
     ) {
         table.withValue {
             $0.elements[elementIndex] = TableEntity.rawValue(reference)
@@ -137,7 +137,7 @@ extension Execution {
 }
 
 extension Sp {
-    fileprivate func getReference(_ register: VReg, type: TableType) -> Reference {
+    fileprivate func getReference(_ register: VReg, type: TableType) -> RawReference {
         return self[register].asReference(type.elementType)
     }
 }
