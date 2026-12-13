@@ -153,9 +153,11 @@ extension Execution {
             .bindMemory(to: T.self, capacity: 1).pointee = toStore.littleEndian
         return nil
     }
-    // Accumulator forms of the loads and stores, for a 32-bit memory. A guest
-    // address taken from the accumulator is the zero-extended `i32` an earlier
-    // instruction produced, exactly as its frame slot would have held it.
+    // Accumulator forms of the loads and stores, for a 32-bit memory. They
+    // read only the low 32 bits of a guest address, from its frame slot or
+    // from the accumulator. An `i32` there is already zero-extended, so this
+    // changes nothing for one, and lets the translator hand them the `i64`
+    // operand of an `i32.wrap_i64` in place of the wrap's result.
 
     /// `ireg = load(sp[pointer] + offset)`
     mutating func memoryLoadToAcc<T: FixedWidthInteger>(
@@ -164,7 +166,7 @@ extension Execution {
     ) -> MemoryAccessTrap? {
         let length = UInt64(T.bitWidth) / 8
         let offset = UInt64(loadOperand.offset)
-        let address = Execution.memoryAddress(offset: offset, index: sp[loadOperand.pointer].asAddressOffset())
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(sp[i32: loadOperand.pointer]))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: length, ms: ms)) {
             return .outOfBounds
         }
@@ -180,7 +182,7 @@ extension Execution {
     ) -> MemoryAccessTrap? {
         let length = UInt64(T.bitWidth) / 8
         let offset = UInt64(loadOperand.offset)
-        let address = Execution.memoryAddress(offset: offset, index: sp[loadOperand.pointer].asAddressOffset())
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(sp[i32: loadOperand.pointer]))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: length, ms: ms)) {
             return .outOfBounds
         }
@@ -201,7 +203,7 @@ extension Execution {
         let offset = UInt64(loadOperand.offset)
         let pointer = sp[loadOperand.pointer]
         sp[loadOperand.copyDest] = pointer
-        let address = Execution.memoryAddress(offset: offset, index: pointer.asAddressOffset())
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(pointer.i32))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: length, ms: ms)) {
             return .outOfBounds
         }
@@ -217,7 +219,7 @@ extension Execution {
     ) -> MemoryAccessTrap? {
         let length = UInt64(T.bitWidth) / 8
         let offset = UInt64(loadOperand.offset)
-        let address = Execution.memoryAddress(offset: offset, index: ireg)
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(UInt32(truncatingIfNeeded: ireg)))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: length, ms: ms)) {
             return .outOfBounds
         }
@@ -233,7 +235,7 @@ extension Execution {
     ) -> MemoryAccessTrap? {
         let length = UInt64(T.bitWidth) / 8
         let offset = UInt64(loadOperand.offset)
-        let address = Execution.memoryAddress(offset: offset, index: ireg)
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(UInt32(truncatingIfNeeded: ireg)))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: length, ms: ms)) {
             return .outOfBounds
         }
@@ -249,7 +251,7 @@ extension Execution {
     ) -> MemoryAccessTrap? {
         let length = UInt64(T.bitWidth) / 8
         let offset = UInt64(storeOperand.offset)
-        let address = Execution.memoryAddress(offset: offset, index: sp[storeOperand.pointer].asAddressOffset())
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(sp[i32: storeOperand.pointer]))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: length, ms: ms)) {
             return .outOfBounds
         }
@@ -267,7 +269,25 @@ extension Execution {
         let value = sp[storeOperand.value]
         let length = UInt64(T.bitWidth) / 8
         let offset = UInt64(storeOperand.offset)
-        let address = Execution.memoryAddress(offset: offset, index: ireg)
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(UInt32(truncatingIfNeeded: ireg)))
+        if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: length, ms: ms)) {
+            return .outOfBounds
+        }
+        let toStore = castFromValue(value)
+        md.unsafelyUnwrapped.advanced(by: Execution.checkedByteOffset(address))
+            .bindMemory(to: T.self, capacity: 1).pointee = toStore.littleEndian
+        return nil
+    }
+
+    /// `store(u32(sp[pointer]) + offset) = sp[value]`
+    mutating func memoryStore32<T: FixedWidthInteger>(
+        sp: Sp, md: Md, ms: Ms, storeOperand: Instruction.Memory32StoreOperand,
+        castFromValue: (UntypedValue) -> T
+    ) -> MemoryAccessTrap? {
+        let value = sp[storeOperand.value]
+        let length = UInt64(T.bitWidth) / 8
+        let offset = UInt64(storeOperand.offset)
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(sp[i32: storeOperand.pointer]))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: length, ms: ms)) {
             return .outOfBounds
         }
@@ -282,7 +302,7 @@ extension Execution {
         sp: Sp, md: Md, ms: Ms, freg: inout Double, loadOperand: Instruction.AccMemoryPointerOperand
     ) -> MemoryAccessTrap? {
         let offset = UInt64(loadOperand.offset)
-        let address = Execution.memoryAddress(offset: offset, index: sp[loadOperand.pointer].asAddressOffset())
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(sp[i32: loadOperand.pointer]))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: 8, ms: ms)) {
             return .outOfBounds
         }
@@ -295,7 +315,7 @@ extension Execution {
         md: Md, ms: Ms, ireg: UInt64, freg: inout Double, loadOperand: Instruction.AccMemoryOffsetOperand
     ) -> MemoryAccessTrap? {
         let offset = UInt64(loadOperand.offset)
-        let address = Execution.memoryAddress(offset: offset, index: ireg)
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(UInt32(truncatingIfNeeded: ireg)))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: 8, ms: ms)) {
             return .outOfBounds
         }
@@ -308,7 +328,7 @@ extension Execution {
         sp: Sp, md: Md, ms: Ms, freg: Double, storeOperand: Instruction.AccMemoryPointerOperand
     ) -> MemoryAccessTrap? {
         let offset = UInt64(storeOperand.offset)
-        let address = Execution.memoryAddress(offset: offset, index: sp[storeOperand.pointer].asAddressOffset())
+        let address = Execution.memoryAddress(offset: offset, index: UInt64(sp[i32: storeOperand.pointer]))
         if _slowPath(!Execution.isInBounds(address: address, offset: offset, length: 8, ms: ms)) {
             return .outOfBounds
         }
