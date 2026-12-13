@@ -29,6 +29,9 @@ final class KernelHost: @unchecked Sendable {
         var verbose = false
         /// User-mode networking through libslirp; nil: no network device.
         var network: [NetworkHost.Forward]?
+        /// kw_host_jit_caps for kwemu's JIT tier; 0: interpreter only.
+        var jitCaps: UInt32 =
+            JitHost.capAvailable | JitHost.capMem32 | JitHost.capTable | JitHost.capTail | JitHost.capChain
     }
 
     let options: Options
@@ -36,6 +39,7 @@ final class KernelHost: @unchecked Sendable {
     let switcher = TaskSwitcher()
     let block: BlockHost
     let network: NetworkHost?
+    private(set) var jit: JitHost?
 
     private(set) var base: UnsafeMutableRawPointer!
     private(set) var memorySize = 0
@@ -79,7 +83,7 @@ final class KernelHost: @unchecked Sendable {
     // MARK: - Boot
 
     func run(module: Module, importTypes: [String: FunctionType]) throws -> Never {
-        let engine = Engine(configuration: EngineConfiguration(stackSize: 1 << 21))
+        let engine = Engine(configuration: EngineConfiguration(stackSize: 1 << 21, features: JitHost.features))
         let store = Store(engine: engine)
 
         let pages = UInt64((options.memoryMiB << 20 + 0xffff) >> 16)
@@ -102,6 +106,10 @@ final class KernelHost: @unchecked Sendable {
             let retFromFork = instance.exports[function: "ret_from_fork"]
         else { throw HostError("not an unkernel kernel: missing _start, ret_from_fork or wasm_host_irqs") }
         irqAddress = Int(irq)
+        // kwemu asks for the JIT in kw_cpu_init, early in _start.
+        if options.jitCaps != 0, let table = instance.exports[table: "__indirect_function_table"] {
+            jit = JitHost(store: store, memory: memory, table: table, caps: options.jitCaps) { [unowned self] in log($0) }
+        }
         if let abi = instance.exports[function: "kw_abi_version"], options.verbose {
             log("kwemu ABI \(try abi.invoke())")
         }
@@ -165,6 +173,9 @@ final class KernelHost: @unchecked Sendable {
         console.restore()
         if options.verbose {
             log("exit \(code) after \(switcher.switches) task switches on \(switcher.threadsStarted) threads")
+            if let jit {
+                log("jit: \(jit.compiled) blocks compiled (\(jit.bytes / 1024) KiB, \(jit.compileNs / 1_000_000) ms), \(jit.freed) freed, \(jit.failed) failed")
+            }
         }
         Foundation.exit(code)
     }
@@ -204,6 +215,13 @@ final class KernelHost: @unchecked Sendable {
         ]
         handlers["unkernel"]!.merge(block.handlers(host: self)) { _, new in new }
         if network != nil { handlers["unkernel"]!.merge(networkHandlers()) { _, new in new } }
+        // Created after instantiation (it needs the kernel's table): forward to it.
+        for name in ["kw_host_jit_caps", "kw_host_jit_compile", "kw_host_jit_free"] {
+            handlers["unkernel"]![name] = { [unowned self] args in
+                guard let jit else { return name == "kw_host_jit_caps" ? [.i32(0)] : [.i32(UInt32(bitPattern: -1))] }
+                return try jit.handlers(host: self)[name]!(args)
+            }
+        }
 
         var missing: [String] = []
         for entry in module.imports {

@@ -41,6 +41,7 @@ let usage = """
       --forward <h>:<g>   with --net, forward host TCP port 127.0.0.1:h to guest port g
       --append <args>     add to the kernel command line
       --cmdline <args>    replace the bundled kernel command line
+      --no-jit            run user code on kwemu's interpreter only
       --verbose           host diagnostics on stderr
 
     Without --distro the kernel boots its bundled base system (busybox).
@@ -81,6 +82,7 @@ while let arg = arguments.popFirst() {
         options.memoryMiB = mib
     case "--append": append.append(value())
     case "--cmdline": cmdlineOverride = value()
+    case "--no-jit": options.jitCaps = 0
     case "--verbose", "-v": options.verbose = true
     case "--help", "-h":
         print(usage)
@@ -90,6 +92,10 @@ while let arg = arguments.popFirst() {
         if kernelPath != nil { fail("one kernel only\n\(usage)") }
         kernelPath = arg
     }
+}
+// UNKERNEL_JIT_CAPS: the kw_host_jit_caps answer, for experiments.
+if let caps = ProcessInfo.processInfo.environment["UNKERNEL_JIT_CAPS"].flatMap({ UInt32($0) }), options.jitCaps != 0 {
+    options.jitCaps = caps
 }
 guard let kernelPath else { fail("no kernel given\n\(usage)") }
 if !forwards.isEmpty {
