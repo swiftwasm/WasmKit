@@ -1,4 +1,4 @@
-#if (os(macOS) || os(iOS) || os(Linux) || os(Android)) && !$Embedded
+#if (os(macOS) || os(iOS) || os(Linux) || os(Android) || os(FreeBSD)) && !$Embedded
 
     #if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
         import Darwin
