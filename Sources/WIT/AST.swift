@@ -75,7 +75,6 @@ public struct PackageNameSyntax: Equatable, Hashable, CustomStringConvertible, S
 }
 
 public struct TopLevelUseSyntax: Equatable, Hashable, SyntaxNodeProtocol {
-    var attributes: [AttributeSyntax]
     var item: UsePathSyntax
     var asName: Identifier?
 }
@@ -350,7 +349,6 @@ public enum AttributeSyntax: Equatable, Hashable, Sendable {
 
 public struct SinceAttributeSyntax: Equatable, Hashable, Sendable {
     let version: Version
-    let feature: Identifier?
     let textRange: TextRange
 }
 
