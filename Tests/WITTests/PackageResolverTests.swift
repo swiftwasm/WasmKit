@@ -171,4 +171,95 @@ struct PackageResolverTests {
             #expect(try lookup.lookup() == .u8)
         }
     }
+
+    @Test(arguments: [
+        "@since(version = 2.0.0) interface i {}",
+        "@since(version = 2.0.0) world w {}",
+        "interface i { @since(version = 2.0.0) f: func(); }",
+        "interface i { @since(version = 2.0.0) type t = u32; }",
+        "interface i { @since(version = 2.0.0) resource r; }",
+        "interface i { resource r { @since(version = 2.0.0) constructor(); } }",
+        "interface i { resource r { @since(version = 2.0.0) m: func(); } }",
+        "interface i { resource r { @since(version = 2.0.0) s: static func(); } }",
+        "interface i { type t = u32; } interface j { @since(version = 2.0.0) use i.{t}; }",
+        "interface i {} world w { @since(version = 2.0.0) import i; }",
+        "interface i {} world w { @since(version = 2.0.0) export i; }",
+        "world w { @since(version = 2.0.0) import f: func(); }",
+        "world w { import x: interface { @since(version = 2.0.0) f: func(); } }",
+        "interface i { type t = u32; } world w { @since(version = 2.0.0) use i.{t}; }",
+        "world w { @since(version = 2.0.0) type t = u32; }",
+        "world v {} world w { @since(version = 2.0.0) include v; }",
+    ])
+    func unreleasedSinceVersion(items: String) throws {
+        let source = try SourceFileSyntax.parse("package t:p@1.0.0;\n\(items)", fileName: "p.wit")
+        let error = try #require(throws: SemanticsError.self) {
+            _ = try PackageResolver().register(packageSources: [source])
+        }
+        #expect(error.description == "feature gate cannot reference unreleased version 2.0.0 of package [t:p@1.0.0] (current version 1.0.0)")
+    }
+
+    @Test(arguments: [
+        ("1.0.0", "1.0.0"),
+        ("2.0.0", "1.9.9"),
+        ("1.0.0", "1.0.0-rc"),
+        ("1.0.0-beta", "1.0.0-alpha"),
+        ("1.0.0-alpha.10", "1.0.0-alpha.9"),
+        ("1.0.0-a", "1.0.0-1"),
+        ("1.0.0-a", "1.0.0-B"),
+        ("1.0.0+b", "1.0.0+a"),
+        ("1.0.0+10", "1.0.0+9"),
+        ("1.0.0+a", "1.0.0+1"),
+        ("1.0.0+a.b", "1.0.0+a"),
+        ("1.0.0+01", "1.0.0+1"),
+        ("1.0.0-rc.1+x", "1.0.0-rc.1"),
+    ])
+    func releasedSinceVersion(packageVersion: String, sinceVersion: String) throws {
+        let source = try SourceFileSyntax.parse(
+            "package t:p@\(packageVersion);\ninterface i { @since(version = \(sinceVersion)) f: func(); }", fileName: "p.wit")
+        _ = try PackageResolver().register(packageSources: [source])
+    }
+
+    @Test(arguments: [
+        ("1.2.0", "1.10.0"),
+        ("1.0.0-rc", "1.0.0"),
+        ("1.0.0-alpha", "1.0.0-beta"),
+        ("1.0.0-alpha.9", "1.0.0-alpha.10"),
+        ("1.0.0-alpha", "1.0.0-alpha.1"),
+        ("1.0.0-1", "1.0.0-a"),
+        ("1.0.0-rc+z", "1.0.0"),
+        ("1.0.0", "1.0.0+b"),
+        ("1.0.0+a", "1.0.0+b"),
+        ("1.0.0+9", "1.0.0+10"),
+        ("1.0.0+1", "1.0.0+a"),
+        ("1.0.0+a", "1.0.0+a.b"),
+        ("1.0.0+1", "1.0.0+01"),
+        ("1.0.0+B", "1.0.0+a"),
+    ])
+    func unreleasedSinceOrdering(packageVersion: String, sinceVersion: String) throws {
+        let source = try SourceFileSyntax.parse(
+            "package t:p@\(packageVersion);\ninterface i { @since(version = \(sinceVersion)) f: func(); }", fileName: "p.wit")
+        let error = try #require(throws: SemanticsError.self) {
+            _ = try PackageResolver().register(packageSources: [source])
+        }
+        #expect(error.description == "feature gate cannot reference unreleased version \(sinceVersion) of package [t:p@\(packageVersion)] (current version \(packageVersion))")
+    }
+
+    @Test func sinceWithoutPackageVersion() throws {
+        let error = try #require(throws: SemanticsError.self) {
+            _ = try PackageResolver.parse(
+                directory: .init(
+                    fileName: "pkg",
+                    node: ["p.wit": "package t:p;\ninterface i { @since(version = 1.0.0) f: func(); }", "deps": [:]]
+                ),
+                loader: InMemoryLoader()
+            )
+        }
+        #expect(error.description == "package [t:p] contains a feature gate with a version specifier, so it must have a version")
+    }
+
+    @Test func unstableWithoutPackageVersion() throws {
+        let source = try SourceFileSyntax.parse(
+            "package t:p;\ninterface i { @unstable(feature = f) @deprecated(version = 1.0.0) f: func(); }", fileName: "p.wit")
+        _ = try PackageResolver().register(packageSources: [source])
+    }
 }
