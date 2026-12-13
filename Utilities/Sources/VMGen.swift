@@ -315,6 +315,9 @@ enum VMGen {
             inlineImpls[op.addrFromAccInstruction.name] = """
             if let trap = memoryStoreAddrFromAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, ireg: ireg.pointee, storeOperand: immediate, castFromValue: { \(op.castFromValue) }) { %TRAP% }
             """
+            inlineImpls[op.memory32Instruction.name] = """
+            if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { \(op.castFromValue) }) { %TRAP% }
+            """
         }
 
         for op in memoryAtomicLoadOps {

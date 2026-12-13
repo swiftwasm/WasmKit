@@ -377,6 +377,13 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "offset", type: .UInt32)
     }
 
+    /// `store(u32(sp[pointer]) + offset) = sp[value]`, on a 32-bit memory.
+    static let memory32Store = Self(name: "Memory32StoreOperand") {
+        $0.field(name: "pointer", type: .VReg)
+        $0.field(name: "value", type: .VReg)
+        $0.field(name: "offset", type: .UInt32)
+    }
+
     /// `ireg = load(ireg + offset)`, on a 32-bit memory.
     static let accMemoryOffset = Self(name: "AccMemoryOffsetOperand") {
         $0.field(name: "offset", type: .UInt32)
