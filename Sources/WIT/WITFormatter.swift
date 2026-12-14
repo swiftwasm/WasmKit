@@ -162,7 +162,8 @@ public struct WITFormatter<Output: TextOutputStream>: ~Copyable {
         case .constructor(let namedFunc):
             writeDocsAndAttributes(namedFunc.documents, namedFunc.attributes, indent: indent)
             let params = formatParams(namedFunc.function.parameters)
-            line("constructor(\(params));", indent: indent)
+            let results = formatResults(namedFunc.function.results)
+            line(results.isEmpty ? "constructor(\(params));" : "constructor(\(params)) -> \(results);", indent: indent)
         case .method(let namedFunc):
             writeDocsAndAttributes(namedFunc.documents, namedFunc.attributes, indent: indent)
             line("\(ident(namedFunc.name)): \(formatFunc(namedFunc.function));", indent: indent)

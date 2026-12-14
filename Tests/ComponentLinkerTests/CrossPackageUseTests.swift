@@ -311,10 +311,13 @@
                 interface a { resource r; }
                 interface b { use a.{r}; type h = own<r>; }
                 interface c { use b.{h}; make: func() -> h; }
-                world w { import c; }
+                world my-world { import c; }
                 """
-            #expect(try roundTrip(root: root, deps: [], world: "w").contains("world"))
-            #expect(try importNames(root: root, deps: [], world: "w") == ["t:p/a", "t:p/b", "t:p/c"])
+            #expect(try roundTrip(root: root, deps: [], world: "my-world").contains("world"))
+            #expect(try importNames(root: root, deps: [], world: "my-world") == ["t:p/a", "t:p/b", "t:p/c"])
+            let payload = try ComponentTypeSerializer.encodeComponentType(
+                context: context(root: root, deps: []), worldName: "my-world", producersVersion: "0.244.0")
+            #expect(payload == (try referencePayload(root)))
         }
 
         @Test func resourceAlias() throws {
@@ -323,10 +326,13 @@
                 interface a { resource r; }
                 interface b { use a.{r}; type r2 = r; }
                 interface c { use b.{r2}; make: func() -> r2; }
-                world w { import c; }
+                world my-world { import c; }
                 """
-            #expect(try roundTrip(root: root, deps: [], world: "w").contains("world"))
-            #expect(try importNames(root: root, deps: [], world: "w") == ["t:p/a", "t:p/b", "t:p/c"])
+            #expect(try roundTrip(root: root, deps: [], world: "my-world").contains("world"))
+            #expect(try importNames(root: root, deps: [], world: "my-world") == ["t:p/a", "t:p/b", "t:p/c"])
+            let payload = try ComponentTypeSerializer.encodeComponentType(
+                context: context(root: root, deps: []), worldName: "my-world", producersVersion: "0.244.0")
+            #expect(payload == (try referencePayload(root)))
         }
 
         @Test func namedResults() throws {
