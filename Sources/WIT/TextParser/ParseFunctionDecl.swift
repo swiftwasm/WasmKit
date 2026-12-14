@@ -2,7 +2,8 @@ extension ResourceFunctionSyntax {
     static func parse(
         lexer: inout Lexer,
         documents: DocumentsSyntax,
-        attributes: [AttributeSyntax]
+        attributes: [AttributeSyntax],
+        resourceName: String
     ) throws -> ResourceFunctionSyntax {
         guard let token = lexer.peek() else {
             throw ParseError(description: "`constructor` or identifier expected but got nothing")
@@ -22,6 +23,24 @@ extension ResourceFunctionSyntax {
                 let type = try TypeReprSyntax.parse(lexer: &lexer)
                 return ParameterSyntax(name: name, type: type, textRange: start..<lexer.cursor.nextIndex)
             }
+            let results: ResultListSyntax
+            if lexer.eat(.rArrow) {
+                let type = try TypeReprSyntax.parse(lexer: &lexer)
+                guard case .result(let result) = type else {
+                    throw ParseError(description: "constructor result must be a `result` type")
+                }
+                let ok: Identifier? =
+                    switch result.ok {
+                    case .name(let name), .handle(.own(let name)): name
+                    default: nil
+                    }
+                guard ok?.text == resourceName else {
+                    throw ParseError(description: "`ok` type of constructor result must be `\(resourceName)`")
+                }
+                results = .anon(type)
+            } else {
+                results = .named([])
+            }
             try lexer.expect(.semicolon)
             return .constructor(
                 .init(
@@ -31,7 +50,7 @@ extension ResourceFunctionSyntax {
                         name: Identifier(text: "constructor", textRange: token.textRange),
                         function: FunctionSyntax(
                             parameters: params,
-                            results: .named([]),
+                            results: results,
                             isAsync: false,
                             textRange: funcStart..<lexer.cursor.nextIndex
                         )
