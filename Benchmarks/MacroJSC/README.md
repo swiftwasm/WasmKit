@@ -87,3 +87,28 @@ WASMKIT_NATIVE_REGIONS=1 python3 Benchmarks/MacroJSC/compare.py "$MACRO_PLUGIN" 
 The optional `--wasmkit-cpus` and `--jsc-cpus` arguments pass CPU lists to Linux
 `taskset`. The WasmKit replay uses a pipe-backed WASI adapter and JSC uses its
 in-memory adapter.
+
+## WasmKit C AOT replay
+
+On Linux, use a Clang toolchain and build the standalone WasmKit CLI. The AOT
+command validates the module with WasmKit, lowers the Wasm instructions to C,
+and builds a native shared library. It emits all defined functions, including
+cold functions. The macro driver uses WasmKit's WASI bridge for the imports.
+The native library is a trusted build artifact and must come from the same
+Wasm file passed to the replay command.
+
+```sh
+swift build --product wasmkit-cli
+WASMKIT="$(swift build --show-bin-path)/wasmkit-cli"
+CASE=Testing
+"$WASMKIT" aot "Vendor/swift-stringify-macro.wasm/Sources/${CASE}Macros.wasm" \
+    --output "/tmp/wasmkit-aot-${CASE}" --jobs 8
+python3 Benchmarks/MacroJSC/run-aot.py "$WASMKIT" "/tmp/wasmkit-aot-${CASE}/module.so" "$CASE"
+```
+
+Use `CASE=MMIO` for the second workload. The replay excludes source generation,
+Clang, loading, instantiation, and warmup from the reported latency. Each
+measured expansion verifies that the guest returns an expansion response.
+`--emit-only` leaves the generated C and initial data available for inspection.
+The current backend is experimental and targets the scalar, single-memory
+wasm32 subset used by these guests.
