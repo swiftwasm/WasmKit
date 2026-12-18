@@ -825,11 +825,11 @@ in just 54 Foundation and 33 AddBlocker samples within the supported
 12-instruction windows. These sample counts do not capture larger loops
 or measure replay latency.
 
-#### Donors before Wasm post-processing
+#### Donors from Swift build outputs
 
-The shipped input set used the two NodeInventory donors after
-`wasm-opt -Os`. We tried the original Swift linker outputs for the same
-donors as additional training inputs. Matching exact or literal-bound
+The shipped input set used the two NodeInventory donors after an
+explicit `wasm-opt -Os` pass. We added the Swift build outputs from before
+that explicit pass as training inputs. Matching exact or literal-bound
 body keys against every function in those inputs raised CaseDetection's
 prospective VM self-time coverage from 74.9% to 99.9%. AddBlocker remained
 at 35.0%. This scan includes candidates that may fail dependency and
@@ -902,3 +902,25 @@ entries in both arms. Four alternating process pairs used 300 warmups
 and 61 measured expansions per process. The medians fell by 3.1% on
 Stringify, 4.3% on Foundation, 4.2% on AddBlocker, 2.5% on
 CaseDetection, and 1.3% on KeyNames. All full replies matched.
+
+#### Isolating the Swift 6.2.3 linker output
+
+The Swift 6.2.3 Clang driver already runs `wasm-opt -Os` when linking a
+Wasm executable with `-Os`. That automatic pass explains a large
+structural difference between the NodeInventory training binary and the
+AddBlocker holdout, despite their shared Swift and SwiftSyntax versions.
+NodeInventory's Swift build output had 33,903 functions and one global.
+Replaying only the `wasm-ld` job printed by Clang's `-###` option on the
+same NodeInventory object files produced 89,380 functions and 8,735
+globals. The held-out AddBlocker binary had 89,403 functions and 8,740
+globals. NodeInventory supplies the training code and profiles for the
+linker-only experiment. AddBlocker supplies the held-out replay.
+
+An opcode-and-operand scan weighted by AddBlocker's VM self-time profile
+found a prospective match for 10.6% of self time in the optimized
+NodeInventory output and 93.8% in the linker-only donor. The scan ignores
+integer literal values and call and global operands. It estimates where
+to look for compatible bodies. Runtime installation still requires a
+validated body key and matching dependency and frame constraints. Four
+NodeInventory requests selected 1,877 catalog entries, yielding 1,538
+new entry identities after merging with the previous frozen catalog.
