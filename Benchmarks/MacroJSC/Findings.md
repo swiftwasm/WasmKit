@@ -340,3 +340,58 @@ The benchmark took medians of three fresh process medians per build, with
 1,200 warmups and 101 timed expansions. Rounds alternated execution order on
 CPU 2. The replay used the relinked optimized engine and Clang 21. All five
 builds per guest produced matching complete parsed expansion replies.
+
+## Held-out guest on a different Swift and SwiftSyntax build
+
+The held-out guest is SwiftSyntax's upstream `AddBlocker` example from
+SwiftSyntax 602.0.0 (`4799286537280063c85a32f09884cfbca301b1a1`). We built
+the example and its shared diagnostic helper as a WASI command using a
+`CompilerPlugin` entry point registered for `AddBlocker`, Swift 6.2.3's
+WASI SDK, release `-Osize`, and an 8 MiB guest stack. The experiment used
+the linker output with the function name section preserved, before
+`wasm-opt`. The replay expands `#addBlocker(1 + 2 * 3)` and expects
+`1 - 2 * 3` with a warning and fix-it.
+
+We carried over the Testing and MMIO speed allowlists and mapped them
+separately by unique exact function name. The held-out VM profile was
+collected after both mappings were fixed. It measures coverage and selects
+a separate AddBlocker-trained native control.
+
+| Training profile | Selected functions in AddBlocker | AddBlocker VM self time covered |
+| --- | ---: | ---: |
+| Testing | 722 of 982 donor selections | 73.52% |
+| MMIO | 480 of 641 donor selections | 69.86% |
+| AddBlocker | 830 | 99.00% |
+
+About 82% of the held-out guest's VM self time has a unique exact-name
+counterpart anywhere in each donor module. Requiring the counterpart to
+have recorded self time in the donor reduces coverage to 75.33% for Testing
+and 73.83% for MMIO. These instrumented VM measurements serve as ranking
+signals for the uninstrumented native benchmark.
+
+| Execution mode | Hot median | Native text |
+| --- | ---: | ---: |
+| JSC | 0.200 ms | — |
+| WasmKit VM only | 2.755 ms | — |
+| Whole-module AOT | 0.294 ms | 27,665,947 B |
+| Linker-pruned AOT, all for speed | 0.292 ms | 21,601,147 B |
+| Linker-pruned AOT, all for size | 0.584 ms | 17,017,204 B |
+| Linker-pruned AOT, Testing profile | 0.368 ms | 17,250,308 B |
+| Linker-pruned AOT, MMIO profile | 0.388 ms | 17,229,956 B |
+| Linker-pruned AOT, AddBlocker profile | 0.301 ms | 17,222,772 B |
+
+The Testing and MMIO profiles reduced hot latency by 37.0% and 33.6%
+relative to optimizing every function for size. The improvements held in
+all three rounds and cost 1.37% and 1.25% more native text, respectively.
+The transferred builds took 1.84× and 1.94× the JSC latency and used about
+38% less native text than whole-module AOT. The AddBlocker-trained control
+took 1.51× the JSC latency at nearly the same text size as the transferred
+builds. Reachable guest functions executed natively in all AOT variants.
+
+JSC, WasmKit VM, and the native variants ran on CPU 2 in the same sweep.
+Each value is the median of three fresh process medians with 1,200 warmups
+and 101 timed expansions. The order was reversed for the middle round.
+WasmKit used the same optimized pipe-backed replay across its modes and
+Clang 21 for the native builds. JSC used the in-memory WASI adapter. A
+separate correctness replay compared the complete parsed replies across
+all eight modes and confirmed the expected rewrite, warning, and fix-it.
