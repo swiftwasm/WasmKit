@@ -245,7 +245,8 @@
             }
         }
 
-        @Test func lazyCatalogOnlyBindsEnteredFunctions() throws {
+        @Test(arguments: [false, true])
+        func lazyCatalogOnlyBindsEnteredFunctions(nativeRegions: Bool) throws {
             let module = try parseWasm(
                 bytes: wat2wasm(
                     """
@@ -256,14 +257,19 @@
                       (func (export "outer") (param i32 i32) (result i32)
                         local.get 0 local.get 1 i32.store8
                         local.get 0 call $load
-                        local.get 0 call $load i32.add))
+                        local.get 0 call $load i32.add)
+                      (func (export "writePair") (param i32 i32 i32)
+                        local.get 0 local.get 1 i32.store
+                        local.get 0 local.get 2 i32.store offset=4))
                     """))
             let emitter = try CEmitter(module: module)
             var source = ""
             let entries = try ["wk_continuation", "wk_unused", "wk_outer"].enumerated().map { index, name in
                 try emitter.emitCatalogCandidate(index, symbolPrefix: name) { source += $0 }
             }
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            var configuration = EngineConfiguration(threadingModel: .direct)
+            configuration.nativeRegions = nativeRegions
+            let store = Store(engine: Engine(configuration: configuration))
             try withLibrary(source: source, store: store) { path, _ in
                 let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: entries)
                 let accelerated = try module.instantiate(store: store, imports: [:], lazyCatalog: catalog)
@@ -277,6 +283,13 @@
                 #expect(store.pendingCatalogCalls.isEmpty)
                 #expect(try call([.i32(65535), .i32(7)]) == [.i32(14)])
                 #expect(throws: Trap.self) { try call([.i32(65536), .i32(7)]) }
+                let writePair = try #require(accelerated.instance.exports[function: "writePair"])
+                _ = try writePair([.i32(65528), .i32(17), .i32(23)])
+                let writer = try #require(accelerated.instance.handle.functions[3].compiledIseq())
+                let pairHead = Instruction.nativeI32StorePair(.init(pointer: .zero, value: .zero, offset: 0))
+                    .headSlot(threadingModel: .direct)
+                #expect(writer.instructions.contains(pairHead) == nativeRegions)
+                #expect(try call([.i32(65535), .i32(9)]) == [.i32(18)])
                 #expect(accelerated.activation.installed == 2)
                 #expect(accelerated.instance.handle.functions[1].compiledIseq() == nil)
             }

@@ -12,7 +12,11 @@ enum NativeRegionCatalog {
     static func maskedUpdateStackHeight(
         callee: InternalFunction, iseq: InstructionSequence, store: StoreRef
     ) -> Int? {
-        if iseq.baseAddress.pointee == maskedUpdateReturnHead { return iseq.maxStackHeight }
+        let head = iseq.baseAddress.pointee
+        if head == maskedUpdateReturnHead { return iseq.maxStackHeight }
+        // A continuation catalog may have installed a native entry before
+        // the call was linked. Its operand stream has a different layout.
+        guard Instruction.hasDirectThreadedOpcode(head) else { return nil }
 
         var pc = iseq.baseAddress
         let end = pc + iseq.instructions.count
@@ -42,6 +46,7 @@ enum NativeRegionCatalog {
     /// Match the entire body of a two-argument scalar leaf. In particular,
     /// instrumentation or any additional observable operation rules it out.
     static func matchesI64SubLeaf(_ iseq: InstructionSequence) -> Bool {
+        guard Instruction.hasDirectThreadedOpcode(iseq.baseAddress.pointee) else { return false }
         var pc = iseq.baseAddress
         let end = pc + iseq.instructions.count
         let result = LVReg(slotIndex: -iseq.entryOffset)

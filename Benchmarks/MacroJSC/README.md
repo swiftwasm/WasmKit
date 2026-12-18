@@ -158,6 +158,8 @@ python3 Benchmarks/MacroJSC/run-aot.py "$WASMKIT" /dev/null Stringify --mode vm
 The mixed replay reports installed native functions and rejected matches.
 Pass `--lazy-catalog` to either replay script to measure on-demand binding.
 In that mode the installed count includes only entries reached by the replay.
+Pass `--native-regions` to `wasmkit aot-macro` to enable precompiled VM
+regions in interpreted functions during a mixed replay.
 Pass `--continuation-limit` to cap each training module. Pass
 `--continuation-order order.json` to select functions in a profile-derived
 order. The JSON maps training filenames to arrays of zero-based indices into

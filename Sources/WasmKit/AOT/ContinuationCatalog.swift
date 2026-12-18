@@ -95,9 +95,7 @@
         private func supports(_ instance: Instance) -> Bool {
             let engine = instance.store.engine
             let configuration = engine.configuration
-            // The experimental region matcher decodes compiled instruction
-            // sequences as VM opcodes. A catalog stream contains native PCs.
-            return !possibleBodySizes.isEmpty && configuration.threadingModel == .direct && !configuration.nativeRegions
+            return !possibleBodySizes.isEmpty && configuration.threadingModel == .direct
                 && !configuration.epochInterruption && !configuration.fuelMetering && !engine.hasInterceptor
                 && !instance.handle.isDebuggable
         }

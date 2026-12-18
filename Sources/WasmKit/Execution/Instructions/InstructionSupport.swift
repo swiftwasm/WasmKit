@@ -415,6 +415,10 @@ extension Instruction {
         }
     }
 
+    static func hasDirectThreadedOpcode(_ slot: CodeSlot) -> Bool {
+        directHeadSlotOpcodes[slot] != nil
+    }
+
     /// The opcode whose handler `slot`, the first slot of an emitted instruction, dispatches to.
     ///
     /// Takes the slot's value rather than its address, so that a caller can pass the head slot a

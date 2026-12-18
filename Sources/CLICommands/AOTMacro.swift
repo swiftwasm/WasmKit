@@ -33,6 +33,9 @@
             @Flag(help: "Bind continuation catalog entries on first execution.")
             var lazyCatalog = false
 
+            @Flag(help: "Enable precompiled VM regions for functions that run in the interpreter.")
+            var nativeRegions = false
+
             @Flag(help: "Replay through the interpreter. The positional library is ignored.")
             var vm = false
 
@@ -66,9 +69,11 @@
                 if vmProfile != nil, !vm { throw ValidationError("--vm-self-profile requires --vm") }
                 guard !(vm && continuation) else { throw ValidationError("choose VM or continuation replay") }
                 guard !lazyCatalog || continuation else { throw ValidationError("--lazy-catalog requires --continuation") }
+                guard !nativeRegions || vm || continuation else { throw ValidationError("--native-regions requires --vm or --continuation") }
                 if vm || continuation {
-                    let store = Store(
-                        engine: Engine(configuration: EngineConfiguration(threadingModel: .direct), interceptor: vmProfile))
+                    var configuration = EngineConfiguration(threadingModel: .direct)
+                    configuration.nativeRegions = nativeRegions
+                    let store = Store(engine: Engine(configuration: configuration, interceptor: vmProfile))
                     var imports = Imports()
                     wasi.link(to: &imports, store: store)
                     let instance: Instance
