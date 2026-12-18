@@ -319,12 +319,24 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             let size = pop()
             let source = pop()
             let destination = pop()
-            body += "wk_copy(ctx, \(destination), \(source), \(size));\n"
+            if continuationLayout != nil {
+                body += "{\nuint64_t len = (uint32_t)\(size), from = (uint32_t)\(source), to = (uint32_t)\(destination);\n"
+                body += continuationMemoryCheck("to + len > (uint64_t)ms || from + len > (uint64_t)ms")
+                body += "if (len) __builtin_memmove((uint8_t *)md + to, (const uint8_t *)md + from, len);\n}\n"
+            } else {
+                body += "wk_copy(ctx, \(destination), \(source), \(size));\n"
+            }
         case .memoryFill:
             let size = pop()
             let value = pop()
             let destination = pop()
-            body += "wk_fill(ctx, \(destination), \(value), \(size));\n"
+            if continuationLayout != nil {
+                body += "{\nuint64_t len = (uint32_t)\(size), to = (uint32_t)\(destination);\n"
+                body += continuationMemoryCheck("to + len > (uint64_t)ms")
+                body += "if (len) __builtin_memset((uint8_t *)md + to, (uint8_t)\(value), len);\n}\n"
+            } else {
+                body += "wk_fill(ctx, \(destination), \(value), \(size));\n"
+            }
         case .unary(let op): try numeric(String(describing: op), operands: 1)
         case .cmp(let op): try numeric(String(describing: op), operands: 2)
         case .binary(let op): try numeric(String(describing: op), operands: 2)
@@ -354,10 +366,17 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 usesContinuationMemory = true
                 return
             }
+        case .memoryCopy(dstMem: 0, srcMem: 0), .memoryFill(memory: 0):
+            if !typedLeaf && module.module.memoryTypes.count == 1 {
+                usesContinuationMemory = true
+                return
+            }
         case .end, .nop, .drop, .select, .typedSelect,
             .localGet, .localSet, .localTee, .i32Const, .i64Const, .f32Const, .f64Const, .i32Eqz, .i64Eqz:
             return
         case .cmp(let op):
+            if String(describing: op).hasPrefix("i") { return }
+        case .unary(let op):
             if String(describing: op).hasPrefix("i") { return }
         case .conversion(.i32WrapI64), .conversion(.i64ExtendI32S), .conversion(.i64ExtendI32U):
             return

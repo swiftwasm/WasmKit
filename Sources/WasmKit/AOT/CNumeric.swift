@@ -153,9 +153,12 @@ extension CFunctionEmitter {
 
     private func checkedContinuationAddress(_ expression: String, width: Int) -> String {
         // The address and offset are each at most UInt32.max.
+        "uint64_t address = \(expression);\n" + continuationMemoryCheck("address + \(width / 8) > (uint64_t)ms")
+    }
+
+    func continuationMemoryCheck(_ condition: String) -> String {
         """
-        uint64_t address = \(expression);
-        if (address + \(width / 8) > (uint64_t)ms) {
+        if (\(condition)) {
             WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)wk_memory_trap)(sp, pc, md, ms, ireg, freg, state);
         }
 

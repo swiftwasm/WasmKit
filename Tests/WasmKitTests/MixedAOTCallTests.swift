@@ -165,29 +165,42 @@
                         local.get 0 local.get 1 i32.store8
                         local.get 2 call $identity i32.load8_u)
                       (func (export "largeOffset") (param i32) (result i32)
-                        local.get 0 i32.load8_u offset=4294967295))
+                        local.get 0 i32.load8_u offset=4294967295)
+                      (func (export "copy") (param i32 i32 i32)
+                        local.get 0 local.get 1 local.get 2 memory.copy)
+                      (func (export "fill") (param i32 i32 i32)
+                        local.get 0 local.get 1 local.get 2 memory.fill))
                     """))
             let emitter = try CEmitter(module: module)
             var source = ""
-            let entries = try (1...3).map { index in
+            let entries = try (1...5).map { index in
                 try emitter.emitCatalogCandidate(index, symbolPrefix: index == 1 ? "wk_continuation" : "wk_memory_\(index)") { source += $0 }
             }
             let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
             try withLibrary(source: source, store: store) { path, _ in
                 let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: entries)
                 let accelerated = try module.instantiate(store: store, imports: [:], catalog: catalog)
-                #expect(accelerated.nativeFunctionCount == 3)
+                #expect(accelerated.nativeFunctionCount == 5)
                 let callee = try #require(accelerated.instance.handle.functions[0].compiledIseq())
                 #expect(!callee.frameInit.isEmpty)
                 for instance in [try module.instantiate(store: store), accelerated.instance] {
                     let access = try #require(instance.exports[function: "readOrWrite"])
                     let resumed = try #require(instance.exports[function: "writeThenRead"])
                     let largeOffset = try #require(instance.exports[function: "largeOffset"])
+                    let copy = try #require(instance.exports[function: "copy"])
+                    let fill = try #require(instance.exports[function: "fill"])
                     #expect(try access([.i32(65535), .i32(255), .i32(1)]) == [.i32(.max)])
                     #expect(try resumed([.i32(6), .i32(17), .i32(65535)]) == [.i32(255)])
                     #expect(throws: Trap.self) { try resumed([.i32(6), .i32(33), .i32(65536)]) }
                     #expect(try access([.i32(6), .i32(0), .i32(0)]) == [.i32(33)])
                     #expect(throws: Trap.self) { try largeOffset([.i32(1)]) }
+                    _ = try fill([.i32(7), .i32(258), .i32(2)])
+                    _ = try copy([.i32(7), .i32(6), .i32(2)])
+                    #expect(try access([.i32(8), .i32(0), .i32(0)]) == [.i32(2)])
+                    _ = try copy([.i32(65536), .i32(65536), .i32(0)])
+                    #expect(throws: Trap.self) { try copy([.i32(65537), .i32(0), .i32(0)]) }
+                    #expect(throws: Trap.self) { try fill([.i32(65535), .i32(0), .i32(2)]) }
+                    #expect(try access([.i32(65535), .i32(0), .i32(0)]) == [.i32(.max)])
                 }
             }
         }
