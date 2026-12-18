@@ -2,12 +2,14 @@
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 from pathlib import Path
 import statistics
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 REPLAY = ROOT / "Benchmarks/MacroJSC/run-aot.py"
@@ -20,18 +22,24 @@ def keyed_path(value):
     return label, Path(path).resolve()
 
 
-def measure(command, case, cpu):
+def measure(command, module_name, cpu):
+    start = time.perf_counter()
     output = subprocess.check_output(["taskset", "-c", cpu, *command], cwd=ROOT, text=True)
+    process_ms = 1000 * (time.perf_counter() - start)
     rows = list(csv.DictReader(io.StringIO(output)))
-    if len(rows) != 1 or rows[0]["case"] != f"{case}Macros.wasm" or rows[0]["mode"] != "hot":
+    if len(rows) != 1 or rows[0]["case"] != module_name or rows[0]["mode"] != "hot":
         raise ValueError(f"invalid replay result: {output!r}")
-    return rows[0]
+    return rows[0], process_ms
+
+
+def catalog_digest(path):
+    return tuple(hashlib.sha256((path / name).read_bytes()).digest() for name in ("catalog.json", "catalog.so"))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wasmkit", type=Path)
-    parser.add_argument("jsc", type=Path)
+    parser.add_argument("jsc", type=Path, nargs="?")
     parser.add_argument("--cpu", required=True, help="single allowed logical CPU")
     parser.add_argument("--aot", action="append", type=keyed_path, default=[], help="CASE=module.so")
     parser.add_argument("--catalog", action="append", type=keyed_path, required=True, help="LABEL=directory")
@@ -39,20 +47,42 @@ def main():
     parser.add_argument("--warmup", type=int, default=1200)
     parser.add_argument("--samples", type=int, default=101)
     parser.add_argument("--held-out", action="store_true", help="Measure Stringify against the final catalog after it is frozen.")
+    guest = parser.add_mutually_exclusive_group()
+    guest.add_argument("--case", choices=("Stringify", "Foundation"), action="append", help="vendored held-out guest")
+    guest.add_argument("--guest", type=Path, help="external held-out Wasm plugin")
+    parser.add_argument("--handshake", type=Path, help="capability JSON for --guest")
+    parser.add_argument("--request", type=Path, help="macro request JSON for --guest")
     args = parser.parse_args()
     if args.rounds < 1 or args.samples < 1 or args.warmup < 0:
         parser.error("invalid replay counts")
     if args.held_out and len(args.catalog) != 1:
         parser.error("pass exactly one frozen catalog for the held-out replay")
-    cases = ("Stringify",) if args.held_out else ("Testing", "MMIO")
+    if not args.held_out and (args.case or args.guest or not args.jsc):
+        parser.error("select guest inputs in --held-out mode, or provide JSC for the training comparison")
+    if args.guest and not (args.handshake and args.request):
+        parser.error("--guest requires --handshake and --request")
+    if not args.guest and (args.handshake or args.request):
+        parser.error("--handshake and --request require --guest")
+    cases = ("Testing", "MMIO")
+    if args.held_out:
+        cases = (args.guest.stem,) if args.guest else args.case or ("Stringify",)
+        frozen_path = args.catalog[0][1]
+        frozen_digest = catalog_digest(frozen_path)
     aot = dict(args.aot)
     if not args.held_out and not all(case in aot for case in cases):
         parser.error("supply both Testing and MMIO whole-module libraries")
 
     def wasmkit(case, mode, library):
+        timing = ["--warmup", str(args.warmup), "--samples", str(args.samples)]
+        if args.guest:
+            return [
+                str(args.wasmkit.resolve()), "aot-macro", str(args.guest.resolve()), str(library),
+                "--handshake", str(args.handshake.resolve()), "--request", str(args.request.resolve()),
+                "--vm" if mode == "vm" else "--continuation", *timing,
+            ]
         return [
             sys.executable, str(REPLAY), str(args.wasmkit.resolve()), str(library), case,
-            "--mode", mode, "--warmup", str(args.warmup), "--samples", str(args.samples),
+            "--mode", mode, *timing,
         ]
 
     def binary_sizes(library):
@@ -67,7 +97,7 @@ def main():
     out = csv.writer(sys.stdout)
     out.writerow((
         "case", "round", "engine", "median_ms", "min_ms", "samples", "native_functions",
-        "catalog_fallbacks", "catalog_entries", "catalog_library_bytes", "native_text_bytes",
+        "catalog_fallbacks", "catalog_entries", "catalog_library_bytes", "native_text_bytes", "process_ms",
     ))
     for case in cases:
         variants = [("vm", wasmkit(case, "vm", "/dev/null"), ("", "", ""))]
@@ -83,19 +113,23 @@ def main():
             (label, wasmkit(case, "continuation", path), catalog_sizes(path)) for label, path in args.catalog
         )
         medians = {label: [] for label, _, _ in variants}
+        processes = {label: [] for label, _, _ in variants}
         for round_index in range(args.rounds):
             order = variants if round_index % 2 == 0 else reversed(variants)
             for label, command, sizes in order:
-                row = measure(command, case, args.cpu)
+                row, process_ms = measure(command, args.guest.name if args.guest else f"{case}Macros.wasm", args.cpu)
                 medians[label].append(float(row["median_ms"]))
+                processes[label].append(process_ms)
                 out.writerow((
                     case, round_index + 1, label, row["median_ms"], row["min_ms"],
-                    row["samples"], row.get("native_functions", ""), row.get("catalog_fallbacks", ""), *sizes,
+                    row["samples"], row.get("native_functions", ""), row.get("catalog_fallbacks", ""), *sizes, round(process_ms, 3),
                 ))
                 sys.stdout.flush()
         for label, _, sizes in variants:
-            out.writerow((case, "median", label, statistics.median(medians[label]), "", "", "", "", *sizes))
+            out.writerow((case, "median", label, statistics.median(medians[label]), "", "", "", "", *sizes, round(statistics.median(processes[label]), 3)))
         sys.stdout.flush()
+    if args.held_out and catalog_digest(frozen_path) != frozen_digest:
+        raise ValueError(f"catalog changed during the held-out comparison: {frozen_path}")
 
 
 if __name__ == "__main__":

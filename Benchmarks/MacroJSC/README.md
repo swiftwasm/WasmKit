@@ -168,6 +168,16 @@ python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" "$JSC" --cpu 2 \
     --held-out --catalog frozen="$CATALOG"
 ```
 
+For an independent Wasm macro plugin, supply its protocol messages directly.
+The held-out comparison verifies the catalog's manifest and library hashes
+before and after the run and reports both hot request and total process time.
+
+```sh
+python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" --cpu 2 \
+    --held-out --catalog frozen="$CATALOG" --guest "$PLUGIN_WASM" \
+    --handshake "$HANDSHAKE_JSON" --request "$REQUEST_JSON"
+```
+
 ## Shrink a whole-module artifact using VM self time
 
 Collect the VM profile in a separate run. The profiler uses thread CPU time
