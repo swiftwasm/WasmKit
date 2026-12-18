@@ -423,3 +423,28 @@ native-to-VM transfers over the 101 measured expansions. The number of
 installed entries measures compatibility at load time. It does not measure
 how much hot interpreted work was replaced. The deployment benchmark still
 needs a repeatable latency win with the same frozen artifact.
+
+### Checked memory and structured-control catalog
+
+We froze a 294-entry Linux x86-64 catalog from the Testing and MMIO VM
+self-time profiles. The catalog includes checked memory32 loads and stores
+and structured bodies without split calls. Its native text measured 73,858
+bytes. The shared library SHA-256 was
+`5f29ee2ff95937b80130d83933d9b2f44cf9793a3c810355cb81b7fe4d41eba9`.
+The benchmark checked that the library and manifest hashes were unchanged
+after running the same artifact against all three held-out guests. The
+complete parsed expansion replies matched the VM for each guest.
+
+| Held-out guest | VM hot median | Catalog hot median | VM process median | Catalog process median | Catalog entries installed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stringify | 2.373 ms | 2.347 ms | 3.362 s | 3.417 s | 144 |
+| Foundation | 3.038 ms | 3.099 ms | 4.245 s | 4.370 s | 144 |
+| AddBlocker | 3.227 ms | 3.202 ms | 4.496 s | 4.811 s | 9,235 |
+
+The five paired rounds alternated mode order on CPU 2, with 1,200 warmups
+and 101 timed expansions per process. The process medians additionally
+include Wasm loading, catalog binding, and startup, as well as replay
+driver overhead. The catalog's mixed hot timings and increased process
+medians leave the deployment speedup unproven. These measurements precede
+support for bulk memory, nonempty VM frame images in called functions, and
+direct links between compatible native entries.
