@@ -89,3 +89,16 @@ median Testing expansion from 6.994 to 6.509 ms and MMIO from 14.506 to
 13.552 ms. Each median combines two processes with 1,200 warmups and 101
 timed expansions. Other builds were active, and MMIO's two baseline
 processes differed by 8%. Treat these gains as preliminary.
+
+`rank-regions.py` ranks candidate opcode sequences from diagnostic CSV rows
+of `space-separated motif,function_index,count`. Input must count every
+prefix of length two or greater at each observed start. The script removes
+prefix nesting and credits a longer template only for dispatches that an
+already selected shorter one would leave. Each workload has equal weight.
+The score applies only to sampled starts with eligible sequences. It does
+not predict suite latency or resolve overlaps between different entry sites.
+
+On the Testing and MMIO samples, the highest marginal candidates were
+store/store, load/load, load/copyStack2, copyStack2/copyStack2, and a third
+adjacent store. This favors measuring the shared-bounds pairs together with
+longer generated sequences, then checking how often each actually executes.
