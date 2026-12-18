@@ -734,7 +734,11 @@ processes per guest on CPU 10 gave median changes of −1.17% for Stringify,
 −0.33% for Foundation, +1.01% for AddBlocker, −1.02% for CaseDetection,
 and +0.76% for KeyNames. All full replies matched. Each process used
 300 warmups and 101 timed expansions. The inline catalog occupied 38.5 MB,
-up from 34.6 MB for the linked-frame catalog.
+up from 34.6 MB for the linked-frame catalog. In a separate CPU 2 sweep
+against JSC, the catalog took 7.78× JSC's median time for Stringify, 8.81×
+for Foundation, 10.59× for AddBlocker, 11.17× for CaseDetection, and 6.34×
+for KeyNames. All five full replies matched JSC, and the process-execution
+check verified the same catalog was usable without invoking a compiler.
 
 A separate scan allowed leaves with integer loads from private memory32,
 no writes or calls, and up to
