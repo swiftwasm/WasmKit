@@ -184,6 +184,10 @@ The held-out comparison verifies the catalog's manifest and library hashes
 before and after the run and reports both hot request and total process time.
 Add `--check-replies` to compare the full parsed VM and catalog replies in
 separate processes before collecting timings.
+Pass the JSC shell as the second positional argument to include it in the
+held-out comparison and reply check. Add `--max-jsc-ratio 2` to fail the
+run unless the catalog's median is strictly below twice JSC's on each
+guest.
 
 ```sh
 python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" --cpu 2 \

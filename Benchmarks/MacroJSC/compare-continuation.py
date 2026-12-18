@@ -5,6 +5,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 from pathlib import Path
 import statistics
 import struct
@@ -56,6 +57,7 @@ def main():
     parser.add_argument("--held-out", action="store_true", help="Measure Stringify against the final catalog after it is frozen.")
     parser.add_argument("--lazy-catalog", action="store_true", help="bind continuation entries on first execution")
     parser.add_argument("--check-replies", action="store_true", help="compare full parsed replies before each held-out timing sweep")
+    parser.add_argument("--max-jsc-ratio", type=float, help="require a catalog median strictly below this multiple of JSC on each held-out guest")
     guest = parser.add_mutually_exclusive_group()
     guest.add_argument("--case", choices=("Stringify", "Foundation"), action="append", help="vendored held-out guest")
     guest.add_argument("--guest", type=Path, help="external held-out Wasm plugin")
@@ -66,6 +68,14 @@ def main():
         parser.error("invalid replay counts")
     if args.held_out and len(args.catalog) != 1:
         parser.error("pass exactly one frozen catalog for the held-out replay")
+    labels = [label for label, _ in args.catalog]
+    if len(set(labels)) != len(labels) or {"vm", "jsc", "whole-aot"}.intersection(labels):
+        parser.error("catalog labels must be distinct and cannot use the built-in engine labels")
+    if args.max_jsc_ratio is not None and (
+        not math.isfinite(args.max_jsc_ratio) or args.max_jsc_ratio <= 0
+        or not (args.held_out and args.jsc and args.check_replies and args.warmup)
+    ):
+        parser.error("--max-jsc-ratio requires a positive finite ratio, JSC, --held-out, --check-replies, and warmup requests")
     if args.check_replies and not args.held_out:
         parser.error("--check-replies requires --held-out")
     if not args.held_out and (args.case or args.guest or not args.jsc):
@@ -82,6 +92,14 @@ def main():
     aot = dict(args.aot)
     if not args.held_out and not all(case in aot for case in cases):
         parser.error("supply both Testing and MMIO whole-module libraries")
+
+    def jsc_replay(case, reply=False):
+        command = [str(args.jsc.resolve()), "Benchmarks/MacroJSC/run.js", "--"]
+        if args.guest:
+            command += ["--guest", str(args.guest.resolve()), str(args.handshake.resolve()), str(args.request.resolve())]
+        else:
+            command.append(case)
+        return command + (["hot", "1", "0", "--reply"] if reply else ["hot", str(args.samples), str(args.warmup)])
 
     def wasmkit(case, mode, library, reply=None):
         timing = ["--warmup", str(args.warmup), "--samples", str(args.samples)]
@@ -121,6 +139,7 @@ def main():
         "case", "round", "engine", "median_ms", "min_ms", "samples", "native_functions",
         "catalog_fallbacks", "catalog_entries", "catalog_library_bytes", "native_text_bytes", "process_ms",
     ))
+    misses = []
     for case in cases:
         module_name = args.guest.name if args.guest else f"{case}Macros.wasm"
         if args.check_replies:
@@ -131,15 +150,15 @@ def main():
                 measure(wasmkit(case, "continuation", frozen_path, accelerated), module_name, args.cpu)
                 if json.loads(reference.read_bytes()) != json.loads(accelerated.read_bytes()):
                     raise ValueError(f"catalog changed the expansion reply for {case}")
+                if args.jsc:
+                    jsc_reply = subprocess.check_output(["taskset", "-c", args.cpu, *jsc_replay(case, reply=True)], cwd=ROOT)
+                    if json.loads(reference.read_bytes()) != json.loads(jsc_reply):
+                        raise ValueError(f"JSC produced a different expansion reply for {case}")
         variants = [("vm", wasmkit(case, "vm", "/dev/null"), ("", "", ""))]
         if not args.held_out:
-            variants += [
-                ("whole-aot", wasmkit(case, "aot", aot[case]), ("", *binary_sizes(aot[case]))),
-                ("jsc", [
-                    str(args.jsc.resolve()), "Benchmarks/MacroJSC/run.js", "--", case, "hot",
-                    str(args.samples), str(args.warmup),
-                ], ("", "", "")),
-            ]
+            variants.append(("whole-aot", wasmkit(case, "aot", aot[case]), ("", *binary_sizes(aot[case]))))
+        if args.jsc:
+            variants.append(("jsc", jsc_replay(case), ("", "", "")))
         variants.extend(
             (label, wasmkit(case, "continuation", path), catalog_sizes(path)) for label, path in args.catalog
         )
@@ -158,9 +177,20 @@ def main():
                 sys.stdout.flush()
         for label, _, sizes in variants:
             out.writerow((case, "median", label, statistics.median(medians[label]), "", "", "", "", *sizes, round(statistics.median(processes[label]), 3)))
+        if args.max_jsc_ratio is not None:
+            baseline = statistics.median(medians["jsc"])
+            if not math.isfinite(baseline) or baseline <= 0:
+                raise ValueError(f"invalid JSC median for {case}: {baseline}")
+            ratio = statistics.median(medians[labels[0]]) / baseline
+            if not ratio < args.max_jsc_ratio:
+                misses.append(f"{case} reached {ratio:.2f}× JSC, target <{args.max_jsc_ratio:g}×")
         sys.stdout.flush()
     if args.held_out and catalog_digest(frozen_path) != frozen_digest:
         raise ValueError(f"catalog changed during the held-out comparison: {frozen_path}")
+    if misses:
+        for miss in misses:
+            print(miss, file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

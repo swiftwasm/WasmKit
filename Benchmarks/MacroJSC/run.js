@@ -1,21 +1,35 @@
 // Run from the repository root with the JavaScriptCore shell.
 "use strict";
 
-const [filter = "", mode = "expand", countArg = "20", warmupArg = "1000"] = globalThis.arguments;
+const [selector = "", ...args] = globalThis.arguments;
+const external = selector === "--guest";
+const [modulePath, capabilityPath, requestPath] = external ? args.slice(0, 3) : [];
+const [mode = "expand", countArg = "20", warmupArg = "1000", replyFlag] = external ? args.slice(3) : args;
 const count = Number(countArg);
 const warmup = Number(warmupArg);
 if (!["startup", "cold", "expand", "hot"].includes(mode) ||
     !Number.isSafeInteger(count) || count < 1 ||
-    !Number.isSafeInteger(warmup) || warmup < 0)
-    throw new Error("Usage: jsc Benchmarks/MacroJSC/run.js -- [case filter] [startup|cold|expand|hot] [samples] [hot warmup]");
+    !Number.isSafeInteger(warmup) || warmup < 0 ||
+    (external && !(modulePath && capabilityPath && requestPath)) ||
+    (replyFlag !== undefined && replyFlag !== "--reply"))
+    throw new Error("Usage: jsc Benchmarks/MacroJSC/run.js -- [case filter | --guest module handshake request] [startup|cold|expand|hot] [samples] [hot warmup] [--reply]");
 
 // Read the Swift benchmark's JSON literals so both drivers send the same requests.
-const source = readFile("Benchmarks/Benchmarks/MacroPlugin/MacroPlugin.swift");
-const handshake = source.match(/let handshakeMessage = """\n([\s\S]*?)\n {4}"""/)[1];
-const cases = [...source.matchAll(/"([^"]+\.wasm)": #?"""\n([\s\S]*?)\n {8}"""#?/g)]
-    .filter(([, name]) => name.includes(filter));
+let handshake, cases;
+if (external) {
+    handshake = readFile(capabilityPath);
+    cases = [[modulePath.split("/").pop(), modulePath, readFile(requestPath)]];
+} else {
+    const source = readFile("Benchmarks/Benchmarks/MacroPlugin/MacroPlugin.swift");
+    handshake = source.match(/let handshakeMessage = """\n([\s\S]*?)\n {4}"""/)[1].replace(/^ {4}/gm, "");
+    cases = [...source.matchAll(/"([^"]+\.wasm)": #?"""\n([\s\S]*?)\n {8}"""#?/g)]
+        .filter(([, name]) => name.includes(selector))
+        .map(([, name, json]) => [name, "Vendor/swift-stringify-macro.wasm/Sources/" + name, json.replace(/^ {8}/gm, "")]);
+}
 if (cases.length === 0)
     throw new Error("No matching macro cases");
+if (replyFlag === "--reply" && cases.length !== 1)
+    throw new Error("Select one guest to print its expansion reply");
 
 function frame(json) {
     // All current requests contain ASCII only.
@@ -32,7 +46,7 @@ function frame(json) {
 }
 
 const now = () => $262.agent.monotonicNow();
-const capability = frame(handshake.replace(/^ {4}/gm, ""));
+const capability = frame(handshake);
 
 function plugin(module) {
     let memory;
@@ -125,14 +139,18 @@ function plugin(module) {
             if (!Object.hasOwn(reply, key))
                 throw new Error("Unexpected reply: " + JSON.stringify(reply));
         },
+        reply() {
+            return decodeURIComponent(Array.from(output.subarray(8, written),
+                byte => "%" + byte.toString(16).padStart(2, "0")).join(""));
+        },
     };
 }
 
-print("case,mode,median_ms,min_ms,samples");
-for (const [, name, json] of cases) {
-    const request = frame(json.replace(/^ {8}/gm, ""));
+if (replyFlag !== "--reply") print("case,mode,median_ms,min_ms,samples");
+for (const [name, path, json] of cases) {
+    const request = frame(json);
     const resultKey = "expandMacroResult";
-    const bytes = readFile("Vendor/swift-stringify-macro.wasm/Sources/" + name, "binary");
+    const bytes = readFile(path, "binary");
     const compile = () => new WebAssembly.Module(bytes);
     const setup = () => {
         const guest = plugin(compile());
@@ -140,6 +158,13 @@ for (const [, name, json] of cases) {
         guest.check("getCapabilityResult");
         return guest;
     };
+    if (replyFlag === "--reply") {
+        const guest = setup();
+        guest.pump(request);
+        guest.check(resultKey);
+        print(guest.reply());
+        continue;
+    }
     const shared = mode === "expand" || mode === "hot" ? setup() : null;
     const warmupCount = mode === "expand" ? 2 : warmup;
     for (let i = 0; shared && i < warmupCount; ++i)
