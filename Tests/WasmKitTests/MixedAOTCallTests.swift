@@ -93,7 +93,11 @@
                 let entry = try #require(dlsym(library, "wk_continuation_entry"))
                 var slots = [UInt64(UInt(bitPattern: entry))]
                 var segment = 0
-                for call in calls {
+                for site in calls {
+                    guard case .direct(let call) = site else {
+                        Issue.record("expected a direct call")
+                        return
+                    }
                     let resume: CodeSlot
                     if call.isTyped {
                         resume = 0
@@ -400,6 +404,45 @@
                     #expect(throws: Trap.self) { try copy([.i32(65537), .i32(0), .i32(0)]) }
                     #expect(throws: Trap.self) { try fill([.i32(65535), .i32(0), .i32(2)]) }
                     #expect(try access([.i32(65535), .i32(0), .i32(0)]) == [.i32(.max)])
+                }
+            }
+        }
+
+        @Test func catalogIndirectCallUsesTheTargetTableAndTraps() throws {
+            func guest(extraType: String, addend: Int) throws -> Module {
+                try parseWasm(
+                    bytes: wat2wasm(
+                        """
+                        (module
+                          \(extraType)
+                          (type $signature (func (param i32) (result i32)))
+                          (table 3 funcref)
+                          (elem (i32.const 0) $match $mismatch)
+                          (func $match (type $signature) local.get 0 i32.const \(addend) i32.add)
+                          (func $mismatch (param i64) (result i64) local.get 0)
+                          (func (export "dispatch") (param i32) (result i32)
+                            i32.const 42
+                            local.get 0 i32.const 4 i32.xor
+                            call_indirect (type $signature)
+                            i32.const 2 i32.add))
+                        """))
+            }
+            let training = try guest(extraType: "", addend: 1)
+            let target = try guest(extraType: "(type (func (param f32)))", addend: 3)
+            var source = ""
+            let entry = try CEmitter(module: training).emitCatalogCandidate(2, symbolPrefix: "wk_continuation") { source += $0 }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
+                let result = try target.instantiate(store: store, imports: [:], lazyCatalog: catalog)
+                let dispatch = try #require(result.instance.exports[function: "dispatch"])
+                let reference = try #require(target.instantiate(store: store).exports[function: "dispatch"])
+                #expect(try dispatch([.i32(4)]) == [.i32(47)])
+                #expect(result.activation.installed == 1)
+                for index in UInt32(5)...7 {
+                    let expected = try #require(#expect(throws: Trap.self) { try reference([.i32(index)]) })
+                    let actual = try #require(#expect(throws: Trap.self) { try dispatch([.i32(index)]) })
+                    #expect(expected.reason.description == actual.reason.description)
                 }
             }
         }

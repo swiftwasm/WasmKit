@@ -1,5 +1,6 @@
 #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
     import Glibc
+    import WasmTypes
     import _CWasmKit
 
     /// The manifest and shared library must come from the trusted offline compiler.
@@ -85,7 +86,7 @@
             }
         }
 
-        private typealias Match = (callees: [FunctionIndex], globals: [UInt32], candidates: [ContinuationCatalogEntry])
+        private typealias Match = (callees: [ContinuationCallTarget], globals: [UInt32], candidates: [ContinuationCatalogEntry])
         private typealias Prepared = (sequence: InstructionSequence, calls: [(slot: Int, target: FunctionIndex, entryOffset: Int)])
 
         private func supports(_ instance: Instance) -> Bool {
@@ -197,25 +198,9 @@
                 }
                 var calls: [(slot: Int, target: FunctionIndex, entryOffset: Int)] = []
                 var segment = 0
-                for (dependency, targetIndex) in zip(candidate.calls, body.callees) {
-                    let localIndex = Int(targetIndex) - imported
-                    guard dependency.arguments >= 0, VReg.canRepresent(slotIndex: dependency.arguments),
-                        localIndex >= 0, localIndex < module.functions.count
-                    else { continue candidates }
-                    let target = module.functions[localIndex]
-                    guard (try? target.type.parameters.map(CEmitter.cType)) == dependency.parameters,
-                        (try? target.type.results.map(CEmitter.cType)) == dependency.results
-                    else { continue candidates }
-                    if let typedBody = dependency.typedBody {
-                        guard let actual = try? ContinuationCatalogKey.describe(target), actual.key == typedBody,
-                            actual.callees.isEmpty
-                        else { continue candidates }
-                    }
+                for (dependency, callTarget) in zip(candidate.calls, body.callees) {
+                    guard dependency.arguments >= 0, VReg.canRepresent(slotIndex: dependency.arguments) else { continue candidates }
                     let typed = dependency.typedBody != nil
-                    if typed || !allowUncompiledCallees {
-                        let callee = instance.handle.functions[Int(targetIndex)]
-                        _ = try callee.wasm.ensureCompiled(store: StoreRef(store))
-                    }
                     let resume: CodeSlot
                     if typed {
                         resume = 0
@@ -223,6 +208,37 @@
                         segment += 1
                         guard let entry = symbol(candidate.symbol + "_resume_\(segment)") else { continue candidates }
                         resume = entry
+                    }
+                    if case .indirect(let typeIndex, let tableIndex) = callTarget {
+                        guard !typed, let selector = dependency.selector,
+                            selector == dependency.arguments + dependency.parameters.count, VReg.canRepresent(slotIndex: selector),
+                            module.tableTypes.indices.contains(Int(tableIndex)), !module.tableTypes[Int(tableIndex)].limits.isMemory64,
+                            let signature = try? module.types.functionType(at: typeIndex),
+                            matchesSignature(signature, dependency)
+                        else { continue candidates }
+                        let operand = Instruction.CallIndirectOperand(
+                            tableIndex: tableIndex, type: store.engine.funcTypeInterner.intern(signature),
+                            index: VReg(slotIndex: selector), arguments: VReg(slotIndex: dependency.arguments))
+                        slots.append(Instruction.callIndirect(operand).headSlot(threadingModel: .direct))
+                        operand.emit { slots.append($0) }
+                        slots.append(resume)
+                        if usesMemory { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
+                        continue
+                    }
+                    guard case .direct(let targetIndex) = callTarget, dependency.selector == nil else { continue candidates }
+                    let localIndex = Int(targetIndex) - imported
+                    guard localIndex >= 0, localIndex < module.functions.count
+                    else { continue candidates }
+                    let target = module.functions[localIndex]
+                    guard matchesSignature(target.type, dependency) else { continue candidates }
+                    if let typedBody = dependency.typedBody {
+                        guard let actual = try? ContinuationCatalogKey.describe(target), actual.key == typedBody,
+                            actual.callees.isEmpty
+                        else { continue candidates }
+                    }
+                    if typed || !allowUncompiledCallees {
+                        let callee = instance.handle.functions[Int(targetIndex)]
+                        _ = try callee.wasm.ensureCompiled(store: StoreRef(store))
                     }
                     let call = CContinuationCall(
                         callee: targetIndex, arguments: dependency.arguments,
@@ -238,7 +254,7 @@
                 // that the native body uses when it spills across a call.
                 let required =
                     candidate.calls.lazy.filter { $0.typedBody == nil }.map {
-                        $0.arguments + max($0.parameters.count, $0.results.count)
+                        $0.arguments + max($0.parameters.count + ($0.selector == nil ? 0 : 1), $0.results.count)
                     }.max() ?? 0
                 guard required <= original.maxStackHeight else { continue }
                 slots.append(store.engine.crossInstanceReturnSlot)
@@ -253,6 +269,11 @@
                 )
             }
             return nil
+        }
+
+        private func matchesSignature(_ signature: FunctionType, _ dependency: ContinuationCatalogEntry.Dependency) -> Bool {
+            (try? signature.parameters.map(CEmitter.cType)) == dependency.parameters
+                && (try? signature.results.map(CEmitter.cType)) == dependency.results
         }
 
         /// Diagnostic counters are available only in an instrumented library.

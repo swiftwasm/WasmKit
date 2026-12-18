@@ -29,7 +29,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     var nextLabel = 1
     var body = ""
     var directCallees: Set<Int> = []
-    var continuationCalls: [CContinuationCall] = []
+    var continuationCalls: [CContinuationSite] = []
     var precedingSegments: [(body: String, incomingHeight: Int)] = []
     var incomingHeight = 0
     var usesContinuationMemory = false
@@ -80,7 +80,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             result += "#define WK_GLOBAL_STORAGE(index) ((void *)(uintptr_t)wk_base[\(globalBase) + (index)])\n"
             for (index, call) in continuationCalls.enumerated() {
                 result += "#define WK_CALL_SLOT_\(index) \(offset)\n"
-                offset += CContinuationCall.slotsBeforeResume
+                offset += call.slotsBeforeResume
                 if !call.isTyped {
                     offset += 1
                     resumeOffsets.append(offset)
@@ -175,7 +175,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         let call = CContinuationCall(
             callee: index, arguments: arguments, calleeEntryOffset: delta, isTyped: isTyped)
         let operands = "WK_CALL_OPERANDS(\(continuationCalls.count), pc)"
-        continuationCalls.append(call)
+        continuationCalls.append(.direct(call))
         if isTyped {
             let values = callee.type.parameters.enumerated().map { index, type in
                 CEmitter.decode("s\(arguments + index)", as: type)
@@ -202,6 +202,34 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             maxHeight = max(maxHeight, height)
             body = ""
         }
+    }
+
+    private mutating func emitContinuationIndirectCall(typeIndex: UInt32) throws {
+        let type = try module.module.types.functionType(at: typeIndex)
+        try CEmitter.check(type)
+        let selector = height - 1
+        let arguments = selector - type.parameters.count
+        guard VReg.canRepresent(slotIndex: arguments), VReg.canRepresent(slotIndex: selector)
+        else { throw AOTError("indirect continuation call exceeds the frame slot range") }
+        let operand = "WK_CALL_OPERANDS(\(continuationCalls.count), pc)"
+        continuationCalls.append(.indirect(type: typeIndex, arguments: arguments, selector: selector))
+        for slot in 0..<height {
+            body += "sp[\(slot)] = s\(slot);\n"
+        }
+        body += """
+            {
+            uint64_t *operands = \(operand);
+            WK_COUNT_CALL();
+            WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)*operands)(
+                sp, operands + 1, md, ms, ireg, freg, state);
+            }
+
+            """
+        precedingSegments.append((body, incomingHeight))
+        height = arguments + type.results.count
+        incomingHeight = height
+        maxHeight = max(maxHeight, height)
+        body = ""
     }
 
     mutating func pop() -> String {
@@ -363,6 +391,10 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 try emitCall(module.signatures[Int(index)], target: "wk_f\(index)")
             }
         case .callIndirect(let index, let table):
+            if continuationLayout != nil {
+                try emitContinuationIndirectCall(typeIndex: index)
+                return
+            }
             guard table == 0 else { throw AOTError("unsupported table index \(table)") }
             let type = try module.module.types.functionType(at: index)
             let result = try type.results.first.map(CEmitter.cType) ?? "void"
@@ -442,6 +474,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     private mutating func checkContinuationInstruction(_ instruction: WasmParser.Instruction) throws {
         switch instruction {
         case .call where !typedLeaf: return
+        case .callIndirect where !typedLeaf: return
         case .unreachable where !typedLeaf: return
         case .block(.empty), .block(.type), .loop(.empty), .loop(.type), .if(.empty), .if(.type),
             .else, .br, .brIf, .brTable, .return:

@@ -8,7 +8,7 @@ package struct CEmitter {
     let typeIDs: [FunctionType: Int]
     let continuationStackEndOffset: Int
 
-    package static let continuationFormatVersion = 4
+    package static let continuationFormatVersion = 5
 
     package init(module: Module) throws {
         try ModuleValidator(module: module).validate()
@@ -99,7 +99,7 @@ package struct CEmitter {
     func emitContinuationFunction(
         _ index: Int, typedCallees: Set<FunctionIndex> = [], symbolPrefix: String = "wk_continuation",
         to write: (String) throws -> Void
-    ) throws -> (calls: [CContinuationCall], usesMemory: Bool, usesUnreachable: Bool) {
+    ) throws -> (calls: [CContinuationSite], usesMemory: Bool, usesUnreachable: Bool) {
         let function = module.functions[index]
         let layout = try StackLayout(
             type: function.type, locals: function.code.locals, codeSize: function.code.expression.count)
@@ -127,7 +127,11 @@ package struct CEmitter {
             #endif
 
             """)
-        for target in Set(emitter.continuationCalls.filter(\.isTyped).map(\.callee)).sorted() {
+        let typedTargets = emitter.continuationCalls.compactMap { site -> FunctionIndex? in
+            guard case .direct(let call) = site, call.isTyped else { return nil }
+            return call.callee
+        }
+        for target in Set(typedTargets).sorted() {
             let callee = module.functions[Int(target) - module.importedFunctionTypes.count]
             let signature = callee.type
             guard (signature.parameters + signature.results).allSatisfy({ $0 == .i32 || $0 == .i64 })
@@ -161,18 +165,26 @@ package struct CEmitter {
         let (key, _, globals) = try ContinuationCatalogKey.describe(module.functions[index])
         let (calls, usesMemory, usesUnreachable) = try emitContinuationFunction(
             index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, to: write)
-        let dependencies = try calls.map { call in
-            let signature = signatures[Int(call.callee)]
-            let typedBody =
-                call.isTyped
-                ? try ContinuationCatalogKey.describe(module.functions[Int(call.callee) - module.importedFunctionTypes.count]).key
-                : nil
-            return try ContinuationCatalogEntry.Dependency(
-                parameters: signature.parameters.map(Self.cType),
-                results: signature.results.map(Self.cType),
-                entryOffset: call.calleeEntryOffset,
-                arguments: call.arguments,
-                typedBody: typedBody)
+        let dependencies = try calls.map { site in
+            switch site {
+            case .indirect(let typeIndex, let arguments, let selector):
+                let signature = try module.types.functionType(at: typeIndex)
+                return try ContinuationCatalogEntry.Dependency(
+                    parameters: signature.parameters.map(Self.cType), results: signature.results.map(Self.cType),
+                    entryOffset: 0, arguments: arguments, typedBody: nil, selector: selector)
+            case .direct(let call):
+                let signature = signatures[Int(call.callee)]
+                let typedBody =
+                    call.isTyped
+                    ? try ContinuationCatalogKey.describe(module.functions[Int(call.callee) - module.importedFunctionTypes.count]).key
+                    : nil
+                return try ContinuationCatalogEntry.Dependency(
+                    parameters: signature.parameters.map(Self.cType),
+                    results: signature.results.map(Self.cType),
+                    entryOffset: call.calleeEntryOffset,
+                    arguments: call.arguments,
+                    typedBody: typedBody, selector: nil)
+            }
         }
         let globalDependencies = try globals.map { index in
             let type = module.globals[Int(index)].type

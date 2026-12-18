@@ -120,3 +120,24 @@ struct CContinuationCall {
         return slots
     }
 }
+enum ContinuationCallTarget {
+    case direct(FunctionIndex)
+    case indirect(type: UInt32, table: UInt32)
+}
+
+enum CContinuationSite {
+    case direct(CContinuationCall)
+    case indirect(type: UInt32, arguments: Int, selector: Int)
+
+    var isTyped: Bool {
+        if case .direct(let call) = self { return call.isTyped }
+        return false
+    }
+
+    var slotsBeforeResume: Int {
+        switch self {
+        case .direct: return CContinuationCall.slotsBeforeResume
+        case .indirect: return 3  // The handler plus the two CallIndirectOperand slots.
+        }
+    }
+}

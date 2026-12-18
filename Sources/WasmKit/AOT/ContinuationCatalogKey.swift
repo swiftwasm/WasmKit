@@ -12,17 +12,18 @@ package struct ContinuationCatalogKey: Codable, Hashable {
     let instructions: [UInt8]
     let entryOffset: Int
 
-    static func describe(_ function: GuestFunction) throws -> (key: Self, callees: [FunctionIndex], globals: [UInt32]) {
+    static func describe(_ function: GuestFunction) throws -> (key: Self, callees: [ContinuationCallTarget], globals: [UInt32]) {
         struct DependencyCollector: AnyInstructionVisitor {
             typealias VisitorError = Never
             var binaryOffset = 0
-            var callee: FunctionIndex?
+            var callee: ContinuationCallTarget?
             var global: (index: UInt32, opcode: UInt8)?
             mutating func visit(_ instruction: WasmParser.Instruction) {
                 callee = nil
                 global = nil
                 switch instruction {
-                case .call(let index): callee = index
+                case .call(let index): callee = .direct(index)
+                case .callIndirect(let type, let table): callee = .indirect(type: type, table: table)
                 case .globalGet(let index): global = (index, 0x23)
                 case .globalSet(let index): global = (index, 0x24)
                 default: break
@@ -40,12 +41,15 @@ package struct ContinuationCatalogKey: Codable, Hashable {
         let firstOffset = parser.offset
         var visitor = DependencyCollector()
         var instructions: [UInt8] = []
-        var callees: [FunctionIndex] = []
+        var callees: [ContinuationCallTarget] = []
         var globals: [UInt32] = []
         while let visit = try parser.parse() {
             visit(visitor: &visitor)
             if let callee = visitor.callee {
-                instructions += [0x10, 0]
+                switch callee {
+                case .direct: instructions += [0x10, 0]
+                case .indirect: instructions += [0x11, 0, 0]
+                }
                 callees.append(callee)
             } else if let global = visitor.global {
                 instructions += [global.opcode, 0]
@@ -146,7 +150,8 @@ package struct ContinuationCatalogEntry: Codable {
         // A call or global index that occupies one byte in the key can
         // occupy up to five bytes in the guest.
         let count = key.instructions.count
-        return count...(count + 4 * (calls.count + (globals?.count ?? 0)))
+        let tableIndices = calls.lazy.filter { $0.selector != nil }.count
+        return count...(count + 4 * (calls.count + tableIndices + (globals?.count ?? 0)))
     }
 
     struct GlobalDependency: Codable, Hashable {
@@ -166,5 +171,6 @@ package struct ContinuationCatalogEntry: Codable {
         let entryOffset: Int
         let arguments: Int
         let typedBody: ContinuationCatalogKey?
+        let selector: Int?
     }
 }
