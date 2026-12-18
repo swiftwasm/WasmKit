@@ -855,3 +855,28 @@ With the combined catalog frozen, all five held-out expansion replies
 matched VM-only execution in the diagnostic runtime. The replay used an
 empty compiler search path, recorded only a WasmKit process execution
 for each expansion, and preserved both catalog hashes.
+
+#### Release replays with 900 external regions
+
+The release gate ran each engine in three fresh processes with 300 warmups
+and 101 timed expansions per process. It checked full replies against
+VM-only execution and JSC and verified the frozen catalog hashes before
+and after the run. Each configuration used one catalog across all five
+guests. The runs used different CPUs and runtime builds, so the columns
+report each configuration's ratio to its own JSC baseline.
+
+| Held-out guest | 900 regions, catalog / JSC | 900 regions plus 595 raw-donor entries, catalog / JSC |
+| --- | ---: | ---: |
+| Stringify | 7.26× | 7.80× |
+| Foundation | 8.33× | 7.60× |
+| AddBlocker | 9.66× | 9.41× |
+| CaseDetection | 10.58× | 8.49× |
+| KeyNames | 6.74× | 6.75× |
+
+The 900-region configuration spent 16.5% of sampled user cycles in
+external region handlers on AddBlocker and 20.2% on Foundation after
+discarding the first fifth of each recording. Same-instance call handlers
+accounted for about 16% and 14%, respectively. Indirect-call target
+preparation accounted for another 3.3% and 2.8%. The 2× gate still
+requires removing about 70–81% of total median expansion time in this
+configuration.
