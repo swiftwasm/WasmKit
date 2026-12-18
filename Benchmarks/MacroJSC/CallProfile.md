@@ -166,3 +166,9 @@ cycles in call handlers when the native call and slow fallback are
 included. The measurements are sampled shares, not dynamic invocation
 counts. The large increase in slow internal call samples motivates
 returning to the existing small-frame entry when a native guard fails.
+
+An isolated exact-copy experiment handled frame images of up to four
+slots with fixed-size copies. In a paired release sweep against the same
+source baseline, Testing moved from 7.248 to 7.215 ms and MMIO from 13.092
+to 13.619 ms. Each median combines two warm processes. The experiment
+did not improve both cases and remains outside the main branch.
