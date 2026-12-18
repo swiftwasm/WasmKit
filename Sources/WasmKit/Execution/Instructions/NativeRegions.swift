@@ -41,20 +41,23 @@ enum NativeRegionCatalog {
 
     struct Sites {
         private var starts: [Int] = []
+        private var storeStarts: [Int] = []
 
         mutating func record(_ instruction: Instruction, at offset: Int) {
             if case .i32LoadMemory32 = instruction { starts.append(offset) }
+            if case .i32StoreMemory32 = instruction { storeStarts.append(offset) }
         }
 
         mutating func rewind(to offset: Int) {
             while let start = starts.last, start >= offset { starts.removeLast() }
+            while let start = storeStarts.last, start >= offset { storeStarts.removeLast() }
         }
 
         func install(
             into instructions: inout [CodeSlot], allocator: ISeqAllocator,
             stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool
         ) {
-            guard !starts.isEmpty else { return }
+            guard !starts.isEmpty || !storeStarts.isEmpty else { return }
             instructions.withUnsafeMutableBufferPointer { buffer in
                 let base = buffer.baseAddress.unsafelyUnwrapped
                 let end = base + buffer.count
@@ -75,10 +78,27 @@ enum NativeRegionCatalog {
                 }
                 for start in starts {
                     let entry = base + start
-                    guard let region = NativeRegionCatalog.matchMaskedUpdate(at: entry, base: base, end: end) else { continue }
-                    let instruction = Instruction.nativeI32MaskedUpdate(.init(rawRegion: allocator.allocateNativeRegion(region)))
-                    entry.pointee = instruction.headSlotInline(threadingModel: .direct)
-                    instruction.emitImmediate { entry[1] = $0 }
+                    if let region = NativeRegionCatalog.matchMaskedUpdate(at: entry, base: base, end: end) {
+                        let instruction = Instruction.nativeI32MaskedUpdate(.init(rawRegion: allocator.allocateNativeRegion(region)))
+                        entry.pointee = instruction.headSlotInline(threadingModel: .direct)
+                        instruction.emitImmediate { entry[1] = $0 }
+                    }
+                }
+                var nextLoadStart = 0
+                for start in starts where start >= nextLoadStart {
+                    let entry = base + start
+                    if let pair = NativeRegionCatalog.matchLoadPair(at: entry, end: end) {
+                        entry.pointee = pair.headSlotInline(threadingModel: .direct)
+                        nextLoadStart = start + 4
+                    }
+                }
+                var nextStoreStart = 0
+                for start in storeStarts where start >= nextStoreStart {
+                    let entry = base + start
+                    if let pair = NativeRegionCatalog.matchStorePair(at: entry, end: end) {
+                        entry.pointee = pair.headSlotInline(threadingModel: .direct)
+                        nextStoreStart = start + 4
+                    }
                 }
             }
         }
@@ -105,6 +125,24 @@ enum NativeRegionCatalog {
     private static func next(_ pc: inout Pc, end: Pc) -> Instruction? {
         guard pc < end else { return nil }
         return Instruction.load(from: &pc, threadingModel: .direct)
+    }
+
+    private static func matchLoadPair(at entry: Pc, end: Pc) -> Instruction? {
+        var pc = entry
+        guard case .i32LoadMemory32(let first)? = next(&pc, end: end),
+            case .i32LoadMemory32(let second)? = next(&pc, end: end),
+            first.pointer == second.pointer, first.result != first.pointer
+        else { return nil }
+        return .nativeI32LoadPair(first)
+    }
+
+    private static func matchStorePair(at entry: Pc, end: Pc) -> Instruction? {
+        var pc = entry
+        guard case .i32StoreMemory32(let first)? = next(&pc, end: end),
+            case .i32StoreMemory32(let second)? = next(&pc, end: end),
+            first.pointer == second.pointer
+        else { return nil }
+        return .nativeI32StorePair(first)
     }
 
     /// A void function's fast path from entry to its return. Every frame slot
@@ -252,5 +290,44 @@ extension Execution {
         // The checked load and this store access the same address and width.
         source.bindMemory(to: UInt32.self, capacity: 1).pointee = updated.littleEndian
         return (pc + Int(region.pointee.storedExit)).next()
+    }
+}
+
+extension Execution {
+    @inline(__always)
+    mutating func nativeI32LoadPair(sp: Sp, pc: Pc, md: Md, ms: Ms, immediate: Instruction.AccMemoryPointerResultOperand) -> (Pc, CodeSlot) {
+        let first = immediate
+        var end = pc + 1
+        let second = Instruction.AccMemoryPointerResultOperand.load(from: &end)
+        let base = UInt64(sp[i32: first.pointer])
+        if _fastPath(base &+ UInt64(max(first.offset, second.offset)) &+ 4 <= UInt64(ms)) {
+            let data = md.unsafelyUnwrapped + Self.checkedByteOffset(base)
+            sp[i32: first.result] = UInt32(littleEndian: data.loadUnaligned(fromByteOffset: Int(truncatingIfNeeded: first.offset), as: UInt32.self))
+            sp[i32: second.result] = UInt32(littleEndian: data.loadUnaligned(fromByteOffset: Int(truncatingIfNeeded: second.offset), as: UInt32.self))
+            return end.next()
+        }
+        // The second access might trap even when the first succeeds.
+        if let trap = memoryLoad32(sp: sp, md: md, ms: ms, immediate: first) {
+            return (pc + 1, trap.directThreadedHeadSlot)
+        }
+        return pc.next()
+    }
+
+    @inline(__always)
+    mutating func nativeI32StorePair(sp: Sp, pc: Pc, md: Md, ms: Ms, immediate: Instruction.I32StoreMemory32Operand) -> (Pc, CodeSlot) {
+        let first = immediate
+        var end = pc + 1
+        let second = Instruction.I32StoreMemory32Operand.load(from: &end)
+        let base = UInt64(sp[i32: first.pointer])
+        if _fastPath(base &+ UInt64(max(first.offset, second.offset)) &+ 4 <= UInt64(ms)) {
+            let data = md.unsafelyUnwrapped + Self.checkedByteOffset(base)
+            (data + Int(truncatingIfNeeded: first.offset)).bindMemory(to: UInt32.self, capacity: 1).pointee = sp[i32: first.value].littleEndian
+            (data + Int(truncatingIfNeeded: second.offset)).bindMemory(to: UInt32.self, capacity: 1).pointee = sp[i32: second.value].littleEndian
+            return end.next()
+        }
+        if let trap = memoryStore32(sp: sp, md: md, ms: ms, immediate: first) {
+            return (pc + 1, trap.directThreadedHeadSlot)
+        }
+        return pc.next()
     }
 }

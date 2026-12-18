@@ -252,3 +252,47 @@ extension Memory32LoadTests {
         #endif
     }
 }
+
+extension Memory32LoadTests {
+    @Test(arguments: [false, true])
+    func nativeMemoryPairsPreserveAccessOrder(nativeRegions: Bool) throws {
+        var configuration = EngineConfiguration(threadingModel: .direct)
+        configuration.nativeRegions = nativeRegions
+        let module = try parseWasm(
+            bytes: wat2wasm(
+                """
+                (module
+                  (memory (export "memory") 1)
+                  (func (export "write") (param i32 i32 i32)
+                    local.get 0 local.get 1 i32.store
+                    local.get 0 local.get 2 i32.store offset=4)
+                  (func (export "read") (param i32) (result i32 i32)
+                    local.get 0 i32.load
+                    local.get 0 i32.load offset=4))
+                """))
+        let store = Store(engine: Engine(configuration: configuration))
+        let instance = try module.instantiate(store: store)
+        let write = try #require(instance.exports[function: "write"])
+        let read = try #require(instance.exports[function: "read"])
+        let memory = try #require(instance.exports[memory: "memory"])
+
+        _ = try write([.i32(65528), .i32(23), .i32(42)])
+        #expect(try read([.i32(65528)]) == [.i32(23), .i32(42)])
+        #expect(throws: Trap.self) { try write([.i32(65532), .i32(99), .i32(100)]) }
+        #expect(throws: Trap.self) { try read([.i32(65532)]) }
+        #expect(throws: Trap.self) { try write([.i32(.max), .i32(1), .i32(2)]) }
+        try memory.withUnsafeBufferPointer(offset: 65532, count: 4) {
+            #expect(UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self)) == 99)
+        }
+
+        #if Disassembler
+            let dumpStore = Store(engine: Engine(configuration: configuration))
+            let dumpInstance = try module.instantiate(store: dumpStore)
+            var listing = ""
+            try dumpInstance.dumpFunctions(to: &listing, module: module)
+            let emitsPairs = nativeRegions && EngineConfiguration.ThreadingModel.useDirectThreadedCode
+            #expect(listing.contains("nativeI32StorePair") == emitsPairs)
+            #expect(listing.contains("nativeI32LoadPair") == emitsPairs)
+        #endif
+    }
+}

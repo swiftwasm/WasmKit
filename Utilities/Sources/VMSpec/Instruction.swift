@@ -2016,6 +2016,16 @@ extension VMGen {
             isControl: true, useCurrentMemory: .read, immediateLayout: .copyCall)
         maskedUpdateCall.isDirectThreadedOnly = true
         instructions.append(maskedUpdateCall)
+        for (name, layout) in [
+            ("nativeI32LoadPair", "AccMemoryPointerResultOperand"),
+            ("nativeI32StorePair", "I32StoreMemory32Operand"),
+        ] {
+            var pair = Instruction(
+                name: name, documentation: "Two checked 32-bit memory accesses with a common base",
+                isControl: true, useCurrentMemory: .read, immediate: layout)
+            pair.isDirectThreadedOnly = true
+            instructions.append(pair)
+        }
         return instructions
     }
 
