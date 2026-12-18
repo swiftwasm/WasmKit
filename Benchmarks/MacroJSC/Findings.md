@@ -515,3 +515,30 @@ catalog to 989 entries. The original compiler cloned structured bodies for
 each resume, producing 459.7 MB of C. Sharing a single body across its
 resume entries reduced this to 10.7 MB for the same 989 entries. The
 compiled libraries weighed 2.43 MB and 2.22 MB, respectively.
+
+### Global dependencies and lazy call linking
+
+We froze the 989-entry shared-body catalog built from the Testing and MMIO
+profiles. Its library SHA-256 was
+`bd2ba57d3cded8a75e99f0093b734e35a89b1e315153ef4bbc8b473705c5cb5a`.
+The benchmark fixed the library and manifest hashes and compared the full
+expansion replies before timing. The runtime also linked compatible native
+callees directly when a lazy call first compiled them.
+
+| Held-out guest | VM / on-demand hot median | VM / on-demand process median | On-demand installed |
+| --- | ---: | ---: | ---: |
+| Stringify | 2.031 / 2.055 ms | 2.933 / 3.014 s | 100 |
+| Foundation | 2.612 / 2.663 ms | 3.620 / 3.800 s | 79 |
+| AddBlocker | 2.666 / 2.524 ms | 3.728 / 3.652 s | 460 |
+
+These are medians from three fresh processes per mode on CPU 2, with
+1,200 warmups and 101 timed expansions. Each round rotated VM-only,
+eager, and on-demand binding order. AddBlocker finished sooner with
+on-demand binding in all three pairs. Stringify and Foundation had the
+same number of installed entries as with the 385-entry catalog.
+
+A separate metadata experiment re-encoded the same descriptors as hexadecimal
+instruction strings. Compiled library bytes and decoded descriptors were
+identical. A decoder microbenchmark took about 32 ms with hexadecimal
+strings and 72 ms with JSON byte arrays. Deployment comparisons need fresh
+processes with short replays to measure the effect on startup directly.
