@@ -149,3 +149,20 @@ does not isolate hot handlers or identify the responsible region.
 
 CoreMark validated in all four runs. Median throughput was 2,042 with
 regions off and 2,019 with them on (1.1% lower).
+
+A separate on/off cycle profile attributed stripped sample PCs against a
+relinked binary with byte-identical native text. These are shares of all
+sampled user cycles per replay.
+
+| Handlers | Testing off → on | MMIO off → on |
+| --- | ---: | ---: |
+| Plain i32 loads and stores plus shared-bounds pairs | 10.06% → 8.52% | 11.44% → 9.96% |
+| Internal one-copy call | 5.67% → 4.19% | 7.28% → 5.07% |
+| Native masked-update call | 0% → 0.83% | 0% → 1.87% |
+| Slow internal call | 0.03% → 0.48% | 0.03% → 1.67% |
+
+The memory-handler group shrank in both cases, while MMIO spent more
+cycles in call handlers when the native call and slow fallback are
+included. The measurements are sampled shares, not dynamic invocation
+counts. The large increase in slow internal call samples motivates
+returning to the existing small-frame entry when a native guard fails.
