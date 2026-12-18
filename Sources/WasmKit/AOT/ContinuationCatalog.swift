@@ -23,11 +23,13 @@
                 throw AOTError("could not load the trusted continuation catalog")
             }
             self.library = library
-            self.entries = Dictionary(grouping: entries, by: \.key)
+            var identities: Set<ContinuationCatalogEntry.Identity> = []
+            let unique = entries.filter { identities.insert($0.identity).inserted }
+            self.entries = Dictionary(grouping: unique, by: \.key)
             // Normalization replaces each call immediate with a one-byte
             // value. A function index in the guest can use up to five bytes.
             var sizes: Set<Int> = []
-            for entry in entries {
+            for entry in unique {
                 let normalizedSize = entry.key.instructions.count
                 sizes.formUnion(normalizedSize...(normalizedSize + 4 * entry.calls.count))
             }

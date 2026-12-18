@@ -56,7 +56,14 @@ package struct ContinuationCatalogEntry: Codable {
     let calls: [Dependency]
     let symbol: String
 
-    struct Dependency: Codable {
+    package var identity: Identity { Identity(key: key, calls: calls) }
+
+    package struct Identity: Hashable {
+        let key: ContinuationCatalogKey
+        let calls: [Dependency]
+    }
+
+    struct Dependency: Codable, Hashable {
         let parameters: [String]
         let results: [String]
         let entryOffset: Int

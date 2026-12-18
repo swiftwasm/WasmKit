@@ -30,7 +30,7 @@
             @Flag(help: "Build a trusted mixed execution catalog for the direct-threaded engine.")
             var continuation = false
 
-            @Option(help: "Maximum number of eligible functions per module in the continuation catalog.")
+            @Option(help: "Maximum eligible functions selected per training module before deduplication.")
             var continuationLimit: Int?
 
             @Option(help: "Additional Wasm module to include in the continuation catalog. May be repeated.")
@@ -157,6 +157,7 @@
                 let limit = continuationLimit ?? .max
                 guard limit > 0 else { throw ValidationError("continuation limit must be positive") }
                 var entries: [ContinuationCatalogEntry] = []
+                var identities: Set<ContinuationCatalogEntry.Identity> = []
                 var sources: [URL] = []
                 var batch = ""
                 func flush() throws {
@@ -182,8 +183,9 @@
                             let candidate = try? training.emitCatalogCandidate(
                                 index, symbolPrefix: "wk_catalog_\(moduleIndex)_\(index)", to: { source += $0 })
                         else { continue }
-                        entries.append(candidate)
                         selected += 1
+                        guard identities.insert(candidate.identity).inserted else { continue }
+                        entries.append(candidate)
                         batch += source + "\n"
                         if entries.count % 512 == 0 { try flush() }
                     }
