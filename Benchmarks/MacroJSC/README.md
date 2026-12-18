@@ -141,6 +141,9 @@ Use `--continuation-bind-literals` to include alternate entries whose
 `i32.const` and `i64.const` values come from the validated guest at binding
 time. These entries match opcode and type structure and use the target
 function's parameter and result offsets. Exact entries take priority.
+Pass `--continuation-inline-leaves` to add variants that inline small
+integer callees. The linker checks the target callee's body and frame
+layout. The generic continuation remains available if that check fails.
 
 ```sh
 swift build -c release --product wasmkit-cli

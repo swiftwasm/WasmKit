@@ -73,6 +73,9 @@
             @Flag(help: "Include reusable continuations whose integer literals are linked from the guest.")
             var continuationBindLiterals = false
 
+            @Flag(help: "Include catalog variants that inline small integer leaves after checking the guest callee.")
+            var continuationInlineLeaves = false
+
             @Option(help: "Path to the engine's Sources/_CWasmKit/include directory.")
             var handlerInclude: String?
         #endif
@@ -112,6 +115,7 @@
                 guard !compactCatalog else { throw ValidationError("--compact-catalog requires --continuation") }
                 guard !indexedCatalog else { throw ValidationError("--indexed-catalog requires --continuation") }
                 guard !continuationBindLiterals else { throw ValidationError("--continuation-bind-literals requires --continuation") }
+                guard !continuationInlineLeaves else { throw ValidationError("--continuation-inline-leaves requires --continuation") }
             #endif
 
             try writeFile("module.h") { file in
@@ -215,6 +219,12 @@
                     sources.append(url)
                     batch = ""
                 }
+                func record(_ entry: ContinuationCatalogEntry, source: String) throws {
+                    guard identities.insert(entry.identity).inserted else { return }
+                    entries.append(entry)
+                    batch += source + "\n"
+                    if entries.count % 512 == 0 { try flush() }
+                }
                 let order = try continuationOrder.map {
                     try JSONDecoder().decode([String: [Int]].self, from: Data(contentsOf: URL(filePath: $0)))
                 }
@@ -222,6 +232,7 @@
                     let training = moduleIndex == 0 ? emitter : try CEmitter(module: parseWasm(filePath: path))
                     let indices = order?[URL(filePath: path).lastPathComponent] ?? Array(0..<training.functionCount)
                     var selected = 0
+                    var eligibility: [UInt32: Bool] = [:]
                     for index in indices where selected < limit {
                         guard (0..<training.functionCount).contains(index) else {
                             throw ValidationError("defined-function index \(index) out of range for \(path)")
@@ -232,26 +243,47 @@
                                 index, symbolPrefix: "wk_catalog_\(moduleIndex)_\(index)", to: { source += $0 })
                         else { continue }
                         selected += 1
-                        if identities.insert(candidate.identity).inserted {
-                            entries.append(candidate)
-                            batch += source + "\n"
-                            if entries.count % 512 == 0 { try flush() }
+                        try record(candidate, source: source)
+                        let typedCallees =
+                            continuationInlineLeaves
+                            ? (try? training.inlineableContinuationCallees(of: index, eligibility: &eligibility)) ?? []
+                            : []
+                        if !typedCallees.isEmpty {
+                            var inlineSource = ""
+                            if let entry = try? training.emitCatalogCandidate(
+                                index, symbolPrefix: "wk_inlined_\(moduleIndex)_\(index)",
+                                typedCallees: typedCallees, to: { inlineSource += $0 })
+                            {
+                                try record(entry, source: inlineSource)
+                            }
                         }
                         if continuationBindLiterals {
                             var boundSource = ""
                             if let bound = try? training.emitCatalogCandidate(
                                 index, symbolPrefix: "wk_bound_\(moduleIndex)_\(index)", bindLiterals: true,
-                                to: { boundSource += $0 }), identities.insert(bound.identity).inserted
+                                to: { boundSource += $0 })
                             {
-                                entries.append(bound)
-                                batch += boundSource + "\n"
-                                if entries.count % 512 == 0 { try flush() }
+                                try record(bound, source: boundSource)
+                                if !typedCallees.isEmpty {
+                                    var inlineSource = ""
+                                    if let entry = try? training.emitCatalogCandidate(
+                                        index, symbolPrefix: "wk_inlined_bound_\(moduleIndex)_\(index)",
+                                        typedCallees: typedCallees, bindLiterals: true, to: { inlineSource += $0 })
+                                    {
+                                        try record(entry, source: inlineSource)
+                                    }
+                                }
                             }
                         }
                     }
                 }
                 try flush()
                 guard !entries.isEmpty else { throw ValidationError("no eligible continuation functions") }
+                if continuationInlineLeaves {
+                    // Keep the generic variants available when an unseen
+                    // instance has a different callee behind the same call.
+                    entries = entries.filter(\.hasTypedCalls) + entries.filter { !$0.hasTypedCalls }
+                }
                 let version = continuationBindLiterals ? CEmitter.continuationFormatVersion : CEmitter.exactContinuationFormatVersion
                 if indexedCatalog {
                     let bytes = try IndexedContinuationManifest.encode(version: version, entries: entries)

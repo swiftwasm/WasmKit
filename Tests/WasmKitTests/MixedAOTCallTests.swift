@@ -150,9 +150,16 @@
             let renumbered = try makeModule(prefix: padding, operation: "i64.sub")
             let changed = try makeModule(prefix: padding, operation: "i64.add")
             var source = ""
-            let candidate = try CEmitter(module: training).emitCatalogCandidate(
-                1, symbolPrefix: "wk_continuation", typedCallees: [0]
+            let emitter = try CEmitter(module: training)
+            var eligibility: [UInt32: Bool] = [:]
+            let leaves = try emitter.inlineableContinuationCallees(of: 1, eligibility: &eligibility)
+            #expect(leaves == [0])
+            let candidate = try emitter.emitCatalogCandidate(
+                1, symbolPrefix: "wk_continuation", typedCallees: leaves
             ) { source += $0 }
+            let generic = try emitter.emitCatalogCandidate(1, symbolPrefix: "wk_generic") { source += $0 }
+            #expect(candidate.hasTypedCalls)
+            #expect(!generic.hasTypedCalls)
             let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
             try withLibrary(source: source, store: store) { path, _ in
                 let catalog = try ContinuationCatalog(
@@ -172,6 +179,13 @@
                 #expect(try firstOuter([.i64(37), .i64(12), .i64(5)]) == [.i64(30)])
                 #expect(try secondOuter([.i64(37), .i64(12), .i64(6)]) == [.i64(31)])
                 #expect(try fallbackOuter([.i64(37), .i64(12), .i64(5)]) == [.i64(54)])
+
+                let withGeneric = try ContinuationCatalog(
+                    path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [candidate, generic])
+                let genericFallback = try changed.instantiate(store: store, imports: [:], lazyCatalog: withGeneric)
+                let genericOuter = try #require(genericFallback.instance.exports[function: "outer"])
+                #expect(try genericOuter([.i64(37), .i64(12), .i64(5)]) == [.i64(54)])
+                #expect(genericFallback.activation.installed == 1)
             }
         }
 

@@ -54,6 +54,37 @@ package struct CEmitter {
 
     package var functionCount: Int { module.functions.count }
 
+    /// Select small integer leaves for inlining. Use the same lowering that
+    /// emits the leaf so eligibility and code generation share one check.
+    package func inlineableContinuationCallees(
+        of index: Int, eligibility: inout [UInt32: Bool]
+    ) throws -> Set<UInt32> {
+        let body = try ContinuationCatalogKey.describe(module.functions[index])
+        var targets: Set<UInt32> = []
+        for case .direct(let target) in body.callees {
+            if eligibility[target] == nil {
+                let local = Int(target) - module.importedFunctionTypes.count
+                eligibility[target] =
+                    module.functions.indices.contains(local)
+                    && module.functions[local].code.expression.count <= 64
+                    && (try? lowerTypedContinuationLeaf(target)) != nil
+            }
+            if eligibility[target] == true { targets.insert(target) }
+        }
+        return targets
+    }
+
+    private func lowerTypedContinuationLeaf(_ target: FunctionIndex) throws -> CFunctionEmitter {
+        let callee = module.functions[Int(target) - module.importedFunctionTypes.count]
+        let signature = callee.type
+        guard (signature.parameters + signature.results).allSatisfy({ $0 == .i32 || $0 == .i64 })
+        else { throw AOTError("typed continuation leaves require integer signatures") }
+        var emitter = try CFunctionEmitter(module: self, function: callee, typedLeaf: true)
+        var parser = ExpressionParser(code: callee.code)
+        while let visit = try parser.parse() { try visit(visitor: &emitter) }
+        return emitter
+    }
+
     static func check(_ type: FunctionType) throws {
         guard type.results.count <= 1 else { throw AOTError("multiple results are unsupported") }
         for value in type.parameters + type.results { _ = try cType(value) }
@@ -134,21 +165,16 @@ package struct CEmitter {
             return call.callee
         }
         for target in Set(typedTargets).sorted() {
-            let callee = module.functions[Int(target) - module.importedFunctionTypes.count]
-            let signature = callee.type
-            guard (signature.parameters + signature.results).allSatisfy({ $0 == .i32 || $0 == .i64 })
-            else { throw AOTError("typed continuation leaves require integer signatures") }
+            let typed = try lowerTypedContinuationLeaf(target)
+            let signature = typed.function.type
             let result = try signature.results.first.map(Self.cType) ?? "void"
             let parameters = try signature.parameters.enumerated().map {
                 "\(try Self.cType($0.element)) p\($0.offset)"
             }
-            var typed = try CFunctionEmitter(module: self, function: callee, typedLeaf: true)
-            var parser = ExpressionParser(code: callee.code)
-            while let visit = try parser.parse() { try visit(visitor: &typed) }
             try write("#define wk_typed_\(target) \(symbolPrefix)_typed_\(target)\n")
             try write(
                 """
-                __attribute__((visibility("hidden"), noinline, preserve_most)) \(result) \(symbolPrefix)_typed_\(target)(
+                __attribute__((always_inline)) static inline \(result) \(symbolPrefix)_typed_\(target)(
                     \((["Sp sp", "Pc pc", "Md md", "Ms ms"] + parameters).joined(separator: ", "))) {
                 \(typed.finish())
                 }

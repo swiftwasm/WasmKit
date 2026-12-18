@@ -160,6 +160,7 @@ package struct ContinuationCatalogEntry: Codable {
 
     package var identity: Identity { Identity(key: key, calls: calls, globals: globals ?? []) }
     package var instructionHash: UInt64 { key.instructionHash }
+    package var hasTypedCalls: Bool { calls.contains { $0.typedBody != nil } }
 
     package var originalBodySizes: ClosedRange<Int> {
         // A call or global index that occupies one byte in the key can
