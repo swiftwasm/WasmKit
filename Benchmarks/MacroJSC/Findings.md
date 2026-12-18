@@ -644,3 +644,11 @@ Additional linker checks can narrow the set further. In a separate
 KeyNames replay of the indirect-call catalog, 80% of sampled user cycles
 were still in the WasmKit executable and 16% in the catalog library.
 The archive documented above remains the shipped accelerator.
+
+An AddBlocker reference sweep used the existing whole-module native
+library and 1,200 warmups, with three fresh processes and 101 timed
+expansions per engine on CPU 2. Its median was 0.297 ms against JSC’s
+0.198 ms and the reusable candidate’s 2.636 ms. All three replies matched.
+The whole-module library is specific to AddBlocker. This reference
+measures the remaining gap between reusable execution and fully native
+execution on the same guest.
