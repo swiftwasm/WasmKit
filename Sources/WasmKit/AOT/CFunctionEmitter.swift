@@ -71,9 +71,6 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         let segments = precedingSegments + [(body, incomingHeight)]
         let usesFixedOperands = continuationGlobalCount != 0 || (hasBranch && !continuationCalls.isEmpty)
         var resumeOffsets = [0]
-        // Each structured entry and resume has its own C function with the
-        // same labels. A resume starts with a constant goto, so branches can
-        // cross call sites without a runtime resumption switch.
         if usesFixedOperands {
             let globalBase = usesContinuationMemory ? 1 : 0
             var offset = globalBase + continuationGlobalCount
@@ -95,31 +92,46 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             result += "#define WK_RETURN_OPERANDS(pc) ((uint64_t *)pc)\n"
             result += "#define WK_ADVANCE_OPERANDS(pc, operands) ((pc) = (operands) + \(CContinuationCall.slotsBeforeResume))\n"
         }
+        let sharedBody = usesFixedOperands && segments.count > 1
+        if sharedBody {
+            // Use the dead integer accumulator for the resume number. Each
+            // public entry reconstructs the operand base before tail-entering
+            // this body, so all labels and spills are shared across resumes.
+            result += "__attribute__((noinline)) static " + continuationDeclaration("\(symbolPrefix)_body")
+            result += "uint64_t *wk_base = pc;\n"
+            if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
+            for slot in 0..<maxHeight { result += "uint64_t s\(slot);\n" }
+            result += "switch (ireg) {\ncase 0: break;\n"
+            for index in segments.indices.dropFirst() {
+                result += "case \(index): goto WK_RESUME_\(index);\n"
+            }
+            result += "default: __builtin_unreachable();\n}\n"
+            for (index, segment) in segments.enumerated() {
+                if index != 0 {
+                    result += "WK_RESUME_\(index):;\n"
+                    for slot in 0..<segment.incomingHeight { result += "s\(slot) = sp[\(slot)];\n" }
+                }
+                result += segment.body
+            }
+            result += "}\n"
+        }
         for (index, segment) in segments.enumerated() {
             let symbol = index == 0 ? "\(symbolPrefix)_entry" : "\(symbolPrefix)_resume_\(index)"
-            result += """
-                WASMKIT_TC_CC void \(symbol)(
-                    Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg,
-                    WASMKIT_TC_CONTEXT void *state) {
-
-                """
+            result += continuationDeclaration(symbol)
             if index == 0 { result += "WK_COUNT_ENTER(sp);\n" }
-            if usesFixedOperands {
-                result += "uint64_t *wk_base = (uint64_t *)pc - \(resumeOffsets[index]);\n"
-                if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
-                for slot in 0..<maxHeight { result += "uint64_t s\(slot);\n" }
-                if index != 0 { result += "goto WK_RESUME_\(index);\n" }
-                for (resume, path) in segments.enumerated() {
-                    if resume != 0 {
-                        result += "WK_RESUME_\(resume):;\n"
-                        for slot in 0..<path.incomingHeight { result += "s\(slot) = sp[\(slot)];\n" }
+            if sharedBody {
+                result += """
+                    WASMKIT_TC_MUSTTAIL return \(symbolPrefix)_body(
+                        sp, (uint64_t *)pc - \(resumeOffsets[index]), md, ms, \(index), freg, state);
                     }
-                    result += path.body
-                }
-                result += "}\n"
+
+                    """
                 continue
             }
-            if usesContinuationMemory {
+            if usesFixedOperands {
+                result += "uint64_t *wk_base = pc;\n"
+                if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
+            } else if usesContinuationMemory {
                 result += "uintptr_t wk_memory_trap = *(const uint64_t *)pc;\npc = (uint64_t *)pc + 1;\n"
             }
             for slot in 0..<maxHeight {
@@ -135,6 +147,15 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         }
         for index in 0..<localCount { result += "#undef l\(index)\n" }
         return result
+    }
+
+    private func continuationDeclaration(_ symbol: String) -> String {
+        """
+        WASMKIT_TC_CC void \(symbol)(
+            Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg,
+            WASMKIT_TC_CONTEXT void *state) {
+
+        """
     }
 
     private mutating func emitContinuationCall(_ index: FunctionIndex) throws {
