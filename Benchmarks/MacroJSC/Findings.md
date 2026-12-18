@@ -794,3 +794,33 @@ shrank from 184 to 126 bytes, and the 900-region library shrank from
 780 kB to 612 kB. A differential harness checked branch targets, frame
 contents, memory effects, accumulator values, and the location of a trap.
 The byte-offset build passed all 21,600 cases, including 10,737 memory traps.
+
+The first optimized paired replay used the same runtime and frozen
+catalog for both modes. The variant enabled the 900 external regions
+alongside built-in regions. Four alternating fresh-process pairs ran on
+CPU 10 with 300 warmups and 61 timed expansions in each process. All full
+replies matched before timing.
+
+| Held-out guest | Built-in regions alone | With external regions | Median change |
+| --- | ---: | ---: | ---: |
+| Stringify | 2.122 ms | 2.010 ms | −5.3% |
+| Foundation | 2.960 ms | 2.758 ms | −6.8% |
+| AddBlocker | 3.112 ms | 2.994 ms | −3.8% |
+| CaseDetection | 30.658 ms | 29.891 ms | −2.5% |
+| KeyNames | 3.126 ms | 3.136 ms | +0.3% |
+
+A separate process trace used the same frozen manifest and shared library
+for all five guests in the diagnostic runtime. Each reply matched VM-only
+execution, WasmKit was the only executed program, and both hashes stayed
+unchanged.
+
+Expanding the generator to cover copies, constants, comparisons,
+accumulator branches, and scalar globals raised prospective matched
+starts to 1,797 in Foundation and 1,601 in AddBlocker at the same
+900-region budget. A 4,096-region pack raised them to 2,777 of 11,201
+(24.8%) and 2,511 of 11,233 (22.4%), respectively. It used the same four
+donors. The expanded 900-region library passed 21,600 differential cases,
+including 9,797 memory traps. A separate scan found an internal backedge
+in just 54 Foundation and 33 AddBlocker samples within the supported
+12-instruction windows. These sample counts do not capture larger loops
+or measure replay latency.
