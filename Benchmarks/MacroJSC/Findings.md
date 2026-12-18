@@ -740,6 +740,12 @@ for Foundation, 10.59× for AddBlocker, 11.17× for CaseDetection, and 6.34×
 for KeyNames. All five full replies matched JSC, and the process-execution
 check verified the same catalog was usable without invoking a compiler.
 
+The straight-line direct-resume build changed 926 native entries while
+preserving the same decoded catalog entries and their order. All 158
+WasmKit tests passed. The separate CPU 2 sweep matched all full replies
+and produced JSC ratios of 8.07×, 9.06×, 10.91×, 11.03×, and 6.42× in
+the same guest order.
+
 A separate scan allowed leaves with integer loads from private memory32,
 no writes or calls, and up to
 192 bytes of Wasm. It searched all four donors for exact leaf keys and
