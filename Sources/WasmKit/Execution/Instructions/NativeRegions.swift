@@ -241,9 +241,13 @@ extension Execution {
             return pc.next()
         }
 
-        // Copy the argument and enter the ordinary call slow path with its
-        // original two-slot operand, including the ordinary stack-limit trap.
+        // Recover the ordinary copy-and-call continuation. Small callees can
+        // use the normal fast frame entry after a failed native guard.
         sp[immediate.arguments] = sp[immediate.source]
+        let call = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend)
+        if call.callee.assumeCompiled().0.hasSmallFrameInit {
+            return (pc - 2, Instruction.internalCall(call).headSlotInline(threadingModel: .direct))
+        }
         return (pc - 2, store.value.engine.internalCallSlowSlot)
     }
 
