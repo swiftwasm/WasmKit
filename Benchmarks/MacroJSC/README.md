@@ -162,3 +162,37 @@ python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" "$JSC" --cpu 2 \
 python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" "$JSC" --cpu 2 \
     --held-out --catalog frozen="$CATALOG"
 ```
+
+## Shrink a whole-module artifact using VM self time
+
+Collect the VM profile in a separate run. The profiler uses thread CPU time
+and charges nested guest calls to their own bodies. Its callbacks perturb the
+execution, so use the profile to rank functions and measure latency in the
+uninstrumented replay.
+
+```sh
+GUESTS=Vendor/swift-stringify-macro.wasm/Sources
+CASE=Testing
+OUT="$(mktemp -d /tmp/wasmkit-topdown.XXXXXX)"
+taskset -c 2 python3 Benchmarks/MacroJSC/run-aot.py "$WASMKIT" /dev/null "$CASE" \
+    --mode vm --warmup 20 --samples 31 --vm-self-profile "$OUT/vm-self.json"
+python3 Benchmarks/MacroJSC/select-speed-functions.py "$OUT/vm-self.json" \
+    --percent 99 > "$OUT/speed-functions.json"
+
+"$WASMKIT" aot "$GUESTS/${CASE}Macros.wasm" --output "$OUT/full"
+"$WASMKIT" aot "$GUESTS/${CASE}Macros.wasm" --output "$OUT/reachable" --prune-unreachable
+"$WASMKIT" aot "$GUESTS/${CASE}Macros.wasm" --output "$OUT/profiled" \
+    --prune-unreachable --speed-functions "$OUT/speed-functions.json"
+
+for variant in full reachable profiled; do
+    size -A "$OUT/$variant/module.so"
+    taskset -c 2 python3 Benchmarks/MacroJSC/run-aot.py "$WASMKIT" "$OUT/$variant/module.so" "$CASE"
+done
+```
+
+The linker follows references from exports, startup and the indirect-call
+table. `--speed-functions` takes zero-based defined-function indices, excluding
+imports. Functions outside that list remain native and are compiled with
+Clang's per-function size optimization. This lets the sweep establish a
+smaller native starting point before measuring the cost of moving
+reachable bodies to the VM.

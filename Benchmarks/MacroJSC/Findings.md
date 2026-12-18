@@ -258,3 +258,39 @@ to the interpreter's entry. Its compiled continuation copies the callee's
 result into its own caller's result slot and tail-jumps to that caller's
 continuation. These high entry counts measure frequent boundary use. The
 forwarded work itself still runs in the VM.
+
+## Shrinking from whole-module AOT
+
+A VM-only profile ranked functions by self thread CPU time over 31 expansions
+after 20 warmups. Nested guest calls were charged to their own bodies. The
+profile used the relinked debug VM, so the percentages are ranking signals
+and include the effects of instrumentation. In both guests
+`swift_nonatomic_release` ranked first, with 4.08% of observed self time in
+Testing and 7.67% in MMIO. Covering 99% of the measured work took 982
+functions in Testing and 641 in MMIO.
+
+The full and linker-pruned builds used the same objects with one section
+per function. The profiled build additionally applied Clang's size
+optimization attribute outside the speed allowlist. All three builds still
+execute reachable guest bodies as native code.
+
+| Build | Testing native text | Testing hot median | MMIO native text | MMIO hot median |
+| --- | ---: | ---: | ---: | ---: |
+| Whole AOT | 29,420,500 B | 0.564 ms | 55,192,372 B | 1.112 ms |
+| Linker-pruned | 23,604,275 B | 0.569 ms | 46,822,915 B | 1.118 ms |
+| Linker-pruned and profiled | 18,875,149 B | 0.590 ms | 36,296,541 B | 1.146 ms |
+
+The final cut reduced native text by 35.8% in Testing and 34.2% in MMIO.
+Hot latency increased 4.6% and 3.1% from the same-build whole-AOT baselines.
+Complete parsed expansion replies matched for both guests. These are
+medians of three fresh processes per mode, with order alternated on CPU 2,
+1,200 warmups, and 101 timed expansions. The replay used the relinked
+optimized engine and Clang 21.
+
+As a diagnostic I moved Testing function 84744, a scalar leaf representing
+0.024% of the recorded VM self time, into a CPU-only WasmKit instance
+through the generic callback. Its expansion reply matched. The probe
+latency rose from 0.569 ms to 0.779 ms, with 165,302 bridge calls per process
+including warmup and setup. This probe measures the generic bridge path.
+The direct continuation path and demotion of stateful functions remain
+separate work.
