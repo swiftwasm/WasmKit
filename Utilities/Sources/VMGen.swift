@@ -125,6 +125,18 @@ enum VMGen {
         inlineImpls["i32LoadMemory32"] = """
             if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { %TRAP% }
             """
+        inlineImpls["i32StoreMemory32"] = """
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { %TRAP% }
+            """
+        for (name, op) in [("i32LoadAddImm", "&+"), ("i32LoadAndImm", "&")] {
+            inlineImpls[name] = """
+                if let trap = self.memoryLoad32(
+                    sp: sp.pointee, md: md.pointee, ms: ms.pointee,
+                    immediate: .init(pointer: immediate.pointer, result: immediate.result, offset: immediate.offset),
+                    transform: { $0 \(op) UInt32(bitPattern: immediate.imm) })
+                { %TRAP% }
+                """
+        }
         inlineImpls["i32AddImmLoad"] = """
             if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { %TRAP% }
             """

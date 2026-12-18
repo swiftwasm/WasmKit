@@ -45,6 +45,14 @@ class ISeqAllocator {
         return (anchor, -buffer.count * MemoryLayout<UntypedValue>.stride)
     }
 
+    func allocateNativeRegion<Descriptor>(_ region: Descriptor) -> UInt64 {
+        precondition(_isPOD(Descriptor.self), "Native region descriptors must be POD")
+        let buffer = UnsafeMutableBufferPointer<Descriptor>.allocate(capacity: 1)
+        buffer.baseAddress.unsafelyUnwrapped.initialize(to: region)
+        buffers.append(UnsafeMutableRawBufferPointer(buffer))
+        return UInt64(UInt(bitPattern: buffer.baseAddress))
+    }
+
     func allocateInstructions(capacity: Int) -> UnsafeMutableBufferPointer<UInt64> {
         assert(_isPOD(Instruction.self), "Instruction must be POD")
         let buffer = UnsafeMutableBufferPointer<UInt64>.allocate(capacity: capacity)
@@ -430,7 +438,7 @@ struct StackLayout {
                 writeSlot(&target, i - entryOffset, descriptions.joined(separator: ", "))
             }
 
-            let usedConstants = iseq.frameInit.count - numberOfNonParameterLocalSlots
+            let usedConstants = max(0, iseq.frameInit.count - numberOfNonParameterLocalSlots)
             for i in (0..<usedConstants).reversed() {
                 let value = iseq.frameInit[usedConstants - 1 - i]
                 writeSlot(&target, Int(constReg(i).slotIndex), "Const \(i) = \(value)")
@@ -2041,6 +2049,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         private var labels: [LabelEntry] = []
         private var unpinnedLabels: Set<LabelRef> = []
         private var instructions: [UInt64] = []
+        private var nativeRegionSites: NativeRegionCatalog.Sites?
         private var lastEmission: LastEmission?
         /// Kept apart from a presence flag, so that forgetting the records on
         /// every operand pop is a single store.
@@ -2109,6 +2118,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         init(engineConfiguration: EngineConfiguration, isDebuggable: Bool) {
             self.engineConfiguration = engineConfiguration
             self.emitsDirectOnlyInstructions = engineConfiguration.threadingModel == .direct && !isDebuggable
+            if engineConfiguration.nativeRegions && self.emitsDirectOnlyInstructions {
+                self.nativeRegionSites = .init()
+            }
         }
 
         /// The head slot of `instruction`, which must be one this builder may emit.
@@ -2294,6 +2306,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             if let prior = lastXorMultiply, prior.end.offsetFromHead > position.offsetFromHead {
                 lastXorMultiply = nil
             }
+            nativeRegionSites?.rewind(to: position.offsetFromHead)
             instructions.removeLast(instructions.count - position.offsetFromHead)
             resetLastEmission()
             lastAccAndSlot = nil
@@ -2404,7 +2417,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
-        consuming func finalize() -> [UInt64] {
+        consuming func finalize(
+            allocator: ISeqAllocator, stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool
+        ) -> [UInt64] {
+            nativeRegionSites?.install(
+                into: &instructions, allocator: allocator, stackLayout: stackLayout, constants: constants, hasPrivateMemory: hasPrivateMemory)
             return instructions
         }
 
@@ -2420,6 +2437,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             relinkedGlobalUpdate = nil
             let position = insertingPC
             trace("emitInstruction: \(instruction)")
+            nativeRegionSites?.record(instruction, at: position.offsetFromHead)
             emitSlot(headSlot(of: instruction))
             var slots: [CodeSlot] = []
             instruction.emitImmediate(to: { slots.append($0) })
@@ -2762,6 +2780,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// Skips initialization tracking for the usual function without any
     /// non-defaultable local.
     private let tracksLocalInitialization: Bool
+    /// A set of locals written in the outer function body. A write there
+    /// dominates all later reads, since nested branches cannot jump into the
+    /// outer body. Nil means the usual frame initialization is required.
+    private var entryWrittenLocals: UInt64?
     let type: FunctionType
     let stackLayout: StackLayout
     /// The index of the function in the module
@@ -2851,6 +2873,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             ? self.locals.types.enumerated().map { index, localType in
                 index < type.parameters.count || localType.isDefaultable
             } : []
+        // Skip tracking small frames that already use the inline copy path.
+        if stackLayout.numberOfNonParameterLocalSlots > InstructionSequence.smallFrameInitByteCount / MemoryLayout<UntypedValue>.stride,
+            locals.count <= UInt64.bitWidth, !module.isDebuggable, !isIntercepting
+        {
+            self.entryWrittenLocals = 0
+        }
         self.functionIndex = functionIndex
         self.isIntercepting = isIntercepting
         self.constantSlots = ConstSlots(stackLayout: stackLayout)
@@ -3349,7 +3377,21 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             iseqBuilder.patch(at: region.meter, .consumeFuel(Instruction.ConsumeFuelOperand(raw: region.cost)))
             fuelRegion = nil
         }
-        let instructions = iseqBuilder.finalize()
+        // Keep the existing contiguous image and copy path for non-empty
+        // images. An empty image can use the small-frame call handler.
+        let frameInit: (anchor: UnsafeRawPointer, offset: Int)
+        if entryWrittenLocals != nil, constantSlots.values.isEmpty {
+            frameInit = allocator.allocateFrameInit(constants: [], localSlots: 0, nullReferenceSlots: [])
+        } else {
+            frameInit = allocator.allocateFrameInit(
+                constants: constantSlots.values,
+                localSlots: stackLayout.numberOfNonParameterLocalSlots,
+                nullReferenceSlots: stackLayout.nonParameterReferenceLocalSlots
+            )
+        }
+        let instructions = iseqBuilder.finalize(
+            allocator: allocator, stackLayout: stackLayout, constants: constantSlots.values,
+            hasPrivateMemory: engineConfiguration.nativeRegions && module.memories.first?.limit.shared == false)
         // TODO: Figure out a way to avoid the copy here while keeping the execution performance.
         let buffer = allocator.allocateInstructions(capacity: instructions.count)
         let initializedElementsIndex = buffer.initialize(fromContentsOf: instructions)
@@ -3382,11 +3424,6 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         #endif
 
-        let frameInit = allocator.allocateFrameInit(
-            constants: self.constantSlots.values,
-            localSlots: stackLayout.numberOfNonParameterLocalSlots,
-            nullReferenceSlots: stackLayout.nonParameterReferenceLocalSlots
-        )
         return InstructionSequence(
             instructions: buffer,
             maxStackHeight: stackLayout.stackRegBaseSlotIndex + valueStack.maxSlotHeight,
@@ -4610,6 +4647,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 throw WasmKitError(message: .uninitializedLocal(localIndex))
             }
         }
+        if let written = entryWrittenLocals, !stackLayout.isParameter(localIndex) {
+            let index = Int(localIndex) - type.parameters.count
+            if index < stackLayout.localTypes.count, written & (1 << index) == 0 {
+                entryWrittenLocals = nil
+            }
+        }
         if stackLayout.isWideLocal(localIndex) {
             // Out of a `VReg`'s reach, so the value cannot stay a reference to
             // the local's slot: copy it onto the stack.
@@ -4625,6 +4668,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// Records that a local has been written, for the locals that must be
     /// written before they are read.
     private mutating func markLocalInitialized(_ localIndex: LocalIndex) {
+        if let written = entryWrittenLocals, controlStack.numberOfFrames == 1, !stackLayout.isParameter(localIndex) {
+            let index = Int(localIndex) - type.parameters.count
+            entryWrittenLocals = written | (1 << index)
+        }
         guard tracksLocalInitialization, !isLocalInitialized[Int(localIndex)] else { return }
         isLocalInitialized[Int(localIndex)] = true
         initializedLocals.append(localIndex)
@@ -5047,8 +5094,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 return
             }
         }
-        emit(
-            forms.plain(Instruction.StoreOperand(offset: UInt64(offset), pointer: pointer, value: value)))
+        if store == .i32Store {
+            emit(.i32StoreMemory32(.init(pointer: pointer, value: value, offset: offset)))
+        } else {
+            emit(forms.plain(Instruction.StoreOperand(offset: UInt64(offset), pointer: pointer, value: value)))
+        }
     }
 
     private mutating func visitStore(
@@ -5965,6 +6015,22 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 }
                 return
             }
+        }
+
+        if type == .i32, op == .add || op == .sub || op == .and,
+            let accCandidate, !accCandidate.keepsSlot,
+            case .load(.i32Load, let pointer, let offset, let loaded) = accCandidate.form,
+            let form = immediateBinaryForm(type, op, lhs: lhsSource, rhs: rhsSource),
+            form.lhs == loaded, iseqBuilder.canRewind(to: accCandidate)
+        {
+            iseqBuilder.rewind(to: accCandidate.position)
+            rewindInstructionMapping(to: accCandidate.position)
+            let make = { (result: VReg) in
+                let operand = Instruction.I32LoadAddImmOperand(pointer: pointer, result: result, offset: offset, imm: form.imm)
+                return op == .and ? Instruction.i32LoadAndImm(operand) : .i32LoadAddImm(operand)
+            }
+            emit(make(result), resultRelink: make)
+            return
         }
 
         let accForms = Self.accBinaryForms(type, op)

@@ -194,11 +194,17 @@ extension Execution {
         sp[immediate.dest] = sp[immediate.source]
         let call = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend)
         let iseq = try call.callee.wasm.ensureCompiled(store: store)
+        let threadingModel = store.value.engine.configuration.threadingModel
         // `internalCopyCall` enters through `internalCall`'s fast path, which only
         // takes a small frame. A large one stays here, on the slow path.
-        if iseq.hasSmallFrameInit {
+        if threadingModel == .direct, store.value.engine.configuration.nativeRegions,
+            immediate.dest == LVReg(immediate.arguments),
+            iseq.baseAddress.pointee == NativeRegionCatalog.maskedUpdateReturnHead
+        {
+            pc.advanced(by: -4).pointee = Instruction.nativeI32MaskedUpdateCall(immediate).headSlotInline(threadingModel: .direct)
+        } else if iseq.hasSmallFrameInit {
             pc.advanced(by: -4).pointee = Instruction.internalCopyCall(immediate).headSlotInline(
-                threadingModel: store.value.engine.configuration.threadingModel)
+                threadingModel: threadingModel)
         }
         return try internalCallSlow(sp: &sp, pc: pc, immediate: call)
     }

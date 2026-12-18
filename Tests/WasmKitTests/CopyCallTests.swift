@@ -54,3 +54,56 @@ import WAT
         #endif
     }
 }
+
+extension CopyCallTests {
+    @Test(arguments: [EngineConfiguration.ThreadingModel.direct, .token])
+    func reusedFramesInitializeLocalsThatCanBeReadBeforeWrite(threadingModel: EngineConfiguration.ThreadingModel) throws {
+        let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+        let instance = try instantiateWat(
+            """
+            (module
+              (func $callee (param i32) (result i32)
+                (local i32 i32 i32 i32 i32 i32 i32 i32 i32 i32
+                       i32 i32 i32 i32 i32 i32 i32 i32 i32 i32)
+                i32.const 5 local.set 1
+                local.get 0
+                if
+                  i32.const 37 local.set 2
+                end
+                i32.const 3 local.set 3
+                local.get 1 local.get 2 i32.add local.get 3 i32.add)
+              (func (export "reused") (result i32)
+                i32.const 1 call $callee drop
+                i32.const 0 call $callee)
+              (func $written (param i32) (result i32)
+                (local i32 i32 i32 i32 i32 i32 i32 i32 i32 i32
+                       i32 i32 i32 i32 i32 i32 i32 i32 i32 i32)
+                local.get 0 local.set 20
+                local.get 20 i32.const 1 i32.add)
+              (func (export "written") (param i32) (result i32)
+                local.get 0 call $written)
+              (func $defaultRef (result i32)
+                (local i32 funcref)
+                (local i32 i32 i32 i32 i32 i32 i32 i32 i32 i32
+                       i32 i32 i32 i32 i32 i32 i32 i32)
+                i32.const 1 local.set 0
+                local.get 1 ref.is_null)
+              (func (export "tail") (result i32)
+                (local i32 i32 i32)
+                i32.const 99 local.set 0
+                i32.const 99 local.set 1
+                i32.const 99 local.set 2
+                return_call $defaultRef))
+            """,
+            in: store, features: [.referenceTypes, .tailCall]
+        )
+        let reused = try #require(instance.exports[function: "reused"])
+        let written = try #require(instance.exports[function: "written"])
+        let tail = try #require(instance.exports[function: "tail"])
+        #expect(try reused() == [.i32(8)])
+        for x: UInt32 in [0, 17, .max] {
+            #expect(try written([.i32(x)]) == [.i32(x &+ 1)])
+        }
+        #expect(try tail() == [.i32(1)])
+    }
+}

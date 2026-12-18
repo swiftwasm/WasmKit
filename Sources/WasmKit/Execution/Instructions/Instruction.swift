@@ -2444,6 +2444,12 @@ enum Instruction {
     case i32AddImmLoad(Instruction.I32AddImmLoadOperand)
     /// Load i32 with a 32-bit address and static offset
     case i32LoadMemory32(Instruction.AccMemoryPointerResultOperand)
+    /// Store i32 with a 32-bit address and static offset
+    case i32StoreMemory32(Instruction.I32StoreMemory32Operand)
+    /// Load i32 and add an immediate
+    case i32LoadAddImm(Instruction.I32LoadAddImmOperand)
+    /// Load i32 and mask it with an immediate
+    case i32LoadAndImm(Instruction.I32LoadAddImmOperand)
     /// Copy a result slot and return
     case returnCopy(Instruction.CopyStackOperand)
     /// Copy two independent result slots and return
@@ -2462,6 +2468,12 @@ enum Instruction {
     case i64XorShiftMulPair(Instruction.I64XorShiftMulPairOperand)
     /// Wrapping immediate add retaining its result followed by a conditional branch
     case i32AddImmBrIf(Instruction.I32AddImmBrIfOperand)
+    /// Precompiled checked load, masks, conditional update, and store
+    case nativeI32MaskedUpdate(Instruction.NativeI32MaskedUpdateOperand)
+    /// Precompiled checked masked decrement and void return
+    case nativeI32MaskedUpdateReturn(Instruction.NativeI32MaskedUpdateReturnOperand)
+    /// Precompiled direct call to a matched masked decrement region
+    case nativeI32MaskedUpdateCall(Instruction.CopyCallOperand)
 }
 
 extension Instruction {
@@ -3893,6 +3905,35 @@ extension Instruction {
         }
     }
 
+    struct I32StoreMemory32Operand: InstructionImmediate {
+        var pointer: VReg
+        var value: VReg
+        var offset: UInt32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (pointer, value, offset) = pc.read((VReg, VReg, UInt32).self)
+            return Self(pointer: pointer, value: value, offset: offset)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.pointer, $0.value, $0.offset) as (VReg, VReg, UInt32), to: CodeSlot.self) }
+        }
+    }
+
+    struct I32LoadAddImmOperand: InstructionImmediate {
+        var pointer: VReg
+        var result: VReg
+        var offset: UInt32
+        var imm: Int32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (pointer, result, offset) = pc.read((VReg, VReg, UInt32).self)
+            let (imm, _, _, _, _) = pc.read((Int32, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(pointer: pointer, result: result, offset: offset, imm: imm)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.pointer, $0.result, $0.offset) as (VReg, VReg, UInt32), to: CodeSlot.self) }
+            emitSlot { unsafeBitCast(($0.imm, 0, 0, 0, 0) as (Int32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
     struct CopyCallOperand: InstructionImmediate {
         var source: LVReg
         var dest: LVReg
@@ -3994,6 +4035,34 @@ extension Instruction {
         @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
             emitSlot { unsafeBitCast(($0.result, $0.lhs, $0.imm) as (VReg, VReg, Int32), to: CodeSlot.self) }
             emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (Int32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
+    struct NativeI32MaskedUpdateOperand: InstructionImmediate {
+        var rawRegion: UInt64
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (rawRegion) = pc.read((UInt64).self)
+            return Self(rawRegion: rawRegion)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { $0.rawRegion }
+        }
+    }
+
+    struct NativeI32MaskedUpdateReturnOperand: InstructionImmediate {
+        var rawGlobal: UInt64
+        var frame: VReg
+        var frameSize: VReg
+        var pointer: VReg
+        var returnOffset: UInt16
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (rawGlobal) = pc.read((UInt64).self)
+            let (frame, frameSize, pointer, returnOffset) = pc.read((VReg, VReg, VReg, UInt16).self)
+            return Self(rawGlobal: rawGlobal, frame: frame, frameSize: frameSize, pointer: pointer, returnOffset: returnOffset)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { $0.rawGlobal }
+            emitSlot { unsafeBitCast(($0.frame, $0.frameSize, $0.pointer, $0.returnOffset) as (VReg, VReg, VReg, UInt16), to: CodeSlot.self) }
         }
     }
 }
@@ -4738,6 +4807,9 @@ extension Instruction {
         case .i32GlobalSubSet(let immediate): return immediate
         case .i32AddImmLoad(let immediate): return immediate
         case .i32LoadMemory32(let immediate): return immediate
+        case .i32StoreMemory32(let immediate): return immediate
+        case .i32LoadAddImm(let immediate): return immediate
+        case .i32LoadAndImm(let immediate): return immediate
         case .returnCopy(let immediate): return immediate
         case .returnCopy2(let immediate): return immediate
         case .compilingCopyCall(let immediate): return immediate
@@ -4747,6 +4819,9 @@ extension Instruction {
         case .i64XorShiftReturn(let immediate): return immediate
         case .i64XorShiftMulPair(let immediate): return immediate
         case .i32AddImmBrIf(let immediate): return immediate
+        case .nativeI32MaskedUpdate(let immediate): return immediate
+        case .nativeI32MaskedUpdateReturn(let immediate): return immediate
+        case .nativeI32MaskedUpdateCall(let immediate): return immediate
         default: return nil
         }
     }
@@ -5493,6 +5568,9 @@ extension Instruction {
         case .i32GlobalSubSet(let immediate): immediate.emit(to: emit)
         case .i32AddImmLoad(let immediate): immediate.emit(to: emit)
         case .i32LoadMemory32(let immediate): immediate.emit(to: emit)
+        case .i32StoreMemory32(let immediate): immediate.emit(to: emit)
+        case .i32LoadAddImm(let immediate): immediate.emit(to: emit)
+        case .i32LoadAndImm(let immediate): immediate.emit(to: emit)
         case .returnCopy(let immediate): immediate.emit(to: emit)
         case .returnCopy2(let immediate): immediate.emit(to: emit)
         case .compilingCopyCall(let immediate): immediate.emit(to: emit)
@@ -5502,6 +5580,9 @@ extension Instruction {
         case .i64XorShiftReturn(let immediate): immediate.emit(to: emit)
         case .i64XorShiftMulPair(let immediate): immediate.emit(to: emit)
         case .i32AddImmBrIf(let immediate): immediate.emit(to: emit)
+        case .nativeI32MaskedUpdate(let immediate): immediate.emit(to: emit)
+        case .nativeI32MaskedUpdateReturn(let immediate): immediate.emit(to: emit)
+        case .nativeI32MaskedUpdateCall(let immediate): immediate.emit(to: emit)
         default: return
         }
     }
@@ -6261,27 +6342,33 @@ extension Instruction {
         case .i32GlobalSubSet: return 746
         case .i32AddImmLoad: return 747
         case .i32LoadMemory32: return 748
-        case .returnCopy: return 749
-        case .returnCopy2: return 750
-        case .compilingCopyCall: return 751
-        case .internalCopyCall: return 752
-        case .compilingCopy2Call: return 753
-        case .internalCopy2Call: return 754
-        case .i64XorShiftReturn: return 755
-        case .i64XorShiftMulPair: return 756
-        default: return 757  // .i32AddImmBrIf
+        case .i32StoreMemory32: return 749
+        case .i32LoadAddImm: return 750
+        case .i32LoadAndImm: return 751
+        case .returnCopy: return 752
+        case .returnCopy2: return 753
+        case .compilingCopyCall: return 754
+        case .internalCopyCall: return 755
+        case .compilingCopy2Call: return 756
+        case .internalCopy2Call: return 757
+        case .i64XorShiftReturn: return 758
+        case .i64XorShiftMulPair: return 759
+        case .i32AddImmBrIf: return 760
+        case .nativeI32MaskedUpdate: return 761
+        case .nativeI32MaskedUpdateReturn: return 762
+        default: return 763  // .nativeI32MaskedUpdateCall
         }
     }
 }
 extension Instruction {
     /// The number of opcodes, trap pseudo-instructions included.
-    static let opcodeCount = 758
+    static let opcodeCount = 764
 
     /// Whether only the direct-threaded dispatcher implements this instruction;
     /// `Execution.doExecute` has no case for it.
     var isDirectThreadedOnly: Bool {
         switch opcodeID {
-        case 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542, 543, 544, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568, 569, 570, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580, 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692, 693, 694, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 757: return true
+        case 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542, 543, 544, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568, 569, 570, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580, 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692, 693, 694, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 760, 761, 762, 763: return true
         default: return false
         }
     }
@@ -7047,15 +7134,21 @@ extension Instruction {
         case 746: return .i32GlobalSubSet(Instruction.I32GlobalAddSetOperand.load(from: &pc))
         case 747: return .i32AddImmLoad(Instruction.I32AddImmLoadOperand.load(from: &pc))
         case 748: return .i32LoadMemory32(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 749: return .returnCopy(Instruction.CopyStackOperand.load(from: &pc))
-        case 750: return .returnCopy2(Instruction.CopyStack2Operand.load(from: &pc))
-        case 751: return .compilingCopyCall(Instruction.CopyCallOperand.load(from: &pc))
-        case 752: return .internalCopyCall(Instruction.CopyCallOperand.load(from: &pc))
-        case 753: return .compilingCopy2Call(Instruction.Copy2CallOperand.load(from: &pc))
-        case 754: return .internalCopy2Call(Instruction.Copy2CallOperand.load(from: &pc))
-        case 755: return .i64XorShiftReturn(Instruction.I64XorShiftReturnOperand.load(from: &pc))
-        case 756: return .i64XorShiftMulPair(Instruction.I64XorShiftMulPairOperand.load(from: &pc))
-        case 757: return .i32AddImmBrIf(Instruction.I32AddImmBrIfOperand.load(from: &pc))
+        case 749: return .i32StoreMemory32(Instruction.I32StoreMemory32Operand.load(from: &pc))
+        case 750: return .i32LoadAddImm(Instruction.I32LoadAddImmOperand.load(from: &pc))
+        case 751: return .i32LoadAndImm(Instruction.I32LoadAddImmOperand.load(from: &pc))
+        case 752: return .returnCopy(Instruction.CopyStackOperand.load(from: &pc))
+        case 753: return .returnCopy2(Instruction.CopyStack2Operand.load(from: &pc))
+        case 754: return .compilingCopyCall(Instruction.CopyCallOperand.load(from: &pc))
+        case 755: return .internalCopyCall(Instruction.CopyCallOperand.load(from: &pc))
+        case 756: return .compilingCopy2Call(Instruction.Copy2CallOperand.load(from: &pc))
+        case 757: return .internalCopy2Call(Instruction.Copy2CallOperand.load(from: &pc))
+        case 758: return .i64XorShiftReturn(Instruction.I64XorShiftReturnOperand.load(from: &pc))
+        case 759: return .i64XorShiftMulPair(Instruction.I64XorShiftMulPairOperand.load(from: &pc))
+        case 760: return .i32AddImmBrIf(Instruction.I32AddImmBrIfOperand.load(from: &pc))
+        case 761: return .nativeI32MaskedUpdate(Instruction.NativeI32MaskedUpdateOperand.load(from: &pc))
+        case 762: return .nativeI32MaskedUpdateReturn(Instruction.NativeI32MaskedUpdateReturnOperand.load(from: &pc))
+        case 763: return .nativeI32MaskedUpdateCall(Instruction.CopyCallOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -7819,15 +7912,21 @@ extension Instruction {
         case 746: return "i32GlobalSubSet"
         case 747: return "i32AddImmLoad"
         case 748: return "i32LoadMemory32"
-        case 749: return "returnCopy"
-        case 750: return "returnCopy2"
-        case 751: return "compilingCopyCall"
-        case 752: return "internalCopyCall"
-        case 753: return "compilingCopy2Call"
-        case 754: return "internalCopy2Call"
-        case 755: return "i64XorShiftReturn"
-        case 756: return "i64XorShiftMulPair"
-        case 757: return "i32AddImmBrIf"
+        case 749: return "i32StoreMemory32"
+        case 750: return "i32LoadAddImm"
+        case 751: return "i32LoadAndImm"
+        case 752: return "returnCopy"
+        case 753: return "returnCopy2"
+        case 754: return "compilingCopyCall"
+        case 755: return "internalCopyCall"
+        case 756: return "compilingCopy2Call"
+        case 757: return "internalCopy2Call"
+        case 758: return "i64XorShiftReturn"
+        case 759: return "i64XorShiftMulPair"
+        case 760: return "i32AddImmBrIf"
+        case 761: return "nativeI32MaskedUpdate"
+        case 762: return "nativeI32MaskedUpdateReturn"
+        case 763: return "nativeI32MaskedUpdateCall"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

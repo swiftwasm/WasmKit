@@ -164,7 +164,9 @@ let benchmarks: @Sendable () -> () = {
             let bridge: WASIBridgeToHost
 
             init(filePath: String, expandMessage: String) throws {
-                let engine = Engine()
+                var configuration = EngineConfiguration()
+                configuration.nativeRegions = ProcessInfo.processInfo.environment["WASMKIT_NATIVE_REGIONS"] == "1"
+                let engine = Engine(configuration: configuration)
                 let store = Store(engine: engine)
                 let module = try parseWasm(filePath: filePath)
 

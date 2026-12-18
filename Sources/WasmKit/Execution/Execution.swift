@@ -201,6 +201,11 @@ struct Execution: ~Copyable {
         return true
     }
 
+    @inline(__always)
+    func hasStackSpace(at limit: Sp) -> Bool {
+        limit < stackEnd
+    }
+
     /// Pushes a new call frame to the VM stack.
     ///
     /// - Parameter needsMemoryRestoreOnReturn: whether returning from this frame

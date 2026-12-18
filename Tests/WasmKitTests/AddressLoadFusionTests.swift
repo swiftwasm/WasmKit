@@ -67,3 +67,186 @@ import WAT
         }
     }
 }
+
+extension Memory32LoadTests {
+    @Test(arguments: [false, true])
+    func nativeMaskedUpdateReturnPreservesSlowPaths(nativeRegions: Bool) throws {
+        var configuration = EngineConfiguration(threadingModel: .direct)
+        configuration.nativeRegions = nativeRegions
+        let module = try parseWasm(
+            bytes: wat2wasm(
+                """
+                (module
+                  (memory (export "memory") 1)
+                  (global $stack (mut i32) (i32.const 1000))
+                  (global $observed (mut i32) (i32.const 0))
+                  (func (export "state") (result i32 i32)
+                    global.get $stack global.get $observed)
+                  (func $step (export "step") (param i32)
+                    (local i32 i32 i32 i32)
+                    global.get $stack i32.const 48 i32.sub local.tee 1 global.set $stack
+                    block $done
+                      local.get 0 i32.eqz br_if $done
+                      block $negative
+                        block $update
+                          local.get 0 i32.load offset=4 local.tee 2
+                          i32.const 255 i32.and local.set 3
+                          local.get 2 i32.const 254 i32.and i32.const 2 i32.ne br_if $update
+                          global.get $stack local.get 3 i32.add global.set $observed
+                          br $done
+                        end
+                        local.get 2 i32.const -512 i32.add local.tee 4
+                        i32.const 0 i32.lt_s br_if $negative
+                        local.get 0 local.get 4 i32.store offset=4
+                        br $done
+                      end
+                      global.get $stack local.get 4 i32.add global.set $observed
+                    end
+                    local.get 1 i32.const 48 i32.add global.set $stack)
+                  (func (export "callStep") (param i32) (result i32)
+                    local.get 0 call $step global.get $stack))
+                """))
+        let store = Store(engine: Engine(configuration: configuration))
+        let instance = try module.instantiate(store: store)
+        let step = try #require(instance.exports[function: "step"])
+        let callStep = try #require(instance.exports[function: "callStep"])
+        let state = try #require(instance.exports[function: "state"])
+        let memory = try #require(instance.exports[memory: "memory"])
+        for (input, stored, observed): (UInt32, UInt32, UInt32) in [
+            (1024, 512, 0), (2, 2, 954), (256, 256, 696), (0x8000_0000, 0x7fff_fe00, 696), (1024, 512, 696),
+        ] {
+            try memory.withUnsafeMutableBufferPointer(offset: 8, count: 4) {
+                $0.storeBytes(of: input.littleEndian, as: UInt32.self)
+            }
+            #expect(try callStep([.i32(4)]) == [.i32(1000)])
+            #expect(try state([]) == [.i32(1000), .i32(observed)])
+            let actual = try memory.withUnsafeBufferPointer(offset: 8, count: 4) {
+                UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self))
+            }
+            #expect(actual == stored)
+        }
+        #expect(try step([.i32(0)]) == [])
+        #expect(try state([]) == [.i32(1000), .i32(696)])
+        #expect(throws: Trap.self) { try callStep([.i32(.max)]) }
+        #expect(try state([]) == [.i32(952), .i32(696)])
+        if nativeRegions && EngineConfiguration.ThreadingModel.useDirectThreadedCode {
+            var pc = callStep.handle.assumeCompiled().0.baseAddress
+            guard case .nativeI32MaskedUpdateCall = Instruction.load(from: &pc, threadingModel: .direct) else {
+                Issue.record("Expected the one-argument call site to use the precompiled region")
+                return
+            }
+        }
+        #if Disassembler
+            let dumpStore = Store(engine: Engine(configuration: configuration))
+            let dumpInstance = try module.instantiate(store: dumpStore)
+            var listing = ""
+            try dumpInstance.dumpFunctions(to: &listing, module: module)
+            #expect(listing.contains("nativeI32MaskedUpdateReturn") == (nativeRegions && EngineConfiguration.ThreadingModel.useDirectThreadedCode))
+        #endif
+    }
+
+    @Test(arguments: [EngineConfiguration.ThreadingModel.direct, .token])
+    func storeAndLoadImmediateFusions(threadingModel: EngineConfiguration.ThreadingModel) throws {
+        let module = try parseWasm(
+            bytes: wat2wasm(
+                """
+                (module (memory 1)
+                  (func (export "store") (param i32 i32)
+                    local.get 0 local.get 1 i32.store offset=4)
+                  (func (export "add") (param i32) (result i32)
+                    local.get 0 i32.load offset=4 i32.const 7 i32.add)
+                  (func (export "subtract") (param i32) (result i32)
+                    local.get 0 i32.load offset=4 i32.const 1 i32.sub)
+                  (func (export "mask") (param i32) (result i32)
+                    i32.const 15 local.get 0 i32.load offset=4 i32.and)
+                  (func (export "tee") (param i32) (result i32 i32) (local i32)
+                    local.get 0 i32.load offset=4 local.tee 1 i32.const 15 i32.and local.get 1))
+                """))
+        let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+        let instance = try module.instantiate(store: store)
+        let write = try #require(instance.exports[function: "store"])
+        let add = try #require(instance.exports[function: "add"])
+        let subtract = try #require(instance.exports[function: "subtract"])
+        let mask = try #require(instance.exports[function: "mask"])
+        let tee = try #require(instance.exports[function: "tee"])
+        // The access starts at the last four valid bytes.
+        let last = Value.i32(65528)
+        _ = try write([last, .i32(.max)])
+        #expect(try add([last]) == [.i32(6)])
+        #expect(try subtract([last]) == [.i32(.max - 1)])
+        #expect(try mask([last]) == [.i32(15)])
+        #expect(try tee([last]) == [.i32(15), .i32(.max)])
+        for address: UInt32 in [65529, 0xffff_fffc] {
+            #expect(throws: Trap.self) { try write([.i32(address), .i32(0)]) }
+            #expect(throws: Trap.self) { try add([.i32(address)]) }
+        }
+        #expect(try mask([last]) == [.i32(15)])
+        #if Disassembler
+            let dumpStore = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+            let dumpInstance = try module.instantiate(store: dumpStore)
+            var listing = ""
+            try dumpInstance.dumpFunctions(to: &listing, module: module)
+            #expect(listing.contains("i32StoreMemory32"))
+            if threadingModel == .direct {
+                #expect(listing.contains("i32LoadAddImm"))
+                #expect(listing.contains("i32LoadAndImm"))
+            }
+        #endif
+    }
+}
+
+extension Memory32LoadTests {
+    @Test(arguments: [false, true])
+    func nativeMaskedUpdatePreservesBothExitsAndTraps(nativeRegions: Bool) throws {
+        var configuration = EngineConfiguration(threadingModel: .direct)
+        configuration.nativeRegions = nativeRegions
+        let module = try parseWasm(
+            bytes: wat2wasm(
+                """
+                (module
+                  (memory (export "memory") 1)
+                  (func (export "step") (param i32) (result i32 i32 i32)
+                    (local i32 i32 i32)
+                    block $done
+                      block $negative
+                        block $update
+                          local.get 0 i32.load offset=4 local.tee 1
+                          i32.const 255 i32.and local.set 2
+                          local.get 1 i32.const 254 i32.and i32.const 2 i32.ne br_if $update
+                          local.get 1 local.get 2 i32.const 1 return
+                        end
+                        local.get 1 i32.const -512 i32.add local.tee 3
+                        i32.const 0 i32.lt_s br_if $negative
+                        local.get 0 local.get 3 i32.store offset=4
+                        br $done
+                      end
+                      local.get 1 local.get 2 i32.const 2 return
+                    end
+                    local.get 1 local.get 2 local.get 3))
+                """))
+        let store = Store(engine: Engine(configuration: configuration))
+        let instance = try module.instantiate(store: store)
+        let step = try #require(instance.exports[function: "step"])
+        let memory = try #require(instance.exports[memory: "memory"])
+        for (input, result, stored): (UInt32, UInt32, UInt32) in [
+            (1024, 512, 512), (2, 1, 2), (256, 2, 256), (0x8000_0000, 0x7fff_fe00, 0x7fff_fe00),
+        ] {
+            try memory.withUnsafeMutableBufferPointer(offset: 4, count: 4) {
+                $0.storeBytes(of: input.littleEndian, as: UInt32.self)
+            }
+            #expect(try step([.i32(0)]) == [.i32(input), .i32(input & 255), .i32(result)])
+            let actual = try memory.withUnsafeBufferPointer(offset: 4, count: 4) {
+                UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self))
+            }
+            #expect(actual == stored)
+        }
+        #expect(throws: Trap.self) { try step([.i32(.max)]) }
+        #if Disassembler
+            let dumpStore = Store(engine: Engine(configuration: configuration))
+            let dumpInstance = try module.instantiate(store: dumpStore)
+            var listing = ""
+            try dumpInstance.dumpFunctions(to: &listing, module: module)
+            #expect(listing.contains("nativeI32MaskedUpdate") == (nativeRegions && EngineConfiguration.ThreadingModel.useDirectThreadedCode))
+        #endif
+    }
+}

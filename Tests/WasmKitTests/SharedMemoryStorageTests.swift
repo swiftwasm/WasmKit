@@ -738,9 +738,8 @@ import WAT
         // Guards against reintroducing `...Shared` opcode variants: shared and non-shared
         // memory must select the same load/store opcodes.
         @Test func loadStoreOpcodeSelection_byMemoryShared() throws {
-            // The dump runs under token threading, whose listing spells every load and store
-            // alike, but shared memory needs mprotect (direct threading). Dumping only
-            // translates, never executes, so for the shared case we create the backing under an
+            // Shared memory needs mprotect (direct threading). Dumping under token
+            // threading only translates, so for the shared case we create the backing under an
             // mprotect engine and *import* it into the token-threaded dump instance.
             func dumpLoadStore(shared: Bool) throws -> String {
                 let dumpEngine = Engine(configuration: .init(threadingModel: .token, features: shared ? [.threads] : []))
@@ -780,13 +779,13 @@ import WAT
 
             let plain = try dumpLoadStore(shared: false)
             #expect(plain.contains("i32.load"))
-            #expect(plain.contains("i32.store"))
+            #expect(plain.contains("i32StoreMemory32"))
             #expect(!plain.contains("Shared"))
 
             // Shared memory emits the same opcodes; no `...Shared` variant.
             let shared = try dumpLoadStore(shared: true)
             #expect(shared.contains("i32.load"))
-            #expect(shared.contains("i32.store"))
+            #expect(shared.contains("i32StoreMemory32"))
             #expect(!shared.contains("Shared"))
         }
 

@@ -36,13 +36,27 @@ enum MemoryAccessTrap {
 }
 
 extension Execution {
-    mutating func memoryLoad32(sp: Sp, md: Md, ms: Ms, immediate: Instruction.AccMemoryPointerResultOperand) -> MemoryAccessTrap? {
+    @inline(__always)
+    mutating func memoryLoad32(
+        sp: Sp, md: Md, ms: Ms, immediate: Instruction.AccMemoryPointerResultOperand,
+        transform: (UInt32) -> UInt32 = { $0 }
+    ) -> MemoryAccessTrap? {
         // Both addends are zero-extended UInt32, so adding the load width
         // cannot overflow UInt64. Keep memory64 on the general checked path.
         let address = UInt64(sp[i32: immediate.pointer]) &+ UInt64(immediate.offset)
         if _slowPath(address &+ 4 > UInt64(ms)) { return .outOfBounds }
-        sp[i32: immediate.result] = md.unsafelyUnwrapped.loadUnaligned(
+        let loaded = md.unsafelyUnwrapped.loadUnaligned(
             fromByteOffset: Execution.checkedByteOffset(address), as: UInt32.self)
+        sp[i32: immediate.result] = transform(UInt32(littleEndian: loaded))
+        return nil
+    }
+
+    @inline(__always)
+    mutating func memoryStore32(sp: Sp, md: Md, ms: Ms, immediate: Instruction.I32StoreMemory32Operand) -> MemoryAccessTrap? {
+        let address = UInt64(sp[i32: immediate.pointer]) &+ UInt64(immediate.offset)
+        if _slowPath(address &+ 4 > UInt64(ms)) { return .outOfBounds }
+        md.unsafelyUnwrapped.advanced(by: Execution.checkedByteOffset(address))
+            .bindMemory(to: UInt32.self, capacity: 1).pointee = sp[i32: immediate.value].littleEndian
         return nil
     }
 

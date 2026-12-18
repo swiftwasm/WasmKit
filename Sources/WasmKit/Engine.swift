@@ -198,6 +198,10 @@ public struct EngineConfiguration: Sendable {
     /// Like ``fuelMetering``, this is a translation-time property.
     public var epochInterruption: Bool
 
+    /// Enables precompiled handlers for matched regions of interpreter code.
+    /// The catalog is built into WasmKit and does not generate native code.
+    public var nativeRegions: Bool = false
+
     /// FIXME: Make it public once we add mprotect-based bounds checking with JIT.
     /// Extra reserved bytes after the 4 GiB wasm32 address space for future
     /// unchecked constant-offset accesses in JIT code.

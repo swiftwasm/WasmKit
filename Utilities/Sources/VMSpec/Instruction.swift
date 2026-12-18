@@ -1947,6 +1947,24 @@ extension VMGen {
         var load32 = Instruction(name: "i32LoadMemory32", documentation: "Load i32 with a 32-bit address and static offset", useCurrentMemory: .read, immediateLayout: .accMemoryPointerResult)
         load32.mayDispatchToTrap = true
         instructions.append(load32)
+        var store32 = Instruction(name: "i32StoreMemory32", documentation: "Store i32 with a 32-bit address and static offset", useCurrentMemory: .read) {
+            $0.field(name: "pointer", type: .VReg)
+            $0.field(name: "value", type: .VReg)
+            $0.field(name: "offset", type: .UInt32)
+        }
+        store32.mayDispatchToTrap = true
+        instructions.append(store32)
+        var loadAdd = Instruction(name: "i32LoadAddImm", documentation: "Load i32 and add an immediate", useCurrentMemory: .read) {
+            $0.field(name: "pointer", type: .VReg)
+            $0.field(name: "result", type: .VReg)
+            $0.field(name: "offset", type: .UInt32)
+            $0.field(name: "imm", type: .Int32)
+        }
+        loadAdd.mayDispatchToTrap = true
+        instructions.append(loadAdd)
+        var loadAnd = Instruction(name: "i32LoadAndImm", documentation: "Load i32 and mask it with an immediate", useCurrentMemory: .read, immediate: "I32LoadAddImmOperand")
+        loadAnd.mayDispatchToTrap = true
+        instructions.append(loadAnd)
         instructions.append(Instruction(name: "returnCopy", documentation: "Copy a result slot and return", isControl: true, mayUpdateFrame: true, useCurrentMemory: .write, immediate: "CopyStackOperand"))
         instructions.append(Instruction(name: "returnCopy2", documentation: "Copy two independent result slots and return", isControl: true, mayUpdateFrame: true, useCurrentMemory: .write, immediate: "CopyStack2Operand"))
         instructions.append(Instruction(name: "compilingCopyCall", documentation: "Copy argument slots and call an internal function", isControl: true, mayThrow: true, mayUpdateFrame: true, immediateLayout: .copyCall))
@@ -1976,6 +1994,28 @@ extension VMGen {
         }
         addBranch.useIreg = .write
         instructions.append(addBranch)
+        var maskedUpdate = Instruction(name: "nativeI32MaskedUpdate", documentation: "Precompiled checked load, masks, conditional update, and store", isControl: true, useCurrentMemory: .read) {
+            $0.field(name: "rawRegion", type: .UInt64)
+        }
+        maskedUpdate.isDirectThreadedOnly = true
+        instructions.append(maskedUpdate)
+        var maskedUpdateReturn = Instruction(
+            name: "nativeI32MaskedUpdateReturn", documentation: "Precompiled checked masked decrement and void return",
+            isControl: true, mayUpdateFrame: true, useCurrentMemory: .write
+        ) {
+            $0.field(name: "rawGlobal", type: .UInt64)
+            $0.field(name: "frame", type: .VReg)
+            $0.field(name: "frameSize", type: .VReg)
+            $0.field(name: "pointer", type: .VReg)
+            $0.field(name: "returnOffset", type: .UInt16)
+        }
+        maskedUpdateReturn.isDirectThreadedOnly = true
+        instructions.append(maskedUpdateReturn)
+        var maskedUpdateCall = Instruction(
+            name: "nativeI32MaskedUpdateCall", documentation: "Precompiled direct call to a matched masked decrement region",
+            isControl: true, useCurrentMemory: .read, immediateLayout: .copyCall)
+        maskedUpdateCall.isDirectThreadedOnly = true
+        instructions.append(maskedUpdateCall)
         return instructions
     }
 

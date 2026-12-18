@@ -1,0 +1,224 @@
+/// Precompiled regions matched against lowered VM instructions after labels are
+/// resolved. Only the entry instruction is replaced. All other instructions
+/// remain valid entry points for branches from outside the matched region.
+enum NativeRegionCatalog {
+    static let maskedUpdateReturnHead = Instruction.nativeI32MaskedUpdateReturn(
+        .init(rawGlobal: 0, frame: .zero, frameSize: .zero, pointer: .zero, returnOffset: 0)
+    ).headSlotInline(threadingModel: .direct)
+
+    struct Sites {
+        private var starts: [Int] = []
+
+        mutating func record(_ instruction: Instruction, at offset: Int) {
+            if case .i32LoadMemory32 = instruction { starts.append(offset) }
+        }
+
+        mutating func rewind(to offset: Int) {
+            while let start = starts.last, start >= offset { starts.removeLast() }
+        }
+
+        func install(
+            into instructions: inout [CodeSlot], allocator: ISeqAllocator,
+            stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool
+        ) {
+            guard !starts.isEmpty else { return }
+            instructions.withUnsafeMutableBufferPointer { buffer in
+                let base = buffer.baseAddress.unsafelyUnwrapped
+                let end = base + buffer.count
+                if hasPrivateMemory, stackLayout.parameterArea.type.results.isEmpty,
+                    stackLayout.parameterArea.type.parameters == [.i32],
+                    let frameSizeIndex = constants.firstIndex(of: .i32(48)),
+                    let leaf = NativeRegionCatalog.matchMaskedUpdateReturn(
+                        base: base, end: end, frameSizeConstant: stackLayout.constReg(frameSizeIndex)),
+                    leaf.pointer == stackLayout.localReg(0)
+                {
+                    let instruction = Instruction.nativeI32MaskedUpdateReturn(leaf)
+                    base.pointee = instruction.headSlotInline(threadingModel: .direct)
+                    var immediate = base + 1
+                    instruction.emitImmediate {
+                        immediate.pointee = $0
+                        immediate += 1
+                    }
+                }
+                for start in starts {
+                    let entry = base + start
+                    guard let region = NativeRegionCatalog.matchMaskedUpdate(at: entry, base: base, end: end) else { continue }
+                    let instruction = Instruction.nativeI32MaskedUpdate(.init(rawRegion: allocator.allocateNativeRegion(region)))
+                    entry.pointee = instruction.headSlotInline(threadingModel: .direct)
+                    instruction.emitImmediate { entry[1] = $0 }
+                }
+            }
+        }
+    }
+
+    fileprivate struct MaskedUpdate {
+        let pointer: VReg
+        let loaded: VReg
+        let firstResult: VReg
+        let testedResult: VReg
+        let updated: VReg
+        let memoryOffset: UInt32
+        let firstMask: UInt32
+        let testedMask: UInt32
+        let expected: UInt32
+        let delta: UInt32
+        let lowerBound: Int32
+        /// Relative to the PC after the entry instruction's immediate.
+        let maskedExit: Int32
+        let updateExit: Int32
+        let storedExit: Int32
+    }
+
+    private static func next(_ pc: inout Pc, end: Pc) -> Instruction? {
+        guard pc < end else { return nil }
+        return Instruction.load(from: &pc, threadingModel: .direct)
+    }
+
+    /// A void function's fast path from entry to its return. Every frame slot
+    /// written along the path dies here. The only guest-visible writes are the
+    /// checked memory store and an i32 global adjustment that cancels itself.
+    private static func matchMaskedUpdateReturn(
+        base: Pc, end: Pc, frameSizeConstant: VReg
+    ) -> Instruction.NativeI32MaskedUpdateReturnOperand? {
+        var pc = base
+        guard case .i32GlobalSubSet(let enter)? = next(&pc, end: end),
+            enter.rhs == frameSizeConstant
+        else { return nil }
+        let origin = pc
+        guard case .brIfNot(let nullBranch)? = next(&pc, end: end),
+            let region = matchMaskedUpdate(at: pc, base: base, end: end),
+            nullBranch.condition == LVReg(region.pointer), enter.result != region.pointer,
+            region.memoryOffset == 4, region.testedMask == 254, region.expected == 2,
+            region.delta == UInt32(bitPattern: -512), region.lowerBound == 0,
+            enter.result != region.loaded, enter.result != region.firstResult,
+            enter.result != region.testedResult, enter.result != region.updated
+        else { return nil }
+
+        // The region's offsets are based just after the original load.
+        guard case .i32LoadMemory32? = next(&pc, end: end) else { return nil }
+        pc += Int(region.storedExit)
+        guard case .br(let branch)? = next(&pc, end: end) else { return nil }
+        let restore = pc - base + Int(branch)
+        guard (0..<(end - base)).contains(restore) else { return nil }
+        pc = base + restore
+        guard case .i32AddImmGlobalSet(let leave)? = next(&pc, end: end),
+            leave.rawGlobal == enter.rawGlobal, leave.lhs == enter.result, leave.imm == 48,
+            case ._return? = next(&pc, end: end),
+            let returnOffset = UInt16(exactly: pc - origin)
+        else { return nil }
+        return .init(rawGlobal: enter.rawGlobal, frame: enter.result, frameSize: enter.rhs, pointer: region.pointer, returnOffset: returnOffset)
+    }
+
+    /// Recognizes a load and two masks of the loaded word, then follows the
+    /// comparison's taken edge to an immediate add, signed test and store.
+    /// The two exits preserve every slot written by the original handlers.
+    private static func matchMaskedUpdate(at entry: Pc, base: Pc, end: Pc) -> MaskedUpdate? {
+        var pc = entry
+        guard case .i32LoadMemory32(let load)? = next(&pc, end: end) else { return nil }
+        let origin = pc
+        guard case .i32AndImm(let firstMask)? = next(&pc, end: end),
+            case .i32AndImm(let testedMask)? = next(&pc, end: end),
+            case .brIfI32NeImm(let maskedBranch)? = next(&pc, end: end),
+            firstMask.lhs == load.result, testedMask.lhs == load.result,
+            firstMask.result != load.result, testedMask.result != load.result,
+            maskedBranch.lhs == testedMask.result
+        else { return nil }
+        let maskedExit = pc - origin
+        let updateStart = pc - base + Int(maskedBranch.offset)
+        guard (0..<(end - base)).contains(updateStart) else { return nil }
+        pc = base + updateStart
+        guard case .i32AddImm(let update)? = next(&pc, end: end),
+            case .brIfI32LtSImm(let signedBranch)? = next(&pc, end: end),
+            update.lhs == load.result, signedBranch.lhs == update.result
+        else { return nil }
+        let updateExit = pc - origin + Int(signedBranch.offset)
+        guard case .i32StoreMemory32(let store)? = next(&pc, end: end),
+            store.pointer == load.pointer, store.offset == load.offset, store.value == update.result,
+            load.pointer != load.result, load.pointer != firstMask.result,
+            load.pointer != testedMask.result, load.pointer != update.result,
+            let maskedExit = Int32(exactly: maskedExit),
+            let updateExit = Int32(exactly: updateExit),
+            let storedExit = Int32(exactly: pc - origin)
+        else { return nil }
+        return MaskedUpdate(
+            pointer: load.pointer, loaded: load.result, firstResult: firstMask.result,
+            testedResult: testedMask.result, updated: update.result, memoryOffset: load.offset,
+            firstMask: UInt32(bitPattern: firstMask.imm), testedMask: UInt32(bitPattern: testedMask.imm),
+            expected: maskedBranch.i32, delta: UInt32(bitPattern: update.imm), lowerBound: signedBranch.imm,
+            maskedExit: maskedExit, updateExit: updateExit, storedExit: storedExit)
+    }
+}
+
+extension Execution {
+    @inline(__always)
+    private func tryNativeMaskedUpdate(object: UInt64, md: Md, ms: Ms) -> Bool {
+        guard _fastPath(object != 0 && object &+ 8 <= UInt64(ms)) else { return false }
+        let word = md.unsafelyUnwrapped + Self.checkedByteOffset(object &+ 4)
+        let loaded = UInt32(littleEndian: word.loadUnaligned(as: UInt32.self))
+        let updated = loaded &- 512
+        guard _fastPath(loaded & 254 != 2 && Int32(bitPattern: updated) >= 0) else { return false }
+        word.bindMemory(to: UInt32.self, capacity: 1).pointee = updated.littleEndian
+        return true
+    }
+
+    @inline(__always)
+    mutating func nativeI32MaskedUpdateCall(sp: Sp, pc: Pc, md: Md, ms: Ms, immediate: Instruction.CopyCallOperand) -> (Pc, CodeSlot) {
+        let iseq = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend).callee.assumeCompiled().0
+        let limit = sp.advanced(by: immediate.spAddend).advanced(by: iseq.maxStackHeight)
+        if _fastPath(hasStackSpace(at: limit)),
+            tryNativeMaskedUpdate(object: UInt64(sp[i32: immediate.source]), md: md, ms: ms)
+        {
+            return pc.next()
+        }
+
+        // Copy the argument and enter the ordinary call slow path with its
+        // original two-slot operand, including the ordinary stack-limit trap.
+        sp[immediate.dest] = sp[immediate.source]
+        return (pc - 2, store.value.engine.internalCallSlowSlot)
+    }
+
+    @inline(__always)
+    mutating func nativeI32MaskedUpdateReturn(sp: inout Sp, pc: Pc, md: inout Md, ms: inout Ms, immediate: Instruction.NativeI32MaskedUpdateReturnOperand) -> (Pc, CodeSlot) {
+        if tryNativeMaskedUpdate(object: UInt64(sp[i32: immediate.pointer]), md: md, ms: ms) {
+            return _return(sp: &sp, pc: pc + Int(immediate.returnOffset), md: &md, ms: &ms)
+        }
+
+        // Private memory can be read again on a side exit. Replay from the
+        // original entry, including the global adjustment before a load trap.
+        i32GlobalSubSet(sp: sp, immediate: .init(rawGlobal: immediate.rawGlobal, result: immediate.frame, rhs: immediate.frameSize))
+        return pc.next()
+    }
+
+    @inline(__always)
+    mutating func nativeI32MaskedUpdate(sp: Sp, pc: Pc, md: Md, ms: Ms, immediate: Instruction.NativeI32MaskedUpdateOperand) -> (Pc, CodeSlot) {
+        let region = UnsafePointer<NativeRegionCatalog.MaskedUpdate>(bitPattern: UInt(truncatingIfNeeded: immediate.rawRegion))
+            .unsafelyUnwrapped
+        // The descriptor and VM frame are disjoint. Load operands at their
+        // point of use so untaken exits do not keep offsets live in registers.
+        let address = UInt64(sp[i32: region.pointee.pointer]) &+ UInt64(region.pointee.memoryOffset)
+        if _slowPath(address &+ 4 > UInt64(ms)) {
+            // Match the original load's trap PC, before writing any slots.
+            return (pc + 1, Instruction.memoryOutOfBoundsTrapHeadSlot)
+        }
+
+        let source = md.unsafelyUnwrapped + Self.checkedByteOffset(address)
+        let loaded = UInt32(littleEndian: source.loadUnaligned(as: UInt32.self))
+        let tested = loaded & region.pointee.testedMask
+        sp[i32: region.pointee.loaded] = loaded
+        sp[i32: region.pointee.firstResult] = loaded & region.pointee.firstMask
+        sp[i32: region.pointee.testedResult] = tested
+        if tested == region.pointee.expected {
+            return (pc + Int(region.pointee.maskedExit)).next()
+        }
+
+        let updated = loaded &+ region.pointee.delta
+        sp[i32: region.pointee.updated] = updated
+        if Int32(bitPattern: updated) < region.pointee.lowerBound {
+            return (pc + Int(region.pointee.updateExit)).next()
+        }
+
+        // The checked load and this store access the same address and width.
+        source.bindMemory(to: UInt32.self, capacity: 1).pointee = updated.littleEndian
+        return (pc + Int(region.pointee.storedExit)).next()
+    }
+}

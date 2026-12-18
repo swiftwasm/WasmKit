@@ -32,6 +32,7 @@ add_wasmkit_library(WasmKit
   Execution/Instructions/Instruction.swift
   Execution/Instructions/Table.swift
   Execution/Instructions/Memory.swift
+  Execution/Instructions/NativeRegions.swift
   Execution/Instructions/Misc.swift
   Execution/Instructions/InstructionSupport.swift
   Execution/Instructions/SIMDCore.swift
