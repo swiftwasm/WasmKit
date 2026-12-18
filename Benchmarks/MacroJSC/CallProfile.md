@@ -102,3 +102,15 @@ On the Testing and MMIO samples, the highest marginal candidates were
 store/store, load/load, load/copyStack2, copyStack2/copyStack2, and a third
 adjacent store. This favors measuring the shared-bounds pairs together with
 longer generated sequences, then checking how often each actually executes.
+
+A separate replay checked the expanded 25-pattern catalog before adding
+branch patterns. It matched 312 of 379 eligible Testing entries (82%) and
+1,364 of 1,609 MMIO entries (85%). The six-pattern catalog matched 153
+(40%) and 618 (38%) respectively. This measures match coverage at sampled
+entries, before removing overlaps, and does not imply a latency reduction.
+
+A branch-aware pass also found that the lowered load, immediate add, and
+signed greater-than branch recurred in `swift_retain` in both guests.
+A generated region can end at that branch and use the original branch
+instruction's relative offset. The same region must still dispatch a
+memory trap before executing either subsequent instruction.
