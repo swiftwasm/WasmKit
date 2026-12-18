@@ -70,3 +70,20 @@ instructions after branches are resolved. The first region handles a masked
 32-bit memory update with two conditional exits. A specialization can also
 return directly from the matched void function's success path. Its side exits
 resume the original interpreter sequence.
+
+### Comparing warmed processes
+
+Pass the release `MacroPlugin` executable and locally built JSC shell to
+`compare.py`. It runs the same requests with 1,200 warmup expansions and 101
+timed expansions per process. Engine order alternates between rounds. The CSV
+includes each process's median and the ratio of the engines' medians across
+rounds. To compare selected cases, repeat `--case`.
+
+```sh
+WASMKIT_NATIVE_REGIONS=1 python3 Benchmarks/MacroJSC/compare.py "$MACRO_PLUGIN" "$JSC" \
+  --case Testing --case MMIO --rounds 5
+```
+
+The optional `--wasmkit-cpus` and `--jsc-cpus` arguments pass CPU lists to Linux
+`taskset`. The WasmKit replay uses a pipe-backed WASI adapter and JSC uses its
+in-memory adapter.
