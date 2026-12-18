@@ -148,4 +148,161 @@ theorem call_refines (caller callee : Tier) (file : File Value)
 #print axioms stable_across_writes
 #print axioms delayed_reads
 
+namespace Continuations
+
+/-- Body segments are abstract. A call carries its selected target and a
+    segment for the suspended caller. Both observe the same physical slot
+    file, with the callee's locations interpreted by its own body. -/
+inductive Segment (Value Effect Trap : Type) (arity : Nat) where
+  | call (target resumeTarget cost : Nat) (arguments : Layout arity)
+      (destinations : Layout arity)
+      (body : (Fin arity → Value) → Segment Value Effect Trap arity)
+      (resume : Segment Value Effect Trap arity)
+  | emit (effect : Effect) (next : Segment Value Effect Trap arity)
+  | result (values : File Value → Fin arity → Value)
+  | trap (reason : Trap)
+
+structure Frame (Value Effect Trap : Type) (arity : Nat) where
+  resumeTarget : Nat
+  callerFile : File Value
+  destinations : Layout arity
+  resume : Segment Value Effect Trap arity
+  budget : Nat
+
+inductive State (Value Effect Trap : Type) (arity : Nat) where
+  | running (body : Segment Value Effect Trap arity) (file : File Value)
+      (stack : List (Frame Value Effect Trap arity)) (budget : Nat)
+  | finished (results : Fin arity → Value)
+  | trapped (reason : Trap) (stack : List (Frame Value Effect Trap arity))
+
+inductive Transfer where
+  | enter (target : Nat)
+  | resume (target : Nat)
+  deriving DecidableEq
+
+/-- Reference semantics for a body segment. The continuation owns the
+    preserved caller file and the budget restored on return. A trap keeps
+    the active frame chain for observation and has no successor. -/
+noncomputable def step (exhausted : Trap) :
+    State Value Effect Trap arity → Option (Option Effect × State Value Effect Trap arity)
+  | .running (.call _ resumeTarget cost args dest body resume) file stack budget =>
+      if cost ≤ budget then
+        some (none, .running (body (read file args)) file
+          (⟨resumeTarget, file, dest, resume, budget⟩ :: stack) (budget - cost))
+      else some (none, .trapped exhausted stack)
+  | .running (.emit effect next) file stack budget =>
+      some (some effect, .running next file stack budget)
+  | .running (.result values) file [] _ => some (none, .finished (values file))
+  | .running (.result values) file (frame :: stack) _ =>
+      some (none, .running frame.resume
+        (write frame.callerFile frame.destinations (values file)) stack frame.budget)
+  | .running (.trap reason) _ stack _ => some (none, .trapped reason stack)
+  | _ => none
+
+/-- The selected entry uses the already-populated slot file. Returning to
+    a caller uses the one continuation on top of the frame chain. -/
+noncomputable def linkedStep (exhausted : Trap) :
+    State Value Effect Trap arity →
+      Option ((Option Transfer × Option Effect) × State Value Effect Trap arity)
+  | .running (.call target resumeTarget cost args dest body resume) file stack budget =>
+      if cost ≤ budget then
+        let continuation := Frame.mk resumeTarget file dest resume budget
+        some ((some (.enter target), none), .running (body (read file args)) file
+          (continuation :: stack) (budget - cost))
+      else some ((none, none), .trapped exhausted stack)
+  | .running (.emit effect next) file stack budget =>
+      some ((none, some effect), .running next file stack budget)
+  | .running (.result values) file (frame :: stack) _ =>
+      let file' := write frame.callerFile frame.destinations (values file)
+      some ((some (.resume frame.resumeTarget), none),
+        .running frame.resume file' stack frame.budget)
+  | .running (.result values) file [] _ =>
+      some ((none, none), .finished (values file))
+  | .running (.trap reason) _ stack _ => some ((none, none), .trapped reason stack)
+  | _ => none
+
+theorem linked_step_refines (exhausted : Trap) (state : State Value Effect Trap arity) :
+    ((linkedStep exhausted state).map fun ((_, effect), next) => (effect, next)) =
+      step exhausted state := by
+  cases state with
+  | finished => rfl
+  | trapped => rfl
+  | running body file stack budget =>
+    cases body with
+    | call target resumeTarget cost args dest body resume =>
+      by_cases fits : cost ≤ budget <;> simp [linkedStep, step, fits]
+    | emit => rfl
+    | result => cases stack <;> rfl
+    | trap => rfl
+
+def run (next : Machine → Option (Event × Machine)) :
+    Nat → Machine → List Event × Machine
+  | 0, state => ([], state)
+  | fuel + 1, state =>
+      match next state with
+      | none => ([], state)
+      | some (event, state') =>
+          let (events, final) := run next fuel state'
+          (event :: events, final)
+
+/-- Erasing target transfers of any finite linked execution gives the
+    reference effect steps and the same final state, including a trap's
+    frame chain. This applies with an arbitrary stack and nested bodies. -/
+theorem linked_run_refines (exhausted : Trap) (fuel : Nat)
+    (state : State Value Effect Trap arity) :
+    let linked := run (linkedStep exhausted) fuel state
+    (linked.1.map Prod.snd, linked.2) = run (step exhausted) fuel state := by
+  induction fuel generalizing state with
+  | zero => rfl
+  | succ fuel ih =>
+    have stepEq := linked_step_refines exhausted state
+    cases h : linkedStep exhausted state with
+    | none =>
+      simp only [h, Option.map_none] at stepEq
+      simp [run, h, ← stepEq]
+    | some event =>
+      obtain ⟨⟨target, effect⟩, next⟩ := event
+      simp only [h, Option.map_some] at stepEq
+      have trace := congrArg Prod.fst (ih next)
+      have final := congrArg Prod.snd (ih next)
+      simp only [run, h, ← stepEq, List.map_cons]
+      exact Prod.ext (congrArg (effect :: ·) trace) final
+
+theorem call_uses_existing_slots (target resumeTarget cost budget : Nat)
+    (args dest : Layout arity) (file : File Value) (stack : List (Frame Value Effect Trap arity))
+    (body : (Fin arity → Value) → Segment Value Effect Trap arity)
+    (resume : Segment Value Effect Trap arity) (exhausted : Trap) (fits : cost ≤ budget) :
+    linkedStep exhausted (.running (.call target resumeTarget cost args dest body resume)
+      file stack budget) =
+      some ((some (.enter target), none), .running (body (read file args)) file
+        (⟨resumeTarget, file, dest, resume, budget⟩ :: stack) (budget - cost)) := by
+  simp [linkedStep, fits]
+
+theorem exhausted_call (target resumeTarget cost budget : Nat)
+    (args dest : Layout arity) (file : File Value) (stack : List (Frame Value Effect Trap arity))
+    (body : (Fin arity → Value) → Segment Value Effect Trap arity)
+    (resume : Segment Value Effect Trap arity) (exhausted : Trap) (full : ¬ cost ≤ budget) :
+    linkedStep exhausted (.running (.call target resumeTarget cost args dest body resume)
+      file stack budget) = some ((none, none), .trapped exhausted stack) := by
+  simp [linkedStep, full]
+
+theorem return_uses_one_continuation (exhausted : Trap)
+    (values : File Value → Fin arity → Value) (file : File Value)
+    (frame : Frame Value Effect Trap arity) (stack : List (Frame Value Effect Trap arity))
+    (budget : Nat) :
+    linkedStep exhausted (.running (.result values) file (frame :: stack) budget) =
+      some ((some (.resume frame.resumeTarget), none), .running frame.resume
+        (write frame.callerFile frame.destinations (values file)) stack frame.budget) := rfl
+
+theorem trap_does_not_resume (exhausted reason : Trap)
+    (stack : List (Frame Value Effect Trap arity)) :
+    run (linkedStep exhausted) fuel (.trapped reason stack) = ([], .trapped reason stack) := by
+  cases fuel <;> rfl
+
+#print axioms linked_run_refines
+#print axioms call_uses_existing_slots
+#print axioms return_uses_one_continuation
+
+end Continuations
+
 end MixedTierCalls

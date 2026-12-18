@@ -3,9 +3,10 @@
 WasmKit should let translated VM code enter a compiled function without
 building an interpreter callee frame or marshaling arguments through a native
 entry stub. Compiled callers should use typed calls and pass values in machine
-registers when the target ABI permits. A compiled caller that reaches an
-interpreted function can pay for a general bridge. Measure the frequency of
-that direction before optimizing it.
+registers inside offline-linked native groups. A compiled caller that reaches
+an interpreted function uses the VM's handler convention throughout that
+call. It places arguments directly in the interpreter's incoming slots and
+supplies a compiled continuation as the return target.
 
 ## Entry points and continuations
 
@@ -13,14 +14,19 @@ A function reference retains its existing identity, instance, and Wasm type.
 The linked call target selects an entry point for the caller's tier. For the
 initial implementation, specialize validated direct, same-instance calls and
 keep unsupported functions in the interpreter. Install code and its metadata
-together and keep both alive for the lifetime of linked entries.
+together and keep both alive for the lifetime of linked entries. Link both the
+callee and continuation before execution. Each mixed edge uses one transfer
+into the callee and one resume transfer after a successful result. A typed
+native return address and a threaded handler PC use different conventions.
+A native body that needs a mixed call is lowered in continuation form at
+that edge, with a separate handler-shaped resume entry.
 
 | Caller → callee | Arguments | Return |
 | --- | --- | --- |
 | VM → VM | Overlap outgoing slots with incoming parameter slots as in the current stack layout. Place producers in those slots when liveness permits. | Leave results in the shared area and resume the saved VM PC. |
 | VM → native | Enter a compiled body with the VM state and continuation. Lower each parameter to a read from its existing VM slot. A site-specific entry may use proven caller-local sources directly. | Write the typed results into the caller's result slots and resume dispatch. |
 | Native → native | Use the backend's typed ABI, with a shared instance context and a direct call for linked targets. | Return register results and any ABI-defined stack results to the native caller. |
-| Native → VM | Materialize parameters in the VM frame's incoming area and enter the interpreter through the bridge. | Return to the bridge, which gathers the result slots into the typed native ABI. |
+| Native → VM | The compiled caller produces arguments in the ordinary outgoing slots and transfers to the VM entry using its handler convention. | The VM returns to a linked compiled continuation, which consumes the result slots. |
 
 Generate both compiled entry variants from the same function IR. The VM
 variant lowers the body directly, so it can eliminate dead argument loads,
@@ -31,8 +37,12 @@ Specialize a caller-local source only when its value equals the argument at
 the call boundary and the source stays valid until captured. Compile both
 variants selectively and track native text size.
 
-The VM-facing entry uses the existing direct-threaded handler ABI at its
-outer edge. Its saved continuation includes the caller stack pointer and
+Both mixed directions use the existing direct-threaded handler ABI. Reuse
+the existing frame chain, slot layout, instance and store. The callee has
+one logical frame, with the ordinary frame ownership and stack check.
+A leaf that is proven to need no physical frame can elide it while
+preserving the stack policy and trap semantics. The compiled caller gives
+live values their canonical homes before a mixed edge. Its saved continuation includes the caller stack pointer and
 next guest PC. It must resume with the caller's execution context, including
 the current linear-memory view after any operation that can invalidate it.
 Use the existing token-threaded path until there is a compatible entry.
@@ -40,6 +50,16 @@ Keep per-entry metadata for logical guest frames, trap locations, and source
 and result layouts. A native machine frame and a guest frame have independent
 lifetimes. A mixed-tier trap must recover the guest frame chain, including
 inlined frames if inlining is enabled.
+
+A trusted native catalog contains immutable Clang-built entries. At module
+load the linker matches compatible descriptors against validated signatures,
+bodies and typed dependencies, then binds per-instance call operands and
+continuations. Direct native groups are eligible only as long as their
+offline-linked targets and baked-in operands agree with this instance.
+Leave a function interpreted if using a native form would require a bridge,
+a second target lookup, duplicate frame or argument storage, or a spill
+and reload solely to cross tiers. Keep the original linked paths for
+unsupported edges and for engine configurations with a different ABI.
 
 Wasmtime's Cranelift compiler uses typed Wasm signatures and separate
 array-call trampolines. WAMR's AOT runtime uses an execution environment and an
@@ -61,12 +81,23 @@ the caller. For VM → native, entry reuses the caller's location map and
 file. The delayed-read lemmas show how to justify that reuse when
 intervening writes exclude the source location.
 
-The Lean model abstracts body execution, values, effects, and trap payloads.
-It assumes body equivalence, takes the caller's preserved file as an input
-to return, and models stack rejection as a shared budget check. Mapping
-those inputs to actual machine state and checking nested execution,
-physical stack capacity, and unwinding remain implementation obligations.
-The paper argument below describes that broader model.
+The older single-call model includes the previously considered typed-to-VM
+bridge as an abstract location transfer. The `Continuations` model covers
+the shared-slot protocol used by the mixed design. A successful call reads
+the existing slots and suspends exactly one caller with its saved budget.
+A successful return uses the top continuation and performs a simultaneous
+result assignment. The existing slot lemmas justify preserving unrelated
+caller locations, including when result and argument slots overlap.
+A budget failure enters no callee, and a terminal trap preserves the
+frame chain without running a continuation.
+
+`linked_run_refines` checks that erasing the selected entry and resume
+transfers of a finite linked run yields the reference effects and final
+state for an arbitrary nested call chain. The model abstracts body
+semantics, slot allocation, target resolution, and physical stack capacity.
+The number of transfers in the model is an obligation on lowering and
+linking. Checking that obligation in real machine code requires inspecting
+the executable ABI fixture.
 
 ## Formal call-boundary model
 
@@ -103,7 +134,7 @@ callee location map and preserve any live caller value.
 
 ### Theorem
 
-For supported calls, the four entry/return adapters preserve `~` and the
+For supported calls, the four entry/return protocols preserve `~` and the
 observable trace, provided that:
 
 1. The interpreter and both compiled bodies simulate the typed Wasm body
@@ -129,7 +160,8 @@ requires moves, their simultaneous assignment establishes that same map.
 For VM → native, the initial location map directly decodes to `a`. Delayed
 reads are equivalent to reading at entry by the preservation condition on
 each source. For native → native, the typed call assigns `a` to ABI
-locations. For native → VM, the bridge assigns `a` to the incoming slots.
+locations. For native → VM, the caller already produced `a` in incoming
+slots and linked a handler-shaped continuation.
 In all cases the body supplies `defaults(g)` and starts with the reference
 budget and an empty logical operand stack. Thus the concrete callee entry
 represents the reference callee entry. None of these administrative steps
@@ -163,9 +195,9 @@ four tier combinations. Compare complete executions against VM → VM,
 including overlapping arguments and results, unused arguments, dirty slot
 reuse, recursion at the stack limit, and a trap after a visible store. Extend
 coverage to multi-value, references, and memory growth before enabling their
-compiled entries. For the VM → native code shape, inspect from caller
-argument preparation through caller result use and verify the absence of a
-callee VM frame, argument marshaling stub, and extra argument-area copies
-for the supported case. For native → native, verify the direct typed call
-and return. Run the WasmKit tests and CoreMark, then measure all four dynamic
+compiled entries. For both mixed directions, inspect from argument production through caller
+result use. Check that the transfer and the resume consume their linked
+targets directly and that extra tier tests, argument-area copies, and
+adapter frames are absent. For typed native → native, verify the direct
+call and return. Run the WasmKit tests and CoreMark, then measure all four dynamic
 transition counts and matched Testing and MMIO hot expansions against JSC.
