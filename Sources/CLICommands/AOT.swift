@@ -57,6 +57,9 @@
             @Flag(help: "Count transitions in a separate diagnostic catalog build.")
             var continuationInstrument = false
 
+            @Flag(help: "Encode continuation bytecode as hexadecimal to reduce manifest decoding time.")
+            var compactCatalog = false
+
             @Option(help: "Path to the engine's Sources/_CWasmKit/include directory.")
             var handlerInclude: String?
         #endif
@@ -93,6 +96,7 @@
                     try buildCatalog(emitter, directory: directory)
                     return
                 }
+                guard !compactCatalog else { throw ValidationError("--compact-catalog requires --continuation") }
             #endif
 
             try writeFile("module.h") { file in
@@ -222,7 +226,9 @@
                 try flush()
                 guard !entries.isEmpty else { throw ValidationError("no eligible continuation functions") }
                 let manifest = ContinuationManifest(version: CEmitter.continuationFormatVersion, entries: entries)
-                try JSONEncoder().encode(manifest).write(to: directory.appending(path: "catalog.json"), options: .atomic)
+                let encoder = JSONEncoder()
+                if compactCatalog { encoder.userInfo[ContinuationCatalogKey.compactEncoding] = true }
+                try encoder.encode(manifest).write(to: directory.appending(path: "catalog.json"), options: .atomic)
                 print("Emitted \(entries.count) continuation functions in \(directory.path)")
                 guard !emitOnly else { return }
 

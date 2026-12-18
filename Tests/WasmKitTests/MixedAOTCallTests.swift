@@ -7,6 +7,22 @@
     @testable import WasmKit
 
     @Suite struct MixedAOTCallTests {
+        @Test func catalogInstructionEncodingPreservesKeyIdentity() throws {
+            let key = ContinuationCatalogKey(
+                parameters: [], results: ["uint32_t"], locals: [], instructions: [0, 1, 0x7f, 0x80, 0xff], entryOffset: 4)
+            let encoder = JSONEncoder()
+            let legacy = try encoder.encode(key)
+            encoder.userInfo[ContinuationCatalogKey.compactEncoding] = true
+            let compact = try encoder.encode(key)
+            let decoder = JSONDecoder()
+            #expect(try decoder.decode(ContinuationCatalogKey.self, from: legacy) == key)
+            #expect(try decoder.decode(ContinuationCatalogKey.self, from: compact) == key)
+            var malformed = try #require(JSONSerialization.jsonObject(with: compact) as? [String: Any])
+            malformed["instructions"] = "0g"
+            let data = try JSONSerialization.data(withJSONObject: malformed)
+            #expect(throws: DecodingError.self) { try decoder.decode(ContinuationCatalogKey.self, from: data) }
+        }
+
         enum Path: CaseIterable {
             case interpretedToNative
             case nativeToInterpreted

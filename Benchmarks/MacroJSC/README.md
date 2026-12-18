@@ -129,6 +129,10 @@ compiler covers scalar operations, checked memory32 access, structured
 control flow, and direct calls to compatible guest functions. The regular
 runner uses on-demand binding with its lazy compilation mode. Binding happens
 after VM translation has validated the guest function.
+Pass `--compact-catalog` when building a catalog to encode its instruction
+bytes as hexadecimal. Use a WasmKit build that supports this encoding to load
+the resulting catalog. The loader also accepts catalogs with the original
+numeric-array encoding.
 
 ```sh
 swift build -c release --product wasmkit-cli

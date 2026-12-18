@@ -64,6 +64,67 @@ package struct ContinuationCatalogKey: Codable, Hashable {
     }
 }
 
+extension ContinuationCatalogKey {
+    package static let compactEncoding = CodingUserInfoKey(rawValue: "wasmkit.catalog.compactEncoding")!
+
+    private enum CodingKeys: String, CodingKey {
+        case parameters, results, locals, instructions, entryOffset
+    }
+
+    package init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        parameters = try fields.decode([String].self, forKey: .parameters)
+        results = try fields.decode([String].self, forKey: .results)
+        locals = try fields.decode([String].self, forKey: .locals)
+        entryOffset = try fields.decode(Int.self, forKey: .entryOffset)
+        if let hex = try? fields.decode(String.self, forKey: .instructions) {
+            // Decode the compact representation without boxing each byte as
+            // a separate JSON value. Existing catalogs still use the array.
+            var bytes: [UInt8] = []
+            bytes.reserveCapacity(hex.utf8.count / 2)
+            var digits = hex.utf8.makeIterator()
+            while let first = digits.next() {
+                guard let second = digits.next(), let high = Self.nibble(first), let low = Self.nibble(second) else {
+                    throw DecodingError.dataCorruptedError(forKey: .instructions, in: fields, debugDescription: "invalid instruction hexadecimal bytes")
+                }
+                bytes.append((high << 4) | low)
+            }
+            instructions = bytes
+        } else {
+            instructions = try fields.decode([UInt8].self, forKey: .instructions)
+        }
+    }
+
+    package func encode(to encoder: any Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(parameters, forKey: .parameters)
+        try fields.encode(results, forKey: .results)
+        try fields.encode(locals, forKey: .locals)
+        try fields.encode(entryOffset, forKey: .entryOffset)
+        if encoder.userInfo[Self.compactEncoding] as? Bool == true {
+            let alphabet = Array("0123456789abcdef".utf8)
+            let hex = String(unsafeUninitializedCapacity: instructions.count * 2) { output in
+                for (index, byte) in instructions.enumerated() {
+                    output[index * 2] = alphabet[Int(byte >> 4)]
+                    output[index * 2 + 1] = alphabet[Int(byte & 15)]
+                }
+                return instructions.count * 2
+            }
+            try fields.encode(hex, forKey: .instructions)
+        } else {
+            try fields.encode(instructions, forKey: .instructions)
+        }
+    }
+
+    private static func nibble(_ digit: UInt8) -> UInt8? {
+        switch digit {
+        case 48...57: return digit - 48
+        case 97...102: return digit - 87
+        default: return nil
+        }
+    }
+}
+
 package struct ContinuationCatalogEntry: Codable {
     let key: ContinuationCatalogKey
     let calls: [Dependency]
