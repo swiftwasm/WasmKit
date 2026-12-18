@@ -108,7 +108,9 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             result += "#define WK_RETURN_OPERANDS(pc) ((uint64_t *)pc)\n"
             result += "#define WK_ADVANCE_OPERANDS(pc, operands) ((pc) = (operands) + \(CContinuationCall.slotsBeforeResume))\n"
         }
-        let sharedBody = usesFixedOperands && segments.count > 1
+        // Only branches need labels shared across native resumes. A straight-line
+        // resume can recover the fixed operand base and execute its segment directly.
+        let sharedBody = hasBranch && segments.count > 1
         if sharedBody {
             // Use the dead integer accumulator for the resume number. Each
             // public entry reconstructs the operand base before tail-entering
@@ -145,7 +147,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 continue
             }
             if usesFixedOperands {
-                result += "uint64_t *wk_base = pc;\n"
+                let operandBase = index == 0 ? "pc" : "(uint64_t *)pc - \(resumeOffsets[index])"
+                result += "uint64_t *wk_base = \(operandBase);\n"
                 if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
             } else if usesContinuationMemory {
                 result += "uintptr_t wk_memory_trap = *(const uint64_t *)pc;\npc = (uint64_t *)pc + 1;\n"

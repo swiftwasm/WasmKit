@@ -490,7 +490,7 @@
                             local.get 0 i64.const \(i64) \(operation) call $id
                             local.set 2
                             local.get 2 local.get 1 i32.const \(i32) i32.add
-                            i64.extend_i32_u i64.add))
+                            i64.extend_i32_u i64.add call $id))
                         """))
             }
             let donor = try guest(i32: 1, i64: 1)
@@ -501,6 +501,7 @@
             #expect(donorKey.entryOffset != targetKey.entryOffset)
             var source = ""
             let entry = try CEmitter(module: donor).emitCatalogCandidate(1, symbolPrefix: "wk_continuation", bindLiterals: true) { source += $0 }
+            #expect(!source.contains("wk_continuation_body"))
             let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
             try withLibrary(source: source, store: store) { path, _ in
                 let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
