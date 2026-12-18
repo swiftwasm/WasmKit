@@ -702,9 +702,26 @@ replies matched across VM-only, the mixed runtime, and JSC.
 The table compares the three engines from the same sweep. A paired
 frame-on/frame-off run would be needed to isolate the frame change.
 
-The 5,477-entry candidate added 181 variants to the 5,296-entry linked-frame
-catalog to inline small integer
-callees. Callers with a matching inline variant accounted for at most
+The linked-frame candidate used the target's frame offset for bound calls.
+The builder produced a 5,296-entry catalog from the same four donors.
+All five full replies matched WasmKit VM-only and JSC with the same
+300 warmups, 101 samples, three fresh processes, and CPU 2 affinity.
+
+| Held-out guest | VM-only | Linked-frame catalog | JSC | Catalog / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 2.469 ms | 2.003 ms | 0.249 ms | 8.03× |
+| Foundation | 3.196 ms | 2.711 ms | 0.299 ms | 9.07× |
+| AddBlocker | 3.251 ms | 2.950 ms | 0.270 ms | 10.94× |
+| CaseDetection | 36.838 ms | 26.789 ms | 2.385 ms | 11.23× |
+| KeyNames | 4.900 ms | 2.688 ms | 0.399 ms | 6.74× |
+
+A separate single-expansion check used an empty command search path and
+traced process execution. The only program executed was WasmKit. Each
+guest installed 537–1,003 native entries, matched its full VM reply, and
+left both catalog file checksums intact.
+
+The 5,477-entry candidate added 181 variants that inline small integer
+callees to the linked-frame catalog. Callers with a matching inline variant accounted for at most
 0.61% of the five VM self-time profiles. A separate scan allowed leaves
 with integer loads from private memory32, no writes or calls, and up to
 192 bytes of Wasm. It searched all four donors for exact leaf keys and
