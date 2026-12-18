@@ -395,3 +395,31 @@ WasmKit used the same optimized pipe-backed replay across its modes and
 Clang 21 for the native builds. JSC used the in-memory WASI adapter. A
 separate correctness replay compared the complete parsed replies across
 all eight modes and confirmed the expected rewrite, warning, and fix-it.
+
+### One precompiled accelerator on AddBlocker
+
+The deployment target is a single frozen native catalog that can accelerate
+unseen Wasm plugins without generating C or compiling a new shared library
+for each plugin. The loader binds compatible entries at instantiation and
+uses the interpreter for guest code without a compatible entry. The
+per-plugin AOT builds above are a performance reference for that target.
+
+We replayed AddBlocker with the existing 115-entry Testing/MMIO catalog
+previously used for the Stringify benchmark. The shared library SHA-256 was
+`ef522060efa52c370fc11b085cd7bae0d1d249149a574b4f25986afce3fca850`.
+There was no AddBlocker compilation or profile input to the catalog. The
+complete parsed expansion reply matched the VM reply.
+
+| AddBlocker mode | Hot median | Installed guest entries |
+| --- | ---: | ---: |
+| VM only | 2.637 ms | 0 |
+| VM with frozen Testing/MMIO catalog | 2.641 ms | 8,617 |
+
+These are medians of three fresh process medians on CPU 2, with 1,200 warmups,
+101 timed expansions, and reversed execution order in the middle round.
+The catalog was faster in one round. A separate instrumented run exercised
+20 catalog symbols, with 246,036 VM-to-native entries and 225,129
+native-to-VM transfers over the 101 measured expansions. The number of
+installed entries measures compatibility at load time. It does not measure
+how much hot interpreted work was replaced. The deployment benchmark still
+needs a repeatable latency win with the same frozen artifact.
