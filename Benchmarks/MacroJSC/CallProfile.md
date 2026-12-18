@@ -121,3 +121,20 @@ isolated baseline. In the paired release comparison, Testing moved from
 Each median combines two warm processes. The comparison excludes the
 newer forwarding and shared-bounds changes in both builds, so these
 reductions cannot be added to the shared-bounds result.
+
+## Combined baseline against JSC
+
+The release build with forwarding and shared-bounds pairs passed 141 WasmKit
+tests. Two separate sweeps alternated WasmKit and JSC, with five fresh
+processes per engine and case in each sweep.
+
+| Case | Sweep | WasmKit (ms) | JSC (ms) | Ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Testing | 1 | 7.643 | 0.511 | 14.96× |
+| Testing | 2 | 7.788 | 0.533 | 14.61× |
+| MMIO | 1 | 14.751 | 1.017 | 14.51× |
+| MMIO | 2 | 13.451 | 0.956 | 14.08× |
+
+Concurrent compiler activity can explain some run-to-run variability.
+The matched ratios give the baseline for evaluating the additional
+generated catalog, which this build does not contain.
