@@ -187,7 +187,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         else { throw AOTError("continuation call exceeds the frame slot range") }
         let isTyped = typedCallees.contains(index)
         let call = CContinuationCall(
-            callee: index, arguments: arguments, calleeEntryOffset: delta, isTyped: isTyped)
+            callee: index, arguments: arguments,
+            calleeEntryOffset: bindLiterals && !isTyped ? CContinuationCall.targetFrameOffset : delta, isTyped: isTyped)
         let operands = "WK_CALL_OPERANDS(\(continuationCalls.count), pc)"
         continuationCalls.append(.direct(call))
         if isTyped {

@@ -252,7 +252,7 @@
                 }
                 try flush()
                 guard !entries.isEmpty else { throw ValidationError("no eligible continuation functions") }
-                let version = continuationBindLiterals ? CEmitter.literalContinuationFormatVersion : CEmitter.exactContinuationFormatVersion
+                let version = continuationBindLiterals ? CEmitter.continuationFormatVersion : CEmitter.exactContinuationFormatVersion
                 if indexedCatalog {
                     let bytes = try IndexedContinuationManifest.encode(version: version, entries: entries)
                     try bytes.write(to: directory.appending(path: IndexedContinuationManifest.filename), options: .atomic)

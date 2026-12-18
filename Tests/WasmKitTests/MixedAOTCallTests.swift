@@ -463,11 +463,14 @@
         @Test func catalogBindsIntegerLiteralsAndTheTargetFrame() throws {
             func guest(i32: Int, i64: Int64, operation: String = "i64.add") throws -> Module {
                 let padding = String(repeating: "i32.const \(i32) drop\n", count: 45)
+                let calleePadding = String(repeating: "nop\n", count: i32 == 1 ? 0 : 160)
                 return try parseWasm(
                     bytes: wat2wasm(
                         """
                         (module
-                          (func $id (param i64) (result i64) local.get 0)
+                          (func $id (param i64) (result i64)
+                            \(calleePadding)
+                            local.get 0)
                           (func (export "run") (param i64 i32) (result i64) (local i64)
                             \(padding)
                             local.get 0 i64.const \(i64) \(operation) call $id
@@ -495,6 +498,10 @@
                 let second = try #require(fallback.instance.exports[function: "run"])
                 let reference = try #require(changed.instantiate(store: store).exports[function: "run"])
                 #expect(try first([.i64(5), .i32(1001)]) == [.i64((1 << 40) + 6)])
+                let callerSequence = try #require(accelerated.instance.handle.functions[1].compiledIseq())
+                let calleeSequence = try #require(accelerated.instance.handle.functions[0].compiledIseq())
+                let callHead = 2 + (entry.literalCount ?? 0)
+                #expect(callerSequence.instructions[callHead] == CodeSlot(UInt(bitPattern: calleeSequence.baseAddress)))
                 #expect(try original([.i64(5), .i32(1001)]) == [.i64(1008)])
                 #expect(try first([.i64(5), .i32(1001)]) == [.i64((1 << 40) + 6)])
                 #expect(try second([.i64(5), .i32(1001)]) == reference([.i64(5), .i32(1001)]))

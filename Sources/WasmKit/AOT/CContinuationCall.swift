@@ -7,6 +7,12 @@ struct CContinuationCall {
     let calleeEntryOffset: Int
     let isTyped: Bool
 
+    // A valid entry offset includes the saved slots. This marker requests the
+    // target's linked call operand instead of a baked-in donor offset.
+    static let targetFrameOffset = -1
+
+    private var usesTargetFrameOffset: Bool { calleeEntryOffset == Self.targetFrameOffset }
+
     private enum Operand: Int {
         case calleePC
         case requiredBytes
@@ -29,7 +35,7 @@ struct CContinuationCall {
         ) {
             guard !store.pendingCatalogCalls.isEmpty,
                 let entryOffset = store.pendingCatalogCalls.removeValue(forKey: UInt(bitPattern: handler)),
-                callee.entryOffset == entryOffset, callee.frameInit.isEmpty
+                entryOffset == targetFrameOffset || callee.entryOffset == entryOffset, callee.frameInit.isEmpty
             else { return }
             let operands = handler - Operand.slowHandler.rawValue
             operands[Operand.calleePC.rawValue] = UInt64(UInt(bitPattern: callee.baseAddress))
@@ -51,17 +57,28 @@ struct CContinuationCall {
     }
 
     var cDispatch: String {
-        """
-        WK_COUNT_CALL();
-        Sp new_sp = sp + \(arguments + calleeEntryOffset);
-        new_sp[-3] = operands[\(Operand.rawCallee.rawValue)];
-        new_sp[-2] = (uintptr_t)(operands + \(Operand.resumeHead.rawValue));
-        new_sp[-1] = (uintptr_t)sp;
-        uint64_t *entry = (uint64_t *)(uintptr_t)operands[\(Operand.calleePC.rawValue)];
-        WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)*entry)(
-            new_sp, entry + 1, md, ms, ireg, freg, state);
+        let newSP: String
+        if usesTargetFrameOffset {
+            let frameOffset = MemoryLayout<(VReg, LVReg)>.offset(of: \.1)!
+            newSP = """
+                int32_t addend;
+                __builtin_memcpy(&addend, (const char *)(operands + \(Operand.argumentAndFrameOffsets.rawValue)) + \(frameOffset), sizeof(addend));
+                Sp new_sp = (Sp)((char *)sp + addend);
+                """
+        } else {
+            newSP = "Sp new_sp = sp + \(arguments + calleeEntryOffset);"
+        }
+        return """
+            WK_COUNT_CALL();
+            \(newSP)
+            new_sp[-3] = operands[\(Operand.rawCallee.rawValue)];
+            new_sp[-2] = (uintptr_t)(operands + \(Operand.resumeHead.rawValue));
+            new_sp[-1] = (uintptr_t)sp;
+            uint64_t *entry = (uint64_t *)(uintptr_t)operands[\(Operand.calleePC.rawValue)];
+            WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)*entry)(
+                new_sp, entry + 1, md, ms, ireg, freg, state);
 
-        """
+            """
     }
 
     /// The continuation's own operands follow the returned sequence.
@@ -104,9 +121,9 @@ struct CContinuationCall {
             rawCallee: UInt64(UInt(bitPattern: function.bitPattern)),
             arguments: VReg(slotIndex: arguments), spAddend: LVReg(slotIndex: delta))
         let requiredBytes = UInt64((delta + iseq.maxStackHeight) * MemoryLayout<StackSlot>.stride)
-        // The generated fast path uses the donor's frame offset. Use the VM
-        // call handler when the target has a different offset or frame image.
-        let needsVMCall = !isTyped && (iseq.entryOffset != calleeEntryOffset || !iseq.frameInit.isEmpty)
+        // Calls with baked offsets and calls that need a frame image still
+        // use the VM handler when direct entry cannot initialize the frame.
+        let needsVMCall = !isTyped && ((!usesTargetFrameOffset && iseq.entryOffset != calleeEntryOffset) || !iseq.frameInit.isEmpty)
         var slots = [
             isTyped ? 0 : UInt64(UInt(bitPattern: iseq.baseAddress)), needsVMCall ? UInt64.max : requiredBytes,
             store.engine.internalCallSlowSlot,

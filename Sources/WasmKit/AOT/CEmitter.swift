@@ -10,7 +10,7 @@ package struct CEmitter {
 
     package static let exactContinuationFormatVersion = 5
     package static let literalContinuationFormatVersion = 6
-    package static let continuationFormatVersion = literalContinuationFormatVersion
+    package static let continuationFormatVersion = 7
 
     package init(module: Module) throws {
         try ModuleValidator(module: module).validate()
