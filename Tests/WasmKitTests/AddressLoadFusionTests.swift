@@ -309,11 +309,20 @@ extension Memory32LoadTests {
                   (memory (export "memory") 1)
                   (func (export "write") (param i32 i32 i32)
                     local.get 0 local.get 2 i32.store
-                    local.get 1 local.get 2 i32.store))
+                    local.get 1 local.get 2 i32.store
+                    local.get 0 local.get 2 i32.store offset=4
+                    local.get 1 local.get 2 i32.store offset=4)
+                  (func (export "branch") (param i32) (result i32) (local i32)
+                    block $zero
+                      local.get 0 i32.load local.tee 1 i32.const 0 i32.eq br_if $zero
+                      local.get 1 return
+                    end
+                    i32.const 99))
                 """))
         let store = Store(engine: Engine(configuration: configuration))
         let instance = try module.instantiate(store: store)
         let write = try #require(instance.exports[function: "write"])
+        let branch = try #require(instance.exports[function: "branch"])
         let memory = try #require(instance.exports[memory: "memory"])
         func read(_ offset: UInt32, equals expected: UInt32) throws {
             try memory.withUnsafeBufferPointer(offset: UInt(offset), count: 4) {
@@ -323,8 +332,14 @@ extension Memory32LoadTests {
         _ = try write([.i32(8), .i32(16), .i32(42)])
         try read(8, equals: 42)
         try read(16, equals: 42)
-        #expect(throws: Trap.self) { try write([.i32(8), .i32(.max), .i32(99)]) }
+        try read(20, equals: 42)
+        #expect(try branch([.i32(0)]) == [.i32(99)])
+        #expect(try branch([.i32(8)]) == [.i32(42)])
+        #expect(throws: Trap.self) { try branch([.i32(.max)]) }
+        #expect(throws: Trap.self) { try write([.i32(8), .i32(65532), .i32(99)]) }
         try read(8, equals: 99)
+        try read(12, equals: 99)
+        try read(65532, equals: 99)
         #expect(throws: Trap.self) { try write([.i32(.max), .i32(16), .i32(99)]) }
         try read(16, equals: 42)
 
@@ -333,7 +348,8 @@ extension Memory32LoadTests {
             let dumpInstance = try module.instantiate(store: dumpStore)
             var listing = ""
             try dumpInstance.dumpFunctions(to: &listing, module: module)
-            #expect(listing.contains("nativeStoreStore") == (nativeRegions && EngineConfiguration.ThreadingModel.useDirectThreadedCode))
+            #expect(listing.contains("nativeLoadEqBranch") == (nativeRegions && EngineConfiguration.ThreadingModel.useDirectThreadedCode))
+            #expect(listing.contains("nativeStoreStoreStoreStore") == (nativeRegions && EngineConfiguration.ThreadingModel.useDirectThreadedCode))
         #endif
     }
 }

@@ -2030,17 +2030,44 @@ extension VMGen {
         // Reused straight-line shapes from the macro profiles. The order
         // matters when a longer match shares the same entry with a shorter one.
         for (name, body) in [
+            ("nativeStoreStoreStoreStore", ["i32StoreMemory32", "i32StoreMemory32", "i32StoreMemory32", "i32StoreMemory32"]),
+            ("nativeConst4", ["const32", "const32", "const32", "const32"]),
+            ("nativeLoadStoreStoreStore", ["i32LoadMemory32", "i32StoreMemory32", "i32StoreMemory32", "i32StoreMemory32"]),
+            ("nativeLoadCopy2Copy2Copy2", ["i32LoadMemory32", "copyStack2", "copyStack2", "copyStack2"]),
+            ("nativeStoreStoreStore", ["i32StoreMemory32", "i32StoreMemory32", "i32StoreMemory32"]),
+            ("nativeLoadLoadLoad", ["i32LoadMemory32", "i32LoadMemory32", "i32LoadMemory32"]),
+            ("nativeAddLoadAdd", ["i32AddImm", "i32LoadMemory32", "i32AddImm"]),
+            ("nativeCopy2Copy2Copy2", ["copyStack2", "copyStack2", "copyStack2"]),
+            ("nativeLoadCopy2Copy", ["i32LoadMemory32", "copyStack2", "copyStack"]),
+            ("nativeStoreStoreAdd", ["i32StoreMemory32", "i32StoreMemory32", "i32AddImm"]),
             ("nativeStoreStoreCopy", ["i32StoreMemory32", "i32StoreMemory32", "copyStack"]),
             ("nativeLoadAddStore", ["i32LoadMemory32", "i32AddImm", "i32StoreMemory32"]),
+            ("nativeLoadAddGtBranch", ["i32LoadMemory32", "i32AddImm", "brIfI32GtSImm"]),
             ("nativeLoadCopy2Copy2", ["i32LoadMemory32", "copyStack2", "copyStack2"]),
             ("nativeStoreStore", ["i32StoreMemory32", "i32StoreMemory32"]),
-            ("nativeCopy2Copy2", ["copyStack2", "copyStack2"]),
+            ("nativeLoadLoad", ["i32LoadMemory32", "i32LoadMemory32"]),
             ("nativeLoadCopy2", ["i32LoadMemory32", "copyStack2"]),
+            ("nativeCopy2Copy2", ["copyStack2", "copyStack2"]),
+            ("nativeLoadNullBranch", ["i32LoadMemory32", "brIfNot"]),
+            ("nativeAddGtBranch", ["i32AddImm", "brIfI32GtSImm"]),
+            ("nativeAddMaskBranch", ["i32AddImm", "brIfNotI32AndImm"]),
+            ("nativeLoadAdd", ["i32LoadMemory32", "i32AddImm"]),
+            ("nativeAddAdd", ["i32AddImm", "i32AddImm"]),
+            ("nativeConst2", ["const32", "const32"]),
+            ("nativeAddCopy2", ["i32AddImm", "copyStack2"]),
+            ("nativeStoreAdd", ["i32StoreMemory32", "i32AddImm"]),
+            ("nativeStoreCopy", ["i32StoreMemory32", "copyStack"]),
+            ("nativeLoadAnd", ["i32LoadMemory32", "i32AndImm"]),
+            ("nativeCopy2Copy", ["copyStack2", "copyStack"]),
+            ("nativeLoadEqBranch", ["i32LoadMemory32", "brIfI32EqImm"]),
+            ("nativeAddLtBranch", ["i32AddImm", "brIfI32LtSImm"]),
         ] {
             let members = body.map { name in instructions.first { $0.name == name }! }
-            precondition(members.allSatisfy {
-                !$0.isControl && !$0.mayThrow && !$0.mayUpdateFrame && !$0.mayUpdateSp
-                    && !$0.receivesPc && !$0.usesAccumulator && $0.useCurrentMemory != .write
+            precondition(members.enumerated().allSatisfy { index, instruction in
+                let terminalBranch = index == members.count - 1 && instruction.name.hasPrefix("brIf")
+                return (!instruction.isControl || terminalBranch)
+                    && !instruction.mayThrow && !instruction.mayUpdateFrame && !instruction.mayUpdateSp
+                    && !instruction.receivesPc && !instruction.usesAccumulator && instruction.useCurrentMemory != .write
             })
             var region = members[0]
             region.name = name

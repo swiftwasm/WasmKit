@@ -264,3 +264,7 @@ five-process-per-engine schedule as the earlier baseline.
 CoreMark validated all four runs. The smaller and expanded catalogs had
 median throughputs of 2,109 and 2,095 respectively. The macro sweeps ran
 while other release builds were active on separate CPU affinities.
+
+A separate alternating comparison with the six-template build measured
+6.969 → 6.814 ms in Testing (2.2% lower) and 13.242 → 12.825 ms in MMIO
+(3.2% lower). Each value combines two warm processes pinned to CPU 2.
