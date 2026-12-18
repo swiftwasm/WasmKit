@@ -90,8 +90,10 @@
                         """))
             }
             let training = try makeModule(prefix: "", operation: "i64.sub")
-            let renumbered = try makeModule(prefix: "(func)", operation: "i64.sub")
-            let changed = try makeModule(prefix: "(func)", operation: "i64.add")
+            // Renumber the callee past the one-byte function-index range.
+            let padding = String(repeating: "(func)\n", count: 130)
+            let renumbered = try makeModule(prefix: padding, operation: "i64.sub")
+            let changed = try makeModule(prefix: padding, operation: "i64.add")
             var source = ""
             let candidate = try CEmitter(module: training).emitCatalogCandidate(
                 1, symbolPrefix: "wk_continuation", typedCallees: [0]
@@ -108,7 +110,7 @@
                 #expect(fallback.nativeFunctionCount == 0)
                 #expect(fallback.catalogFallbackCount == 1)
                 let firstEntry = try #require(first.instance.handle.functions[1].compiledIseq()?.instructions[0])
-                #expect(second.instance.handle.functions[2].compiledIseq()?.instructions[0] == firstEntry)
+                #expect(second.instance.handle.functions[131].compiledIseq()?.instructions[0] == firstEntry)
                 let firstOuter = try #require(first.instance.exports[function: "outer"])
                 let secondOuter = try #require(second.instance.exports[function: "outer"])
                 let fallbackOuter = try #require(fallback.instance.exports[function: "outer"])

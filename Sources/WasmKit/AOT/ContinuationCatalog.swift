@@ -6,6 +6,7 @@
     package final class ContinuationCatalog {
         private let library: UnsafeMutableRawPointer?
         private let entries: [ContinuationCatalogKey: [ContinuationCatalogEntry]]
+        private let possibleBodySizes: Set<Int>
 
         package static var clangConvention: String {
             wasmkit_tc_calling_convention() == 1 ? "swiftasynccc" : "musttail"
@@ -15,6 +16,7 @@
             guard formatVersion == CEmitter.continuationFormatVersion else {
                 library = nil
                 self.entries = [:]
+                possibleBodySizes = []
                 return
             }
             guard let library = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
@@ -22,6 +24,14 @@
             }
             self.library = library
             self.entries = Dictionary(grouping: entries, by: \.key)
+            // Normalization replaces each call immediate with a one-byte
+            // value. A function index in the guest can use up to five bytes.
+            var sizes: Set<Int> = []
+            for entry in entries {
+                let normalizedSize = entry.key.instructions.count
+                sizes.formUnion(normalizedSize...(normalizedSize + 4 * entry.calls.count))
+            }
+            possibleBodySizes = sizes
         }
 
         deinit {
@@ -44,7 +54,8 @@
             var linked: [(InternalFunction, InstructionSequence)] = []
             var rejected = 0
             for (index, definition) in module.functions.enumerated() {
-                guard let body = try? ContinuationCatalogKey.describe(definition), let candidates = entries[body.key]
+                guard possibleBodySizes.contains(definition.code.expression.count),
+                    let body = try? ContinuationCatalogKey.describe(definition), let candidates = entries[body.key]
                 else { continue }
                 let function = instance.handle.functions[index + imported]
                 let previousCount = linked.count
@@ -58,14 +69,25 @@
                     for (dependency, targetIndex) in zip(candidate.calls, body.callees) {
                         let localIndex = Int(targetIndex) - imported
                         guard dependency.arguments >= 0, VReg.canRepresent(slotIndex: dependency.arguments),
-                            localIndex >= 0, localIndex < module.functions.count,
-                            let target = try? ContinuationCatalogKey.describe(module.functions[localIndex]),
-                            target.key.parameters == dependency.parameters, target.key.results == dependency.results,
-                            target.key.entryOffset == dependency.entryOffset,
-                            dependency.typedBody == nil || (dependency.typedBody == target.key && target.callees.isEmpty)
+                            localIndex >= 0, localIndex < module.functions.count
                         else {
                             compatible = false
                             break
+                        }
+                        let target = module.functions[localIndex]
+                        guard (try? target.type.parameters.map(CEmitter.cType)) == dependency.parameters,
+                            (try? target.type.results.map(CEmitter.cType)) == dependency.results
+                        else {
+                            compatible = false
+                            break
+                        }
+                        if let typedBody = dependency.typedBody {
+                            guard let actual = try? ContinuationCatalogKey.describe(target), actual.key == typedBody,
+                                actual.callees.isEmpty
+                            else {
+                                compatible = false
+                                break
+                            }
                         }
                         let callee = instance.handle.functions[Int(targetIndex)]
                         _ = try callee.wasm.ensureCompiled(store: StoreRef(store))
@@ -96,9 +118,10 @@
                     // translator kept some values in its accumulators. Only
                     // publish the entry when the original frame reservation
                     // also covers all generated outgoing and result slots.
-                    let required = candidate.calls.lazy.filter { $0.typedBody == nil }.map {
-                        $0.arguments + max($0.parameters.count, $0.results.count)
-                    }.max() ?? 0
+                    let required =
+                        candidate.calls.lazy.filter { $0.typedBody == nil }.map {
+                            $0.arguments + max($0.parameters.count, $0.results.count)
+                        }.max() ?? 0
                     guard required <= original.maxStackHeight else { continue }
                     slots.append(store.engine.crossInstanceReturnSlot)
                     let stream = store.allocator.iseqAllocator.allocateInstructions(capacity: slots.count)
