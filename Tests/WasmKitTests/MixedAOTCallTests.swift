@@ -449,13 +449,18 @@
             try withLibrary(source: source, store: store) { path, _ in
                 let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
                 let accelerated = try target.instantiate(store: store, imports: [:], lazyCatalog: catalog)
+                let originalLiterals = try donor.instantiate(store: store, imports: [:], lazyCatalog: catalog)
                 let fallback = try changed.instantiate(store: store, imports: [:], lazyCatalog: catalog)
                 let first = try #require(accelerated.instance.exports[function: "run"])
+                let original = try #require(originalLiterals.instance.exports[function: "run"])
                 let second = try #require(fallback.instance.exports[function: "run"])
                 let reference = try #require(changed.instantiate(store: store).exports[function: "run"])
                 #expect(try first([.i64(5), .i32(1001)]) == [.i64((1 << 40) + 6)])
+                #expect(try original([.i64(5), .i32(1001)]) == [.i64(1008)])
+                #expect(try first([.i64(5), .i32(1001)]) == [.i64((1 << 40) + 6)])
                 #expect(try second([.i64(5), .i32(1001)]) == reference([.i64(5), .i32(1001)]))
                 #expect(accelerated.activation.installed == 1)
+                #expect(originalLiterals.activation.installed == 1)
                 #expect(fallback.activation.installed == 0)
             }
         }
