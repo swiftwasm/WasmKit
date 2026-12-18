@@ -1,0 +1,221 @@
+import WasmParser
+import WasmTypes
+
+struct CFunctionEmitter: AnyInstructionVisitor {
+    typealias VisitorError = any Error
+    enum Kind { case function, block, loop, conditional }
+
+    struct Frame {
+        let kind: Kind
+        let label: Int
+        let base: Int
+        let parameters: Int
+        let results: Int
+        let entered: Bool
+        var targeted = false
+        var hasElse = false
+    }
+
+    let module: CEmitter
+    let function: GuestFunction
+    var binaryOffset = 0
+    var height = 0
+    var maxHeight = 0
+    var frames: [Frame]
+    var reachable = true
+    var nextLabel = 1
+    var body = ""
+    var directCallees: Set<Int> = []
+
+    init(module: CEmitter, function: GuestFunction) throws {
+        self.module = module
+        self.function = function
+        for local in function.code.locals { _ = try CEmitter.cType(local) }
+        frames = [.init(kind: .function, label: 0, base: 0, parameters: 0, results: function.type.results.count, entered: true)]
+    }
+
+    func finish() -> String {
+        var result = "wk_enter(ctx);\n"
+        for (index, type) in function.type.parameters.enumerated() {
+            result += "uint64_t l\(index) = \(CEmitter.encode("p\(index)", as: type));\n"
+        }
+        for index in function.code.locals.indices {
+            result += "uint64_t l\(function.type.parameters.count + index) = 0;\n"
+        }
+        for index in 0..<maxHeight { result += "uint64_t s\(index);\n" }
+        return result + body
+    }
+
+    mutating func pop() -> String {
+        height -= 1
+        return "s\(height)"
+    }
+
+    mutating func push(_ expression: String) {
+        body += "s\(height) = \(expression);\n"
+        height += 1
+        maxHeight = max(maxHeight, height)
+    }
+
+    mutating func begin(_ kind: Kind, _ type: BlockType) throws {
+        let signature: FunctionType
+        switch type {
+        case .empty: signature = .init(parameters: [])
+        case .type(let result): signature = .init(parameters: [], results: [result])
+        case .funcType(let index): signature = try module.module.types.functionType(at: index)
+        }
+        let condition = kind == .conditional && reachable ? pop() : nil
+        let label = nextLabel
+        nextLabel += 1
+        let parameters = signature.parameters.count
+        frames.append(
+            .init(
+                kind: kind, label: label, base: height - (reachable ? parameters : 0),
+                parameters: parameters, results: signature.results.count, entered: reachable))
+        if let condition { body += "if (!(uint32_t)\(condition)) goto E\(label);\n" }
+        if kind == .loop { body += "L\(label):;\n" }
+    }
+
+    mutating func branch(_ depth: UInt32) {
+        let index = frames.count - 1 - Int(depth)
+        frames[index].targeted = true
+        let frame = frames[index]
+        let loop = frame.kind == .loop
+        let arity = loop ? frame.parameters : frame.results
+        // Branch values move downwards, so increasing index order preserves
+        // the original values even when the source and destination overlap.
+        for offset in 0..<arity where frame.base + offset != height - arity + offset {
+            body += "s\(frame.base + offset) = s\(height - arity + offset);\n"
+        }
+        body += "goto \(loop ? "L" : "B")\(frame.label);\n"
+    }
+
+    mutating func emitCall(_ type: FunctionType, target: String) throws {
+        let arguments = type.parameters.reversed().map { CEmitter.decode(pop(), as: $0) }.reversed()
+        let call = "\(target)(\((["ctx"] + arguments).joined(separator: ", ")))"
+        if let result = type.results.first { push(CEmitter.encode(call, as: result)) } else { body += "\(call);\n" }
+    }
+
+    mutating func visit(_ instruction: WasmParser.Instruction) throws {
+        switch instruction {
+        case .block(let type):
+            try begin(.block, type)
+            return
+        case .loop(let type):
+            try begin(.loop, type)
+            return
+        case .if(let type):
+            try begin(.conditional, type)
+            return
+        case .else:
+            let index = frames.count - 1
+            if reachable {
+                body += "goto B\(frames[index].label);\n"
+                frames[index].targeted = true
+            }
+            frames[index].hasElse = true
+            body += "E\(frames[index].label):;\n"
+            reachable = frames[index].entered
+            height = frames[index].base + frames[index].parameters
+            return
+        case .end:
+            let frame = frames.removeLast()
+            if frame.kind == .conditional && !frame.hasElse { body += "E\(frame.label):;\n" }
+            body += "B\(frame.label):;\n"
+            reachable =
+                reachable || (frame.targeted && frame.kind != .loop)
+                || (frame.kind == .conditional && frame.entered && !frame.hasElse)
+            height = frame.base + frame.results
+            if frame.kind == .function {
+                body += "wk_leave(ctx);\n"
+                if let result = function.type.results.first {
+                    // Unreachable functions still need a C return expression.
+                    body += reachable ? "return \(CEmitter.decode("s0", as: result));\n" : "return 0;\n"
+                }
+            }
+            return
+        default: break
+        }
+
+        guard reachable else { return }
+        switch instruction {
+        case .unreachable:
+            body += "wk_trap(ctx, WK_UNREACHABLE);\n"
+            reachable = false
+        case .nop: break
+        case .br(let depth):
+            branch(depth)
+            reachable = false
+        case .brIf(let depth):
+            let condition = pop()
+            body += "if ((uint32_t)\(condition)) {\n"
+            branch(depth)
+            body += "}\n"
+        case .brTable(let table):
+            let selector = pop()
+            body += "switch ((uint32_t)\(selector)) {\n"
+            for (index, depth) in table.labelIndices.enumerated() {
+                body += "case \(index):\n"
+                branch(depth)
+            }
+            body += "default:\n"
+            branch(table.defaultIndex)
+            body += "}\n"
+            reachable = false
+        case .return:
+            branch(UInt32(frames.count - 1))
+            reachable = false
+        case .call(let index):
+            directCallees.insert(Int(index))
+            try emitCall(module.signatures[Int(index)], target: "wk_f\(index)")
+        case .callIndirect(let index, let table):
+            guard table == 0 else { throw AOTError("unsupported table index \(table)") }
+            let type = try module.module.types.functionType(at: index)
+            let result = try type.results.first.map(CEmitter.cType) ?? "void"
+            let parameters = try type.parameters.map(CEmitter.cType)
+            let signature = (["wk_instance *"] + parameters).joined(separator: ", ")
+            let selector = pop()
+            let typeID = module.typeIDs[type] ?? -1
+            try emitCall(type, target: "((\(result) (*)(\(signature)))wk_indirect(ctx, (uint32_t)\(selector), \(typeID)))")
+        case .drop: _ = pop()
+        case .select, .typedSelect:
+            let condition = pop()
+            let rhs = pop()
+            let lhs = pop()
+            push("(uint32_t)\(condition) ? \(lhs) : \(rhs)")
+        case .localGet(let index): push("l\(index)")
+        case .localSet(let index): body += "l\(index) = \(pop());\n"
+        case .localTee(let index): body += "l\(index) = s\(height - 1);\n"
+        case .globalGet(let index): push("ctx->globals[\(index)]")
+        case .globalSet(let index): body += "ctx->globals[\(index)] = \(pop());\n"
+        case .i32Const(let value): push("UINT32_C(\(UInt32(bitPattern: value)))")
+        case .i64Const(let value): push("UINT64_C(\(UInt64(bitPattern: value)))")
+        case .f32Const(let value): push("UINT32_C(\(value.bitPattern))")
+        case .f64Const(let value): push("UINT64_C(\(value.bitPattern))")
+        case .i32Eqz, .i64Eqz:
+            let operand = pop()
+            push("\(operand) == 0")
+        case .load(let op, let memarg): try load(op, memarg)
+        case .store(let op, let memarg): try store(op, memarg)
+        case .memorySize: push("(uint32_t)(ctx->memory_size >> 16)")
+        case .memoryGrow:
+            let pages = pop()
+            push("wk_grow(ctx, (uint32_t)\(pages))")
+        case .memoryCopy:
+            let size = pop()
+            let source = pop()
+            let destination = pop()
+            body += "wk_copy(ctx, \(destination), \(source), \(size));\n"
+        case .memoryFill:
+            let size = pop()
+            let value = pop()
+            let destination = pop()
+            body += "wk_fill(ctx, \(destination), \(value), \(size));\n"
+        case .unary(let op): try numeric(String(describing: op), operands: 1)
+        case .cmp(let op): try numeric(String(describing: op), operands: 2)
+        case .binary(let op): try numeric(String(describing: op), operands: 2)
+        case .conversion(let op): try convert(String(describing: op))
+        default: throw AOTError("unsupported instruction at byte \(binaryOffset): \(instruction)")
+        }
+    }
+}

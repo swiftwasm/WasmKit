@@ -1,0 +1,126 @@
+import WasmParser
+import WasmTypes
+
+/// Experimental whole-module C backend. Callers supply a streaming output sink.
+package struct CEmitter {
+    let module: Module
+    let signatures: [FunctionType]
+    let typeIDs: [FunctionType: Int]
+
+    package init(module: Module) throws {
+        try ModuleValidator(module: module).validate()
+        guard
+            module.imports.allSatisfy({
+                if case .function = $0.descriptor { return true }
+                return false
+            }),
+            module.memoryTypes.count <= 1,
+            module.memoryTypes.allSatisfy({ !$0.isMemory64 && !$0.shared }),
+            module.tableTypes.count <= 1,
+            module.tableTypes.allSatisfy({ !$0.limits.isMemory64 && $0.elementType == .funcRef }),
+            module.tags.isEmpty, module.tableInitializers.allSatisfy({ $0 == nil })
+        else { throw AOTError("unsupported module state (requires scalar wasm32 with function imports)") }
+        self.module = module
+        signatures = try module.importedFunctionTypes.map { try module.types.functionType(at: $0) } + module.functions.map(\.type)
+        var ids: [FunctionType: Int] = [:]
+        for type in signatures {
+            try Self.check(type)
+            if ids[type] == nil { ids[type] = ids.count }
+        }
+        typeIDs = ids
+
+        // Reuse the body validator that runs during eager interpreter translation.
+        // Supply inert imports and leave the original start to the native instance.
+        var validationModule = module
+        validationModule.dropStartFunction()
+        let configuration = EngineConfiguration(threadingModel: .token, compilationMode: .eager)
+        let store = Store(engine: Engine(configuration: configuration))
+        var imports = Imports()
+        for (index, entry) in module.imports.enumerated() {
+            imports.define(
+                module: entry.module, name: entry.name,
+                Function(store: store, type: signatures[index]) { _, _ in
+                    throw AOTError("validation cannot invoke an import")
+                })
+        }
+        _ = try validationModule.instantiate(store: store, imports: imports)
+    }
+
+    package var functionCount: Int { module.functions.count }
+
+    static func check(_ type: FunctionType) throws {
+        guard type.results.count <= 1 else { throw AOTError("multiple results are unsupported") }
+        for value in type.parameters + type.results { _ = try cType(value) }
+    }
+
+    static func cType(_ type: ValueType) throws -> String {
+        switch type {
+        case .i32: return "uint32_t"
+        case .i64: return "uint64_t"
+        case .f32: return "float"
+        case .f64: return "double"
+        default: throw AOTError("unsupported value type \(type)")
+        }
+    }
+
+    static func decode(_ bits: String, as type: ValueType) -> String {
+        switch type {
+        case .i32: return "((uint32_t)\(bits))"
+        case .f32: return "wk_decode_f32(\(bits))"
+        case .f64: return "wk_decode_f64(\(bits))"
+        default: return bits
+        }
+    }
+
+    static func encode(_ value: String, as type: ValueType) -> String {
+        switch type {
+        case .f32: return "wk_bits32(\(value))"
+        case .f64: return "wk_bits64(\(value))"
+        default: return value
+        }
+    }
+
+    static func declaration(_ type: FunctionType, name: String) throws -> String {
+        let result = try type.results.first.map(cType) ?? "void"
+        let parameters = try type.parameters.enumerated().map { "\(try cType($0.element)) p\($0.offset)" }
+        return "\(result) \(name)(\((["wk_instance *ctx"] + parameters).joined(separator: ", ")))"
+    }
+
+    package func emitHeader(to write: (String) throws -> Void) throws {
+        try write(Self.runtimeHeader)
+    }
+
+    func declarations(_ indices: some Sequence<Int>, to write: (String) throws -> Void) throws {
+        for index in indices {
+            try write("WK_LOCAL \(try Self.declaration(signatures[index], name: "wk_f\(index)"));\n")
+        }
+    }
+
+    package func emitFunctions(_ indices: Range<Int>, to write: (String) throws -> Void) throws {
+        try write("#include \"module.h\"\n")
+        var bodies: [String] = []
+        var callees: Set<Int> = []
+        for index in indices {
+            let function = module.functions[index]
+            let functionIndex = module.importedFunctionTypes.count + index
+            do {
+                var emitter = try CFunctionEmitter(module: self, function: function)
+                var parser = ExpressionParser(code: function.code)
+                while let visit = try parser.parse() { try visit(visitor: &emitter) }
+                callees.formUnion(emitter.directCallees)
+                callees.insert(functionIndex)
+                let declaration = try Self.declaration(function.type, name: "wk_f\(functionIndex)")
+                bodies.append("\(declaration) {\n" + emitter.finish() + "}\n")
+            } catch {
+                throw AOTError("function \(functionIndex): \(error)")
+            }
+        }
+        try declarations(callees.sorted(), to: write)
+        for body in bodies { try write(body) }
+    }
+}
+
+struct AOTError: Error, CustomStringConvertible {
+    let description: String
+    init(_ description: String) { self.description = description }
+}

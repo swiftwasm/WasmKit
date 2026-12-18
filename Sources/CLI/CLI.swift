@@ -3,6 +3,14 @@ import CLICommands
 
 @main
 struct CLI: AsyncParsableCommand {
+    private static var aotCommands: [any ParsableCommand.Type] {
+        #if os(Linux) && !hasFeature(Embedded)
+            [AOT.self]
+        #else
+            []
+        #endif
+    }
+
     static let configuration = CommandConfiguration(
         commandName: "wasmkit",
         abstract: "WasmKit WebAssembly Runtime",
@@ -13,6 +21,6 @@ struct CLI: AsyncParsableCommand {
             WAST.self,
             Wat2wasm.self,
             Wasm2wat.self,
-        ]
+        ] + aotCommands
     )
 }

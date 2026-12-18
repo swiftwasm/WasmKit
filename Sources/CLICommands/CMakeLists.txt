@@ -1,4 +1,5 @@
 add_wasmkit_library(CLICommands
+    AOT.swift
     Explore.swift
     Platform.swift
     Run.swift
