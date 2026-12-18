@@ -8,7 +8,7 @@ package struct CEmitter {
     let typeIDs: [FunctionType: Int]
     let continuationStackEndOffset: Int
 
-    package static let continuationFormatVersion = 2
+    package static let continuationFormatVersion = 3
 
     package init(module: Module) throws {
         try ModuleValidator(module: module).validate()
@@ -158,7 +158,7 @@ package struct CEmitter {
     package func emitCatalogCandidate(
         _ index: Int, symbolPrefix: String, typedCallees: Set<UInt32> = [], to write: (String) throws -> Void
     ) throws -> ContinuationCatalogEntry {
-        let (key, _) = try ContinuationCatalogKey.describe(module.functions[index])
+        let (key, _, globals) = try ContinuationCatalogKey.describe(module.functions[index])
         let (calls, usesMemory) = try emitContinuationFunction(index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, to: write)
         let dependencies = try calls.map { call in
             let signature = signatures[Int(call.callee)]
@@ -173,7 +173,14 @@ package struct CEmitter {
                 arguments: call.arguments,
                 typedBody: typedBody)
         }
-        return ContinuationCatalogEntry(key: key, calls: dependencies, symbol: symbolPrefix, usesMemory: usesMemory ? true : nil)
+        let globalDependencies = try globals.map { index in
+            let type = module.globals[Int(index)].type
+            return try ContinuationCatalogEntry.GlobalDependency(
+                type: Self.cType(type.valueType), mutable: type.mutability == .variable)
+        }
+        return ContinuationCatalogEntry(
+            key: key, calls: dependencies, symbol: symbolPrefix, usesMemory: usesMemory ? true : nil,
+            globals: globalDependencies.isEmpty ? nil : globalDependencies)
     }
 
     func declarations(_ indices: some Sequence<Int>, to write: (String) throws -> Void) throws {

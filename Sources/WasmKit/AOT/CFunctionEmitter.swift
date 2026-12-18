@@ -34,6 +34,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     var incomingHeight = 0
     var usesContinuationMemory = false
     private var hasBranch = false
+    private var continuationGlobalCount = 0
 
     init(
         module: CEmitter, function: GuestFunction, continuationLayout: StackLayout? = nil,
@@ -68,13 +69,15 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             result += "#define l\(index) sp[\(layout.localSlotIndex(UInt32(index)))]\n"
         }
         let segments = precedingSegments + [(body, incomingHeight)]
-        let usesStructuredCalls = hasBranch && !continuationCalls.isEmpty
+        let usesFixedOperands = continuationGlobalCount != 0 || (hasBranch && !continuationCalls.isEmpty)
         var resumeOffsets = [0]
         // Each structured entry and resume has its own C function with the
         // same labels. A resume starts with a constant goto, so branches can
         // cross call sites without a runtime resumption switch.
-        if usesStructuredCalls {
-            var offset = usesContinuationMemory ? 1 : 0
+        if usesFixedOperands {
+            let globalBase = usesContinuationMemory ? 1 : 0
+            var offset = globalBase + continuationGlobalCount
+            result += "#define WK_GLOBAL_STORAGE(index) ((void *)(uintptr_t)wk_base[\(globalBase) + (index)])\n"
             for (index, call) in continuationCalls.enumerated() {
                 result += "#define WK_CALL_SLOT_\(index) \(offset)\n"
                 offset += CContinuationCall.slotsBeforeResume
@@ -101,7 +104,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
                 """
             if index == 0 { result += "WK_COUNT_ENTER(sp);\n" }
-            if usesStructuredCalls {
+            if usesFixedOperands {
                 result += "uint64_t *wk_base = (uint64_t *)pc - \(resumeOffsets[index]);\n"
                 if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
                 for slot in 0..<maxHeight { result += "uint64_t s\(slot);\n" }
@@ -126,7 +129,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             result += segment.body + "}\n"
         }
         result += "#undef WK_CALL_OPERANDS\n#undef WK_RETURN_OPERANDS\n#undef WK_ADVANCE_OPERANDS\n"
-        if usesStructuredCalls {
+        if usesFixedOperands {
+            result += "#undef WK_GLOBAL_STORAGE\n"
             for index in continuationCalls.indices { result += "#undef WK_CALL_SLOT_\(index)\n" }
         }
         for index in 0..<localCount { result += "#undef l\(index)\n" }
@@ -343,8 +347,22 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         case .localGet(let index): push("l\(index)")
         case .localSet(let index): body += "l\(index) = \(pop());\n"
         case .localTee(let index): body += "l\(index) = s\(height - 1);\n"
-        case .globalGet(let index): push("ctx->globals[\(index)]")
-        case .globalSet(let index): body += "ctx->globals[\(index)] = \(pop());\n"
+        case .globalGet(let index):
+            if continuationLayout != nil {
+                body += "{\nuint64_t value;\n__builtin_memcpy(&value, WK_GLOBAL_STORAGE(\(continuationGlobalCount - 1)), sizeof(value));\n"
+                push("value")
+                body += "}\n"
+            } else {
+                push("ctx->globals[\(index)]")
+            }
+        case .globalSet(let index):
+            let value = pop()
+            if continuationLayout != nil {
+                body += "{\nuint64_t value = \(value);\n"
+                body += "__builtin_memcpy(WK_GLOBAL_STORAGE(\(continuationGlobalCount - 1)), &value, sizeof(value));\n}\n"
+            } else {
+                body += "ctx->globals[\(index)] = \(value);\n"
+            }
         case .i32Const(let value): push("UINT32_C(\(UInt32(bitPattern: value)))")
         case .i64Const(let value): push("UINT64_C(\(UInt64(bitPattern: value)))")
         case .f32Const(let value): push("UINT32_C(\(value.bitPattern))")
@@ -395,6 +413,12 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             .else, .br, .brIf, .brTable, .return:
             hasBranch = true
             return
+        case .globalGet(let index), .globalSet(let index):
+            if !typedLeaf {
+                _ = try CEmitter.cType(module.module.globals[Int(index)].type.valueType)
+                continuationGlobalCount += 1
+                return
+            }
         case .load(_, let memarg), .store(_, let memarg):
             if !typedLeaf && memarg.memory == 0 && memarg.offset <= UInt64(UInt32.max)
                 && module.module.memoryTypes.count == 1

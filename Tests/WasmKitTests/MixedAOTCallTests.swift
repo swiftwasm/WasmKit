@@ -147,6 +147,49 @@
             }
         }
 
+        @Test func catalogRelinksGlobalsWithoutSharingTheirValues() throws {
+            func makeModule(prefix: String, initial: Int, unusedType: String) throws -> Module {
+                try parseWasm(
+                    bytes: wat2wasm(
+                        """
+                        (module
+                          \(prefix)
+                          (global $value (mut i32) (i32.const \(initial)))
+                          (global $unused \(unusedType) (\(unusedType).const 0))
+                          (func $identity (param i32) (result i32) local.get 0)
+                          (func (export "update") (param i32) (result i32)
+                            global.get $value local.get 0 i32.add call $identity
+                            global.set $value global.get $value)
+                          (func (export "discard") (result i32)
+                            global.get $unused drop i32.const 17))
+                        """))
+            }
+            let training = try makeModule(prefix: "", initial: 6, unusedType: "i32")
+            let target = try makeModule(prefix: "(global i64 (i64.const 0))", initial: 41, unusedType: "i64")
+            let emitter = try CEmitter(module: training)
+            var source = ""
+            let update = try emitter.emitCatalogCandidate(1, symbolPrefix: "wk_continuation") { source += $0 }
+            let discard = try emitter.emitCatalogCandidate(2, symbolPrefix: "wk_discard") { source += $0 }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(
+                    path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [update, discard])
+                let first = try target.instantiate(store: store, imports: [:], lazyCatalog: catalog)
+                let second = try target.instantiate(store: store, imports: [:], catalog: catalog)
+                #expect(second.nativeFunctionCount == 1)
+                #expect(second.catalogFallbackCount == 1)
+                let firstUpdate = try #require(first.instance.exports[function: "update"])
+                let secondUpdate = try #require(second.instance.exports[function: "update"])
+                let firstDiscard = try #require(first.instance.exports[function: "discard"])
+                #expect(try firstUpdate([.i32(2)]) == [.i32(43)])
+                #expect(try firstUpdate([.i32(1)]) == [.i32(44)])
+                #expect(try secondUpdate([.i32(1)]) == [.i32(42)])
+                #expect(try firstDiscard([]) == [.i32(17)])
+                #expect(first.activation.installed == 1)
+                #expect(first.activation.rejected == 1)
+            }
+        }
+
         @Test func lazyCatalogOnlyBindsEnteredFunctions() throws {
             let module = try parseWasm(
                 bytes: wat2wasm(

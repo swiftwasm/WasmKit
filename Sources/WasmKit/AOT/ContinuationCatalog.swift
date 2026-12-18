@@ -13,7 +13,7 @@
         }
 
         package init(path: String, formatVersion: Int, entries: [ContinuationCatalogEntry]) throws {
-            guard formatVersion == CEmitter.continuationFormatVersion || formatVersion == 1 else {
+            guard (1...CEmitter.continuationFormatVersion).contains(formatVersion) else {
                 library = nil
                 self.entries = [:]
                 possibleBodySizes = []
@@ -26,12 +26,13 @@
             var identities: Set<ContinuationCatalogEntry.Identity> = []
             let unique = entries.filter { identities.insert($0.identity).inserted }
             self.entries = Dictionary(grouping: unique, by: \.key)
-            // Normalization replaces each call immediate with a one-byte
-            // value. A function index in the guest can use up to five bytes.
+            // Normalization replaces each dependency index with one byte.
+            // The original guest index can use up to five bytes.
             var sizes: Set<Int> = []
             for entry in unique {
                 let normalizedSize = entry.key.instructions.count
-                sizes.formUnion(normalizedSize...(normalizedSize + 4 * entry.calls.count))
+                let dependencyCount = entry.calls.count + (entry.globals?.count ?? 0)
+                sizes.formUnion(normalizedSize...(normalizedSize + 4 * dependencyCount))
             }
             possibleBodySizes = sizes
         }
@@ -70,7 +71,7 @@
             }
         }
 
-        private typealias Match = (callees: [FunctionIndex], candidates: [ContinuationCatalogEntry])
+        private typealias Match = (callees: [FunctionIndex], globals: [UInt32], candidates: [ContinuationCatalogEntry])
         private typealias Prepared = (sequence: InstructionSequence, calls: [(slot: Int, target: FunctionIndex)])
 
         private func supports(_ instance: Instance) -> Bool {
@@ -93,7 +94,7 @@
             guard possibleBodySizes.contains(definition.code.expression.count),
                 let body = try? ContinuationCatalogKey.describe(definition), let candidates = entries[body.key]
             else { return nil }
-            return (body.callees, candidates)
+            return (body.callees, body.globals, candidates)
         }
 
         /// Prepare matched instruction streams before publishing any code.
@@ -148,6 +149,17 @@
                 else { continue }
                 var slots = [head]
                 if usesMemory { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
+                let globalDependencies = candidate.globals ?? []
+                guard body.globals.count == globalDependencies.count else { continue }
+                for (globalIndex, dependency) in zip(body.globals, globalDependencies) {
+                    guard let global = try? instance.handle.globals[validating: Int(globalIndex)] else { continue candidates }
+                    let type = global.withValue { $0.globalType }
+                    guard (try? CEmitter.cType(type.valueType)) == dependency.type,
+                        (type.mutability == .variable) == dependency.mutable
+                    else { continue candidates }
+                    let offset = MemoryLayout<GlobalEntity>.offset(of: \.rawStorage)! + MemoryLayout<V128Storage>.offset(of: \.lo)!
+                    slots.append(UInt64(UInt(bitPattern: global.bitPattern) + UInt(offset)))
+                }
                 var calls: [(slot: Int, target: FunctionIndex)] = []
                 var segment = 0
                 for (dependency, targetIndex) in zip(candidate.calls, body.callees) {
