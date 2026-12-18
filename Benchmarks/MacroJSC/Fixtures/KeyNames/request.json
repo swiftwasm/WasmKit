@@ -1,0 +1,34 @@
+{
+  "expandAttachedMacro": {
+    "macro": {
+      "moduleName": "KeyNamesPlugin",
+      "name": "KeyNames",
+      "typeName": "KeyNames"
+    },
+    "macroRole": "member",
+    "discriminator": "$s7Holdout14MessageOptions8KeyNamesfMm_",
+    "attributeSyntax": {
+      "kind": "attribute",
+      "source": "@KeyNames",
+      "location": {
+        "fileID": "Holdout/Token.swift",
+        "fileName": "Token.swift",
+        "line": 1,
+        "column": 1,
+        "offset": 0
+      }
+    },
+    "declSyntax": {
+      "kind": "declaration",
+      "source": "@KeyNames\nstruct MessageOptions {\n    let topic: String\n    var expiration: Double = 0\n    var flags = [String: Bool]()\n    let retryLimit: Int = 3\n    var derived: String { topic.uppercased() }\n    let acknowledged: Bool, shouldRetry: Bool\n    func describingFlags() -> String { \"\\(flags)\" }\n}\n",
+      "location": {
+        "fileID": "Holdout/Token.swift",
+        "fileName": "Token.swift",
+        "line": 1,
+        "column": 1,
+        "offset": 0
+      }
+    },
+    "lexicalContext": []
+  }
+}

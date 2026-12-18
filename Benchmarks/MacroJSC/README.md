@@ -225,6 +225,12 @@ binds compatible functions from the same catalog for each new plugin, with
 the VM handling the rest. Clang and the training guests are needed only
 when building the catalog.
 
+The [KeyNames fixture](Fixtures/KeyNames) is a held-out macro. Build it with
+Swift 6.2.0, its Wasm SDK, and the SwiftSyntax `602.0.0` tag at
+`../swift-syntax`. Use the same release and `wasm-opt -Os` flags as
+NodeInventory. Replay its included messages with `--held-out --check-replies`.
+Keep KeyNames and its profile out of the catalog build.
+
 ## Shrink a whole-module artifact using VM self time
 
 Collect the VM profile in a separate run. The profiler uses thread CPU time
