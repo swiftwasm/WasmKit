@@ -702,7 +702,8 @@ replies matched across VM-only, the mixed runtime, and JSC.
 The table compares the three engines from the same sweep. A paired
 frame-on/frame-off run would be needed to isolate the frame change.
 
-The 5,477-entry candidate added 82 variants that inline small integer
+The 5,477-entry candidate added 181 variants to the 5,296-entry linked-frame
+catalog to inline small integer
 callees. Callers with a matching inline variant accounted for at most
 0.61% of the five VM self-time profiles. A separate scan allowed leaves
 with integer loads from private memory32, no writes or calls, and up to
@@ -711,8 +712,8 @@ counted their callers with catalog body keys. This optimistic estimate
 stayed below 1% on Stringify, Foundation, and AddBlocker and reached
 3.73% on CaseDetection and 5.40% on KeyNames.
 
-Scanning every function in all four donors, including unprofiled donors'
-functions, gave the following upper bounds for whole-function matching.
+Scanning every function in all four donors, including functions absent
+from their profiles, gave the following upper bounds for whole-function matching.
 The comparison uses exact or literal-bound caller keys before checking
 the call targets, globals, or eligibility for native lowering. The
 percentages are shares of VM self time, rather than measured speedups.
