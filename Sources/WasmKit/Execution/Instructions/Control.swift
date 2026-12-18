@@ -199,9 +199,20 @@ extension Execution {
         // takes a small frame. A large one stays here, on the slow path.
         if threadingModel == .direct, store.value.engine.configuration.nativeRegions,
             immediate.dest == LVReg(immediate.arguments),
-            iseq.baseAddress.pointee == NativeRegionCatalog.maskedUpdateReturnHead
+            let height = NativeRegionCatalog.maskedUpdateStackHeight(callee: call.callee, iseq: iseq, store: store),
+            let limit = Int32(exactly: Int(immediate.spAddend.value) + height * MemoryLayout<StackSlot>.stride)
         {
-            pc.advanced(by: -4).pointee = Instruction.nativeI32MaskedUpdateCall(immediate).headSlotInline(threadingModel: .direct)
+            // The native handler recovers the original destination from
+            // arguments, so the first operand can hold the combined bound.
+            var specialized = immediate
+            specialized.dest = LVReg(storage: limit)
+            let head = pc - 4
+            var slot = head + 1
+            Instruction.nativeI32MaskedUpdateCall(specialized).emitImmediate {
+                slot.pointee = $0
+                slot += 1
+            }
+            head.pointee = Instruction.nativeI32MaskedUpdateCall(specialized).headSlotInline(threadingModel: .direct)
         } else if iseq.hasSmallFrameInit {
             pc.advanced(by: -4).pointee = Instruction.internalCopyCall(immediate).headSlotInline(
                 threadingModel: threadingModel)

@@ -6,6 +6,39 @@ enum NativeRegionCatalog {
         .init(rawGlobal: 0, frame: .zero, frameSize: .zero, pointer: .zero, returnOffset: 0)
     ).headSlotInline(threadingModel: .direct)
 
+    /// The furthest stack slot checked by the original call sequence, in
+    /// slots from the callee's frame pointer.
+    @inline(never)
+    static func maskedUpdateStackHeight(
+        callee: InternalFunction, iseq: InstructionSequence, store: StoreRef
+    ) -> Int? {
+        if iseq.baseAddress.pointee == maskedUpdateReturnHead { return iseq.maxStackHeight }
+
+        var pc = iseq.baseAddress
+        let end = pc + iseq.instructions.count
+        guard iseq.parameterSlotCount == 1 else { return nil }
+        let operand: Instruction.CopyCallOperand
+        switch next(&pc, end: end) {
+        case .compilingCopyCall(let call), .internalCopyCall(let call):
+            guard call.dest == LVReg(call.arguments) else { return nil }
+            operand = call
+        case .nativeI32MaskedUpdateCall(let call):
+            // Linkage already verified the argument destination.
+            operand = call
+        default:
+            return nil
+        }
+        let target = Instruction.CallOperand(
+            rawCallee: operand.rawCallee, arguments: operand.arguments, spAddend: operand.spAddend
+        ).callee
+        guard case ._return? = next(&pc, end: end), target.type == callee.type,
+            operand.source == LVReg(slotIndex: -iseq.entryOffset),
+            let targetIseq = try? target.wasm.ensureCompiled(store: store),
+            targetIseq.baseAddress.pointee == maskedUpdateReturnHead
+        else { return nil }
+        return max(iseq.maxStackHeight, Int(operand.spAddend.value) / MemoryLayout<StackSlot>.stride + targetIseq.maxStackHeight)
+    }
+
     struct Sites {
         private var starts: [Int] = []
 
@@ -163,8 +196,7 @@ extension Execution {
 
     @inline(__always)
     mutating func nativeI32MaskedUpdateCall(sp: Sp, pc: Pc, md: Md, ms: Ms, immediate: Instruction.CopyCallOperand) -> (Pc, CodeSlot) {
-        let iseq = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend).callee.assumeCompiled().0
-        let limit = sp.advanced(by: immediate.spAddend).advanced(by: iseq.maxStackHeight)
+        let limit = sp.advanced(by: immediate.dest)
         if _fastPath(hasStackSpace(at: limit)),
             tryNativeMaskedUpdate(object: UInt64(sp[i32: immediate.source]), md: md, ms: ms)
         {
@@ -173,7 +205,7 @@ extension Execution {
 
         // Copy the argument and enter the ordinary call slow path with its
         // original two-slot operand, including the ordinary stack-limit trap.
-        sp[immediate.dest] = sp[immediate.source]
+        sp[immediate.arguments] = sp[immediate.source]
         return (pc - 2, store.value.engine.internalCallSlowSlot)
     }
 

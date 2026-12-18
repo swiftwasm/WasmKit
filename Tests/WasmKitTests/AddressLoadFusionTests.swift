@@ -69,8 +69,8 @@ import WAT
 }
 
 extension Memory32LoadTests {
-    @Test(arguments: [false, true])
-    func nativeMaskedUpdateReturnPreservesSlowPaths(nativeRegions: Bool) throws {
+    @Test(arguments: [false, true], [false, true])
+    func nativeMaskedUpdateReturnPreservesSlowPaths(nativeRegions: Bool, forwarding: Bool) throws {
         var configuration = EngineConfiguration(threadingModel: .direct)
         configuration.nativeRegions = nativeRegions
         let module = try parseWasm(
@@ -103,8 +103,10 @@ extension Memory32LoadTests {
                       global.get $stack local.get 4 i32.add global.set $observed
                     end
                     local.get 1 i32.const 48 i32.add global.set $stack)
+                  (func $forward (param i32)
+                    local.get 0 call $step)
                   (func (export "callStep") (param i32) (result i32)
-                    local.get 0 call $step global.get $stack))
+                    local.get 0 call \(forwarding ? "$forward" : "$step") global.get $stack))
                 """))
         let store = Store(engine: Engine(configuration: configuration))
         let instance = try module.instantiate(store: store)
