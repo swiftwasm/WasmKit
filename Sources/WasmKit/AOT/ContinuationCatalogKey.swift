@@ -55,6 +55,7 @@ package struct ContinuationCatalogEntry: Codable {
     let key: ContinuationCatalogKey
     let calls: [Dependency]
     let symbol: String
+    let usesMemory: Bool?
 
     package var identity: Identity { Identity(key: key, calls: calls) }
 

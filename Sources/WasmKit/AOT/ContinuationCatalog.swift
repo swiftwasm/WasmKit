@@ -13,7 +13,7 @@
         }
 
         package init(path: String, formatVersion: Int, entries: [ContinuationCatalogEntry]) throws {
-            guard formatVersion == CEmitter.continuationFormatVersion else {
+            guard formatVersion == CEmitter.continuationFormatVersion || formatVersion == 1 else {
                 library = nil
                 self.entries = [:]
                 possibleBodySizes = []
@@ -53,6 +53,7 @@
             else { return (0, 0) }
             let contextOffset = Execution.continuationStackEndOffset(store: store)
             let imported = module.importedFunctionTypes.count
+            let canBindMemory = module.memoryTypes.count == 1 && module.memoryTypes.allSatisfy { !$0.isMemory64 && !$0.shared }
             var linked: [(InternalFunction, InstructionSequence)] = []
             var rejected = 0
             for (index, definition) in module.functions.enumerated() {
@@ -62,10 +63,12 @@
                 let function = instance.handle.functions[index + imported]
                 let previousCount = linked.count
                 for candidate in candidates where candidate.calls.count == body.callees.count {
-                    guard conventionMatches(candidate.symbol, offset: contextOffset),
+                    let usesMemory = candidate.usesMemory == true
+                    guard !usesMemory || canBindMemory, conventionMatches(candidate.symbol, offset: contextOffset),
                         let head = symbol(candidate.symbol + "_entry")
                     else { continue }
                     var slots = [head]
+                    if usesMemory { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
                     var compatible = true
                     var segment = 0
                     for (dependency, targetIndex) in zip(candidate.calls, body.callees) {
@@ -113,6 +116,7 @@
                             break
                         }
                         slots += operands
+                        if usesMemory && !typed { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
                     }
                     guard compatible else { continue }
                     let original = try function.wasm.ensureCompiled(store: StoreRef(store))

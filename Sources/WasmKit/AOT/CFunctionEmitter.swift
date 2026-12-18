@@ -32,6 +32,9 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     var continuationCalls: [CContinuationCall] = []
     var precedingSegments: [(body: String, incomingHeight: Int)] = []
     var incomingHeight = 0
+    var usesContinuationMemory = false
+    private var hasDirectCall = false
+    private var hasBranch = false
 
     init(
         module: CEmitter, function: GuestFunction, continuationLayout: StackLayout? = nil,
@@ -75,6 +78,9 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
                 """
             if index == 0 { result += "WK_COUNT_ENTER(sp);\n" }
+            if usesContinuationMemory {
+                result += "uintptr_t wk_memory_trap = *(const uint64_t *)pc;\npc = (uint64_t *)pc + 1;\n"
+            }
             for slot in 0..<maxHeight {
                 let initialValue = slot < segment.incomingHeight ? " = sp[\(slot)]" : ""
                 result += "uint64_t s\(slot)\(initialValue);\n"
@@ -179,7 +185,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
     mutating func visit(_ instruction: WasmParser.Instruction) throws {
         if continuationLayout != nil || typedLeaf {
-            try Self.checkContinuationInstruction(instruction, allowCalls: !typedLeaf)
+            try checkContinuationInstruction(instruction)
         }
         switch instruction {
         case .block(let type):
@@ -212,7 +218,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             height = frame.base + frame.results
             if frame.kind == .function {
                 if let layout = continuationLayout {
-                    if !function.type.results.isEmpty {
+                    if reachable && !function.type.results.isEmpty {
                         body += "sp[\(layout.returnSlotIndex(0))] = s0;\n"
                     }
                     body += """
@@ -327,17 +333,40 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         }
     }
 
-    private static func checkContinuationInstruction(
-        _ instruction: WasmParser.Instruction, allowCalls: Bool
-    ) throws {
+    private mutating func checkContinuationInstruction(_ instruction: WasmParser.Instruction) throws {
         switch instruction {
-        case .call where allowCalls: return
+        // A resume segment cannot jump to labels in a different C function.
+        // Keep branches and split calls in separate bodies until their PCs can
+        // be represented together.
+        case .call where !typedLeaf && !hasBranch:
+            hasDirectCall = true
+            return
+        case .block(.empty), .block(.type), .loop(.empty), .loop(.type), .if(.empty), .if(.type),
+            .else, .br, .brIf, .brTable, .return:
+            if !hasDirectCall {
+                hasBranch = true
+                return
+            }
+        case .load(_, let memarg), .store(_, let memarg):
+            if !typedLeaf && memarg.memory == 0 && memarg.offset <= UInt64(UInt32.max)
+                && module.module.memoryTypes.count == 1
+            {
+                usesContinuationMemory = true
+                return
+            }
         case .end, .nop, .drop, .select, .typedSelect,
             .localGet, .localSet, .localTee, .i32Const, .i64Const, .f32Const, .f64Const, .i32Eqz, .i64Eqz:
             return
+        case .cmp(let op):
+            if String(describing: op).hasPrefix("i") { return }
+        case .conversion(.i32WrapI64), .conversion(.i64ExtendI32S), .conversion(.i64ExtendI32U):
+            return
         case .binary(let op):
             switch op {
-            case .i32Add, .i32Sub, .i32Mul, .i64Add, .i64Sub, .i64Mul: return
+            case .i32Add, .i32Sub, .i32Mul, .i64Add, .i64Sub, .i64Mul,
+                .i32And, .i32Or, .i32Xor, .i32Shl, .i32ShrS, .i32ShrU, .i32Rotl, .i32Rotr,
+                .i64And, .i64Or, .i64Xor, .i64Shl, .i64ShrS, .i64ShrU, .i64Rotl, .i64Rotr:
+                return
             default: break
             }
         default: break

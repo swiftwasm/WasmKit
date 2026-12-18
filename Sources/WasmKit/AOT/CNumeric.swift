@@ -117,8 +117,16 @@ extension CFunctionEmitter {
         guard name.hasPrefix("i32Load") || name.hasPrefix("i64Load") || name == "f32Load" || name == "f64Load",
             memarg.memory == 0
         else { throw AOTError("unsupported memory load \(op)") }
-        let load = "wk_load\(loadedWidth)(ctx, (uint64_t)(uint32_t)\(address) + UINT64_C(\(memarg.offset)))"
-        push(extend.hasSuffix("S") ? "(uint\(width)_t)(int\(width)_t)(int\(loadedWidth)_t)\(load)" : load)
+        let addressExpression = "(uint64_t)(uint32_t)\(address) + UINT64_C(\(memarg.offset))"
+        if continuationLayout != nil {
+            body += "{\n" + checkedContinuationAddress(addressExpression, width: loadedWidth)
+            body += "uint\(loadedWidth)_t value;\n__builtin_memcpy(&value, (const uint8_t *)md + address, sizeof(value));\n"
+            push(extend.hasSuffix("S") ? "(uint\(width)_t)(int\(width)_t)(int\(loadedWidth)_t)value" : "value")
+            body += "}\n"
+        } else {
+            let load = "wk_load\(loadedWidth)(ctx, \(addressExpression))"
+            push(extend.hasSuffix("S") ? "(uint\(width)_t)(int\(width)_t)(int\(loadedWidth)_t)\(load)" : load)
+        }
     }
 
     mutating func store(_ op: WasmParser.Instruction.Store, _ memarg: MemArg) throws {
@@ -133,6 +141,24 @@ extension CFunctionEmitter {
         default: throw AOTError("unsupported memory store \(op)")
         }
         guard memarg.memory == 0 else { throw AOTError("unsupported memory index \(memarg.memory)") }
-        body += "wk_store\(width)(ctx, (uint64_t)(uint32_t)\(address) + UINT64_C(\(memarg.offset)), \(value));\n"
+        let addressExpression = "(uint64_t)(uint32_t)\(address) + UINT64_C(\(memarg.offset))"
+        if continuationLayout != nil {
+            body += "{\n" + checkedContinuationAddress(addressExpression, width: width)
+            body += "uint\(width)_t value = (uint\(width)_t)\(value);\n"
+            body += "__builtin_memcpy((uint8_t *)md + address, &value, sizeof(value));\n}\n"
+        } else {
+            body += "wk_store\(width)(ctx, \(addressExpression), \(value));\n"
+        }
+    }
+
+    private func checkedContinuationAddress(_ expression: String, width: Int) -> String {
+        // The address and offset are each at most UInt32.max.
+        """
+        uint64_t address = \(expression);
+        if (address + \(width / 8) > (uint64_t)ms) {
+            WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)wk_memory_trap)(sp, pc, md, ms, ireg, freg, state);
+        }
+
+        """
     }
 }

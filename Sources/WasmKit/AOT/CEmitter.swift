@@ -8,7 +8,7 @@ package struct CEmitter {
     let typeIDs: [FunctionType: Int]
     let continuationStackEndOffset: Int
 
-    package static let continuationFormatVersion = 1
+    package static let continuationFormatVersion = 2
 
     package init(module: Module) throws {
         try ModuleValidator(module: module).validate()
@@ -99,7 +99,7 @@ package struct CEmitter {
     func emitContinuationFunction(
         _ index: Int, typedCallees: Set<FunctionIndex> = [], symbolPrefix: String = "wk_continuation",
         to write: (String) throws -> Void
-    ) throws -> [CContinuationCall] {
+    ) throws -> (calls: [CContinuationCall], usesMemory: Bool) {
         let function = module.functions[index]
         let layout = try StackLayout(
             type: function.type, locals: function.code.locals, codeSize: function.code.expression.count)
@@ -152,14 +152,14 @@ package struct CEmitter {
         try write(emitter.finishContinuation(symbolPrefix: symbolPrefix))
         for target in typedCallees.sorted() { try write("#undef wk_typed_\(target)\n") }
         try write("#undef WK_STACK_END_OFFSET\n#undef WK_COUNT_ENTER\n#undef WK_COUNT_CALL\n")
-        return emitter.continuationCalls
+        return (emitter.continuationCalls, emitter.usesContinuationMemory)
     }
 
     package func emitCatalogCandidate(
         _ index: Int, symbolPrefix: String, typedCallees: Set<UInt32> = [], to write: (String) throws -> Void
     ) throws -> ContinuationCatalogEntry {
         let (key, _) = try ContinuationCatalogKey.describe(module.functions[index])
-        let calls = try emitContinuationFunction(index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, to: write)
+        let (calls, usesMemory) = try emitContinuationFunction(index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, to: write)
         let dependencies = try calls.map { call in
             let signature = signatures[Int(call.callee)]
             let typedBody =
@@ -173,7 +173,7 @@ package struct CEmitter {
                 arguments: call.arguments,
                 typedBody: typedBody)
         }
-        return ContinuationCatalogEntry(key: key, calls: dependencies, symbol: symbolPrefix)
+        return ContinuationCatalogEntry(key: key, calls: dependencies, symbol: symbolPrefix, usesMemory: usesMemory ? true : nil)
     }
 
     func declarations(_ indices: some Sequence<Int>, to write: (String) throws -> Void) throws {

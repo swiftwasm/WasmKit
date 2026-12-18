@@ -33,7 +33,7 @@
             #expect(try outer([.i64(37), .i64(12), .i64(5)]) == [.i64(30)])
 
             var source = ""
-            let calls = try CEmitter(module: module).emitContinuationFunction(
+            let (calls, _) = try CEmitter(module: module).emitContinuationFunction(
                 nativeIndex, typedCallees: path == .typedNative ? [0] : []
             ) { source += $0 }
             #expect(calls.count == (path == .interpretedToNative ? 0 : 1))
@@ -117,6 +117,48 @@
                 #expect(try firstOuter([.i64(37), .i64(12), .i64(5)]) == [.i64(30)])
                 #expect(try secondOuter([.i64(37), .i64(12), .i64(6)]) == [.i64(31)])
                 #expect(try fallbackOuter([.i64(37), .i64(12), .i64(5)]) == [.i64(54)])
+            }
+        }
+
+        @Test func catalogMemoryAccessUsesGuestStateAndTraps() throws {
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                      (memory 1)
+                      (func $identity (param i32) (result i32) local.get 0)
+                      (func (export "readOrWrite") (param i32 i32 i32) (result i32)
+                        local.get 2
+                        if
+                          local.get 0 local.get 1 i32.store8
+                        end
+                        local.get 0 i32.load8_s)
+                      (func (export "writeThenRead") (param i32 i32 i32) (result i32)
+                        local.get 0 local.get 1 i32.store8
+                        local.get 2 call $identity i32.load8_u)
+                      (func (export "largeOffset") (param i32) (result i32)
+                        local.get 0 i32.load8_u offset=4294967295))
+                    """))
+            let emitter = try CEmitter(module: module)
+            var source = ""
+            let entries = try (1...3).map { index in
+                try emitter.emitCatalogCandidate(index, symbolPrefix: index == 1 ? "wk_continuation" : "wk_memory_\(index)") { source += $0 }
+            }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: entries)
+                let accelerated = try module.instantiate(store: store, imports: [:], catalog: catalog)
+                #expect(accelerated.nativeFunctionCount == 3)
+                for instance in [try module.instantiate(store: store), accelerated.instance] {
+                    let access = try #require(instance.exports[function: "readOrWrite"])
+                    let resumed = try #require(instance.exports[function: "writeThenRead"])
+                    let largeOffset = try #require(instance.exports[function: "largeOffset"])
+                    #expect(try access([.i32(65535), .i32(255), .i32(1)]) == [.i32(.max)])
+                    #expect(try resumed([.i32(6), .i32(17), .i32(65535)]) == [.i32(255)])
+                    #expect(throws: Trap.self) { try resumed([.i32(6), .i32(33), .i32(65536)]) }
+                    #expect(try access([.i32(6), .i32(0), .i32(0)]) == [.i32(33)])
+                    #expect(throws: Trap.self) { try largeOffset([.i32(1)]) }
+                }
             }
         }
 
