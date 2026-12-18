@@ -880,3 +880,25 @@ accounted for about 16% and 14%, respectively. Indirect-call target
 preparation accounted for another 3.3% and 2.8%. The 2× gate still
 requires removing about 70–81% of total median expansion time in this
 configuration.
+
+#### Release replay of the combined catalog
+
+The combined 6,605-entry catalog and 4,096-region pack ran on CPU 4
+using the same three-process gate. The catalog hashes and full replies
+matched. Median expansion time improved by 17–44% over VM-only. The
+under-2× JSC target remained unmet on every guest.
+
+| Held-out guest | VM-only | Combined catalog | JSC | Catalog / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 2.560 ms | 1.779 ms | 0.265 ms | 6.71× |
+| Foundation | 3.278 ms | 2.216 ms | 0.330 ms | 6.73× |
+| AddBlocker | 3.361 ms | 2.787 ms | 0.302 ms | 9.23× |
+| CaseDetection | 40.304 ms | 22.682 ms | 2.771 ms | 8.19× |
+| KeyNames | 5.024 ms | 2.830 ms | 0.433 ms | 6.54× |
+
+In a separate paired replay on CPU 10, we isolated the change from 900
+to 4,096 regions by using the same runtime and whole-function catalog
+entries in both arms. Four alternating process pairs used 300 warmups
+and 61 measured expansions per process. The medians fell by 3.1% on
+Stringify, 4.3% on Foundation, 4.2% on AddBlocker, 2.5% on
+CaseDetection, and 1.3% on KeyNames. All full replies matched.
