@@ -151,3 +151,9 @@ Each case reuses one guest instance for 1,200 warmup requests and 101 timed
 requests. The CSV reports median and minimum expansion latency in milliseconds.
 The timer includes the request and response exchange. The driver checks the
 response after the timer stops.
+
+## JavaScriptCore macro benchmarks
+
+The [standalone JSC driver](MacroJSC/README.md) runs the four Swift macro guests
+from `MacroPlugin` and supports startup, expansion, warmup, and per-tier profiling
+from a locally built JavaScriptCore shell.

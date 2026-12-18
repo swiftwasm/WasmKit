@@ -1,0 +1,72 @@
+# Swift macro benchmarks in JavaScriptCore
+
+Run these commands from the WasmKit repository root. The driver uses the four vendored Wasm binaries and the request literals in the Swift `MacroPlugin` benchmark. It needs the JavaScriptCore shell and the benchmark checkout.
+
+```sh
+./Vendor/checkout-dependency --category benchmark
+JSC=/path/to/WebKitBuild/JSCOnly/Release/bin/jsc
+"$JSC" Benchmarks/MacroJSC/run.js -- '' startup 15
+"$JSC" Benchmarks/MacroJSC/run.js -- '' expand 15
+"$JSC" Benchmarks/MacroJSC/run.js -- Testing hot 101 1200
+```
+
+The first argument filters case names by substring. The output is CSV with the case, mode, median and minimum wall time in milliseconds, and sample count.
+
+| Mode | Timed work |
+| --- | --- |
+| `startup` | Compile preloaded Wasm bytes with `WebAssembly.Module`, instantiate, run `_start`, exchange the capability message, and expand once. |
+| `cold` | Expand for the first time on a fresh plugin after the capability exchange. |
+| `expand` | Expand on the same plugin after the capability exchange and two untimed expansions, matching the Swift setup and its default harness warmup. |
+| `hot` | Expand on the same plugin after the requested number of untimed expansions. Use this mode to study sustained tiering. |
+
+The shell supplies a small in-memory WASI adapter for the macro protocol. Each exchange uses one eight-byte little-endian frame length and one JSON payload. The driver checks response framing and checks the JSON message type outside the timed region. WasmKit's Swift benchmark uses OS pipes and includes bridge teardown in the timed body. The timings include those different host costs. JSC's startup clock starts after reading the file.
+
+## Building a local Linux shell
+
+From a WebKit checkout at the revision you want to measure, use a recent Clang and Ninja. The Swift WebKit features are unnecessary for the standalone JSC shell.
+
+```sh
+CC=clang-21 CXX=clang++-21 cmake -S /path/to/WebKit -B /path/to/jsc-build -G Ninja \
+  -DPORT=JSCOnly -DCMAKE_BUILD_TYPE=Release \
+  -DENABLE_BACK_FORWARD_LIST_SWIFT=OFF -DENABLE_IPC_TESTING_SWIFT=OFF
+cmake --build /path/to/jsc-build --target jsc -j 12
+```
+
+## Isolating the Wasm tiers
+
+Run the same case and timing mode with each set of flags. The IPInt run leaves the JavaScript host's JIT policy at its default. Short runs follow the engine's natural tiering schedule, while hot runs with thousands of calls expose the optimized tier. Record the WebKit revision with the measurements.
+
+```sh
+"$JSC" Benchmarks/MacroJSC/run.js -- Testing hot 101 1200
+"$JSC" --useOMGJIT=false Benchmarks/MacroJSC/run.js -- Testing hot 101 1200
+"$JSC" --useBBQJIT=false --useOMGJIT=false Benchmarks/MacroJSC/run.js -- Testing hot 101 40
+```
+
+For Linux CPU attribution, collect samples in a separate run. Use enough timed expansions that initialization and warmup account for a small part of the profile. The attribution helper uses the JITDump code addresses, load times, and symbols to resolve sampled PCs on the JSC main thread. It also works with versions of `perf inject` that skip WebKit's dump filename.
+
+```sh
+profile_dir=$(mktemp -d /tmp/macro-profile.XXXXXX)
+perf record --clockid mono -e cycles:u -o "$profile_dir/raw.data" -- \
+  "$JSC" --useJITDump=true --jitDumpDirectory="$profile_dir" \
+  Benchmarks/MacroJSC/run.js -- Testing hot 6000 1200
+perf script --ns -i "$profile_dir/raw.data" -F tid,time,period,ip,sym |
+  python3 Benchmarks/MacroJSC/attribute.py "$profile_dir"/jit-*.dump --last-half
+```
+
+Use `--dumpBBQDisassembly=true` for baseline code and `--wasmOMGFunctionsToDump=<index>` for an individual function's optimized IR and native assembly. Redirect stderr to a file and use a short diagnostic run. `wasm-objdump -d` maps the emitted Wasm offsets back to the guest. Check the index space before passing indices between tools. The disassembly headings use module-wide indices, while the OMG tier-up allowlist uses defined-function indices, excluding imports. `--useConcurrentJIT=false` can make diagnostic output easier to follow and changes cold timing.
+
+For a causal measurement, use `--omgAllowlist=<file>` with one defined-function index per line. Compare an all-eligible run, a group-only run and a run excluding that group with the same warmup and sample counts. Inlining can still incorporate a function's body into another function that is eligible for OMG.
+
+See [Findings](Findings.md) for the measured tier differences, code attribution, and interpreter experiments.
+
+The [matched native instruction trace](NativeTrace.md) compares one hot guest function across WasmKit, BBQ, and OMG.
+
+### Precompiled regions in WasmKit
+
+Set `WASMKIT_NATIVE_REGIONS=1` when running the WasmKit `MacroPlugin` executable
+to enable the experimental region catalog. Compare with `WASMKIT_NATIVE_REGIONS=0`
+using the same release binary. The catalog matches lowered direct-threaded
+instructions after branches are resolved. The first region handles a masked
+32-bit memory update with two conditional exits. A specialization can also
+return directly from the matched void function's success path. Its side exits
+resume the original interpreter sequence.
