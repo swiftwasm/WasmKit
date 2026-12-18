@@ -683,3 +683,47 @@ On CPU 12, three paired processes per guest gave hot medians of 2.861
 versus 2.828 ms for Stringify, 3.554 versus 3.652 ms for Foundation, 2.679
 versus 2.679 ms for AddBlocker, 31.092 versus 31.507 ms for CaseDetection,
 and 3.025 versus 3.124 ms for KeyNames. The combined mode stays opt-in.
+
+#### Native frame initialization and matching limits
+
+Skipping interpreter-only constant initialization for native entries used
+the same frozen 5,395-entry catalog. The CPU 2 replay used three fresh
+processes per cell, 300 warmups, and 101 timed expansions. All full expansion
+replies matched across VM-only, the mixed runtime, and JSC.
+
+| Held-out guest | VM-only | Mixed runtime | JSC | Mixed / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 2.578 ms | 2.064 ms | 0.274 ms | 7.53× |
+| Foundation | 3.134 ms | 2.773 ms | 0.325 ms | 8.52× |
+| AddBlocker | 3.302 ms | 3.098 ms | 0.295 ms | 10.51× |
+| CaseDetection | 39.700 ms | 28.984 ms | 2.651 ms | 10.93× |
+| KeyNames | 4.904 ms | 2.763 ms | 0.418 ms | 6.61× |
+
+The table compares the three engines from the same sweep. A paired
+frame-on/frame-off run would be needed to isolate the frame change.
+
+The 5,477-entry candidate added 82 variants that inline small integer
+callees. Callers with a matching inline variant accounted for at most
+0.61% of the five VM self-time profiles. A separate scan allowed leaves
+with integer loads from private memory32, no writes or calls, and up to
+192 bytes of Wasm. It searched all four donors for exact leaf keys and
+counted their callers with catalog body keys. This optimistic estimate
+stayed below 1% on Stringify, Foundation, and AddBlocker and reached
+3.73% on CaseDetection and 5.40% on KeyNames.
+
+Scanning every function in all four donors, including unprofiled donors'
+functions, gave the following upper bounds for whole-function matching.
+The comparison uses exact or literal-bound caller keys before checking
+the call targets, globals, or eligibility for native lowering. The
+percentages are shares of VM self time, rather than measured speedups.
+
+| Held-out guest | Current catalog keys | All donor keys |
+| --- | ---: | ---: |
+| Stringify | 43.72% | 47.40% |
+| Foundation | 31.12% | 36.88% |
+| AddBlocker | 32.50% | 34.97% |
+| CaseDetection | 66.01% | 74.90% |
+| KeyNames | 86.54% | 99.81% |
+
+The first three guests still spend most of their VM self time in bodies
+with no matching whole-function key in these donors.
