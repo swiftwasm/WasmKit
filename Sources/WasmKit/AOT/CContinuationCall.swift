@@ -16,9 +16,11 @@ struct CContinuationCall {
         case resumeHead
     }
 
-    var cStackCheck: String {
+    static var slotsBeforeResume: Int { Operand.resumeHead.rawValue }
+
+    func cStackCheck(operands: String) -> String {
         """
-        uint64_t *operands = pc;
+        uint64_t *operands = \(operands);
         Sp end;
         __builtin_memcpy(&end, (const char *)state + WK_STACK_END_OFFSET, sizeof(end));
         if ((uintptr_t)end - (uintptr_t)sp <= operands[\(Operand.requiredBytes.rawValue)]) {

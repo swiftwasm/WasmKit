@@ -147,6 +147,47 @@
             }
         }
 
+        @Test func catalogResumesCallsAcrossBranchesAndLoops() throws {
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                      (memory 1)
+                      (func $increment (param i32) (result i32) local.get 0 i32.const 1 i32.add)
+                      (func $double (param i32) (result i32) local.get 0 local.get 0 i32.add)
+                      (func (export "outer") (param i32 i32) (result i32) (local i32)
+                        block
+                          loop
+                            local.get 0 i32.eqz br_if 1
+                            local.get 2 call $increment local.set 2
+                            local.get 0 i32.const 1 i32.sub local.set 0
+                            br 0
+                          end
+                        end
+                        local.get 1 local.get 2 i32.store8
+                        local.get 1 i32.load8_u
+                        if (result i32)
+                          i32.const 10 local.get 2 call $increment call $double i32.add
+                        else
+                          i32.const 17
+                        end))
+                    """))
+            var source = ""
+            let entry = try CEmitter(module: module).emitCatalogCandidate(2, symbolPrefix: "wk_continuation", typedCallees: [1]) { source += $0 }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
+                let accelerated = try module.instantiate(store: store, imports: [:], catalog: catalog)
+                #expect(accelerated.nativeFunctionCount == 1)
+                for instance in [try module.instantiate(store: store), accelerated.instance] {
+                    let call = try #require(instance.exports[function: "outer"])
+                    #expect(try call([.i32(0), .i32(65535)]) == [.i32(17)])
+                    #expect(try call([.i32(4), .i32(65535)]) == [.i32(20)])
+                    #expect(throws: Trap.self) { try call([.i32(4), .i32(65536)]) }
+                }
+            }
+        }
+
         @Test func catalogMemoryAccessUsesGuestStateAndTraps() throws {
             let module = try parseWasm(
                 bytes: wat2wasm(

@@ -33,7 +33,6 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     var precedingSegments: [(body: String, incomingHeight: Int)] = []
     var incomingHeight = 0
     var usesContinuationMemory = false
-    private var hasDirectCall = false
     private var hasBranch = false
 
     init(
@@ -69,6 +68,30 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             result += "#define l\(index) sp[\(layout.localSlotIndex(UInt32(index)))]\n"
         }
         let segments = precedingSegments + [(body, incomingHeight)]
+        let usesStructuredCalls = hasBranch && !continuationCalls.isEmpty
+        var resumeOffsets = [0]
+        // Each structured entry and resume has its own C function with the
+        // same labels. A resume starts with a constant goto, so branches can
+        // cross call sites without a runtime resumption switch.
+        if usesStructuredCalls {
+            var offset = usesContinuationMemory ? 1 : 0
+            for (index, call) in continuationCalls.enumerated() {
+                result += "#define WK_CALL_SLOT_\(index) \(offset)\n"
+                offset += CContinuationCall.slotsBeforeResume
+                if !call.isTyped {
+                    offset += 1
+                    resumeOffsets.append(offset)
+                    if usesContinuationMemory { offset += 1 }
+                }
+            }
+            result += "#define WK_CALL_OPERANDS(index, pc) (wk_base + WK_CALL_SLOT_ ## index)\n"
+            result += "#define WK_RETURN_OPERANDS(pc) (wk_base + \(offset))\n"
+            result += "#define WK_ADVANCE_OPERANDS(pc, operands) ((void)0)\n"
+        } else {
+            result += "#define WK_CALL_OPERANDS(index, pc) ((uint64_t *)pc)\n"
+            result += "#define WK_RETURN_OPERANDS(pc) ((uint64_t *)pc)\n"
+            result += "#define WK_ADVANCE_OPERANDS(pc, operands) ((pc) = (operands) + \(CContinuationCall.slotsBeforeResume))\n"
+        }
         for (index, segment) in segments.enumerated() {
             let symbol = index == 0 ? "\(symbolPrefix)_entry" : "\(symbolPrefix)_resume_\(index)"
             result += """
@@ -78,6 +101,21 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
                 """
             if index == 0 { result += "WK_COUNT_ENTER(sp);\n" }
+            if usesStructuredCalls {
+                result += "uint64_t *wk_base = (uint64_t *)pc - \(resumeOffsets[index]);\n"
+                if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
+                for slot in 0..<maxHeight { result += "uint64_t s\(slot);\n" }
+                if index != 0 { result += "goto WK_RESUME_\(index);\n" }
+                for (resume, path) in segments.enumerated() {
+                    if resume != 0 {
+                        result += "WK_RESUME_\(resume):;\n"
+                        for slot in 0..<path.incomingHeight { result += "s\(slot) = sp[\(slot)];\n" }
+                    }
+                    result += path.body
+                }
+                result += "}\n"
+                continue
+            }
             if usesContinuationMemory {
                 result += "uintptr_t wk_memory_trap = *(const uint64_t *)pc;\npc = (uint64_t *)pc + 1;\n"
             }
@@ -86,6 +124,10 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 result += "uint64_t s\(slot)\(initialValue);\n"
             }
             result += segment.body + "}\n"
+        }
+        result += "#undef WK_CALL_OPERANDS\n#undef WK_RETURN_OPERANDS\n#undef WK_ADVANCE_OPERANDS\n"
+        if usesStructuredCalls {
+            for index in continuationCalls.indices { result += "#undef WK_CALL_SLOT_\(index)\n" }
         }
         for index in 0..<localCount { result += "#undef l\(index)\n" }
         return result
@@ -104,14 +146,15 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         let isTyped = typedCallees.contains(index)
         let call = CContinuationCall(
             callee: index, arguments: arguments, calleeEntryOffset: delta, isTyped: isTyped)
+        let operands = "WK_CALL_OPERANDS(\(continuationCalls.count), pc)"
         continuationCalls.append(call)
         if isTyped {
             let values = callee.type.parameters.enumerated().map { index, type in
                 CEmitter.decode("s\(arguments + index)", as: type)
             }
             let args = (["sp", "pc", "md", "ms"] + values).joined(separator: ", ")
-            body += "{\n" + call.cStackCheck
-            body += "pc = operands + 5;\n"
+            body += "{\n" + call.cStackCheck(operands: operands)
+            body += "WK_ADVANCE_OPERANDS(pc, operands);\n"
             height = arguments
             let expression = "wk_typed_\(index)(\(args))"
             if let type = callee.type.results.first {
@@ -124,7 +167,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             for slot in 0..<height {
                 body += "sp[\(slot)] = s\(slot);\n"
             }
-            body += call.cStackCheck + call.cDispatch
+            body += "{\n" + call.cStackCheck(operands: operands) + call.cDispatch + "}\n"
             precedingSegments.append((body, incomingHeight))
             height = arguments + callee.type.results.count
             incomingHeight = height
@@ -225,7 +268,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                         WASMKIT_DEAD_ACCUMULATOR(uint64_t, dead_ireg);
                         WASMKIT_DEAD_ACCUMULATOR(double, dead_freg);
                         if (sp[-2] & 1) {
-                            uint64_t *operands = pc;
+                            uint64_t *operands = WK_RETURN_OPERANDS(pc);
                             WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)*operands)(
                                 sp, operands + 1, md, ms, dead_ireg, dead_freg, state);
                         }
@@ -347,18 +390,11 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
     private mutating func checkContinuationInstruction(_ instruction: WasmParser.Instruction) throws {
         switch instruction {
-        // A resume segment cannot jump to labels in a different C function.
-        // Keep branches and split calls in separate bodies until their PCs can
-        // be represented together.
-        case .call where !typedLeaf && !hasBranch:
-            hasDirectCall = true
-            return
+        case .call where !typedLeaf: return
         case .block(.empty), .block(.type), .loop(.empty), .loop(.type), .if(.empty), .if(.type),
             .else, .br, .brIf, .brTable, .return:
-            if !hasDirectCall {
-                hasBranch = true
-                return
-            }
+            hasBranch = true
+            return
         case .load(_, let memarg), .store(_, let memarg):
             if !typedLeaf && memarg.memory == 0 && memarg.offset <= UInt64(UInt32.max)
                 && module.module.memoryTypes.count == 1
