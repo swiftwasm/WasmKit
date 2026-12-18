@@ -39,6 +39,26 @@ enum NativeRegionCatalog {
         return max(iseq.maxStackHeight, Int(operand.spAddend.value) / MemoryLayout<StackSlot>.stride + targetIseq.maxStackHeight)
     }
 
+    /// Match the entire body of a two-argument scalar leaf. In particular,
+    /// instrumentation or any additional observable operation rules it out.
+    static func matchesI64SubLeaf(_ iseq: InstructionSequence) -> Bool {
+        var pc = iseq.baseAddress
+        let end = pc + iseq.instructions.count
+        let result = LVReg(slotIndex: -iseq.entryOffset)
+        guard case .i64Sub(let sub)? = next(&pc, end: end),
+            sub.lhs == VReg(slotIndex: -iseq.entryOffset),
+            sub.rhs == VReg(slotIndex: 1 - iseq.entryOffset)
+        else { return false }
+        switch next(&pc, end: end) {
+        case ._return?:
+            return sub.result == result
+        case .returnCopy(let copy)?:
+            return copy.source == sub.result && copy.dest == result
+        default:
+            return false
+        }
+    }
+
     struct Pattern: Sendable {
         struct Member: Sendable {
             let opcode: OpcodeID
@@ -275,6 +295,22 @@ enum NativeRegionCatalog {
 }
 
 extension Execution {
+    @inline(__always)
+    mutating func nativeI64SubCall(sp: Sp, pc: Pc, immediate: Instruction.Copy2CallOperand) -> (Pc, CodeSlot) {
+        if _fastPath(hasStackSpace(at: sp.advanced(by: immediate.dest0))) {
+            // Both sources are read before the potentially overlapping result.
+            let result = sp[i64: immediate.source0] &- sp[i64: immediate.source1]
+            sp[i64: immediate.arguments] = result
+            return pc.next()
+        }
+
+        let first = sp[immediate.source0]
+        let second = sp[immediate.source1]
+        sp[immediate.arguments] = first
+        sp[immediate.dest1] = second
+        return (pc - 2, store.value.engine.internalCallSlowSlot)
+    }
+
     @inline(__always)
     private func tryNativeMaskedUpdate(object: UInt64, md: Md, ms: Ms) -> Bool {
         guard _fastPath(object != 0 && object &+ 8 <= UInt64(ms)) else { return false }

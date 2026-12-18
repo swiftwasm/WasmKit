@@ -7876,6 +7876,13 @@ sp.pointee[i64: immediate.result] = (first ^ (first &>> UInt64(immediate.shift1)
         return self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
     }
 
+    @_silgen_name("wasmkit_execute_nativeI64SubCall") @inline(__always)
+    mutating func execute_nativeI64SubCall(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Copy2CallOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.nativeI64SubCall(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
 }
 
 extension NativeRegionCatalog {

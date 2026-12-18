@@ -2080,6 +2080,11 @@ extension VMGen {
             region.useCurrentMemory = members.contains { $0.useCurrentMemory == .read } ? .read : .none
             instructions.append(region)
         }
+        var subtractCall = Instruction(
+            name: "nativeI64SubCall", documentation: "Direct VM entry to a compiled i64 subtraction leaf",
+            isControl: true, immediateLayout: .copy2Call)
+        subtractCall.isDirectThreadedOnly = true
+        instructions.append(subtractCall)
         return instructions
     }
 

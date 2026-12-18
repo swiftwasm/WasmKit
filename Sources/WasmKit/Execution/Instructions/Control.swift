@@ -237,6 +237,36 @@ extension Execution {
         sp[immediate.dest1] = value1
         let call = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend)
         let iseq = try call.callee.wasm.ensureCompiled(store: store)
+        let engine = store.value.engine
+        let firstArgument = immediate.arguments
+        let secondArgument = firstArgument + VReg(slotIndex: 1)
+        // Copies emitted while popping arguments may be in reverse order.
+        let inOrder = immediate.dest0 == firstArgument && immediate.dest1 == secondArgument
+        let reversed = immediate.dest1 == firstArgument && immediate.dest0 == secondArgument
+        if engine.configuration.threadingModel == .direct, engine.configuration.nativeRegions,
+            inOrder || reversed,
+            let limit = Int16(exactly: Int(immediate.spAddend.value) + iseq.maxStackHeight * MemoryLayout<StackSlot>.stride)
+        {
+            let signature = engine.resolveType(call.callee.type)
+            if signature.parameters == [.i64, .i64], signature.results == [.i64],
+                NativeRegionCatalog.matchesI64SubLeaf(iseq)
+            {
+                // The first destination is the result slot, so reuse its
+                // immediate field for the original callee's stack bound.
+                var linked = immediate
+                linked.source0 = inOrder ? immediate.source0 : immediate.source1
+                linked.source1 = inOrder ? immediate.source1 : immediate.source0
+                linked.dest0 = VReg(byteOffset: limit)
+                linked.dest1 = secondArgument
+                var slot = pc - 3
+                Instruction.nativeI64SubCall(linked).emitImmediate {
+                    slot.pointee = $0
+                    slot += 1
+                }
+                (pc - 4).pointee = Instruction.nativeI64SubCall(linked).headSlotInline(threadingModel: .direct)
+                return try internalCallSlow(sp: &sp, pc: pc, immediate: call)
+            }
+        }
         // `internalCopy2Call` enters through `internalCall`'s fast path, which only
         // takes a small frame. A large one stays here, on the slow path.
         if iseq.hasSmallFrameInit {
