@@ -457,3 +457,37 @@ Stringify and Foundation, and 16,894 in AddBlocker. The catalog produced
 lower hot latency in only one of three pairs for each guest. The medians including
 startup were 2.955 s versus 2.877 s for Stringify, 3.643 s versus 3.537 s for
 Foundation, and 3.968 s versus 3.773 s for AddBlocker.
+
+### Broader catalogs and eager binding
+
+Three frozen catalogs were compared with VM-only using the direct-link
+binder, before on-demand binding and target frame offsets. The bulk-memory
+catalog added checked `memory.copy` and `memory.fill`. A second variant
+excluded short forwarding bodies from the training list. The structured-call
+catalog additionally resumed native bodies across branches and loops. Only
+Testing and MMIO guided selection. Catalog hashes were unchanged and the
+full expansion replies matched across all five plugins.
+
+| Catalog | Guest | Change in hot median | Change in process median |
+| --- | --- | ---: | ---: |
+| Bulk memory, 300 entries | Testing | −7.7% | −3.3% |
+| | MMIO | −1.8% | +0.5% |
+| | Stringify | +0.4% | +2.1% |
+| | Foundation | +0.3% | +2.3% |
+| | AddBlocker | −0.7% | +7.3% |
+| Short forwarders excluded, 194 entries | Testing | −8.9% | −6.5% |
+| | MMIO | −4.7% | −4.0% |
+| | Stringify | −0.7% | +2.6% |
+| | Foundation | +6.6% | −0.7% |
+| | AddBlocker | −6.3% | +0.8% |
+| Structured calls, 385 entries | Testing | −12.3% | −7.1% |
+| | MMIO | −12.0% | −8.5% |
+| | Stringify | +0.1% | +3.2% |
+| | Foundation | +0.6% | +2.9% |
+| | AddBlocker | −1.3% | +7.9% |
+
+Each figure uses the median of three alternating process pairs on CPU 2.
+Each hot median uses 101 requests after 1,200 warmups. Negative changes in
+the table indicate shorter times. The training workloads benefit from the
+broader native coverage. The held-out runs still provide no catalog with a
+repeatable end-to-end speedup across the plugins.
