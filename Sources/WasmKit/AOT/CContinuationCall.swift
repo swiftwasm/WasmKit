@@ -51,18 +51,21 @@ struct CContinuationCall {
         let store = instance.store
         guard function.isWasm, function.wasm.instance == instance.handle,
             let iseq = function.compiledIseq(),
-            iseq.entryOffset == calleeEntryOffset
+            !isTyped || iseq.entryOffset == calleeEntryOffset
         else { throw AOTError("continuation call requires a linked local function with a compatible frame layout") }
-        let delta = arguments + calleeEntryOffset
+        let delta = arguments + iseq.entryOffset
+        guard LVReg.canRepresent(slotIndex: delta) else {
+            throw AOTError("linked continuation call exceeds the frame slot range")
+        }
         let operand = Instruction.CallOperand(
             rawCallee: UInt64(UInt(bitPattern: function.bitPattern)),
             arguments: VReg(slotIndex: arguments), spAddend: LVReg(slotIndex: delta))
         let requiredBytes = UInt64((delta + iseq.maxStackHeight) * MemoryLayout<StackSlot>.stride)
-        // Route a nonempty VM frame image through the existing call handler.
-        // Its stack check and copy are identical to an ordinary VM call.
-        let needsVMFrameInit = !isTyped && !iseq.frameInit.isEmpty
+        // The generated fast path uses the donor's frame offset. Use the VM
+        // call handler when the target has a different offset or frame image.
+        let needsVMCall = !isTyped && (iseq.entryOffset != calleeEntryOffset || !iseq.frameInit.isEmpty)
         var slots = [
-            isTyped ? 0 : UInt64(UInt(bitPattern: iseq.baseAddress)), needsVMFrameInit ? UInt64.max : requiredBytes,
+            isTyped ? 0 : UInt64(UInt(bitPattern: iseq.baseAddress)), needsVMCall ? UInt64.max : requiredBytes,
             store.engine.internalCallSlowSlot,
         ]
         operand.emit { slots.append($0) }

@@ -120,6 +120,33 @@
             }
         }
 
+        @Test func catalogUsesTheTargetsFrameLayoutForInterpretedCallees() throws {
+            func makeModule(locals: String, body: String) throws -> Module {
+                try parseWasm(
+                    bytes: wat2wasm(
+                        """
+                        (module
+                          (func $inner (param i32) (result i32) \(locals) \(body))
+                          (func (export "outer") (param i32 i32) (result i32)
+                            local.get 1 local.get 0 call $inner i32.add))
+                        """))
+            }
+            let donor = try makeModule(locals: "", body: "local.get 0")
+            let target = try makeModule(locals: "(local i32)", body: "local.get 0 local.get 1 i32.add i32.const 1 i32.add")
+            var source = ""
+            let entry = try CEmitter(module: donor).emitCatalogCandidate(1, symbolPrefix: "wk_continuation") { source += $0 }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
+                let accelerated = try target.instantiate(store: store, imports: [:], catalog: catalog)
+                #expect(accelerated.nativeFunctionCount == 1)
+                let callee = try #require(accelerated.instance.handle.functions[0].compiledIseq())
+                #expect(callee.entryOffset != entry.calls.first?.entryOffset)
+                let call = try #require(accelerated.instance.exports[function: "outer"])
+                #expect(try call([.i32(4), .i32(5)]) == [.i32(10)])
+            }
+        }
+
         @Test func catalogLinksCallsBetweenNativeEntries() throws {
             let module = try parseWasm(
                 bytes: wat2wasm(
