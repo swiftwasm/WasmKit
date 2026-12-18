@@ -182,7 +182,9 @@ package struct CEmitter {
         }
     }
 
-    package func emitFunctions(_ indices: Range<Int>, to write: (String) throws -> Void) throws {
+    package func emitFunctions(
+        _ indices: Range<Int>, speedFunctions: Set<Int>? = nil, to write: (String) throws -> Void
+    ) throws {
         try write("#include \"module.h\"\n")
         var bodies: [String] = []
         var callees: Set<Int> = []
@@ -196,7 +198,8 @@ package struct CEmitter {
                 callees.formUnion(emitter.directCallees)
                 callees.insert(functionIndex)
                 let declaration = try Self.declaration(function.type, name: "wk_f\(functionIndex)")
-                bodies.append("\(declaration) {\n" + emitter.finish() + "}\n")
+                let attribute = speedFunctions?.contains(index) == false ? "__attribute__((minsize)) " : ""
+                bodies.append("\(attribute)\(declaration) {\n" + emitter.finish() + "}\n")
             } catch {
                 throw AOTError("function \(functionIndex): \(error)")
             }

@@ -26,6 +26,12 @@
         @Flag(help: "Keep generated source without invoking Clang.")
         var emitOnly = false
 
+        @Flag(help: "Discard unreachable native sections when linking the whole-module artifact.")
+        var pruneUnreachable = false
+
+        @Option(help: "JSON array of defined-function indices to optimize for speed. Optimize other bodies for size.")
+        var speedFunctions: String?
+
         #if arch(x86_64)
             @Flag(help: "Build a trusted mixed execution catalog for the direct-threaded engine.")
             var continuation = false
@@ -72,6 +78,9 @@
 
             #if arch(x86_64)
                 if continuation {
+                    guard !pruneUnreachable, speedFunctions == nil else {
+                        throw ValidationError("--prune-unreachable and --speed-functions apply to whole-module AOT")
+                    }
                     try buildCatalog(emitter, directory: directory)
                     return
                 }
@@ -97,13 +106,21 @@
 
             """.write(to: directory.appending(path: "data.S"), atomically: true, encoding: .utf8)
 
+            let speedSet = try speedFunctions.map { path in
+                let indices = try JSONDecoder().decode([Int].self, from: Data(contentsOf: URL(filePath: path)))
+                guard indices.allSatisfy({ (0..<emitter.functionCount).contains($0) }) else {
+                    throw ValidationError("speed function index out of range")
+                }
+                return Set(indices)
+            }
+
             // Small batches keep Clang's peak memory bounded for large modules.
             let batchSize = 512
             var sources = ["module.c", "data.S"]
             for start in stride(from: 0, to: emitter.functionCount, by: batchSize) {
                 let name = "functions_\(start).c"
                 try writeFile(name) { file in
-                    try emitter.emitFunctions(start..<min(emitter.functionCount, start + batchSize)) {
+                    try emitter.emitFunctions(start..<min(emitter.functionCount, start + batchSize), speedFunctions: speedSet) {
                         try file.write(contentsOf: Data($0.utf8))
                     }
                 }
@@ -112,9 +129,12 @@
             print("Emitted \(emitter.functionCount) native function bodies in \(directory.path)")
             if emitOnly { return }
 
+            let sectionFlags = pruneUnreachable ? ["-ffunction-sections", "-fdata-sections"] : []
+            let linkerFlags = pruneUnreachable ? ["-Wl,--gc-sections"] : []
             try compile(
                 sources, in: directory, output: "module.so",
-                cFlags: ["-std=c11", "-O2", "-ffp-contract=off"], linkFlags: ["-lm"])
+                cFlags: ["-std=c11", "-O2", "-ffp-contract=off"] + sectionFlags,
+                linkFlags: linkerFlags + ["-lm"])
         }
 
         private func compile(
