@@ -1,0 +1,23 @@
+{
+  "expandFreestandingMacro": {
+    "discriminator": "$s12TrainingCase13nodeInventoryfMf_",
+    "lexicalContext": [],
+    "macro": {
+      "moduleName": "NodeInventoryPlugin",
+      "name": "nodeInventory",
+      "typeName": "NodeInventory"
+    },
+    "macroRole": "expression",
+    "syntax": {
+      "kind": "expression",
+      "location": {
+        "column": 1,
+        "fileID": "Holdout/main.swift",
+        "fileName": "main.swift",
+        "line": 1,
+        "offset": 0
+      },
+      "source": "#nodeInventory(input.lazy.map { item in item.score + 37 }.filter { $0 > 0 }, dictionary[\"state\"] ?? 1.5, { let name = identifier(); return \"result: \\(name)\" })"
+    }
+  }
+}

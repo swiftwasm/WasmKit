@@ -191,6 +191,40 @@ python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" --cpu 2 \
     --handshake "$HANDSHAKE_JSON" --request "$REQUEST_JSON"
 ```
 
+### Train a catalog across Swift toolchains
+
+The [NodeInventory fixture](Fixtures/NodeInventory) exercises parser, visitor,
+and macro messaging code on a compound Swift expression. Copy the fixture to
+a scratch directory with the SwiftSyntax checkout at `../swift-syntax`. The
+training runs used Swift 6.0.2 with SwiftSyntax revision
+`92ebf8e7b729dd583733bab3c98d4d4f75ead454` and Swift 6.2.3 with revision
+`479928653`. Use the corresponding Wasm SDK for each build and set the
+fixture's Swift tools version to 6.2 for the Swift 6.2.3 build.
+
+Build the `NodeInventoryPlugin` executable product in release mode with
+`-Xswiftc -Osize -Xlinker -z -Xlinker stack-size=8388608` and run
+`wasm-opt -Os` on the resulting Wasm file. Name the optimized outputs
+`NodeInventoryPlugin60.wasm` and `NodeInventoryPlugin.wasm`, respectively.
+Replay each through the VM with the fixture's handshake and request and
+`--vm-self-profile profile.json`. The expected expansion is `11006` with
+no diagnostics. Build `order.json` from these profiles and the Testing and
+MMIO VM profiles. For each module filename, list its observed function
+indices in descending order of self CPU time, with index order breaking
+ties.
+
+```sh
+"$WASMKIT" aot "$GUESTS/TestingMacros.wasm" --continuation --indexed-catalog \
+    --continuation-module "$GUESTS/MMIOMacros.wasm" \
+    --continuation-module "$TRAINING/NodeInventoryPlugin.wasm" \
+    --continuation-module "$TRAINING/NodeInventoryPlugin60.wasm" \
+    --continuation-order "$TRAINING/order.json" --output "$CATALOG"
+```
+
+Deploy the generated `catalog.wkcat` and `catalog.so` together. The runtime
+binds compatible functions from the same catalog for each new plugin, with
+the VM handling the rest. Clang and the training guests are needed only
+when building the catalog.
+
 ## Shrink a whole-module artifact using VM self time
 
 Collect the VM profile in a separate run. The profiler uses thread CPU time
