@@ -32,3 +32,35 @@ matter for this shape.
 The size distribution also supports testing fixed frame-initialization paths
 across all compiled callees. At most 32 bytes covers about two thirds of the
 Testing call-handler samples and three quarters of MMIO's.
+
+## Guest body coverage
+
+A second diagnostic ranked guest bodies using the same randomized worker
+sampling. It attributed samples in direct-threaded handlers that keep the VM
+frame pointer in its original register and make no native calls. A separate
+run checked the ranking. The holdout attributed 2,843 of 3,779 samples in
+Testing and 5,891 of 8,303 in MMIO. Call setup, native helpers, and other
+handlers are outside the attributed set.
+
+| Top WasmKit guest functions from the first run | Testing share of attributed holdout | MMIO share of attributed holdout |
+| --- | ---: | ---: |
+| 8 | 21% | 24% |
+| 32 | 40% | 51% |
+| 128 | 70% | 83% |
+| 256 | 83% | 92% |
+| All ranked functions (511 Testing, 504 MMIO) | 92% | 97% |
+
+Testing's top three bodies were `dlmalloc`, `dlfree`, and
+`Lexer.Cursor.nextToken`. MMIO's were `swift_nonatomic_release`,
+`swift_retain`, and `String.init(unsafeUninitializedCapacity:initializingUTF8With:)`.
+The 128 highest-ranked function bodies total roughly 196 kB of guest bytecode
+in Testing and 207 kB in MMIO. The coverage numbers include every eligible
+sample inside each function, so they are upper bounds for optimizing a subset
+of a function's paths.
+
+At the measured roughly 11–14× gap to JSC, reaching 2× requires eliminating
+roughly 82–86% of baseline end-to-end latency. Even removing all work in the
+attributed samples would leave a substantial gap. Use the profile to choose
+initial regions, and measure the surrounding calls, dispatch, and runtime
+work as throughput improves. A small catalog of handwritten hot paths cannot
+cover enough of the execution on these workloads.
