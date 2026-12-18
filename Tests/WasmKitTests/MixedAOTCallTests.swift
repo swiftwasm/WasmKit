@@ -421,6 +421,45 @@
             }
         }
 
+        @Test func catalogSkipsVMConstantsAndStillInitializesLocals() throws {
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                      (global (mut i64) (i64.const 0))
+                      (func (export "leaf") (result i64)
+                        i64.const 1099511627776 global.set 0 global.get 0)
+                      (func (export "readLocal") (result i64) (local i64)
+                        local.get 0
+                        i64.const 1099511627776 local.set 0))
+                    """))
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            let interpreted = try module.instantiate(store: store)
+            let interpretedLeaf = try #require(interpreted.exports[function: "leaf"])
+            #expect(try interpretedLeaf([]) == [.i64(1 << 40)])
+            let leafFrame = try #require(interpreted.handle.functions[0].compiledIseq())
+            #expect(!leafFrame.frameInit.isEmpty)
+            var source = ""
+            let emitter = try CEmitter(module: module)
+            let leaf = try emitter.emitCatalogCandidate(0, symbolPrefix: "wk_continuation") { source += $0 }
+            let local = try emitter.emitCatalogCandidate(1, symbolPrefix: "wk_local") { source += $0 }
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [leaf, local])
+                let result = try module.instantiate(store: store, imports: [:], lazyCatalog: catalog)
+                let nativeLeaf = try #require(result.instance.exports[function: "leaf"])
+                let readLocal = try #require(result.instance.exports[function: "readLocal"])
+                #expect(try nativeLeaf([]) == [.i64(1 << 40)])
+                #expect(try readLocal([]) == [.i64(0)])
+                #expect(try readLocal([]) == [.i64(0)])
+                let installedLeaf = try #require(result.instance.handle.functions[0].compiledIseq())
+                let installedLocal = try #require(result.instance.handle.functions[1].compiledIseq())
+                #expect(result.activation.installed == 2)
+                #expect(installedLeaf.frameInit.isEmpty)
+                #expect(installedLeaf.entryOffset == leafFrame.entryOffset)
+                #expect(installedLocal.frameInit.count == 1)
+            }
+        }
+
         @Test func catalogBindsIntegerLiteralsAndTheTargetFrame() throws {
             func guest(i32: Int, i64: Int64, operation: String = "i64.add") throws -> Module {
                 let padding = String(repeating: "i32.const \(i32) drop\n", count: 45)

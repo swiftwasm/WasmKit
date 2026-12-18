@@ -276,10 +276,16 @@
                 slots.append(store.engine.crossInstanceReturnSlot)
                 let stream = store.allocator.iseqAllocator.allocateInstructions(capacity: slots.count)
                 _ = stream.initialize(fromContentsOf: slots)
+                // Native code gets constants from its own body or linked
+                // operands. Retain the original image only for Wasm locals.
+                // Catalog keys support scalar locals, each one stack slot.
+                let localsOffset =
+                    -(StackLayout.numberOfSavingSlots + candidate.key.locals.count)
+                    * MemoryLayout<StackSlot>.stride
                 return (
                     InstructionSequence(
                         instructions: stream, maxStackHeight: original.maxStackHeight,
-                        frameInit: (original.frameInitAnchor, original.frameInitOffset),
+                        frameInit: (original.frameInitAnchor, max(original.frameInitOffset, localsOffset)),
                         entryOffset: original.entryOffset, parameterSlotCount: original.parameterSlotCount),
                     calls
                 )
