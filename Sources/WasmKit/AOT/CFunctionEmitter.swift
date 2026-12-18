@@ -21,6 +21,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     let continuationLayout: StackLayout?
     let typedLeaf: Bool
     let typedCallees: Set<FunctionIndex>
+    let bindLiterals: Bool
+    private var literalCount = 0
     var binaryOffset = 0
     var height = 0
     var maxHeight = 0
@@ -39,13 +41,14 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
     init(
         module: CEmitter, function: GuestFunction, continuationLayout: StackLayout? = nil,
-        typedLeaf: Bool = false, typedCallees: Set<FunctionIndex> = []
+        typedLeaf: Bool = false, typedCallees: Set<FunctionIndex> = [], bindLiterals: Bool = false
     ) throws {
         self.module = module
         self.function = function
         self.continuationLayout = continuationLayout
         self.typedLeaf = typedLeaf
         self.typedCallees = typedCallees
+        self.bindLiterals = bindLiterals
         for local in function.code.locals { _ = try CEmitter.cType(local) }
         frames = [.init(kind: .function, label: 0, base: 0, parameters: 0, results: function.type.results.count, entered: true)]
     }
@@ -67,15 +70,25 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         let localCount = function.type.parameters.count + function.code.locals.count
         var result = ""
         for index in 0..<localCount {
-            result += "#define l\(index) sp[\(layout.localSlotIndex(UInt32(index)))]\n"
+            let slot = layout.localSlotIndex(UInt32(index))
+            if bindLiterals && layout.isParameter(UInt32(index)) {
+                result += "#define l\(index) WK_PARAMETERS[\(slot + layout.entryOffset)]\n"
+            } else {
+                result += "#define l\(index) sp[\(slot)]\n"
+            }
         }
         let segments = precedingSegments + [(body, incomingHeight)]
-        let usesFixedOperands = continuationGlobalCount != 0 || usesContinuationUnreachable || (hasBranch && !continuationCalls.isEmpty)
+        let usesFixedOperands = bindLiterals || continuationGlobalCount != 0 || usesContinuationUnreachable || (hasBranch && !continuationCalls.isEmpty)
         var resumeOffsets = [0]
         if usesFixedOperands {
             let trapOffset = usesContinuationMemory ? 1 : 0
             let globalBase = trapOffset + (usesContinuationUnreachable ? 1 : 0)
             var offset = globalBase + continuationGlobalCount
+            if bindLiterals {
+                result += "#define WK_PARAMETERS (sp - wk_base[\(offset)])\n"
+                result += "#define WK_LITERAL(index) wk_base[\(offset + 1) + (index)]\n"
+                offset += 1 + literalCount
+            }
             if usesContinuationUnreachable { result += "#define WK_UNREACHABLE_HEAD wk_base[\(trapOffset)]\n" }
             result += "#define WK_GLOBAL_STORAGE(index) ((void *)(uintptr_t)wk_base[\(globalBase) + (index)])\n"
             for (index, call) in continuationCalls.enumerated() {
@@ -146,6 +159,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         result += "#undef WK_CALL_OPERANDS\n#undef WK_RETURN_OPERANDS\n#undef WK_ADVANCE_OPERANDS\n"
         if usesFixedOperands {
             result += "#undef WK_GLOBAL_STORAGE\n#undef WK_UNREACHABLE_HEAD\n"
+            if bindLiterals { result += "#undef WK_PARAMETERS\n#undef WK_LITERAL\n" }
             for index in continuationCalls.indices { result += "#undef WK_CALL_SLOT_\(index)\n" }
         }
         for index in 0..<localCount { result += "#undef l\(index)\n" }
@@ -283,6 +297,12 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     }
 
     mutating func visit(_ instruction: WasmParser.Instruction) throws {
+        if bindLiterals {
+            switch instruction {
+            case .i32Const, .i64Const: literalCount += 1
+            default: break
+            }
+        }
         if continuationLayout != nil || typedLeaf {
             try checkContinuationInstruction(instruction)
         }
@@ -318,7 +338,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             if frame.kind == .function {
                 if let layout = continuationLayout {
                     if reachable && !function.type.results.isEmpty {
-                        body += "sp[\(layout.returnSlotIndex(0))] = s0;\n"
+                        let slot = layout.returnSlotIndex(0)
+                        body += bindLiterals ? "WK_PARAMETERS[\(slot + layout.entryOffset)] = s0;\n" : "sp[\(slot)] = s0;\n"
                     }
                     body += """
                         WASMKIT_DEAD_ACCUMULATOR(uint64_t, dead_ireg);
@@ -428,8 +449,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             } else {
                 body += "ctx->globals[\(index)] = \(value);\n"
             }
-        case .i32Const(let value): push("UINT32_C(\(UInt32(bitPattern: value)))")
-        case .i64Const(let value): push("UINT64_C(\(UInt64(bitPattern: value)))")
+        case .i32Const(let value): push(bindLiterals ? "WK_LITERAL(\(literalCount - 1))" : "UINT32_C(\(UInt32(bitPattern: value)))")
+        case .i64Const(let value): push(bindLiterals ? "WK_LITERAL(\(literalCount - 1))" : "UINT64_C(\(UInt64(bitPattern: value)))")
         case .f32Const(let value): push("UINT32_C(\(value.bitPattern))")
         case .f64Const(let value): push("UINT64_C(\(value.bitPattern))")
         case .i32Eqz, .i64Eqz:

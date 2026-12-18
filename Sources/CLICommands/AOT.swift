@@ -70,6 +70,9 @@
             @Flag(help: "Write a continuation catalog with individually indexed entries.")
             var indexedCatalog = false
 
+            @Flag(help: "Include reusable continuations whose integer literals are linked from the guest.")
+            var continuationBindLiterals = false
+
             @Option(help: "Path to the engine's Sources/_CWasmKit/include directory.")
             var handlerInclude: String?
         #endif
@@ -108,6 +111,7 @@
                 }
                 guard !compactCatalog else { throw ValidationError("--compact-catalog requires --continuation") }
                 guard !indexedCatalog else { throw ValidationError("--indexed-catalog requires --continuation") }
+                guard !continuationBindLiterals else { throw ValidationError("--continuation-bind-literals requires --continuation") }
             #endif
 
             try writeFile("module.h") { file in
@@ -228,15 +232,27 @@
                                 index, symbolPrefix: "wk_catalog_\(moduleIndex)_\(index)", to: { source += $0 })
                         else { continue }
                         selected += 1
-                        guard identities.insert(candidate.identity).inserted else { continue }
-                        entries.append(candidate)
-                        batch += source + "\n"
-                        if entries.count % 512 == 0 { try flush() }
+                        if identities.insert(candidate.identity).inserted {
+                            entries.append(candidate)
+                            batch += source + "\n"
+                            if entries.count % 512 == 0 { try flush() }
+                        }
+                        if continuationBindLiterals {
+                            var boundSource = ""
+                            if let bound = try? training.emitCatalogCandidate(
+                                index, symbolPrefix: "wk_bound_\(moduleIndex)_\(index)", bindLiterals: true,
+                                to: { boundSource += $0 }), identities.insert(bound.identity).inserted
+                            {
+                                entries.append(bound)
+                                batch += boundSource + "\n"
+                                if entries.count % 512 == 0 { try flush() }
+                            }
+                        }
                     }
                 }
                 try flush()
                 guard !entries.isEmpty else { throw ValidationError("no eligible continuation functions") }
-                let version = CEmitter.continuationFormatVersion
+                let version = continuationBindLiterals ? CEmitter.literalContinuationFormatVersion : CEmitter.exactContinuationFormatVersion
                 if indexedCatalog {
                     let bytes = try IndexedContinuationManifest.encode(version: version, entries: entries)
                     try bytes.write(to: directory.appending(path: IndexedContinuationManifest.filename), options: .atomic)

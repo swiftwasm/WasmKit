@@ -13,6 +13,7 @@
         }
         private let entries: Entries
         private let possibleBodySizes: Set<Int>
+        private let bindsLiterals: Bool
 
         package static var clangConvention: String {
             wasmkit_tc_calling_convention() == 1 ? "swiftasynccc" : "musttail"
@@ -37,6 +38,7 @@
                 library = nil
                 self.entries = .decoded([:])
                 self.possibleBodySizes = []
+                bindsLiterals = false
                 return
             }
             guard let library = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
@@ -45,6 +47,7 @@
             self.library = library
             self.entries = entries
             self.possibleBodySizes = possibleBodySizes
+            bindsLiterals = formatVersion >= CEmitter.literalContinuationFormatVersion
         }
 
         deinit {
@@ -86,7 +89,7 @@
             }
         }
 
-        private typealias Match = (callees: [ContinuationCallTarget], globals: [UInt32], candidates: [ContinuationCatalogEntry])
+        private typealias Match = (callees: [ContinuationCallTarget], globals: [UInt32], literals: [UInt64], candidates: [ContinuationCatalogEntry])
         private typealias Prepared = (sequence: InstructionSequence, calls: [(slot: Int, target: FunctionIndex, entryOffset: Int)])
 
         private func supports(_ instance: Instance) -> Bool {
@@ -109,13 +112,21 @@
             guard possibleBodySizes.contains(definition.code.expression.count),
                 let body = try? ContinuationCatalogKey.describe(definition)
             else { return nil }
-            let candidates: [ContinuationCatalogEntry]
+            if let candidates = candidates(for: body.key, decodedBuckets: &decodedBuckets) {
+                return (body.callees, body.globals, body.literals, candidates)
+            }
+            guard bindsLiterals, let bound = try? ContinuationCatalogKey.describe(definition, bindLiterals: true),
+                !bound.literals.isEmpty, let candidates = candidates(for: bound.key, decodedBuckets: &decodedBuckets)
+            else { return nil }
+            return (bound.callees, bound.globals, bound.literals, candidates)
+        }
+
+        private func candidates(for key: ContinuationCatalogKey, decodedBuckets: inout [UInt64: Candidates]) -> [ContinuationCatalogEntry]? {
             switch entries {
             case .decoded(let entries):
-                guard let matches = entries[body.key] else { return nil }
-                candidates = matches
+                return entries[key]
             case .indexed(let loadEntries):
-                let hash = body.key.instructionHash
+                let hash = key.instructionHash
                 if decodedBuckets[hash] == nil {
                     let bucket = loadEntries(hash)
                     // Only cache on-disk buckets. Misses have no payload and
@@ -123,10 +134,8 @@
                     guard !bucket.isEmpty else { return nil }
                     decodedBuckets[hash] = Dictionary(grouping: bucket, by: \.key)
                 }
-                guard let matches = decodedBuckets[hash]?[body.key] else { return nil }
-                candidates = matches
+                return decodedBuckets[hash]?[key]
             }
-            return (body.callees, body.globals, candidates)
         }
 
         /// Prepare matched instruction streams before publishing any code.
@@ -196,6 +205,14 @@
                     let offset = MemoryLayout<GlobalEntity>.offset(of: \.rawStorage)! + MemoryLayout<V128Storage>.offset(of: \.lo)!
                     slots.append(UInt64(UInt(bitPattern: global.bitPattern) + UInt(offset)))
                 }
+                guard (candidate.literalCount ?? 0) == body.literals.count,
+                    candidate.key.hasBoundLiterals == !body.literals.isEmpty
+                else { continue candidates }
+                let parameterBase = slots.count
+                if candidate.key.hasBoundLiterals {
+                    slots.append(0)  // Filled after obtaining the validated target frame.
+                    slots += body.literals
+                }
                 var calls: [(slot: Int, target: FunctionIndex, entryOffset: Int)] = []
                 var segment = 0
                 for (dependency, callTarget) in zip(candidate.calls, body.callees) {
@@ -250,6 +267,7 @@
                     if usesMemory && !typed { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
                 }
                 let original = try original()
+                if candidate.key.hasBoundLiterals { slots[parameterBase] = UInt64(original.entryOffset) }
                 // The translated frame must reserve all outgoing and result slots
                 // that the native body uses when it spills across a call.
                 let required =

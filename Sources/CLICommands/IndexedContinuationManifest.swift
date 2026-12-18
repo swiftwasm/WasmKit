@@ -37,9 +37,10 @@
                     let start = payload + word(at: offset + 16)
                     let size = word(at: offset + 20)
                     // Every normalized byte is emitted as two hex digits and
-                    // a dependency can add at most four bytes per normalized
-                    // byte. These bounds also limit the expanded size filter.
-                    guard lo <= hi, lo <= size / 2, hi - lo <= 4 * lo,
+                    // i64.const occupies two normalized bytes and can add
+                    // nine bytes in the guest. Limit the expanded size filter.
+                    let expansion = version >= CEmitter.literalContinuationFormatVersion ? 5 : 4
+                    guard lo <= hi, lo <= size / 2, hi - lo <= expansion * lo,
                         start <= buffer.count, size > 0, size <= buffer.count - start
                     else { throw invalidIndex }
                     sizes.formUnion(lo...hi)

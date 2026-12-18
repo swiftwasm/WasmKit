@@ -12,20 +12,30 @@ package struct ContinuationCatalogKey: Codable, Hashable {
     let instructions: [UInt8]
     let entryOffset: Int
 
-    static func describe(_ function: GuestFunction) throws -> (key: Self, callees: [ContinuationCallTarget], globals: [UInt32]) {
+    // A real frame always includes the saved function, PC and SP. Zero
+    // identifies entries with a linked parameter/result base.
+    var hasBoundLiterals: Bool { entryOffset == 0 }
+
+    static func describe(
+        _ function: GuestFunction, bindLiterals: Bool = false
+    ) throws -> (key: Self, callees: [ContinuationCallTarget], globals: [UInt32], literals: [UInt64]) {
         struct DependencyCollector: AnyInstructionVisitor {
             typealias VisitorError = Never
             var binaryOffset = 0
             var callee: ContinuationCallTarget?
             var global: (index: UInt32, opcode: UInt8)?
+            var literal: (value: UInt64, opcode: UInt8)?
             mutating func visit(_ instruction: WasmParser.Instruction) {
                 callee = nil
                 global = nil
+                literal = nil
                 switch instruction {
                 case .call(let index): callee = .direct(index)
                 case .callIndirect(let type, let table): callee = .indirect(type: type, table: table)
                 case .globalGet(let index): global = (index, 0x23)
                 case .globalSet(let index): global = (index, 0x24)
+                case .i32Const(let value): literal = (UInt64(UInt32(bitPattern: value)), 0x41)
+                case .i64Const(let value): literal = (UInt64(bitPattern: value), 0x42)
                 default: break
                 }
             }
@@ -43,6 +53,7 @@ package struct ContinuationCatalogKey: Codable, Hashable {
         var instructions: [UInt8] = []
         var callees: [ContinuationCallTarget] = []
         var globals: [UInt32] = []
+        var literals: [UInt64] = []
         while let visit = try parser.parse() {
             visit(visitor: &visitor)
             if let callee = visitor.callee {
@@ -54,6 +65,9 @@ package struct ContinuationCatalogKey: Codable, Hashable {
             } else if let global = visitor.global {
                 instructions += [global.opcode, 0]
                 globals.append(global.index)
+            } else if bindLiterals, let literal = visitor.literal {
+                instructions += [literal.opcode, 0]
+                literals.append(literal.value)
             } else {
                 let start = expression.startIndex + visitor.binaryOffset - firstOffset
                 let end = expression.startIndex + parser.offset - firstOffset
@@ -63,7 +77,7 @@ package struct ContinuationCatalogKey: Codable, Hashable {
         return (
             Self(
                 parameters: parameters, results: results, locals: locals, instructions: instructions,
-                entryOffset: layout.entryOffset), callees, globals
+                entryOffset: bindLiterals ? 0 : layout.entryOffset), callees, globals, literals
         )
     }
 }
@@ -142,6 +156,7 @@ package struct ContinuationCatalogEntry: Codable {
     let usesMemory: Bool?
     let globals: [GlobalDependency]?
     let usesUnreachable: Bool?
+    let literalCount: Int?
 
     package var identity: Identity { Identity(key: key, calls: calls, globals: globals ?? []) }
     package var instructionHash: UInt64 { key.instructionHash }
@@ -151,7 +166,7 @@ package struct ContinuationCatalogEntry: Codable {
         // occupy up to five bytes in the guest.
         let count = key.instructions.count
         let tableIndices = calls.lazy.filter { $0.selector != nil }.count
-        return count...(count + 4 * (calls.count + tableIndices + (globals?.count ?? 0)))
+        return count...(count + 4 * (calls.count + tableIndices + (globals?.count ?? 0)) + 9 * (literalCount ?? 0))
     }
 
     struct GlobalDependency: Codable, Hashable {

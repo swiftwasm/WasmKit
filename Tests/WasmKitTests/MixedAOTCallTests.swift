@@ -408,6 +408,45 @@
             }
         }
 
+        @Test func catalogBindsIntegerLiteralsAndTheTargetFrame() throws {
+            func guest(i32: Int, i64: Int64, operation: String = "i64.add") throws -> Module {
+                let padding = String(repeating: "i32.const \(i32) drop\n", count: 45)
+                return try parseWasm(
+                    bytes: wat2wasm(
+                        """
+                        (module
+                          (func $id (param i64) (result i64) local.get 0)
+                          (func (export "run") (param i64 i32) (result i64) (local i64)
+                            \(padding)
+                            local.get 0 i64.const \(i64) \(operation) call $id
+                            local.set 2
+                            local.get 2 local.get 1 i32.const \(i32) i32.add
+                            i64.extend_i32_u i64.add))
+                        """))
+            }
+            let donor = try guest(i32: 1, i64: 1)
+            let target = try guest(i32: -1000, i64: 1 << 40)
+            let changed = try guest(i32: -1000, i64: 1 << 40, operation: "i64.sub")
+            let donorKey = try ContinuationCatalogKey.describe(donor.functions[1]).key
+            let targetKey = try ContinuationCatalogKey.describe(target.functions[1]).key
+            #expect(donorKey.entryOffset != targetKey.entryOffset)
+            var source = ""
+            let entry = try CEmitter(module: donor).emitCatalogCandidate(1, symbolPrefix: "wk_continuation", bindLiterals: true) { source += $0 }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
+                let accelerated = try target.instantiate(store: store, imports: [:], lazyCatalog: catalog)
+                let fallback = try changed.instantiate(store: store, imports: [:], lazyCatalog: catalog)
+                let first = try #require(accelerated.instance.exports[function: "run"])
+                let second = try #require(fallback.instance.exports[function: "run"])
+                let reference = try #require(changed.instantiate(store: store).exports[function: "run"])
+                #expect(try first([.i64(5), .i32(1001)]) == [.i64((1 << 40) + 6)])
+                #expect(try second([.i64(5), .i32(1001)]) == reference([.i64(5), .i32(1001)]))
+                #expect(accelerated.activation.installed == 1)
+                #expect(fallback.activation.installed == 0)
+            }
+        }
+
         @Test func catalogIndirectCallUsesTheTargetTableAndTraps() throws {
             func guest(extraType: String, addend: Int) throws -> Module {
                 try parseWasm(

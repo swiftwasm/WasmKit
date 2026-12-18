@@ -8,7 +8,9 @@ package struct CEmitter {
     let typeIDs: [FunctionType: Int]
     let continuationStackEndOffset: Int
 
-    package static let continuationFormatVersion = 5
+    package static let exactContinuationFormatVersion = 5
+    package static let literalContinuationFormatVersion = 6
+    package static let continuationFormatVersion = literalContinuationFormatVersion
 
     package init(module: Module) throws {
         try ModuleValidator(module: module).validate()
@@ -97,14 +99,14 @@ package struct CEmitter {
     /// Emits a scalar function that uses the interpreter's frame and its
     /// linked entry and continuation PCs.
     func emitContinuationFunction(
-        _ index: Int, typedCallees: Set<FunctionIndex> = [], symbolPrefix: String = "wk_continuation",
+        _ index: Int, typedCallees: Set<FunctionIndex> = [], symbolPrefix: String = "wk_continuation", bindLiterals: Bool = false,
         to write: (String) throws -> Void
     ) throws -> (calls: [CContinuationSite], usesMemory: Bool, usesUnreachable: Bool) {
         let function = module.functions[index]
         let layout = try StackLayout(
             type: function.type, locals: function.code.locals, codeSize: function.code.expression.count)
         var emitter = try CFunctionEmitter(
-            module: self, function: function, continuationLayout: layout, typedCallees: typedCallees)
+            module: self, function: function, continuationLayout: layout, typedCallees: typedCallees, bindLiterals: bindLiterals)
         var parser = ExpressionParser(code: function.code)
         while let visit = try parser.parse() { try visit(visitor: &emitter) }
         try write(
@@ -160,11 +162,12 @@ package struct CEmitter {
     }
 
     package func emitCatalogCandidate(
-        _ index: Int, symbolPrefix: String, typedCallees: Set<UInt32> = [], to write: (String) throws -> Void
+        _ index: Int, symbolPrefix: String, typedCallees: Set<UInt32> = [], bindLiterals: Bool = false, to write: (String) throws -> Void
     ) throws -> ContinuationCatalogEntry {
-        let (key, _, globals) = try ContinuationCatalogKey.describe(module.functions[index])
+        let (key, _, globals, literals) = try ContinuationCatalogKey.describe(module.functions[index], bindLiterals: bindLiterals)
+        guard !bindLiterals || !literals.isEmpty else { throw AOTError("no integer literals to bind") }
         let (calls, usesMemory, usesUnreachable) = try emitContinuationFunction(
-            index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, to: write)
+            index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, bindLiterals: bindLiterals, to: write)
         let dependencies = try calls.map { site in
             switch site {
             case .indirect(let typeIndex, let arguments, let selector):
@@ -193,7 +196,8 @@ package struct CEmitter {
         }
         return ContinuationCatalogEntry(
             key: key, calls: dependencies, symbol: symbolPrefix, usesMemory: usesMemory ? true : nil,
-            globals: globalDependencies.isEmpty ? nil : globalDependencies, usesUnreachable: usesUnreachable ? true : nil)
+            globals: globalDependencies.isEmpty ? nil : globalDependencies, usesUnreachable: usesUnreachable ? true : nil,
+            literalCount: literals.isEmpty ? nil : literals.count)
     }
 
     func declarations(_ indices: some Sequence<Int>, to write: (String) throws -> Void) throws {

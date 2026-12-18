@@ -137,6 +137,10 @@ Pass `--indexed-catalog` to build an indexed manifest instead. WasmKit
 reads its index at startup and decodes entries only for matching body
 hashes. It checks the complete function key and typed dependencies before
 installing any native entry.
+Use `--continuation-bind-literals` to include alternate entries whose
+`i32.const` and `i64.const` values come from the validated guest at binding
+time. These entries match opcode and type structure and use the target
+function's parameter and result offsets. Exact entries take priority.
 
 ```sh
 swift build -c release --product wasmkit-cli
