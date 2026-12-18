@@ -66,6 +66,7 @@ extension VMGen {
     /// An instruction definition for the internal VM.
     struct Instruction {
         var name: String
+        var regionBody: [String] = []
         var documentation: String?
         var isControl: Bool
         var mayThrow: Bool
@@ -2025,6 +2026,32 @@ extension VMGen {
                 isControl: true, useCurrentMemory: .read, immediate: layout)
             pair.isDirectThreadedOnly = true
             instructions.append(pair)
+        }
+        // Reused straight-line shapes from the macro profiles. The order
+        // matters when a longer match shares the same entry with a shorter one.
+        for (name, body) in [
+            ("nativeStoreStoreCopy", ["i32StoreMemory32", "i32StoreMemory32", "copyStack"]),
+            ("nativeLoadAddStore", ["i32LoadMemory32", "i32AddImm", "i32StoreMemory32"]),
+            ("nativeLoadCopy2Copy2", ["i32LoadMemory32", "copyStack2", "copyStack2"]),
+            ("nativeStoreStore", ["i32StoreMemory32", "i32StoreMemory32"]),
+            ("nativeCopy2Copy2", ["copyStack2", "copyStack2"]),
+            ("nativeLoadCopy2", ["i32LoadMemory32", "copyStack2"]),
+        ] {
+            let members = body.map { name in instructions.first { $0.name == name }! }
+            precondition(members.allSatisfy {
+                !$0.isControl && !$0.mayThrow && !$0.mayUpdateFrame && !$0.mayUpdateSp
+                    && !$0.receivesPc && !$0.usesAccumulator && $0.useCurrentMemory != .write
+            })
+            var region = members[0]
+            region.name = name
+            region.documentation = "Precompiled straight-line instruction sequence"
+            region.regionBody = body
+            region.isControl = true
+            region.isDirectThreadedOnly = true
+            region.mayDispatchToTrap = false
+            region.handlerIdentity = nil
+            region.useCurrentMemory = members.contains { $0.useCurrentMemory == .read } ? .read : .none
+            instructions.append(region)
         }
         return instructions
     }

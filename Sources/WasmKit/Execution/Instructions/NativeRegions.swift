@@ -39,25 +39,67 @@ enum NativeRegionCatalog {
         return max(iseq.maxStackHeight, Int(operand.spAddend.value) / MemoryLayout<StackSlot>.stride + targetIseq.maxStackHeight)
     }
 
+    struct Pattern: Sendable {
+        struct Member: Sendable {
+            let opcode: OpcodeID
+            let width: Int
+        }
+
+        let opcode: OpcodeID
+        let members: [Member]
+    }
+
+    private struct ResolvedPattern: Sendable {
+        let entry: CodeSlot
+        let members: [CodeSlot]
+        let offsets: [Int]
+        let width: Int
+
+        init(_ pattern: Pattern) {
+            var offset = 0
+            var offsets: [Int] = []
+            var members: [CodeSlot] = []
+            for member in pattern.members {
+                offsets.append(offset)
+                members.append(CodeSlot(Instruction.handler(opcodeID: member.opcode)))
+                offset += member.width
+            }
+            self.offsets = offsets
+            self.members = members
+            self.width = offset
+            self.entry = CodeSlot(Instruction.handler(opcodeID: pattern.opcode))
+        }
+    }
+
+    private static let generatedByFirstOpcode = Dictionary(
+        grouping: generatedPatterns, by: { $0.members[0].opcode }
+    ).mapValues { $0.map(ResolvedPattern.init) }
+
     struct Sites {
         private var starts: [Int] = []
         private var storeStarts: [Int] = []
+        private var generatedStarts: [(offset: Int, opcode: OpcodeID)] = []
 
         mutating func record(_ instruction: Instruction, at offset: Int) {
             if case .i32LoadMemory32 = instruction { starts.append(offset) }
             if case .i32StoreMemory32 = instruction { storeStarts.append(offset) }
+            let opcode = instruction.opcodeID
+            if NativeRegionCatalog.generatedByFirstOpcode[opcode] != nil {
+                generatedStarts.append((offset, opcode))
+            }
         }
 
         mutating func rewind(to offset: Int) {
             while let start = starts.last, start >= offset { starts.removeLast() }
             while let start = storeStarts.last, start >= offset { storeStarts.removeLast() }
+            while let start = generatedStarts.last, start.offset >= offset { generatedStarts.removeLast() }
         }
 
         func install(
             into instructions: inout [CodeSlot], allocator: ISeqAllocator,
             stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool
         ) {
-            guard !starts.isEmpty || !storeStarts.isEmpty else { return }
+            guard !starts.isEmpty || !storeStarts.isEmpty || !generatedStarts.isEmpty else { return }
             instructions.withUnsafeMutableBufferPointer { buffer in
                 let base = buffer.baseAddress.unsafelyUnwrapped
                 let end = base + buffer.count
@@ -98,6 +140,18 @@ enum NativeRegionCatalog {
                     if let pair = NativeRegionCatalog.matchStorePair(at: entry, end: end) {
                         entry.pointee = pair.headSlotInline(threadingModel: .direct)
                         nextStoreStart = start + 4
+                    }
+                }
+                var nextStart = 0
+                for (start, opcode) in generatedStarts where start >= nextStart {
+                    let entry = base + start
+                    for pattern in NativeRegionCatalog.generatedByFirstOpcode[opcode].unsafelyUnwrapped {
+                        guard pattern.width <= end - entry,
+                            zip(pattern.offsets, pattern.members).allSatisfy({ entry[$0.0] == $0.1 })
+                        else { continue }
+                        entry.pointee = pattern.entry
+                        nextStart = start + pattern.width
+                        break
                     }
                 }
             }

@@ -7524,6 +7524,84 @@ sp.pointee[i64: immediate.result] = (first ^ (first &>> UInt64(immediate.shift1)
         (pc.pointee, next) = self.nativeI32StorePair(sp: sp.pointee, pc: pc.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate)
         return next
     }
+    @_silgen_name("wasmkit_execute_nativeStoreStoreCopy") @inline(__always)
+    mutating func execute_nativeStoreStoreCopy(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_nativeLoadAddStore") @inline(__always)
+    mutating func execute_nativeLoadAddStore(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_nativeLoadCopy2Copy2") @inline(__always)
+    mutating func execute_nativeLoadCopy2Copy2(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_nativeStoreStore") @inline(__always)
+    mutating func execute_nativeStoreStore(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_nativeCopy2Copy2") @inline(__always)
+    mutating func execute_nativeCopy2Copy2(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_nativeLoadCopy2") @inline(__always)
+    mutating func execute_nativeLoadCopy2(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+}
+
+extension NativeRegionCatalog {
+    static let generatedPatterns: [Pattern] = [
+        .init(opcode: 766, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 0, width: Instruction.CopyStackOperand.slotCount + 1)]),
+        .init(opcode: 767, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
+        .init(opcode: 768, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
+        .init(opcode: 769, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
+        .init(opcode: 770, members: [.init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
+        .init(opcode: 771, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
+    ]
 }
 
 // The handler table exists only where Clang offers one of Swift's

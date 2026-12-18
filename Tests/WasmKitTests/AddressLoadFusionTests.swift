@@ -296,3 +296,44 @@ extension Memory32LoadTests {
         #endif
     }
 }
+
+extension Memory32LoadTests {
+    @Test(arguments: [false, true])
+    func generatedStoreRegionPreservesTrapOrder(nativeRegions: Bool) throws {
+        var configuration = EngineConfiguration(threadingModel: .direct)
+        configuration.nativeRegions = nativeRegions
+        let module = try parseWasm(
+            bytes: wat2wasm(
+                """
+                (module
+                  (memory (export "memory") 1)
+                  (func (export "write") (param i32 i32 i32)
+                    local.get 0 local.get 2 i32.store
+                    local.get 1 local.get 2 i32.store))
+                """))
+        let store = Store(engine: Engine(configuration: configuration))
+        let instance = try module.instantiate(store: store)
+        let write = try #require(instance.exports[function: "write"])
+        let memory = try #require(instance.exports[memory: "memory"])
+        func read(_ offset: UInt32, equals expected: UInt32) throws {
+            try memory.withUnsafeBufferPointer(offset: UInt(offset), count: 4) {
+                #expect(UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self)) == expected)
+            }
+        }
+        _ = try write([.i32(8), .i32(16), .i32(42)])
+        try read(8, equals: 42)
+        try read(16, equals: 42)
+        #expect(throws: Trap.self) { try write([.i32(8), .i32(.max), .i32(99)]) }
+        try read(8, equals: 99)
+        #expect(throws: Trap.self) { try write([.i32(.max), .i32(16), .i32(99)]) }
+        try read(16, equals: 42)
+
+        #if Disassembler
+            let dumpStore = Store(engine: Engine(configuration: configuration))
+            let dumpInstance = try module.instantiate(store: dumpStore)
+            var listing = ""
+            try dumpInstance.dumpFunctions(to: &listing, module: module)
+            #expect(listing.contains("nativeStoreStore") == (nativeRegions && EngineConfiguration.ThreadingModel.useDirectThreadedCode))
+        #endif
+    }
+}

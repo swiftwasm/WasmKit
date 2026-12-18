@@ -718,6 +718,29 @@ enum VMGen {
                 mutating func execute_\(inst.name)(\(wrapperParameters(of: inst).map { "\($0.label): UnsafeMutablePointer<\($0.type)>" }.joined(separator: ", ")))\(throwsKwd) -> CodeSlot {
 
             """
+            if !inst.regionBody.isEmpty {
+                for (index, name) in inst.regionBody.enumerated() {
+                    let bodyInstruction = instructions.first { $0.name == name }!
+                    let execute = "self.execute_\(name)(sp: sp, pc: pc, md: md, ms: ms)"
+                    if index == inst.regionBody.count - 1 {
+                        output += "        return \(execute)\n    }\n"
+                    } else if let implementation = inlineImpls[name], let immediate = bodyInstruction.immediate {
+                        output += "        do {\n"
+                        output += "            let \(immediate.label) = \(immediate.type).load(from: &pc.pointee)\n"
+                        output += "            pc.pointee += 1\n"
+                        for line in implementation.replacingOccurrences(of: "%TRAP%", with: "return trap.directThreadedHeadSlot").split(separator: "\n") {
+                            output += "            \(line)\n"
+                        }
+                        output += "        }\n"
+                    } else if bodyInstruction.mayDispatchToTrap {
+                        output += "        let next\(index) = \(execute)\n"
+                        output += "        if next\(index) != pc.pointee[-1] { return next\(index) }\n"
+                    } else {
+                        output += "        _ = \(execute)\n"
+                    }
+                }
+                continue
+            }
             if let immediate = inst.immediate {
                 output += """
                         let \(immediate.label) = \(immediate.type).load(from: &pc.pointee)
@@ -925,6 +948,30 @@ enum VMGen {
         return output
     }
 
+    static func generateRegionPatterns(instructions: [Instruction]) -> String {
+        var output = """
+
+            extension NativeRegionCatalog {
+                static let generatedPatterns: [Pattern] = [
+
+            """
+        let ids = Dictionary(uniqueKeysWithValues: instructions.enumerated().map { ($0.element.name, $0.offset) })
+        for (opcode, inst) in instructions.enumerated() where !inst.regionBody.isEmpty {
+            let members = inst.regionBody.map { name -> String in
+                let id = ids[name]!
+                let width = instructions[id].immediate.map { "\($0.type).slotCount + 1" } ?? "1"
+                return ".init(opcode: \(id), width: \(width))"
+            }
+            output += "        .init(opcode: \(opcode), members: [\(members.joined(separator: ", "))]),\n"
+        }
+        output += """
+                ]
+            }
+
+            """
+        return output
+    }
+
     static func main(arguments: [String]) throws {
         let sourceRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
@@ -974,6 +1021,7 @@ enum VMGen {
 
                 """
                 + generateDirectThreadedCode(instructions: instructions, inlineImpls: inlineImpls)
+                + generateRegionPatterns(instructions: instructions)
                 + """
 
                 // The handler table exists only where Clang offers one of Swift's
