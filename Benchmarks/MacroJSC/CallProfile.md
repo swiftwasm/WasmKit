@@ -191,3 +191,10 @@ Clang importer. Although the flag changed a standalone C importer probe,
 the release binary's `wasmkit_tc_i32LoadMemory32` still executed the same
 frame-pointer setup and teardown. The release comparison therefore did
 not isolate frame-pointer omission in the hot handler.
+
+The expanded catalog, including conditional-branch endings, passed 141
+tests on the isolated baseline. Against the six-template build it moved
+Testing from 5.179 to 4.914 ms and MMIO from 9.661 to 9.168 ms, about
+5.1% in each case. Each median combines two warm processes. This isolates
+catalog breadth in those builds. The comparison does not include the
+newer shared-bounds and native fallback changes.
