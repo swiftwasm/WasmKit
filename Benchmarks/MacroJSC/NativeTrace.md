@@ -111,3 +111,17 @@ With JSC interleaved in a second probe run, the new handler took **4.25 ns/call*
 The quiet macro comparison alternated release binaries with regions enabled and used 1,200 warmup expansions and 101 timed expansions per process. WasmKit columns are medians of two runs. MMIO's median fell by 2%, with opposite results in the two adjacent pairs. Every other median moved by less than 1%. JSC remained 12–14× faster in these hot runs.
 
 The new handler accounted for 0.65% of sampled user cycles in Testing and 1.54% in MMIO. The remaining `internalCopyCall`, `internalCopy2Call`, and `copyStack2` handlers together accounted for 11.6% and 14.6%, respectively. The specialized path demonstrates that the interpreter can approach OMG for a complete call and return. The coverage and the full-macro timings show how little this one callee changes the suite.
+
+## Forwarding wrapper experiment
+
+The forwarding handler recognized the actual `swift_release` wrapper and
+reduced the warmed call sequence from 88 host instructions and three
+dispatches to 33 instructions and one dispatch. The paired probe median
+fell from 7.51 to 4.85 ns/call.
+
+Across four warm process runs per WasmKit build, Testing went from 6.552 to
+6.818 ms and MMIO from 12.563 to 12.690 ms. JSC medians in the same sweep
+were 0.458 and 0.872 ms. Builds were active on other cores. This sweep
+establishes a probe improvement, with no suite-level improvement observed.
+The probe repeatedly takes the successful decrement branch. Full macro
+runs also take slow exits, which still enter the original callee frames.
