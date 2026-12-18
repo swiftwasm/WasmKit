@@ -180,3 +180,14 @@ variant, Testing moved from 6.938 to 6.926 ms and MMIO from 12.969 to
 the isolated comparison against the earlier baseline. Keep the integrated
 experiment available as `b68a608e`; it does not establish a repeatable
 suite-wide gain.
+
+Routing failed native guards to the existing small-frame entry passed all
+141 WasmKit tests. In a two-pair release sweep, Testing moved from 6.879
+to 6.776 ms and MMIO from 13.801 to 13.747 ms. These small differences are
+within the variation between process runs.
+
+A separate release build passed `-fomit-frame-pointer` through Swift's
+Clang importer. Although the flag changed a standalone C importer probe,
+the release binary's `wasmkit_tc_i32LoadMemory32` still executed the same
+frame-pointer setup and teardown. The release comparison therefore did
+not isolate frame-pointer omission in the hot handler.
