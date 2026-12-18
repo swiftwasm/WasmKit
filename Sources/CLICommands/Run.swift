@@ -571,6 +571,9 @@ package struct Run: AsyncParsableCommand {
         #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
             if let continuationCatalog {
                 let catalog = try ContinuationManifest.loadCatalog(at: continuationCatalog)
+                if store.engine.configuration.compilationMode != .eager {
+                    return try module.instantiate(store: store, imports: imports, lazyCatalog: catalog).instance
+                }
                 return try module.instantiate(store: store, imports: imports, catalog: catalog).instance
             }
         #endif

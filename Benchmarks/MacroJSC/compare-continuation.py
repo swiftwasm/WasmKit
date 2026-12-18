@@ -47,6 +47,7 @@ def main():
     parser.add_argument("--warmup", type=int, default=1200)
     parser.add_argument("--samples", type=int, default=101)
     parser.add_argument("--held-out", action="store_true", help="Measure Stringify against the final catalog after it is frozen.")
+    parser.add_argument("--lazy-catalog", action="store_true", help="bind continuation entries on first execution")
     guest = parser.add_mutually_exclusive_group()
     guest.add_argument("--case", choices=("Stringify", "Foundation"), action="append", help="vendored held-out guest")
     guest.add_argument("--guest", type=Path, help="external held-out Wasm plugin")
@@ -74,6 +75,8 @@ def main():
 
     def wasmkit(case, mode, library):
         timing = ["--warmup", str(args.warmup), "--samples", str(args.samples)]
+        if args.lazy_catalog and mode == "continuation":
+            timing.append("--lazy-catalog")
         if args.guest:
             return [
                 str(args.wasmkit.resolve()), "aot-macro", str(args.guest.resolve()), str(library),

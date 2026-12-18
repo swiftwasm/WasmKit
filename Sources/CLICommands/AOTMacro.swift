@@ -28,6 +28,9 @@
             @Flag(help: "Treat the library argument as a trusted continuation catalog directory.")
             var continuation = false
 
+            @Flag(help: "Bind continuation catalog entries on first execution.")
+            var lazyCatalog = false
+
             @Flag(help: "Replay through the interpreter. The positional library is ignored.")
             var vm = false
 
@@ -56,9 +59,11 @@
             var catalogFallbackCount = 0
             #if arch(x86_64)
                 var diagnosticCatalog: ContinuationCatalog?
+                var activation: ContinuationCatalog.Activation?
                 let vmProfile = vmSelfProfile.map { _ in VMSelfProfile() }
                 if vmProfile != nil, !vm { throw ValidationError("--vm-self-profile requires --vm") }
                 guard !(vm && continuation) else { throw ValidationError("choose VM or continuation replay") }
+                guard !lazyCatalog || continuation else { throw ValidationError("--lazy-catalog requires --continuation") }
                 if vm || continuation {
                     let store = Store(
                         engine: Engine(configuration: EngineConfiguration(threadingModel: .direct), interceptor: vmProfile))
@@ -67,10 +72,16 @@
                     let instance: Instance
                     if continuation {
                         let catalog = try ContinuationManifest.loadCatalog(at: library)
-                        let bound = try module.instantiate(store: store, imports: imports, catalog: catalog)
-                        instance = bound.instance
-                        nativeCount = bound.nativeFunctionCount
-                        catalogFallbackCount = bound.catalogFallbackCount
+                        if lazyCatalog {
+                            let bound = try module.instantiate(store: store, imports: imports, lazyCatalog: catalog)
+                            instance = bound.instance
+                            activation = bound.activation
+                        } else {
+                            let bound = try module.instantiate(store: store, imports: imports, catalog: catalog)
+                            instance = bound.instance
+                            nativeCount = bound.nativeFunctionCount
+                            catalogFallbackCount = bound.catalogFallbackCount
+                        }
                         if continuationCounts != nil { diagnosticCatalog = catalog }
                     } else {
                         instance = try module.instantiate(store: store, imports: imports)
@@ -155,6 +166,10 @@
                     try JSONEncoder().encode(counts).write(to: URL(filePath: path), options: .atomic)
                 } else if continuationCounts != nil {
                     throw ValidationError("transition counts require an instrumented continuation catalog")
+                }
+                if let activation {
+                    nativeCount = activation.installed
+                    catalogFallbackCount = activation.rejected
                 }
             #endif
             timings.sort()

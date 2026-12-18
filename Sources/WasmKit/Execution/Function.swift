@@ -372,7 +372,7 @@ extension EntityHandle<WasmFunctionEntity> {
     func ensureCompiled(store: StoreRef) throws -> InstructionSequence {
         switch self.code {
         case .uncompiled(let code):
-            return try self.withValue {
+            let original = try self.withValue {
                 let iseq = try $0.compile(store: store, code: code)
                 if $0.instance.isDebuggable {
                     $0.code = .debuggable(iseq, code)
@@ -381,6 +381,13 @@ extension EntityHandle<WasmFunctionEntity> {
                 }
                 return iseq
             }
+            #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+                let value = store.value
+                if !value.catalogActivations.isEmpty, let activation = value.catalogActivations[instance] {
+                    return activation.install(function: self, original: original, store: value)
+                }
+            #endif
+            return original
         case .compiled(let iseq), .debuggable(let iseq, _):
             return iseq
         }

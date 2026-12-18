@@ -46,13 +46,37 @@ struct CContinuationCall {
     }
 
     /// The continuation's own operands follow the returned sequence.
-    func link(in instance: Instance, resume: CodeSlot) throws -> [CodeSlot] {
+    func link(in instance: Instance, resume: CodeSlot, allowUncompiled: Bool = false) throws -> [CodeSlot] {
         let function = instance.handle.functions[Int(callee)]
         let store = instance.store
-        guard function.isWasm, function.wasm.instance == instance.handle,
-            let iseq = function.compiledIseq(),
-            !isTyped || iseq.entryOffset == calleeEntryOffset
-        else { throw AOTError("continuation call requires a linked local function with a compatible frame layout") }
+        guard function.isWasm, function.wasm.instance == instance.handle else {
+            throw AOTError("continuation call requires a local function")
+        }
+        guard let iseq = function.compiledIseq() else {
+            guard allowUncompiled && !isTyped else { throw AOTError("continuation call requires a compiled function") }
+            let wasm = function.wasm
+            let delta =
+                arguments
+                + StackLayout.entryOffset(
+                    type: store.engine.resolveType(wasm.type),
+                    localSlotCount: wasm.numberOfNonParameterLocalSlots, codeSize: wasm.codeSize)
+            guard LVReg.canRepresent(slotIndex: delta) else {
+                throw AOTError("linked continuation call exceeds the frame slot range")
+            }
+            let call = Instruction.CallOperand(
+                rawCallee: UInt64(UInt(bitPattern: function.bitPattern)),
+                arguments: VReg(slotIndex: arguments), spAddend: LVReg(slotIndex: delta))
+            // The normal compiling-call handler rewrites itself at operand
+            // slot 2 and returns to the native resume head.
+            let handler = Instruction.compilingCall(call).headSlot(threadingModel: store.engine.configuration.threadingModel)
+            var slots: [CodeSlot] = [0, UInt64.max, handler]
+            call.emit { slots.append($0) }
+            slots.append(resume)
+            return slots
+        }
+        guard !isTyped || iseq.entryOffset == calleeEntryOffset else {
+            throw AOTError("typed continuation call requires a compatible frame layout")
+        }
         let delta = arguments + iseq.entryOffset
         guard LVReg.canRepresent(slotIndex: delta) else {
             throw AOTError("linked continuation call exceeds the frame slot range")

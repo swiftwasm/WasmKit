@@ -172,6 +172,16 @@ public struct Module: Sendable {
             }
             return (Instance(handle: handle, store: store), counts.installed, counts.rejected)
         }
+
+        package func instantiate(
+            store: Store, imports: Imports, lazyCatalog: ContinuationCatalog
+        ) throws -> (instance: Instance, activation: ContinuationCatalog.Activation) {
+            let activation = ContinuationCatalog.Activation(catalog: lazyCatalog, module: self)
+            let handle = try instantiateHandle(store: store, imports: imports) { instance in
+                lazyCatalog.activate(activation, instance: Instance(handle: instance, store: store))
+            }
+            return (Instance(handle: handle, store: store), activation)
+        }
     #endif
 
     /// Returns the type of an exported function, if it exists.

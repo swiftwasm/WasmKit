@@ -124,10 +124,11 @@ On x86-64 Linux, build a catalog from Testing and MMIO. WasmKit compiles
 eligible scalar functions through C and Clang. The catalog contains trusted
 native code and descriptors for matching validated functions in other modules.
 A matching caller can tail-enter the interpreter and resume in compiled code.
-Function bodies outside the supported subset run in the VM. The current
-catalog compiler covers straight-line local operations, basic integer
-arithmetic, and direct calls whose interpreter targets have an empty frame
-initialization image.
+Function bodies outside the supported subset run in the VM. The catalog
+compiler covers scalar operations, checked memory32 access, structured
+control flow, and direct calls to compatible guest functions. The regular
+runner uses on-demand binding with its lazy compilation mode. Binding happens
+after VM translation has validated the guest function.
 
 ```sh
 swift build -c release --product wasmkit-cli
@@ -143,6 +144,8 @@ python3 Benchmarks/MacroJSC/run-aot.py "$WASMKIT" /dev/null Stringify --mode vm
 ```
 
 The mixed replay reports installed native functions and rejected matches.
+Pass `--lazy-catalog` to either replay script to measure on-demand binding.
+In that mode the installed count includes only entries reached by the replay.
 Pass `--continuation-limit` to cap each training module. Pass
 `--continuation-order order.json` to select functions in a profile-derived
 order. The JSON maps training filenames to arrays of zero-based indices into

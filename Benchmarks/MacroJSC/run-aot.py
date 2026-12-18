@@ -15,11 +15,14 @@ def main():
     parser.add_argument("library", type=Path, help="trusted module.so, catalog directory, or placeholder for VM mode")
     parser.add_argument("case", choices=("Stringify", "Foundation", "Testing", "MMIO"))
     parser.add_argument("--mode", choices=("aot", "continuation", "vm"), default="aot")
+    parser.add_argument("--lazy-catalog", action="store_true", help="bind continuation entries on first execution")
     parser.add_argument("--continuation-counts", type=Path, help="write counts from an instrumented catalog")
     parser.add_argument("--vm-self-profile", type=Path, help="write a separate VM self-time profile")
     parser.add_argument("--warmup", type=int, default=1200)
     parser.add_argument("--samples", type=int, default=101)
     args = parser.parse_args()
+    if args.lazy_catalog and args.mode != "continuation":
+        parser.error("--lazy-catalog requires --mode continuation")
     source = (ROOT / "Benchmarks/Benchmarks/MacroPlugin/MacroPlugin.swift").read_text()
     handshake = re.search(r'let handshakeMessage = """\n(.*?)\n {4}"""', source, re.S)
     name = f"{args.case}Macros.wasm"
@@ -34,6 +37,8 @@ def main():
         handshake_path.write_text(re.sub(r"^ {4}", "", handshake[1], flags=re.M))
         request_path.write_text(re.sub(r"^ {8}", "", request[1], flags=re.M))
         mode = [] if args.mode == "aot" else ["--" + args.mode]
+        if args.lazy_catalog:
+            mode.append("--lazy-catalog")
         if args.continuation_counts:
             mode += ["--continuation-counts", str(args.continuation_counts.resolve())]
         if args.vm_self_profile:

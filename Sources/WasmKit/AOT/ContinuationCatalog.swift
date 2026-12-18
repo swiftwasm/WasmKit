@@ -40,113 +40,88 @@
             if let library { dlclose(library) }
         }
 
-        /// Prepare matched instruction streams before publishing any code.
-        func bind(module: Module, instance: Instance) throws -> (installed: Int, rejected: Int) {
-            let store = instance.store
-            let configuration = store.engine.configuration
+        package final class Activation {
+            let catalog: ContinuationCatalog
+            let module: Module
+            package private(set) var installed = 0
+            package private(set) var rejected = 0
+
+            init(catalog: ContinuationCatalog, module: Module) {
+                self.catalog = catalog
+                self.module = module
+            }
+
+            func install(
+                function: EntityHandle<WasmFunctionEntity>, original: InstructionSequence, store: Store
+            ) -> InstructionSequence {
+                let instance = Instance(handle: function.instance, store: store)
+                let localIndex = Int(function.index) - module.importedFunctionTypes.count
+                guard let body = catalog.match(module.functions[localIndex]) else { return original }
+                guard
+                    let prepared = try? catalog.prepare(
+                        body: body, instance: instance, module: module, allowUncompiledCallees: true, original: { original })
+                else {
+                    rejected += 1
+                    return original
+                }
+                installed += 1
+                function.withValue { $0.code = .compiled(prepared.sequence) }
+                return prepared.sequence
+            }
+        }
+
+        private typealias Match = (callees: [FunctionIndex], candidates: [ContinuationCatalogEntry])
+        private typealias Prepared = (sequence: InstructionSequence, calls: [(slot: Int, target: FunctionIndex)])
+
+        private func supports(_ instance: Instance) -> Bool {
+            let engine = instance.store.engine
+            let configuration = engine.configuration
             // The experimental region matcher decodes compiled instruction
             // sequences as VM opcodes. A catalog stream contains native PCs.
-            guard configuration.threadingModel == .direct, !configuration.nativeRegions, !configuration.epochInterruption,
-                !configuration.fuelMetering, !store.engine.hasInterceptor, !instance.handle.isDebuggable
-            else { return (0, 0) }
-            let contextOffset = Execution.continuationStackEndOffset(store: store)
+            return !entries.isEmpty && configuration.threadingModel == .direct && !configuration.nativeRegions
+                && !configuration.epochInterruption && !configuration.fuelMetering && !engine.hasInterceptor
+                && !instance.handle.isDebuggable
+        }
+
+        func activate(_ activation: Activation, instance: Instance) {
+            if instance.store.engine.configuration.compilationMode != .eager && supports(instance) {
+                instance.store.catalogActivations[instance.handle] = activation
+            }
+        }
+
+        private func match(_ definition: GuestFunction) -> Match? {
+            guard possibleBodySizes.contains(definition.code.expression.count),
+                let body = try? ContinuationCatalogKey.describe(definition), let candidates = entries[body.key]
+            else { return nil }
+            return (body.callees, candidates)
+        }
+
+        /// Prepare matched instruction streams before publishing any code.
+        func bind(module: Module, instance: Instance) throws -> (installed: Int, rejected: Int) {
+            guard supports(instance) else { return (0, 0) }
+            let store = instance.store
             let imported = module.importedFunctionTypes.count
-            let canBindMemory = module.memoryTypes.count == 1 && module.memoryTypes.allSatisfy { !$0.isMemory64 && !$0.shared }
             var linked: [(InternalFunction, InstructionSequence)] = []
             var nativeHeads: [FunctionIndex: CodeSlot] = [:]
             var nativeCalls: [(stream: UnsafeMutableBufferPointer<CodeSlot>, slot: Int, target: FunctionIndex)] = []
             var rejected = 0
             for (index, definition) in module.functions.enumerated() {
-                guard possibleBodySizes.contains(definition.code.expression.count),
-                    let body = try? ContinuationCatalogKey.describe(definition), let candidates = entries[body.key]
-                else { continue }
+                guard let body = match(definition) else { continue }
                 let function = instance.handle.functions[index + imported]
-                let previousCount = linked.count
-                for candidate in candidates where candidate.calls.count == body.callees.count {
-                    let usesMemory = candidate.usesMemory == true
-                    guard !usesMemory || canBindMemory, conventionMatches(candidate.symbol, offset: contextOffset),
-                        let head = symbol(candidate.symbol + "_entry")
-                    else { continue }
-                    var slots = [head]
-                    if usesMemory { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
-                    var calls: [(slot: Int, target: FunctionIndex)] = []
-                    var compatible = true
-                    var segment = 0
-                    for (dependency, targetIndex) in zip(candidate.calls, body.callees) {
-                        let localIndex = Int(targetIndex) - imported
-                        guard dependency.arguments >= 0, VReg.canRepresent(slotIndex: dependency.arguments),
-                            localIndex >= 0, localIndex < module.functions.count
-                        else {
-                            compatible = false
-                            break
-                        }
-                        let target = module.functions[localIndex]
-                        guard (try? target.type.parameters.map(CEmitter.cType)) == dependency.parameters,
-                            (try? target.type.results.map(CEmitter.cType)) == dependency.results
-                        else {
-                            compatible = false
-                            break
-                        }
-                        if let typedBody = dependency.typedBody {
-                            guard let actual = try? ContinuationCatalogKey.describe(target), actual.key == typedBody,
-                                actual.callees.isEmpty
-                            else {
-                                compatible = false
-                                break
-                            }
-                        }
-                        let callee = instance.handle.functions[Int(targetIndex)]
-                        _ = try callee.wasm.ensureCompiled(store: StoreRef(store))
-                        let typed = dependency.typedBody != nil
-                        let resume: CodeSlot
-                        if typed {
-                            resume = 0
-                        } else {
-                            segment += 1
-                            guard let entry = symbol(candidate.symbol + "_resume_\(segment)") else {
-                                compatible = false
-                                break
-                            }
-                            resume = entry
-                        }
-                        let call = CContinuationCall(
-                            callee: targetIndex, arguments: dependency.arguments,
-                            calleeEntryOffset: dependency.entryOffset, isTyped: typed)
-                        guard let operands = try? call.link(in: instance, resume: resume) else {
-                            compatible = false
-                            break
-                        }
-                        if !typed { calls.append((slots.count, targetIndex)) }
-                        slots += operands
-                        if usesMemory && !typed { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
-                    }
-                    guard compatible else { continue }
-                    let original = try function.wasm.ensureCompiled(store: StoreRef(store))
-                    // A mixed call uses canonical slots even if the VM
-                    // translator kept some values in its accumulators. Only
-                    // publish the entry when the original frame reservation
-                    // also covers all generated outgoing and result slots.
-                    let required =
-                        candidate.calls.lazy.filter { $0.typedBody == nil }.map {
-                            $0.arguments + max($0.parameters.count, $0.results.count)
-                        }.max() ?? 0
-                    guard required <= original.maxStackHeight else { continue }
-                    slots.append(store.engine.crossInstanceReturnSlot)
-                    let stream = store.allocator.iseqAllocator.allocateInstructions(capacity: slots.count)
-                    _ = stream.initialize(fromContentsOf: slots)
-                    nativeHeads[FunctionIndex(index + imported)] = UInt64(UInt(bitPattern: stream.baseAddress!))
-                    for call in calls { nativeCalls.append((stream, call.slot, call.target)) }
-                    linked.append(
-                        (
-                            function,
-                            InstructionSequence(
-                                instructions: stream, maxStackHeight: original.maxStackHeight,
-                                frameInit: (original.frameInitAnchor, original.frameInitOffset),
-                                entryOffset: original.entryOffset, parameterSlotCount: original.parameterSlotCount)
-                        ))
-                    break
+                guard
+                    let prepared = try prepare(
+                        body: body, instance: instance, module: module, allowUncompiledCallees: false,
+                        original: {
+                            try function.wasm.ensureCompiled(store: StoreRef(store))
+                        })
+                else {
+                    rejected += 1
+                    continue
                 }
-                if linked.count == previousCount { rejected += 1 }
+                let sequence = prepared.sequence
+                nativeHeads[FunctionIndex(index + imported)] = UInt64(UInt(bitPattern: sequence.baseAddress))
+                for call in prepared.calls { nativeCalls.append((sequence.instructions, call.slot, call.target)) }
+                linked.append((function, sequence))
             }
             for call in nativeCalls {
                 if let head = nativeHeads[call.target] { call.stream[call.slot] = head }
@@ -156,6 +131,81 @@
                 function.wasm.withValue { $0.code = .compiled(sequence) }
             }
             return (linked.count, rejected)
+        }
+
+        private func prepare(
+            body: Match, instance: Instance, module: Module, allowUncompiledCallees: Bool,
+            original: () throws -> InstructionSequence
+        ) throws -> Prepared? {
+            let store = instance.store
+            let contextOffset = Execution.continuationStackEndOffset(store: store)
+            let imported = module.importedFunctionTypes.count
+            let canBindMemory = module.memoryTypes.count == 1 && module.memoryTypes.allSatisfy { !$0.isMemory64 && !$0.shared }
+            candidates: for candidate in body.candidates where candidate.calls.count == body.callees.count {
+                let usesMemory = candidate.usesMemory == true
+                guard !usesMemory || canBindMemory, conventionMatches(candidate.symbol, offset: contextOffset),
+                    let head = symbol(candidate.symbol + "_entry")
+                else { continue }
+                var slots = [head]
+                if usesMemory { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
+                var calls: [(slot: Int, target: FunctionIndex)] = []
+                var segment = 0
+                for (dependency, targetIndex) in zip(candidate.calls, body.callees) {
+                    let localIndex = Int(targetIndex) - imported
+                    guard dependency.arguments >= 0, VReg.canRepresent(slotIndex: dependency.arguments),
+                        localIndex >= 0, localIndex < module.functions.count
+                    else { continue candidates }
+                    let target = module.functions[localIndex]
+                    guard (try? target.type.parameters.map(CEmitter.cType)) == dependency.parameters,
+                        (try? target.type.results.map(CEmitter.cType)) == dependency.results
+                    else { continue candidates }
+                    if let typedBody = dependency.typedBody {
+                        guard let actual = try? ContinuationCatalogKey.describe(target), actual.key == typedBody,
+                            actual.callees.isEmpty
+                        else { continue candidates }
+                    }
+                    let typed = dependency.typedBody != nil
+                    if typed || !allowUncompiledCallees {
+                        let callee = instance.handle.functions[Int(targetIndex)]
+                        _ = try callee.wasm.ensureCompiled(store: StoreRef(store))
+                    }
+                    let resume: CodeSlot
+                    if typed {
+                        resume = 0
+                    } else {
+                        segment += 1
+                        guard let entry = symbol(candidate.symbol + "_resume_\(segment)") else { continue candidates }
+                        resume = entry
+                    }
+                    let call = CContinuationCall(
+                        callee: targetIndex, arguments: dependency.arguments,
+                        calleeEntryOffset: dependency.entryOffset, isTyped: typed)
+                    guard let operands = try? call.link(in: instance, resume: resume, allowUncompiled: allowUncompiledCallees)
+                    else { continue candidates }
+                    if !typed { calls.append((slots.count, targetIndex)) }
+                    slots += operands
+                    if usesMemory && !typed { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
+                }
+                let original = try original()
+                // The translated frame must reserve all outgoing and result slots
+                // that the native body uses when it spills across a call.
+                let required =
+                    candidate.calls.lazy.filter { $0.typedBody == nil }.map {
+                        $0.arguments + max($0.parameters.count, $0.results.count)
+                    }.max() ?? 0
+                guard required <= original.maxStackHeight else { continue }
+                slots.append(store.engine.crossInstanceReturnSlot)
+                let stream = store.allocator.iseqAllocator.allocateInstructions(capacity: slots.count)
+                _ = stream.initialize(fromContentsOf: slots)
+                return (
+                    InstructionSequence(
+                        instructions: stream, maxStackHeight: original.maxStackHeight,
+                        frameInit: (original.frameInitAnchor, original.frameInitOffset),
+                        entryOffset: original.entryOffset, parameterSlotCount: original.parameterSlotCount),
+                    calls
+                )
+            }
+            return nil
         }
 
         /// Diagnostic counters are available only in an instrumented library.

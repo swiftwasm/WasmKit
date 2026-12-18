@@ -93,6 +93,9 @@ public final class Store {
     /// The engine associated with this store.
     public let engine: Engine
     private var nativeCodeOwners: [AnyObject] = []
+    #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+        var catalogActivations: [InternalInstance: ContinuationCatalog.Activation] = [:]
+    #endif
 
     func retainNativeCode(_ owner: AnyObject) {
         nativeCodeOwners.append(owner)
