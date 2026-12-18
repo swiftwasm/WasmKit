@@ -177,14 +177,25 @@ extension Execution {
         // NOTE: `CompilingCallOperand` consumes 2 slots, discriminator is at -3
         let headSlotPc = pc.advanced(by: -3)
         let callee = immediate.callee
-        try callee.wasm.ensureCompiled(store: store)
-        // A large frame would make every `internalCall` fail its fast path and
-        // dispatch again to `internalCallSlow`, so go there directly.
-        let replaced: Instruction =
-            callee.assumeCompiled().0.hasSmallFrameInit
-            ? .internalCall(immediate) : .internalCallSlow(immediate)
-        headSlotPc.pointee = replaced.headSlotInline(
-            threadingModel: store.value.engine.configuration.threadingModel)
+        let iseq = try callee.wasm.ensureCompiled(store: store)
+        let configuration = store.value.engine.configuration
+        if configuration.threadingModel == .direct, configuration.nativeRegions, !callee.wasm.instance.isDebuggable,
+            let height = NativeRegionCatalog.maskedUpdateStackHeight(callee: callee, iseq: iseq, store: store),
+            let limit = UInt16(exactly: Int(immediate.spAddend.value) + height * MemoryLayout<StackSlot>.stride)
+        {
+            let linked = Instruction.nativeI32MaskedUpdateSlotCall(
+                .init(rawCallee: immediate.rawCallee, arguments: immediate.arguments, stackLimit: limit, spAddend: immediate.spAddend))
+            var slot = headSlotPc + 1
+            linked.emitImmediate {
+                slot.pointee = $0
+                slot += 1
+            }
+            headSlotPc.pointee = linked.headSlotInline(threadingModel: .direct)
+        } else {
+            // Avoid redispatch through the small-frame handler for large frames.
+            let replaced: Instruction = iseq.hasSmallFrameInit ? .internalCall(immediate) : .internalCallSlow(immediate)
+            headSlotPc.pointee = replaced.headSlotInline(threadingModel: configuration.threadingModel)
+        }
         try _internalCall(sp: &sp, pc: &pc, callee: callee, internalCallOperand: immediate)
         return pc.next()
     }

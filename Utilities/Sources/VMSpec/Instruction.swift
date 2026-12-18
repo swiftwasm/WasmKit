@@ -2085,6 +2085,17 @@ extension VMGen {
             isControl: true, immediateLayout: .copy2Call)
         subtractCall.isDirectThreadedOnly = true
         instructions.append(subtractCall)
+        var maskedUpdateSlotCall = Instruction(
+            name: "nativeI32MaskedUpdateSlotCall", documentation: "Precompiled masked decrement from an existing argument slot",
+            isControl: true, useCurrentMemory: .read
+        ) {
+            $0.field(name: "rawCallee", type: .UInt64)
+            $0.field(name: "arguments", type: .VReg)
+            $0.field(name: "stackLimit", type: .UInt16)
+            $0.field(name: "spAddend", type: .LVReg)
+        }
+        maskedUpdateSlotCall.isDirectThreadedOnly = true
+        instructions.append(maskedUpdateSlotCall)
         return instructions
     }
 

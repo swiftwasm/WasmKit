@@ -7883,6 +7883,13 @@ sp.pointee[i64: immediate.result] = (first ^ (first &>> UInt64(immediate.shift1)
         (pc.pointee, next) = self.nativeI64SubCall(sp: sp.pointee, pc: pc.pointee, immediate: immediate)
         return next
     }
+    @_silgen_name("wasmkit_execute_nativeI32MaskedUpdateSlotCall") @inline(__always)
+    mutating func execute_nativeI32MaskedUpdateSlotCall(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.NativeI32MaskedUpdateSlotCallOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.nativeI32MaskedUpdateSlotCall(sp: sp.pointee, pc: pc.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate)
+        return next
+    }
 }
 
 extension NativeRegionCatalog {

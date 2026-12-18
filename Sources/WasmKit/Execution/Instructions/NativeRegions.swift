@@ -342,6 +342,20 @@ extension Execution {
     }
 
     @inline(__always)
+    mutating func nativeI32MaskedUpdateSlotCall(sp: Sp, pc: Pc, md: Md, ms: Ms, immediate: Instruction.NativeI32MaskedUpdateSlotCallOperand) -> (Pc, CodeSlot) {
+        let limit = sp.advanced(by: LVReg(storage: Int32(immediate.stackLimit)))
+        if _fastPath(hasStackSpace(at: limit)),
+            tryNativeMaskedUpdate(object: UInt64(sp[i32: immediate.arguments]), md: md, ms: ms)
+        {
+            return pc.next()
+        }
+
+        // The packed stack bound occupies CallOperand's padding. The original
+        // two-slot call is still readable by the interpreter on a side exit.
+        return (pc - 2, store.value.engine.internalCallSlowSlot)
+    }
+
+    @inline(__always)
     mutating func nativeI32MaskedUpdateReturn(sp: inout Sp, pc: Pc, md: inout Md, ms: inout Ms, immediate: Instruction.NativeI32MaskedUpdateReturnOperand) -> (Pc, CodeSlot) {
         if tryNativeMaskedUpdate(object: UInt64(sp[i32: immediate.pointer]), md: md, ms: ms) {
             return _return(sp: &sp, pc: pc + Int(immediate.returnOffset), md: &md, ms: &ms)

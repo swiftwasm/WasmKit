@@ -69,8 +69,15 @@ import WAT
 }
 
 extension Memory32LoadTests {
-    @Test(arguments: [false, true], [false, true])
-    func nativeMaskedUpdateReturnPreservesSlowPaths(nativeRegions: Bool, forwarding: Bool) throws {
+    enum MaskedUpdateCaller: CaseIterable {
+        case copy, copyForwarding, slot, slotForwarding
+
+        var forwards: Bool { self == .copyForwarding || self == .slotForwarding }
+        var usesSlot: Bool { self == .slot || self == .slotForwarding }
+    }
+
+    @Test(arguments: [false, true], MaskedUpdateCaller.allCases)
+    func nativeMaskedUpdateReturnPreservesSlowPaths(nativeRegions: Bool, caller: MaskedUpdateCaller) throws {
         var configuration = EngineConfiguration(threadingModel: .direct)
         configuration.nativeRegions = nativeRegions
         let module = try parseWasm(
@@ -106,7 +113,8 @@ extension Memory32LoadTests {
                   (func $forward (param i32)
                     local.get 0 call $step)
                   (func (export "callStep") (param i32) (result i32)
-                    local.get 0 call \(forwarding ? "$forward" : "$step") global.get $stack))
+                    local.get 0 \(caller.usesSlot ? "i32.const 1 i32.add" : "")
+                    call \(caller.forwards ? "$forward" : "$step") global.get $stack))
                 """))
         let store = Store(engine: Engine(configuration: configuration))
         let instance = try module.instantiate(store: store)
@@ -120,7 +128,7 @@ extension Memory32LoadTests {
             try memory.withUnsafeMutableBufferPointer(offset: 8, count: 4) {
                 $0.storeBytes(of: input.littleEndian, as: UInt32.self)
             }
-            #expect(try callStep([.i32(4)]) == [.i32(1000)])
+            #expect(try callStep([.i32(caller.usesSlot ? 3 : 4)]) == [.i32(1000)])
             #expect(try state([]) == [.i32(1000), .i32(observed)])
             let actual = try memory.withUnsafeBufferPointer(offset: 8, count: 4) {
                 UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self))
@@ -129,13 +137,21 @@ extension Memory32LoadTests {
         }
         #expect(try step([.i32(0)]) == [])
         #expect(try state([]) == [.i32(1000), .i32(696)])
-        #expect(throws: Trap.self) { try callStep([.i32(.max)]) }
+        #expect(throws: Trap.self) { try callStep([.i32(caller.usesSlot ? .max - 1 : .max)]) }
         #expect(try state([]) == [.i32(952), .i32(696)])
         if nativeRegions && EngineConfiguration.ThreadingModel.useDirectThreadedCode {
             var pc = callStep.handle.assumeCompiled().0.baseAddress
-            guard case .nativeI32MaskedUpdateCall = Instruction.load(from: &pc, threadingModel: .direct) else {
-                Issue.record("Expected the one-argument call site to use the precompiled region")
-                return
+            if caller.usesSlot {
+                _ = Instruction.load(from: &pc, threadingModel: .direct)
+                guard case .nativeI32MaskedUpdateSlotCall = Instruction.load(from: &pc, threadingModel: .direct) else {
+                    Issue.record("Expected the call with an existing argument slot to use the precompiled region")
+                    return
+                }
+            } else {
+                guard case .nativeI32MaskedUpdateCall = Instruction.load(from: &pc, threadingModel: .direct) else {
+                    Issue.record("Expected the one-argument copy-and-call to use the precompiled region")
+                    return
+                }
             }
         }
         #if Disassembler
