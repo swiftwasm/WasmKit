@@ -763,3 +763,28 @@ percentages are shares of VM self time, rather than measured speedups.
 
 The first three guests still spend most of their VM self time in bodies
 with no matching whole-function key in these donors.
+
+#### Reusable regions inside unmatched functions
+
+An offline region prototype takes prefixes of lowered interpreter code.
+It matches instruction handlers and the equality relationships among their
+frame slots. The generated Clang code reads offsets, constants, and branch
+targets from the validated guest's interpreter stream. It dispatches
+directly to the original target on a taken edge or to the original next
+instruction on fallthrough. A matched function can still use ordinary
+interpreter code around the regions.
+
+A 256-region pack trained on the interpreted portions of mixed Testing and
+MMIO replays matched 420 of 11,201 sampled starts in Foundation and 464 of
+11,233 in AddBlocker. Training a 900-region pack on VM-only replays of all
+four donors gave 1,612 and 1,501 matches respectively. Neither held-out guest
+contributed training data. The denominator includes samples where the
+interpreter PC could not be decoded. These are prospective matches before
+resolving overlaps during translation.
+
+Addressing frame operands with their existing byte offsets removed signed
+division from the generated handlers. A representative two-store handler
+shrank from 184 to 126 bytes, and the 900-region library shrank from
+780 kB to 612 kB. A differential harness checked branch targets, frame
+contents, memory effects, accumulator values, and the location of a trap.
+The byte-offset build passed all 21,600 cases, including 10,737 memory traps.
