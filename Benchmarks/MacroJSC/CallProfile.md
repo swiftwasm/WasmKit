@@ -138,3 +138,14 @@ processes per engine and case in each sweep.
 Concurrent compiler activity can explain some run-to-run variability.
 The matched ratios give the baseline for evaluating the additional
 generated catalog, which this build does not contain.
+
+The same combined release binary was also run with the native region catalog
+toggled. Two off/on pairs moved Testing from 6.753 to 6.939 ms and MMIO
+from 12.841 to 13.019 ms. In a separate `perf stat` replay, enabling regions
+increased retired user instructions by 3.5% in Testing and 3.9% in MMIO.
+User cycles changed by less than 0.4% in both cases. The counter window
+includes startup, 1,200 warm expansions, and 101 timed expansions, so it
+does not isolate hot handlers or identify the responsible region.
+
+CoreMark validated in all four runs. Median throughput was 2,042 with
+regions off and 2,019 with them on (1.1% lower).
