@@ -281,3 +281,15 @@ In four alternating process runs per variant, Testing moved from 6.885 to
 6.997 ms and MMIO from 12.922 to 13.183 ms. The descriptor loop increased
 the medians by 1.6% and 2.0% respectively. The source remains in the
 experimental worktree.
+
+## Longer common-base i32 store regions
+
+A separate experiment extended the two-store shared bounds check to
+three- and four-store runs of the same width. Unlike the mixed-width
+descriptor, these handlers used fixed-size native straight-line bodies.
+All 142 WasmKit tests passed, including a fourth-store trap that leaves
+the first three writes visible.
+
+Across four alternating process runs per variant, the Testing median rose
+from 7.529 to 7.692 ms and the MMIO median moved from 13.170 to 13.196 ms.
+This experiment remains outside the main branch.
