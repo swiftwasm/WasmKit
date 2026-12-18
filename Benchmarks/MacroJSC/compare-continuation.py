@@ -1,0 +1,100 @@
+"""Measure whole-module AOT, VM, and prebuilt catalogs on matched macro inputs."""
+
+import argparse
+import csv
+import io
+import json
+from pathlib import Path
+import statistics
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+REPLAY = ROOT / "Benchmarks/MacroJSC/run-aot.py"
+
+
+def keyed_path(value):
+    label, separator, path = value.partition("=")
+    if not separator or not label or not path:
+        raise argparse.ArgumentTypeError("expected NAME=PATH")
+    return label, Path(path).resolve()
+
+
+def measure(command, case, cpu):
+    output = subprocess.check_output(["taskset", "-c", cpu, *command], cwd=ROOT, text=True)
+    rows = list(csv.DictReader(io.StringIO(output)))
+    if len(rows) != 1 or rows[0]["case"] != f"{case}Macros.wasm" or rows[0]["mode"] != "hot":
+        raise ValueError(f"invalid replay result: {output!r}")
+    return rows[0]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("wasmkit", type=Path)
+    parser.add_argument("jsc", type=Path)
+    parser.add_argument("--cpu", required=True, help="single allowed logical CPU")
+    parser.add_argument("--aot", action="append", type=keyed_path, default=[], help="CASE=module.so")
+    parser.add_argument("--catalog", action="append", type=keyed_path, required=True, help="LABEL=directory")
+    parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--warmup", type=int, default=1200)
+    parser.add_argument("--samples", type=int, default=101)
+    parser.add_argument("--held-out", action="store_true", help="Measure Stringify against the final catalog after it is frozen.")
+    args = parser.parse_args()
+    if args.rounds < 1 or args.samples < 1 or args.warmup < 0:
+        parser.error("invalid replay counts")
+    if args.held_out and len(args.catalog) != 1:
+        parser.error("pass exactly one frozen catalog for the held-out replay")
+    cases = ("Stringify",) if args.held_out else ("Testing", "MMIO")
+    aot = dict(args.aot)
+    if not args.held_out and not all(case in aot for case in cases):
+        parser.error("supply both Testing and MMIO whole-module libraries")
+
+    def wasmkit(case, mode, library):
+        return [
+            sys.executable, str(REPLAY), str(args.wasmkit.resolve()), str(library), case,
+            "--mode", mode, "--warmup", str(args.warmup), "--samples", str(args.samples),
+        ]
+
+    def catalog_sizes(path):
+        manifest = json.loads((path / "catalog.json").read_text())
+        library = path / "catalog.so"
+        sections = subprocess.check_output(["size", "-A", library], text=True)
+        text_bytes = next(int(line.split()[1]) for line in sections.splitlines() if line.startswith(".text "))
+        return len(manifest["entries"]), library.stat().st_size, text_bytes
+
+    out = csv.writer(sys.stdout)
+    out.writerow((
+        "case", "round", "engine", "median_ms", "min_ms", "samples", "native_functions",
+        "catalog_fallbacks", "catalog_entries", "catalog_library_bytes", "native_text_bytes",
+    ))
+    for case in cases:
+        variants = [("vm", wasmkit(case, "vm", "/dev/null"), ("", "", ""))]
+        if not args.held_out:
+            variants += [
+                ("whole-aot", wasmkit(case, "aot", aot[case]), ("", "", "")),
+                ("jsc", [
+                    str(args.jsc.resolve()), "Benchmarks/MacroJSC/run.js", "--", case, "hot",
+                    str(args.samples), str(args.warmup),
+                ], ("", "", "")),
+            ]
+        variants.extend(
+            (label, wasmkit(case, "continuation", path), catalog_sizes(path)) for label, path in args.catalog
+        )
+        medians = {label: [] for label, _, _ in variants}
+        for round_index in range(args.rounds):
+            order = variants if round_index % 2 == 0 else reversed(variants)
+            for label, command, sizes in order:
+                row = measure(command, case, args.cpu)
+                medians[label].append(float(row["median_ms"]))
+                out.writerow((
+                    case, round_index + 1, label, row["median_ms"], row["min_ms"],
+                    row["samples"], row.get("native_functions", ""), row.get("catalog_fallbacks", ""), *sizes,
+                ))
+                sys.stdout.flush()
+        for label, _, sizes in variants:
+            out.writerow((case, "median", label, statistics.median(medians[label]), "", "", "", "", *sizes))
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

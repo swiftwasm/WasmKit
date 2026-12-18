@@ -3,6 +3,13 @@
     import Foundation
     import WasmKit
 
+    #if arch(x86_64)
+        struct ContinuationManifest: Codable {
+            let version: Int
+            let entries: [ContinuationCatalogEntry]
+        }
+    #endif
+
     package struct AOT: ParsableCommand {
         package static let configuration = CommandConfiguration(
             commandName: "aot", abstract: "Compile a scalar wasm32 module to C and a native shared library")
@@ -18,6 +25,26 @@
 
         @Flag(help: "Keep generated source without invoking Clang.")
         var emitOnly = false
+
+        #if arch(x86_64)
+            @Flag(help: "Build a trusted mixed execution catalog for the direct-threaded engine.")
+            var continuation = false
+
+            @Option(help: "Maximum number of eligible functions per module in the continuation catalog.")
+            var continuationLimit: Int?
+
+            @Option(help: "Additional Wasm module to include in the continuation catalog. May be repeated.")
+            var continuationModule: [String] = []
+
+            @Option(help: "JSON map from training input filenames to ordered defined-function indices.")
+            var continuationOrder: String?
+
+            @Flag(help: "Count transitions in a separate diagnostic catalog build.")
+            var continuationInstrument = false
+
+            @Option(help: "Path to the engine's Sources/_CWasmKit/include directory.")
+            var handlerInclude: String?
+        #endif
 
         package init() {}
 
@@ -42,6 +69,13 @@
                 defer { try? handle.close() }
                 try emit(handle)
             }
+
+            #if arch(x86_64)
+                if continuation {
+                    try buildCatalog(emitter, directory: directory)
+                    return
+                }
+            #endif
 
             try writeFile("module.h") { file in
                 try emitter.emitHeader { try file.write(contentsOf: Data($0.utf8)) }
@@ -78,6 +112,14 @@
             print("Emitted \(emitter.functionCount) native function bodies in \(directory.path)")
             if emitOnly { return }
 
+            try compile(
+                sources, in: directory, output: "module.so",
+                cFlags: ["-std=c11", "-O2", "-ffp-contract=off"], linkFlags: ["-lm"])
+        }
+
+        private func compile(
+            _ sources: [String], in directory: URL, output: String, cFlags: [String], linkFlags: [String] = []
+        ) throws {
             func clang(_ arguments: [String]) throws -> Process {
                 let process = Process()
                 process.executableURL = URL(filePath: "/usr/bin/env")
@@ -96,7 +138,7 @@
                 do {
                     for source in sources[start..<min(sources.count, start + jobs)] {
                         let object = source + ".o"
-                        let flags = source.hasSuffix(".c") ? ["-std=c11", "-O2", "-ffp-contract=off"] : []
+                        let flags = source.hasSuffix(".c") ? cFlags : []
                         running.append(try clang(flags + ["-fPIC", "-c", source, "-o", object]))
                         objects.append(object)
                     }
@@ -107,7 +149,64 @@
                     throw error
                 }
             }
-            try wait(clang(["-shared", "-Wl,-z,defs", "-o", "module.so"] + objects + ["-lm"]))
+            try wait(clang(["-shared", "-Wl,-z,defs", "-o", output] + objects + linkFlags))
         }
+
+        #if arch(x86_64)
+            private func buildCatalog(_ emitter: CEmitter, directory: URL) throws {
+                let limit = continuationLimit ?? .max
+                guard limit > 0 else { throw ValidationError("continuation limit must be positive") }
+                var entries: [ContinuationCatalogEntry] = []
+                var sources: [URL] = []
+                var batch = ""
+                func flush() throws {
+                    guard !batch.isEmpty else { return }
+                    let url = directory.appending(path: "continuations_\(sources.count).c")
+                    try batch.write(to: url, atomically: true, encoding: .utf8)
+                    sources.append(url)
+                    batch = ""
+                }
+                let order = try continuationOrder.map {
+                    try JSONDecoder().decode([String: [Int]].self, from: Data(contentsOf: URL(filePath: $0)))
+                }
+                for (moduleIndex, path) in ([input] + continuationModule).enumerated() {
+                    let training = moduleIndex == 0 ? emitter : try CEmitter(module: parseWasm(filePath: path))
+                    let indices = order?[URL(filePath: path).lastPathComponent] ?? Array(0..<training.functionCount)
+                    var selected = 0
+                    for index in indices where selected < limit {
+                        guard (0..<training.functionCount).contains(index) else {
+                            throw ValidationError("defined-function index \(index) out of range for \(path)")
+                        }
+                        var source = ""
+                        guard
+                            let candidate = try? training.emitCatalogCandidate(
+                                index, symbolPrefix: "wk_catalog_\(moduleIndex)_\(index)", to: { source += $0 })
+                        else { continue }
+                        entries.append(candidate)
+                        selected += 1
+                        batch += source + "\n"
+                        if entries.count % 512 == 0 { try flush() }
+                    }
+                }
+                try flush()
+                guard !entries.isEmpty else { throw ValidationError("no eligible continuation functions") }
+                let manifest = ContinuationManifest(version: CEmitter.continuationFormatVersion, entries: entries)
+                try JSONEncoder().encode(manifest).write(to: directory.appending(path: "catalog.json"), options: .atomic)
+                print("Emitted \(entries.count) continuation functions in \(directory.path)")
+                guard !emitOnly else { return }
+
+                let root = URL(fileURLWithPath: #filePath)
+                    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                let include =
+                    handlerInclude.map { URL(filePath: $0).standardizedFileURL.path }
+                    ?? root.appending(path: "Sources/_CWasmKit/include").path
+                let flags =
+                    [
+                        "-std=c11", "-O2", "-Werror",
+                        "-DWASMKIT_TC_USE=\(ContinuationCatalog.clangConvention)", "-I", include,
+                    ] + (continuationInstrument ? ["-DWK_CONTINUATION_INSTRUMENT=1"] : [])
+                try compile(sources.map(\.lastPathComponent), in: directory, output: "catalog.so", cFlags: flags)
+            }
+        #endif
     }
 #endif

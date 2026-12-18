@@ -4,6 +4,7 @@
     import Glibc
     import WASI
     @_spi(OnlyForCLI) import WasmKit
+    import WasmKitWASI
     import WasmTypes
 
     package struct AOTMacro: ParsableCommand {
@@ -23,6 +24,17 @@
         @Option(help: "Number of timed expansions.")
         var samples = 101
 
+        #if arch(x86_64)
+            @Flag(help: "Treat the library argument as a trusted continuation catalog directory.")
+            var continuation = false
+
+            @Flag(help: "Replay through the interpreter. The positional library is ignored.")
+            var vm = false
+
+            @Option(help: "Write timed-region transition counts from an instrumented catalog to this JSON file.")
+            var continuationCounts: String?
+        #endif
+
         package init() {}
 
         package func run() throws {
@@ -36,11 +48,44 @@
             defer { try? wasi.close() }
 
             let module = try parseWasm(filePath: input)
-            let instance = try AOTMacroInstance(
-                path: URL(filePath: library).standardizedFileURL.path, module: module, wasi: wasi)
-            let start = try instance.resolve("_start")
-            let pump = try instance.resolve("swift_wasm_macro_v1_pump")
-            try instance.invoke(start)
+            let invokePump: () throws -> Void
+            var nativeCount: Int?
+            var catalogFallbackCount = 0
+            #if arch(x86_64)
+                var diagnosticCatalog: ContinuationCatalog?
+                guard !(vm && continuation) else { throw ValidationError("choose VM or continuation replay") }
+                if vm || continuation {
+                    let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+                    var imports = Imports()
+                    wasi.link(to: &imports, store: store)
+                    let instance: Instance
+                    if continuation {
+                        let directory = URL(filePath: library).standardizedFileURL
+                        let manifest = try JSONDecoder().decode(
+                            ContinuationManifest.self, from: Data(contentsOf: directory.appending(path: "catalog.json")))
+                        let catalog = try ContinuationCatalog(
+                            path: directory.appending(path: "catalog.so").path,
+                            formatVersion: manifest.version, entries: manifest.entries)
+                        let bound = try module.instantiate(store: store, imports: imports, catalog: catalog)
+                        instance = bound.instance
+                        nativeCount = bound.nativeFunctionCount
+                        catalogFallbackCount = bound.catalogFallbackCount
+                        if continuationCounts != nil { diagnosticCatalog = catalog }
+                    } else {
+                        instance = try module.instantiate(store: store, imports: imports)
+                        nativeCount = 0
+                    }
+                    guard let start = instance.exports[function: "_start"],
+                        let pump = instance.exports[function: "swift_wasm_macro_v1_pump"]
+                    else { throw ValidationError("missing macro entry point") }
+                    _ = try start([])
+                    invokePump = { _ = try pump([]) }
+                } else {
+                    invokePump = try makeNativeReplay(module: module, wasi: wasi)
+                }
+            #else
+                invokePump = try makeNativeReplay(module: module, wasi: wasi)
+            #endif
 
             func framed(_ path: String) throws -> Data {
                 let payload = try Data(contentsOf: URL(filePath: path))
@@ -62,7 +107,7 @@
             }
             func exchange(_ message: Data) throws -> Data {
                 try toGuest.fileHandleForWriting.write(contentsOf: message)
-                try instance.invoke(pump)
+                try invokePump()
                 let header = try readExactly(8)
                 let length = header.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) }
                 guard length <= 16 * 1024 * 1024 else { throw ValidationError("invalid macro response length") }
@@ -76,6 +121,9 @@
             try verify(exchange(framed(handshake)), key: "getCapabilityResult")
             let message = try framed(request)
             for _ in 0..<warmup { _ = try exchange(message) }
+            #if arch(x86_64)
+                let startCounts = diagnosticCatalog?.crossingCounts()
+            #endif
             let clock = ContinuousClock()
             var timings: [Double] = []
             for _ in 0..<samples {
@@ -85,10 +133,37 @@
                 timings.append(Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15)
                 try verify(response, key: "expandMacroResult")
             }
+            #if arch(x86_64)
+                if let path = continuationCounts, let end = diagnosticCatalog?.crossingCounts(),
+                    let startCounts, !end.isEmpty
+                {
+                    var counts: [String: [UInt64]] = [:]
+                    for (symbol, values) in end {
+                        counts[symbol] = zip(values, startCounts[symbol] ?? [0, 0, 0]).map { $0.0 &- $0.1 }
+                    }
+                    try JSONEncoder().encode(counts).write(to: URL(filePath: path), options: .atomic)
+                } else if continuationCounts != nil {
+                    throw ValidationError("transition counts require an instrumented continuation catalog")
+                }
+            #endif
             timings.sort()
             let median = (timings[(timings.count - 1) / 2] + timings[timings.count / 2]) / 2
-            print("case,mode,median_ms,min_ms,samples")
-            print("\(URL(filePath: input).lastPathComponent),hot,\(median),\(timings[0]),\(samples)")
+            if let nativeCount {
+                print("case,mode,median_ms,min_ms,samples,native_functions,catalog_fallbacks")
+                print("\(URL(filePath: input).lastPathComponent),hot,\(median),\(timings[0]),\(samples),\(nativeCount),\(catalogFallbackCount)")
+            } else {
+                print("case,mode,median_ms,min_ms,samples")
+                print("\(URL(filePath: input).lastPathComponent),hot,\(median),\(timings[0]),\(samples)")
+            }
+        }
+
+        private func makeNativeReplay(module: Module, wasi: WASIBridgeToHost) throws -> () throws -> Void {
+            let instance = try AOTMacroInstance(
+                path: URL(filePath: library).standardizedFileURL.path, module: module, wasi: wasi)
+            let start = try instance.resolve("_start")
+            let pump = try instance.resolve("swift_wasm_macro_v1_pump")
+            try instance.invoke(start)
+            return { try instance.invoke(pump) }
         }
     }
 

@@ -112,3 +112,53 @@ measured expansion verifies that the guest returns an expansion response.
 `--emit-only` leaves the generated C and initial data available for inspection.
 The current backend is experimental and targets the scalar, single-memory
 wasm32 subset used by these guests.
+
+## Replay with a reusable continuation catalog
+
+On x86-64 Linux, build a catalog from Testing and MMIO. WasmKit compiles
+eligible scalar functions through C and Clang. The catalog contains trusted
+native code and descriptors for matching validated functions in other modules.
+A matching caller can tail-enter the interpreter and resume in compiled code.
+Function bodies outside the supported subset run in the VM. The current
+catalog compiler covers straight-line local operations, basic integer
+arithmetic, and direct calls whose interpreter targets have an empty frame
+initialization image.
+
+```sh
+swift build -c release --product wasmkit-cli
+WASMKIT="$(swift build -c release --show-bin-path)/wasmkit-cli"
+GUESTS=Vendor/swift-stringify-macro.wasm/Sources
+CATALOG="$(mktemp -d /tmp/wasmkit-catalog.XXXXXX)"
+"$WASMKIT" aot --continuation \
+    --continuation-module "$GUESTS/MMIOMacros.wasm" \
+    --output "$CATALOG" "$GUESTS/TestingMacros.wasm"
+python3 Benchmarks/MacroJSC/run-aot.py "$WASMKIT" "$CATALOG" Testing --mode continuation
+python3 Benchmarks/MacroJSC/run-aot.py "$WASMKIT" "$CATALOG" MMIO --mode continuation
+python3 Benchmarks/MacroJSC/run-aot.py "$WASMKIT" /dev/null Stringify --mode vm
+```
+
+The mixed replay reports installed native functions and rejected matches.
+Pass `--continuation-limit` to cap each training module. Pass
+`--continuation-order order.json` to select functions in a profile-derived
+order. The JSON maps training filenames to arrays of zero-based indices into
+their defined functions, excluding imports.
+
+For transition counts, build a separate catalog with
+`--continuation-instrument` and pass `--continuation-counts counts.json` to
+the replay. Counts per symbol are same-instance entries from the VM, transfers
+to the VM, and entries from the host or a different instance. The diagnostic
+counters cover timed requests only. Use a regular catalog for latency.
+
+Run the matched sweep with `compare-continuation.py`. Supply the whole-module
+native library for each training workload and one or more catalog directories.
+The script alternates process order on one CPU and records catalog size and
+native function counts. Run it again with `--held-out` and one frozen catalog
+to compare Stringify with its own VM baseline.
+
+```sh
+python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" "$JSC" --cpu 2 \
+    --aot Testing=/path/to/testing/module.so --aot MMIO=/path/to/mmio/module.so \
+    --catalog mixed="$CATALOG"
+python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" "$JSC" --cpu 2 \
+    --held-out --catalog frozen="$CATALOG"
+```

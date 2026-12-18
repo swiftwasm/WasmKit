@@ -1,4 +1,4 @@
-"""Replay a Swift macro against a module built by wasmkit aot."""
+"""Replay a Swift macro through WasmKit with the requested execution mode."""
 
 import argparse
 from pathlib import Path
@@ -12,8 +12,10 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wasmkit", type=Path, help="wasmkit executable with AOT support")
-    parser.add_argument("library", type=Path, help="trusted module.so built for this workload")
+    parser.add_argument("library", type=Path, help="trusted module.so, catalog directory, or placeholder for VM mode")
     parser.add_argument("case", choices=("Stringify", "Foundation", "Testing", "MMIO"))
+    parser.add_argument("--mode", choices=("aot", "continuation", "vm"), default="aot")
+    parser.add_argument("--continuation-counts", type=Path, help="write counts from an instrumented catalog")
     parser.add_argument("--warmup", type=int, default=1200)
     parser.add_argument("--samples", type=int, default=101)
     args = parser.parse_args()
@@ -30,12 +32,15 @@ def main():
         request_path = path / "request.json"
         handshake_path.write_text(re.sub(r"^ {4}", "", handshake[1], flags=re.M))
         request_path.write_text(re.sub(r"^ {8}", "", request[1], flags=re.M))
+        mode = [] if args.mode == "aot" else ["--" + args.mode]
+        if args.continuation_counts:
+            mode += ["--continuation-counts", str(args.continuation_counts.resolve())]
         subprocess.run(
             [
                 str(args.wasmkit.resolve()), "aot-macro", str(module), str(args.library.resolve()),
                 "--handshake", str(handshake_path), "--request", str(request_path),
                 "--warmup", str(args.warmup), "--samples", str(args.samples),
-            ],
+            ] + mode,
             cwd=ROOT, check=True,
         )
 
