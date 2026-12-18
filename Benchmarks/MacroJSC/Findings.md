@@ -294,3 +294,49 @@ latency rose from 0.569 ms to 0.779 ms, with 165,302 bridge calls per process
 including warmup and setup. This probe measures the generic bridge path.
 The direct continuation path and demotion of stateful functions remain
 separate work.
+
+## Transferring profiles between Testing and MMIO
+
+For each direction we froze the donor guest's 99%-coverage speed allowlist
+and mapped it by exact function name, requiring a unique defined function in
+each module. The target build used the resulting indices to select functions
+for speed optimization. We used the target's self profile afterward to
+measure coverage and build a same-count control. The five artifacts for each
+guest keep reachable bodies native. The experiment measures whether codegen
+priorities transfer between these guests before moving any selected bodies
+back to the VM.
+
+| Donor → target | Functions matched | Target VM self time covered | Same-count target profile coverage |
+| --- | ---: | ---: | ---: |
+| Testing → MMIO | 947 of 982 | 96.35% | 99.69% |
+| MMIO → Testing | 617 of 641 | 85.28% | 96.07% |
+
+Unique exact-name counterparts in the other module account for 98.78% of
+MMIO's and 99.22% of Testing's observed VM self time. Requiring the
+counterpart to have recorded self time in the donor reduces those shares
+to 96.84% and 90.37%, respectively. The name match transfers a ranking to
+the target's own compiled bodies. Cross-version transfer and native code
+reuse require separate measurements.
+
+| Speed selection | Testing native text | Testing hot median | MMIO native text | MMIO hot median |
+| --- | ---: | ---: | ---: | ---: |
+| Empty, all bodies size-optimized | 18,521,741 B | 1.249 ms | 35,939,869 B | 2.098 ms |
+| Other guest's profile | 18,873,053 B | 0.709 ms | 36,277,101 B | 1.168 ms |
+| Target profile, same count | 18,806,669 B | 0.627 ms | 36,350,941 B | 1.104 ms |
+| Target profile, 99% coverage | 18,875,149 B | 0.589 ms | 36,296,541 B | 1.123 ms |
+| All reachable functions optimized for speed | 23,604,275 B | 0.567 ms | 46,822,915 B | 1.093 ms |
+
+Transferring MMIO's profile cut Testing's latency by 43.2% with 1.9% more
+native text than the all-size build. Transferring Testing's profile cut
+MMIO's latency by 44.4% with 0.9% more text. The transferred profiles
+recovered 86.8% and 93.6% of the latency saved by each target's own
+same-count profile, respectively. For both guests the transferred profile
+beat the all-size build in all three rounds, and the same-count target
+profile was faster in all three. The same-count controls match the number
+of speed-optimized functions. Their native text sizes differ slightly from
+those of the transferred builds.
+
+The benchmark took medians of three fresh process medians per build, with
+1,200 warmups and 101 timed expansions. Rounds alternated execution order on
+CPU 2. The replay used the relinked optimized engine and Clang 21. All five
+builds per guest produced matching complete parsed expansion replies.
