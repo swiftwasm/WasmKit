@@ -652,3 +652,27 @@ expansions per engine on CPU 2. Its median was 0.297 ms against JSC’s
 The whole-module library is specific to AddBlocker. This reference
 measures the remaining gap between reusable execution and fully native
 execution on the same guest.
+
+#### Bound-integer-literal candidate
+
+The literal-binding variant included exact entries and entries that read
+the target guest's integer literals from the linked operand stream. Four
+donor binaries produced 5,395 entries in one frozen catalog. It contained
+a 17.4 MB indexed manifest and a 34.6 MB library. The replay used three
+fresh processes per cell, 300 warmups, and 101 timed expansions on CPU 2.
+All five full replies matched across VM-only, JSC, and the mixed replay.
+
+| Held-out guest | VM-only | Bound-literal catalog | JSC | Catalog / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 2.358 ms | 1.917 ms | 0.238 ms | 8.07× |
+| Foundation | 2.943 ms | 2.610 ms | 0.283 ms | 9.22× |
+| AddBlocker | 3.121 ms | 2.841 ms | 0.268 ms | 10.58× |
+| CaseDetection | 36.135 ms | 27.499 ms | 2.399 ms | 11.46× |
+| KeyNames | 5.176 ms | 3.156 ms | 0.455 ms | 6.93× |
+
+Matching function keys and call signatures accounted for 44%, 31%, 33%,
+66%, and 87% of the five VM self-time profiles respectively. In a separate
+KeyNames replay, 48% of sampled user cycles were in the catalog and 47%
+were in the WasmKit executable. The slow internal-call handler alone
+accounted for 10% of sampled cycles. All five guests still missed the
+2× gate.
