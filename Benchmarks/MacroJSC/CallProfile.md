@@ -225,3 +225,25 @@ adding more exact four-opcode patterns yields limited additional coverage.
 A useful next experiment is to match instruction families or operand
 relationships across a longer region and measure dispatches and slot
 traffic inside that region.
+
+## Indirect branch prediction
+
+On AMD Ryzen 9 5900HX, I collected two user-mode counter replays per engine
+and case. WasmKit used the expanded catalog enabled in the isolated release
+build. JSC used default tiering with 3,000 timed requests to leave a longer
+steady-state window. Both warmed up with 1,200 expansions. The table covers
+the last five complete 100 ms intervals in each process, dropping the final
+partial interval. The branch counters include all user code in the process.
+
+| Case | Engine | Retired branches that were indirect | Retired branches that missed | Misses attributed to indirect branches |
+| --- | --- | ---: | ---: | ---: |
+| Testing | WasmKit | 38.0% | 14.2–14.3% | 98.3–98.7% |
+| Testing | JSC | 1.6% | 2.4–2.5% | 13.6–13.7% |
+| MMIO | WasmKit | 36.6–36.7% | 9.5% | 98.7% |
+| MMIO | JSC | 1.2% | 1.3–1.4% | 21.1% |
+
+The AMD events were `ex_ret_ind_brch_instr` and `ex_ret_brn_ind_misp`,
+alongside the generic branch and branch-miss counters. The counters cannot
+identify individual dispatch sites or assign cycles to each miss. They show
+why reducing unpredictably targeted dispatches is worth testing separately
+from memory checks and VM-slot forwarding.
