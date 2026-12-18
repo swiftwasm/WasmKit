@@ -196,3 +196,27 @@ imports. Functions outside that list remain native and are compiled with
 Clang's per-function size optimization. This lets the sweep establish a
 smaller native starting point before measuring the cost of moving
 reachable bodies to the VM.
+
+To test profile transfer, make the speed allowlist using only the training
+guest's VM profile. Map it into the other guest before looking at the target's
+profile. The transfer helper uses WABT's `wasm-objdump` and accepts only exact
+names that identify a unique defined function in both guests.
+
+```sh
+python3 Benchmarks/MacroJSC/transfer-speed-functions.py \
+    "$GUESTS/TestingMacros.wasm" "$GUESTS/MMIOMacros.wasm" \
+    "$OUT/speed-functions.json" > "$OUT/mmio-from-testing.json"
+"$WASMKIT" aot "$GUESTS/MMIOMacros.wasm" --output "$OUT/mmio-transfer" \
+    --prune-unreachable --speed-functions "$OUT/mmio-from-testing.json"
+```
+
+Repeat with the modules swapped and an independently collected MMIO training
+profile. Compare with an empty speed list (all functions optimized for size)
+and with a target-trained list of the same cardinality. Also report native
+text size, since an equal function count can select differently sized bodies.
+
+```sh
+COUNT=$(python3 -c 'import json, sys; print(len(json.load(sys.stdin)))' < "$OUT/mmio-from-testing.json")
+python3 Benchmarks/MacroJSC/select-speed-functions.py "$MMIO_VM_PROFILE" \
+    --count "$COUNT" > "$OUT/mmio-equal-budget.json"
+```
