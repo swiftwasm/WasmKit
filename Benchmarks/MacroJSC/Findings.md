@@ -542,3 +542,47 @@ instruction strings. Compiled library bytes and decoded descriptors were
 identical. A decoder microbenchmark took about 32 ms with hexadecimal
 strings and 72 ms with JSON byte arrays. Deployment comparisons need fresh
 processes with short replays to measure the effect on startup directly.
+
+### One indexed catalog across five held-out plugins
+
+We froze a single Linux x86-64 catalog with 1,583 entries. Only Testing,
+MMIO, and the NodeInventory donor compiled with Swift 6.0.2 and 6.2.3
+contributed profiles or native code. The indexed manifest was 2,010,445
+bytes and the native library was 3,916,040 bytes, with 1,895,359 bytes of
+native text.
+
+| Held-out guest | VM hot median | Catalog hot median | Hot latency saved | Process time saved in the repeated replay | Extra process time for one expansion |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stringify | 2.381 ms | 2.243 ms | 5.8% | 4.0% | 27.4 ms |
+| Foundation | 2.890 ms | 2.726 ms | 5.7% | 4.5% | 26.6 ms |
+| AddBlocker | 3.130 ms | 2.993 ms | 4.3% | 3.6% | 32.9 ms |
+| CaseDetection | 36.831 ms | 30.284 ms | 17.8% | 16.3% | 25.7 ms |
+| KeyNames | 4.747 ms | 3.660 ms | 22.9% | 12.8% | 24.9 ms |
+
+Each repeated replay used six fresh process pairs in alternating order.
+Stringify, Foundation, and AddBlocker used 1,200 warmups and 101 timed
+expansions. CaseDetection and KeyNames used 80 warmups and 61 timed
+expansions. KeyNames ran on CPU 12 and the other guests ran on CPU 2.
+The catalog reduced hot latency and total process time in all 30 pairs.
+The single-expansion column used ten pairs per guest with zero warmups.
+The VM finished sooner in all 50 single-expansion pairs.
+
+The full parsed expansion replies matched in all five cases. CaseDetection
+used Swift 6.2.3 and the SwiftSyntax CaseDetection example. The independent
+[KeyNames fixture](Fixtures/KeyNames) used Swift 6.2.0 and SwiftSyntax
+`602.0.0`, which resolves to the revision also used by the Swift 6.2.3 donor.
+We sealed the catalog before building KeyNames and replayed it using the
+packaged files with no compiler on `PATH`.
+
+SHA-256 checks before and after all sweeps confirmed that the same manifest
+(`f080496f0b96b867075937a7a9c79a0118efbf6a331d8204fd3194f50ddcdef8`)
+and library
+(`d1ff22682292672a10946857ea941f6708934aab9032619da781e6133724765d`)
+served all five guests.
+
+In a separate 12-round Stringify single-expansion replay on CPU 15, the
+same library took 414.8 ms per process with compact JSON metadata and
+347.9 ms with indexed metadata. Both formats installed 189 entries.
+VM-only took 319.9 ms. Indexing reduces the one-time cost of loading the
+accelerator. The remaining binding cost still dominates a one-expansion
+process.
