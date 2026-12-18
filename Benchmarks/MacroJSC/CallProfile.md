@@ -64,3 +64,22 @@ attributed samples would leave a substantial gap. Use the profile to choose
 initial regions, and measure the surrounding calls, dispatch, and runtime
 work as throughput improves. A small catalog of handwritten hot paths cannot
 cover enough of the execution on these workloads.
+
+## Repeated memory operations
+
+A separate replay inspected the lowered instruction stream around sampled
+memory handlers. It kept samples whose live program counter still identified
+the active opcode, then read the adjacent operands. These are sample counts
+for candidate entries, including overlapping windows.
+
+| Adjacent operations | Testing, usable common base / total | MMIO, usable common base / total |
+| --- | ---: | ---: |
+| Two 32-bit stores | 76 / 84 | 147 / 169 |
+| Two 32-bit loads | 36 / 41 | 84 / 95 |
+
+A usable common base means both accesses use the same input slot. For loads,
+the first result must also leave that slot intact. The original motif sweep
+found adjacent stores in 49 Testing and 52 MMIO guest functions, making this
+shape a candidate for a reusable memory region. A region can check the larger
+offset once on success. If that check fails, execution needs to attempt the
+first access in order, since it may succeed before the second traps.
