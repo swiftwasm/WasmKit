@@ -122,6 +122,10 @@ public struct Function: Equatable {
             store: store)
     }
 
+    package var wasmIndex: UInt32? {
+        handle.isWasm ? handle.wasm.index : nil
+    }
+
     /// The signature type of the function.
     public var type: FunctionType {
         store.allocator.funcTypeInterner.resolve(handle.type)

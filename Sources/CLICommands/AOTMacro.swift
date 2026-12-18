@@ -31,6 +31,9 @@
             @Flag(help: "Replay through the interpreter. The positional library is ignored.")
             var vm = false
 
+            @Option(help: "Write per-function VM self CPU time in nanoseconds to this JSON file.")
+            var vmSelfProfile: String?
+
             @Option(help: "Write timed-region transition counts from an instrumented catalog to this JSON file.")
             var continuationCounts: String?
         #endif
@@ -53,9 +56,12 @@
             var catalogFallbackCount = 0
             #if arch(x86_64)
                 var diagnosticCatalog: ContinuationCatalog?
+                let vmProfile = vmSelfProfile.map { _ in VMSelfProfile() }
+                if vmProfile != nil, !vm { throw ValidationError("--vm-self-profile requires --vm") }
                 guard !(vm && continuation) else { throw ValidationError("choose VM or continuation replay") }
                 if vm || continuation {
-                    let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+                    let store = Store(
+                        engine: Engine(configuration: EngineConfiguration(threadingModel: .direct), interceptor: vmProfile))
                     var imports = Imports()
                     wasi.link(to: &imports, store: store)
                     let instance: Instance
@@ -123,6 +129,7 @@
             for _ in 0..<warmup { _ = try exchange(message) }
             #if arch(x86_64)
                 let startCounts = diagnosticCatalog?.crossingCounts()
+                vmProfile?.active = true
             #endif
             let clock = ContinuousClock()
             var timings: [Double] = []
@@ -134,6 +141,15 @@
                 try verify(response, key: "expandMacroResult")
             }
             #if arch(x86_64)
+                if let path = vmSelfProfile, let vmProfile {
+                    vmProfile.active = false
+                    let functionImports = module.imports.filter {
+                        if case .function = $0.descriptor { return true }
+                        return false
+                    }.count
+                    let samples = try vmProfile.finish(importCount: functionImports)
+                    try JSONEncoder().encode(samples).write(to: URL(filePath: path), options: .atomic)
+                }
                 if let path = continuationCounts, let end = diagnosticCatalog?.crossingCounts(),
                     let startCounts, !end.isEmpty
                 {
@@ -166,6 +182,55 @@
             return { try instance.invoke(pump) }
         }
     }
+
+    #if arch(x86_64)
+        /// Charge each interval to the innermost guest function. A parent's
+        /// clock stops during a nested guest call, including recursive calls.
+        private final class VMSelfProfile: EngineInterceptor {
+            var active = false
+            private var stack: [UInt32] = []
+            private var samples: [UInt32: UInt64] = [:]
+            private var started: UInt64 = 0
+            private var valid = true
+
+            func onEnterFunction(_ function: Function) {
+                guard active, let index = function.wasmIndex else { return }
+                charge()
+                stack.append(index)
+                started = now()
+            }
+
+            func onExitFunction(_ function: Function) {
+                guard active, let index = function.wasmIndex else { return }
+                guard stack.last == index else {
+                    valid = false
+                    return
+                }
+                charge()
+                stack.removeLast()
+                started = now()
+            }
+
+            func finish(importCount: Int) throws -> [String: UInt64] {
+                guard valid, stack.isEmpty else { throw ValidationError("unbalanced VM function profile") }
+                var result: [String: UInt64] = [:]
+                for (index, time) in samples where Int(index) >= importCount {
+                    result[String(Int(index) - importCount)] = time
+                }
+                return result
+            }
+
+            private func charge() {
+                if let index = stack.last { samples[index, default: 0] += now() - started }
+            }
+
+            private func now() -> UInt64 {
+                var timestamp = timespec()
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &timestamp)
+                return UInt64(timestamp.tv_sec) * 1_000_000_000 + UInt64(timestamp.tv_nsec)
+            }
+        }
+    #endif
 
     private struct AOTMemory: GuestMemory {
         let bytes: UnsafeMutablePointer<UInt8>

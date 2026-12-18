@@ -16,6 +16,7 @@ def main():
     parser.add_argument("case", choices=("Stringify", "Foundation", "Testing", "MMIO"))
     parser.add_argument("--mode", choices=("aot", "continuation", "vm"), default="aot")
     parser.add_argument("--continuation-counts", type=Path, help="write counts from an instrumented catalog")
+    parser.add_argument("--vm-self-profile", type=Path, help="write a separate VM self-time profile")
     parser.add_argument("--warmup", type=int, default=1200)
     parser.add_argument("--samples", type=int, default=101)
     args = parser.parse_args()
@@ -35,6 +36,8 @@ def main():
         mode = [] if args.mode == "aot" else ["--" + args.mode]
         if args.continuation_counts:
             mode += ["--continuation-counts", str(args.continuation_counts.resolve())]
+        if args.vm_self_profile:
+            mode += ["--vm-self-profile", str(args.vm_self_profile.resolve())]
         subprocess.run(
             [
                 str(args.wasmkit.resolve()), "aot-macro", str(module), str(args.library.resolve()),
