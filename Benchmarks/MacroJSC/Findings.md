@@ -824,3 +824,23 @@ including 9,797 memory traps. A separate scan found an internal backedge
 in just 54 Foundation and 33 AddBlocker samples within the supported
 12-instruction windows. These sample counts do not capture larger loops
 or measure replay latency.
+
+#### Donors before Wasm post-processing
+
+The shipped input set used the two NodeInventory donors after
+`wasm-opt -Os`. We tried the original Swift linker outputs for the same
+donors as additional training inputs. Matching exact or literal-bound
+body keys against every function in those inputs raised CaseDetection's
+prospective VM self-time coverage from 74.9% to 99.9%. AddBlocker remained
+at 35.0%. This scan includes candidates that may fail dependency and
+lowering checks.
+
+We appended 595 new native entry identities selected from VM profiles of
+the raw donors. In a four-pair CPU 4 replay with 100 warmups and 101
+timed expansions, CaseDetection's median dropped from 29.620 to
+22.861 ms (22.8%). Installed entries rose from 906 to 1,027 and the full
+replies matched. One candidate process measured 36.861 ms during
+concurrent builds. The other three ranged from 22.476 to 23.051 ms.
+The catalog covers 84.7% of CaseDetection's VM self time by body key,
+up from 66.0%. These results isolate the donor change with region
+activation disabled in both arms.
