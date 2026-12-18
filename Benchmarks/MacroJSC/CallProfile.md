@@ -247,3 +247,20 @@ alongside the generic branch and branch-miss counters. The counters cannot
 identify individual dispatch sites or assign cycles to each miss. They show
 why reducing unpredictably targeted dispatches is worth testing separately
 from memory checks and VM-slot forwarding.
+
+## Expanded catalog with shared bounds
+
+The combined release build with 31 generated templates and shared-bounds
+pairs passed 142 WasmKit tests. Two independent sweeps used the same
+five-process-per-engine schedule as the earlier baseline.
+
+| Case | Sweep | WasmKit (ms) | JSC (ms) | Ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Testing | 1 | 7.250 | 0.493 | 14.71× |
+| Testing | 2 | 6.947 | 0.505 | 13.75× |
+| MMIO | 1 | 13.379 | 0.976 | 13.71× |
+| MMIO | 2 | 12.931 | 0.947 | 13.66× |
+
+CoreMark validated all four runs. The smaller and expanded catalogs had
+median throughputs of 2,109 and 2,095 respectively. The macro sweeps ran
+while other release builds were active on separate CPU affinities.
