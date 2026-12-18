@@ -325,3 +325,21 @@ global once per invocation.
 In four alternating process runs per variant, Testing moved from 7.064
 to 7.010 ms and MMIO from 12.978 to 13.072 ms. The experiment remains
 outside the main branch.
+
+## Register forwarding and linked sequence access
+
+For the checked load, immediate add, and signed branch region, assembly
+inspection found 33 machine instructions on the taken path and 31 on the
+fallthrough path in the generic generated handler. The operand-matched
+handler used 27 and 25. It retained the load and sum in registers for the
+add and compare while still writing both VM slots. A release smoke test
+confirmed the handler was installed and exercised both branches and the
+original load trap. Four alternating processes per variant moved median
+Testing from 7.043 to 6.969 ms and MMIO from 12.978 to 13.045 ms.
+
+A separate release build put the compiled sequence in a stored optional
+so the linked call handler could read it without checking the code-state
+tag. The emitted one-copy call handler omitted that compare and branch.
+In four alternating processes per variant, Testing moved from 6.901 to
+7.049 ms and MMIO from 13.191 to 13.278 ms. Both implementations remain
+outside the main branch.
