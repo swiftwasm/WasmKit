@@ -448,3 +448,12 @@ driver overhead. The catalog's mixed hot timings and increased process
 medians leave the deployment speedup unproven. These measurements precede
 support for bulk memory, nonempty VM frame images in called functions, and
 direct links between compatible native entries.
+
+We then reused the same unchanged 294-entry catalog with the newer binder
+that initializes nonempty VM frames through the regular call handler and
+links compatible native entries directly. Three alternating process pairs
+preserved the full replies again. The binder installed 260 functions in
+Stringify and Foundation, and 16,894 in AddBlocker. The catalog produced
+lower hot latency in only one of three pairs for each guest. The medians including
+startup were 2.955 s versus 2.877 s for Stringify, 3.643 s versus 3.537 s for
+Foundation, and 3.968 s versus 3.773 s for AddBlocker.
