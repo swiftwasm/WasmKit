@@ -220,3 +220,19 @@ COUNT=$(python3 -c 'import json, sys; print(len(json.load(sys.stdin)))' < "$OUT/
 python3 Benchmarks/MacroJSC/select-speed-functions.py "$MMIO_VM_PROFILE" \
     --count "$COUNT" > "$OUT/mmio-equal-budget.json"
 ```
+
+To inspect the profile-guided C without compiling a shared library, pass
+the target Wasm and its mapped allowlist to `aot --emit-only`. For example,
+these arguments emit the AddBlocker variant guided by Testing's profile.
+`TESTING_TRANSFER` points to the JSON produced by mapping the frozen
+Testing allowlist onto AddBlocker.
+
+```sh
+"$WASMKIT" aot "$ADDBLOCKER_WASM" --emit-only --prune-unreachable \
+    --speed-functions "$TESTING_TRANSFER" --output "$OUT/addblocker-testing-c"
+```
+
+The generated guest bodies live in `functions_*.c`. Functions outside the
+allowlist have `__attribute__((minsize))`; the rest use the build's ordinary
+optimization flags. `module.c`, the generated header, and the data files
+in the same directory supply the runtime and module state.
