@@ -293,3 +293,22 @@ the first three writes visible.
 Across four alternating process runs per variant, the Testing median rose
 from 7.529 to 7.692 ms and the MMIO median moved from 13.170 to 13.196 ms.
 This experiment remains outside the main branch.
+
+## Partitioned dispatch sites
+
+An experimental build emitted eight copies of each of 16 hot handlers.
+At translation time, a hash of the next handler address picked the copy.
+Each copy had its own indirect dispatch instruction. Object disassembly
+confirmed distinct dispatch addresses for all eight copies of the i32
+load. A release smoke test passed with partitioning enabled and disabled.
+
+Two alternating processes per mode used the same binary and enabled the
+same native region catalog. With partitioning enabled, Testing moved
+from 6.770 to 6.970 ms and MMIO from 12.652 to 12.994 ms. Across whole
+replays, retired instructions rose by less than 0.2% in both cases.
+Indirect branch misses fell 0.7% in Testing and rose 1.1% in MMIO.
+
+This successor-address partition did not improve throughput. The
+counter window includes startup and 1,200 warmup expansions. The
+measurement does not isolate the cost of predictor aliasing or the
+instruction-cache footprint of the extra handler copies.
