@@ -120,6 +120,33 @@
             }
         }
 
+        @Test func catalogLinksCallsBetweenNativeEntries() throws {
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                      (func $add (param i32 i32) (result i32) local.get 0 local.get 1 i32.add)
+                      (func (export "outer") (param i32 i32 i32) (result i32)
+                        local.get 0 local.get 1 call $add local.get 2 i32.add))
+                    """))
+            let emitter = try CEmitter(module: module)
+            var source = ""
+            let first = try emitter.emitCatalogCandidate(0, symbolPrefix: "wk_continuation") { source += $0 }
+            let second = try emitter.emitCatalogCandidate(1, symbolPrefix: "wk_outer") { source += $0 }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [first, second])
+                let accelerated = try module.instantiate(store: store, imports: [:], catalog: catalog)
+                #expect(accelerated.nativeFunctionCount == 2)
+                let inner = try #require(accelerated.instance.handle.functions[0].compiledIseq())
+                let outer = try #require(accelerated.instance.handle.functions[1].compiledIseq())
+                #expect(inner.frameInit.isEmpty)
+                #expect(outer.instructions[1] == UInt64(UInt(bitPattern: inner.baseAddress)))
+                let call = try #require(accelerated.instance.exports[function: "outer"])
+                #expect(try call([.i32(4), .i32(5), .i32(6)]) == [.i32(15)])
+            }
+        }
+
         @Test func catalogMemoryAccessUsesGuestStateAndTraps() throws {
             let module = try parseWasm(
                 bytes: wat2wasm(

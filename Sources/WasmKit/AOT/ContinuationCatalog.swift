@@ -40,9 +40,7 @@
             if let library { dlclose(library) }
         }
 
-        /// Prepare matched instruction streams before publishing any code. A
-        /// mixed call may explicitly target the preserved interpreter sequence
-        /// even if the same guest function has a native entry for other callers.
+        /// Prepare matched instruction streams before publishing any code.
         func bind(module: Module, instance: Instance) throws -> (installed: Int, rejected: Int) {
             let store = instance.store
             let configuration = store.engine.configuration
@@ -55,6 +53,8 @@
             let imported = module.importedFunctionTypes.count
             let canBindMemory = module.memoryTypes.count == 1 && module.memoryTypes.allSatisfy { !$0.isMemory64 && !$0.shared }
             var linked: [(InternalFunction, InstructionSequence)] = []
+            var nativeHeads: [FunctionIndex: CodeSlot] = [:]
+            var nativeCalls: [(stream: UnsafeMutableBufferPointer<CodeSlot>, slot: Int, target: FunctionIndex)] = []
             var rejected = 0
             for (index, definition) in module.functions.enumerated() {
                 guard possibleBodySizes.contains(definition.code.expression.count),
@@ -69,6 +69,7 @@
                     else { continue }
                     var slots = [head]
                     if usesMemory { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
+                    var calls: [(slot: Int, target: FunctionIndex)] = []
                     var compatible = true
                     var segment = 0
                     for (dependency, targetIndex) in zip(candidate.calls, body.callees) {
@@ -115,6 +116,7 @@
                             compatible = false
                             break
                         }
+                        if !typed { calls.append((slots.count, targetIndex)) }
                         slots += operands
                         if usesMemory && !typed { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
                     }
@@ -132,6 +134,8 @@
                     slots.append(store.engine.crossInstanceReturnSlot)
                     let stream = store.allocator.iseqAllocator.allocateInstructions(capacity: slots.count)
                     _ = stream.initialize(fromContentsOf: slots)
+                    nativeHeads[FunctionIndex(index + imported)] = UInt64(UInt(bitPattern: stream.baseAddress!))
+                    for call in calls { nativeCalls.append((stream, call.slot, call.target)) }
                     linked.append(
                         (
                             function,
@@ -143,6 +147,9 @@
                     break
                 }
                 if linked.count == previousCount { rejected += 1 }
+            }
+            for call in nativeCalls {
+                if let head = nativeHeads[call.target] { call.stream[call.slot] = head }
             }
             if !linked.isEmpty { store.retainNativeCode(self) }
             for (function, sequence) in linked {
