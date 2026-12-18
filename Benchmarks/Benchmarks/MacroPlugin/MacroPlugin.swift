@@ -140,10 +140,17 @@ let benchmarks: @Sendable () -> () = {
         """#
     ]
 
-    for file in try! FileManager.default.contentsOfDirectory(
+    let hotFilter = ProcessInfo.processInfo.environment["WASMKIT_MACRO_HOT"]
+    let files = try! FileManager.default.contentsOfDirectory(
         atPath: macrosDir.path
-    ) {
+    ).sorted()
+    if let hotFilter {
+        precondition(expandMessages.keys.contains { hotFilter.isEmpty || $0.contains(hotFilter) }, "No matching macro cases")
+        print("case,mode,median_ms,min_ms,samples")
+    }
+    for file in files {
         guard file.hasSuffix(".wasm") else { continue }
+        if let hotFilter, !hotFilter.isEmpty, !file.contains(hotFilter) { continue }
 
         struct Setup {
             let hostToPlugin: FileHandle
@@ -188,12 +195,38 @@ let benchmarks: @Sendable () -> () = {
                 }
             }
 
-            func writeMessage(_ message: String) throws {
+            static func frame(_ message: String) -> Data {
                 let bytes = Data(message.utf8)
-                try withUnsafeBytes(of: UInt64(bytes.count).littleEndian) {
-                  try hostToPlugin.write(contentsOf: Data($0))
+                var packet = withUnsafeBytes(of: UInt64(bytes.count).littleEndian) { Data($0) }
+                packet.append(bytes)
+                return packet
+            }
+
+            func replay(handshake: String) throws -> [Duration] {
+                func verify(_ response: [UInt8], key: String) throws {
+                    let object = try JSONSerialization.jsonObject(with: Data(response)) as? [String: Any]
+                    precondition(object?[key] != nil, "Missing macro response key \(key)")
                 }
-                try hostToPlugin.write(contentsOf: bytes)
+                func send(_ request: Data) throws -> [UInt8] {
+                    try hostToPlugin.write(contentsOf: request)
+                    try pump()
+                    return try readMessage()
+                }
+
+                try verify(send(Self.frame(handshake)), key: "getCapabilityResult")
+                let request = Self.frame(expandMessage)
+                for _ in 0..<1200 {
+                    _ = try send(request)
+                }
+                let clock = ContinuousClock()
+                var samples: [Duration] = []
+                for _ in 0..<101 {
+                    let start = clock.now
+                    let response = try send(request)
+                    samples.append(start.duration(to: clock.now))
+                    try verify(response, key: "expandMacroResult")
+                }
+                return samples.sorted()
             }
             func readMessage() throws -> [UInt8] {
                 guard let lengthData = try pluginToHost.read(upToCount: 8), lengthData.count == 8 else {
@@ -208,7 +241,11 @@ let benchmarks: @Sendable () -> () = {
             }
 
             func exchange(_ message: String) throws {
-                try writeMessage(message)
+                let bytes = Data(message.utf8)
+                try withUnsafeBytes(of: UInt64(bytes.count).littleEndian) {
+                    try hostToPlugin.write(contentsOf: Data($0))
+                }
+                try hostToPlugin.write(contentsOf: bytes)
                 try pump()
                 _ = try readMessage()
             }
@@ -224,6 +261,22 @@ let benchmarks: @Sendable () -> () = {
 
         guard let expandMessage = expandMessages[file] else {
             fatalError("Expand message definition not found for \(file)")
+        }
+
+        if hotFilter != nil {
+            func milliseconds(_ duration: Duration) -> Double {
+                let (seconds, attoseconds) = duration.components
+                return Double(seconds) * 1_000 + Double(attoseconds) / 1e15
+            }
+            do {
+                let setup = try Setup(filePath: macrosDir.appendingPathComponent(file).path, expandMessage: expandMessage)
+                defer { try! setup.close() }
+                let samples = try setup.replay(handshake: handshakeMessage)
+                print("\(file),hot,\(milliseconds(samples[samples.count / 2])),\(milliseconds(samples[0])),\(samples.count)")
+            } catch {
+                fatalError("Macro replay failed for \(file): \(error)")
+            }
+            continue
         }
 
         Benchmark("Startup \(file)") { benchmark in
@@ -249,4 +302,5 @@ let benchmarks: @Sendable () -> () = {
             return setup
         }
     }
+    if hotFilter != nil { exit(EXIT_SUCCESS) }
 }

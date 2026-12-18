@@ -134,3 +134,20 @@ $ cargo bench --bench criterion --no-default-features --features wasmi-v2,wasm3,
 
 Criterion reports the per-case time as a range; compare its estimate against the
 `mean_ms` column above, and compare the CoreMark scores directly.
+
+## Warm WasmKit macro replay
+
+Build the release `MacroPlugin` executable and run it directly. Set
+`WASMKIT_MACRO_HOT` to a case name substring, or set it to the empty string for
+all four cases.
+
+```sh
+swift build --package-path Benchmarks -c release --product MacroPlugin
+bin=$(swift build --package-path Benchmarks -c release --show-bin-path)
+WASMKIT_MACRO_HOT=Testing "$bin/MacroPlugin"
+```
+
+Each case reuses one guest instance for 1,200 warmup requests and 101 timed
+requests. The CSV reports median and minimum expansion latency in milliseconds.
+The timer includes the request and response exchange. The driver checks the
+response after the timer stops.
