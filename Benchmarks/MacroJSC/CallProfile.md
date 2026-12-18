@@ -83,3 +83,9 @@ found adjacent stores in 49 Testing and 52 MMIO guest functions, making this
 shape a candidate for a reusable memory region. A region can check the larger
 offset once on success. If that check fails, execution needs to attempt the
 first access in order, since it may succeed before the second traps.
+
+In the first paired release sweep, the shared-bounds implementation reduced
+median Testing expansion from 6.994 to 6.509 ms and MMIO from 14.506 to
+13.552 ms. Each median combines two processes with 1,200 warmups and 101
+timed expansions. Other builds were active, and MMIO's two baseline
+processes differed by 8%. Treat these gains as preliminary.
