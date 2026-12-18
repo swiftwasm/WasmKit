@@ -23,6 +23,8 @@
         var warmup = 1200
         @Option(help: "Number of timed expansions.")
         var samples = 101
+        @Option(help: "Write the final expansion reply to this JSON file.")
+        var replyOutput: String?
 
         #if arch(x86_64)
             @Flag(help: "Treat the library argument as a trusted continuation catalog directory.")
@@ -139,12 +141,17 @@
             #endif
             let clock = ContinuousClock()
             var timings: [Double] = []
+            var lastReply: Data?
             for _ in 0..<samples {
                 let start = clock.now
                 let response = try exchange(message)
                 let elapsed = start.duration(to: clock.now).components
                 timings.append(Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15)
                 try verify(response, key: "expandMacroResult")
+                if replyOutput != nil { lastReply = response }
+            }
+            if let replyOutput, let lastReply {
+                try lastReply.write(to: URL(filePath: replyOutput), options: .atomic)
             }
             #if arch(x86_64)
                 if let path = vmSelfProfile, let vmProfile {

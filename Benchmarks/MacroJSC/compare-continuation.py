@@ -9,6 +9,7 @@ from pathlib import Path
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,6 +49,7 @@ def main():
     parser.add_argument("--samples", type=int, default=101)
     parser.add_argument("--held-out", action="store_true", help="Measure Stringify against the final catalog after it is frozen.")
     parser.add_argument("--lazy-catalog", action="store_true", help="bind continuation entries on first execution")
+    parser.add_argument("--check-replies", action="store_true", help="compare full parsed replies before each held-out timing sweep")
     guest = parser.add_mutually_exclusive_group()
     guest.add_argument("--case", choices=("Stringify", "Foundation"), action="append", help="vendored held-out guest")
     guest.add_argument("--guest", type=Path, help="external held-out Wasm plugin")
@@ -58,6 +60,8 @@ def main():
         parser.error("invalid replay counts")
     if args.held_out and len(args.catalog) != 1:
         parser.error("pass exactly one frozen catalog for the held-out replay")
+    if args.check_replies and not args.held_out:
+        parser.error("--check-replies requires --held-out")
     if not args.held_out and (args.case or args.guest or not args.jsc):
         parser.error("select guest inputs in --held-out mode, or provide JSC for the training comparison")
     if args.guest and not (args.handshake and args.request):
@@ -73,8 +77,10 @@ def main():
     if not args.held_out and not all(case in aot for case in cases):
         parser.error("supply both Testing and MMIO whole-module libraries")
 
-    def wasmkit(case, mode, library):
+    def wasmkit(case, mode, library, reply=None):
         timing = ["--warmup", str(args.warmup), "--samples", str(args.samples)]
+        if reply:
+            timing = ["--warmup", "0", "--samples", "1", "--reply-output", str(reply)]
         if args.lazy_catalog and mode == "continuation":
             timing.append("--lazy-catalog")
         if args.guest:
@@ -103,6 +109,15 @@ def main():
         "catalog_fallbacks", "catalog_entries", "catalog_library_bytes", "native_text_bytes", "process_ms",
     ))
     for case in cases:
+        module_name = args.guest.name if args.guest else f"{case}Macros.wasm"
+        if args.check_replies:
+            with tempfile.TemporaryDirectory(prefix="wasmkit-catalog-replies-") as directory:
+                reference = Path(directory) / "vm.json"
+                accelerated = Path(directory) / "catalog.json"
+                measure(wasmkit(case, "vm", "/dev/null", reference), module_name, args.cpu)
+                measure(wasmkit(case, "continuation", frozen_path, accelerated), module_name, args.cpu)
+                if json.loads(reference.read_bytes()) != json.loads(accelerated.read_bytes()):
+                    raise ValueError(f"catalog changed the expansion reply for {case}")
         variants = [("vm", wasmkit(case, "vm", "/dev/null"), ("", "", ""))]
         if not args.held_out:
             variants += [
@@ -120,7 +135,7 @@ def main():
         for round_index in range(args.rounds):
             order = variants if round_index % 2 == 0 else reversed(variants)
             for label, command, sizes in order:
-                row, process_ms = measure(command, args.guest.name if args.guest else f"{case}Macros.wasm", args.cpu)
+                row, process_ms = measure(command, module_name, args.cpu)
                 medians[label].append(float(row["median_ms"]))
                 processes[label].append(process_ms)
                 out.writerow((

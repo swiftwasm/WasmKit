@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--lazy-catalog", action="store_true", help="bind continuation entries on first execution")
     parser.add_argument("--continuation-counts", type=Path, help="write counts from an instrumented catalog")
     parser.add_argument("--vm-self-profile", type=Path, help="write a separate VM self-time profile")
+    parser.add_argument("--reply-output", type=Path, help="write the final expansion reply")
     parser.add_argument("--warmup", type=int, default=1200)
     parser.add_argument("--samples", type=int, default=101)
     args = parser.parse_args()
@@ -43,6 +44,8 @@ def main():
             mode += ["--continuation-counts", str(args.continuation_counts.resolve())]
         if args.vm_self_profile:
             mode += ["--vm-self-profile", str(args.vm_self_profile.resolve())]
+        if args.reply_output:
+            mode += ["--reply-output", str(args.reply_output.resolve())]
         subprocess.run(
             [
                 str(args.wasmkit.resolve()), "aot-macro", str(module), str(args.library.resolve()),

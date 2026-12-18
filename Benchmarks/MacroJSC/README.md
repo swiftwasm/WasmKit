@@ -174,10 +174,12 @@ python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" "$JSC" --cpu 2 \
 For an independent Wasm macro plugin, supply its protocol messages directly.
 The held-out comparison verifies the catalog's manifest and library hashes
 before and after the run and reports both hot request and total process time.
+Add `--check-replies` to compare the full parsed VM and catalog replies in
+separate processes before collecting timings.
 
 ```sh
 python3 Benchmarks/MacroJSC/compare-continuation.py "$WASMKIT" --cpu 2 \
-    --held-out --catalog frozen="$CATALOG" --guest "$PLUGIN_WASM" \
+    --held-out --check-replies --catalog frozen="$CATALOG" --guest "$PLUGIN_WASM" \
     --handshake "$HANDSHAKE_JSON" --request "$REQUEST_JSON"
 ```
 
