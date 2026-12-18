@@ -924,3 +924,40 @@ to look for compatible bodies. Runtime installation still requires a
 validated body key and matching dependency and frame constraints. Four
 NodeInventory requests selected 1,877 catalog entries, yielding 1,538
 new entry identities after merging with the previous frozen catalog.
+
+Five alternating fresh-process pairs on CPU 6 compared the two catalogs
+in the same runtime using 300 warmups and 61 measured expansions per
+process. AddBlocker installed 1,425 native functions, up from 903, and
+its median fell from 2.644 to 1.848 ms (30.1%). The 8,143-entry catalog
+also matched the VM replies on all five held-out guests with an empty
+compiler search path. Only WasmKit executed and both catalog hashes
+stayed fixed. The separate release gate on CPU 4 used three fresh
+processes per engine with 300 warmups and 101 timed expansions each.
+
+| Held-out guest | VM-only | Linker-only entries added | JSC | Catalog / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 2.489 ms | 1.789 ms | 0.272 ms | 6.58× |
+| Foundation | 3.181 ms | 2.361 ms | 0.303 ms | 7.80× |
+| AddBlocker | 3.305 ms | 1.880 ms | 0.286 ms | 6.58× |
+| CaseDetection | 39.145 ms | 20.667 ms | 2.600 ms | 7.95× |
+| KeyNames | 5.132 ms | 2.932 ms | 0.452 ms | 6.49× |
+
+A separate 3,500-expansion AddBlocker profile attributed 31.3% of sampled
+user cycles to the new linker-only continuations, 14.5% to the other
+catalog continuations, 11.1% to external regions, and 39.2% to the WasmKit
+executable after discarding the first fifth of the recording. The sampled
+native work alone exceeds the under-2× time budget if it retains its
+current cost. More matching and faster native execution both matter for
+this guest.
+
+#### Small-frame indirect-call experiment
+
+An experimental handler initialized small frames directly for already
+translated Wasm callees in the caller's instance. It checked the live
+table slot and signature on every call. The targeted table-mutation
+regression passed. Five alternating process pairs on CPU 2 used the same
+4,096-region catalog in both arms and checked full expansion replies.
+Median changes were −2.1% on Stringify, −1.1% on Foundation, +0.4% on
+AddBlocker, −0.1% on CaseDetection, and +0.5% on KeyNames. The x86-64
+handler grew from 216 to 596 bytes. The experiment was shelved given the
+small and mixed replay changes.
