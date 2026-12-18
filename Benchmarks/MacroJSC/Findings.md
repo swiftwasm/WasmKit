@@ -613,3 +613,34 @@ to 30–100%, with Stringify at 46% and Foundation at 39%. This shape probe
 ignores type and binding constraints and overcounts the usable matches.
 Increasing the whole-function catalog from these donors has limited room
 to close the gap.
+
+#### Trap and indirect-call candidates
+
+The same four training inputs produced a 2,394-entry catalog after adding
+the existing VM trap handler at native `unreachable` sites. A second
+candidate also routed `call_indirect` through the VM's table lookup and
+signature check. It had 3,241 entries, a 9.7 MB manifest, and an 18.5 MB
+library. Both candidates preserved the full replies and used the same
+unchanged files across all five guests.
+
+| Held-out guest | VM-only | Indirect-call catalog | JSC | Catalog / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 2.283 ms | 1.993 ms | 0.239 ms | 8.32× |
+| Foundation | 2.771 ms | 2.519 ms | 0.261 ms | 9.66× |
+| AddBlocker | 2.831 ms | 2.697 ms | 0.241 ms | 11.18× |
+| CaseDetection | 34.979 ms | 26.565 ms | 2.289 ms | 11.61× |
+| KeyNames | 4.495 ms | 3.249 ms | 0.375 ms | 8.67× |
+
+Each candidate sweep used three fresh processes per guest and engine on
+CPU 2, with 300 warmups and 101 measured expansions. The trap-only
+candidate also missed the 2× gate on all five guests. In a separate
+six-round comparison with the same runtime and replay settings on CPU 15,
+the shipped, trap-only, and indirect-call catalogs took 2.128, 1.997,
+and 1.928 ms on Stringify and 2.700, 2.586, and 2.591 ms on Foundation.
+
+The indirect-call catalog matched function keys and call signatures
+covering 26–53% of the VM self-time samples across the five guests.
+Additional linker checks can narrow the set further. In a separate
+KeyNames replay of the indirect-call catalog, 80% of sampled user cycles
+were still in the WasmKit executable and 16% in the catalog library.
+The archive documented above remains the shipped accelerator.
