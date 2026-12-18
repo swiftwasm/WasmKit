@@ -33,6 +33,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     var precedingSegments: [(body: String, incomingHeight: Int)] = []
     var incomingHeight = 0
     var usesContinuationMemory = false
+    var usesContinuationUnreachable = false
     private var hasBranch = false
     private var continuationGlobalCount = 0
 
@@ -69,11 +70,13 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             result += "#define l\(index) sp[\(layout.localSlotIndex(UInt32(index)))]\n"
         }
         let segments = precedingSegments + [(body, incomingHeight)]
-        let usesFixedOperands = continuationGlobalCount != 0 || (hasBranch && !continuationCalls.isEmpty)
+        let usesFixedOperands = continuationGlobalCount != 0 || usesContinuationUnreachable || (hasBranch && !continuationCalls.isEmpty)
         var resumeOffsets = [0]
         if usesFixedOperands {
-            let globalBase = usesContinuationMemory ? 1 : 0
+            let trapOffset = usesContinuationMemory ? 1 : 0
+            let globalBase = trapOffset + (usesContinuationUnreachable ? 1 : 0)
             var offset = globalBase + continuationGlobalCount
+            if usesContinuationUnreachable { result += "#define WK_UNREACHABLE_HEAD wk_base[\(trapOffset)]\n" }
             result += "#define WK_GLOBAL_STORAGE(index) ((void *)(uintptr_t)wk_base[\(globalBase) + (index)])\n"
             for (index, call) in continuationCalls.enumerated() {
                 result += "#define WK_CALL_SLOT_\(index) \(offset)\n"
@@ -142,7 +145,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         }
         result += "#undef WK_CALL_OPERANDS\n#undef WK_RETURN_OPERANDS\n#undef WK_ADVANCE_OPERANDS\n"
         if usesFixedOperands {
-            result += "#undef WK_GLOBAL_STORAGE\n"
+            result += "#undef WK_GLOBAL_STORAGE\n#undef WK_UNREACHABLE_HEAD\n"
             for index in continuationCalls.indices { result += "#undef WK_CALL_SLOT_\(index)\n" }
         }
         for index in 0..<localCount { result += "#undef l\(index)\n" }
@@ -318,7 +321,16 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         guard reachable else { return }
         switch instruction {
         case .unreachable:
-            body += "wk_trap(ctx, WK_UNREACHABLE);\n"
+            if continuationLayout != nil {
+                usesContinuationUnreachable = true
+                body += """
+                    WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)WK_UNREACHABLE_HEAD)(
+                        sp, pc, md, ms, ireg, freg, state);
+
+                    """
+            } else {
+                body += "wk_trap(ctx, WK_UNREACHABLE);\n"
+            }
             reachable = false
         case .nop: break
         case .br(let depth):
@@ -430,6 +442,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     private mutating func checkContinuationInstruction(_ instruction: WasmParser.Instruction) throws {
         switch instruction {
         case .call where !typedLeaf: return
+        case .unreachable where !typedLeaf: return
         case .block(.empty), .block(.type), .loop(.empty), .loop(.type), .if(.empty), .if(.type),
             .else, .br, .brIf, .brTable, .return:
             hasBranch = true

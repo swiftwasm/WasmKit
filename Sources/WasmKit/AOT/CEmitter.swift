@@ -8,7 +8,7 @@ package struct CEmitter {
     let typeIDs: [FunctionType: Int]
     let continuationStackEndOffset: Int
 
-    package static let continuationFormatVersion = 3
+    package static let continuationFormatVersion = 4
 
     package init(module: Module) throws {
         try ModuleValidator(module: module).validate()
@@ -99,7 +99,7 @@ package struct CEmitter {
     func emitContinuationFunction(
         _ index: Int, typedCallees: Set<FunctionIndex> = [], symbolPrefix: String = "wk_continuation",
         to write: (String) throws -> Void
-    ) throws -> (calls: [CContinuationCall], usesMemory: Bool) {
+    ) throws -> (calls: [CContinuationCall], usesMemory: Bool, usesUnreachable: Bool) {
         let function = module.functions[index]
         let layout = try StackLayout(
             type: function.type, locals: function.code.locals, codeSize: function.code.expression.count)
@@ -152,14 +152,15 @@ package struct CEmitter {
         try write(emitter.finishContinuation(symbolPrefix: symbolPrefix))
         for target in typedCallees.sorted() { try write("#undef wk_typed_\(target)\n") }
         try write("#undef WK_STACK_END_OFFSET\n#undef WK_COUNT_ENTER\n#undef WK_COUNT_CALL\n")
-        return (emitter.continuationCalls, emitter.usesContinuationMemory)
+        return (emitter.continuationCalls, emitter.usesContinuationMemory, emitter.usesContinuationUnreachable)
     }
 
     package func emitCatalogCandidate(
         _ index: Int, symbolPrefix: String, typedCallees: Set<UInt32> = [], to write: (String) throws -> Void
     ) throws -> ContinuationCatalogEntry {
         let (key, _, globals) = try ContinuationCatalogKey.describe(module.functions[index])
-        let (calls, usesMemory) = try emitContinuationFunction(index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, to: write)
+        let (calls, usesMemory, usesUnreachable) = try emitContinuationFunction(
+            index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, to: write)
         let dependencies = try calls.map { call in
             let signature = signatures[Int(call.callee)]
             let typedBody =
@@ -180,7 +181,7 @@ package struct CEmitter {
         }
         return ContinuationCatalogEntry(
             key: key, calls: dependencies, symbol: symbolPrefix, usesMemory: usesMemory ? true : nil,
-            globals: globalDependencies.isEmpty ? nil : globalDependencies)
+            globals: globalDependencies.isEmpty ? nil : globalDependencies, usesUnreachable: usesUnreachable ? true : nil)
     }
 
     func declarations(_ indices: some Sequence<Int>, to write: (String) throws -> Void) throws {

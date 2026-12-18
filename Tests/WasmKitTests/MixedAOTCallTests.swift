@@ -84,7 +84,7 @@
             #expect(try outer([.i64(37), .i64(12), .i64(5)]) == [.i64(30)])
 
             var source = ""
-            let (calls, _) = try CEmitter(module: module).emitContinuationFunction(
+            let (calls, _, _) = try CEmitter(module: module).emitContinuationFunction(
                 nativeIndex, typedCallees: path == .typedNative ? [0] : []
             ) { source += $0 }
             #expect(calls.count == (path == .interpretedToNative ? 0 : 1))
@@ -401,6 +401,41 @@
                     #expect(throws: Trap.self) { try fill([.i32(65535), .i32(0), .i32(2)]) }
                     #expect(try access([.i32(65535), .i32(0), .i32(0)]) == [.i32(.max)])
                 }
+            }
+        }
+
+        @Test func catalogUnreachableAfterResumePreservesGuestEffects() throws {
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                      (memory (export "memory") 1)
+                      (func $identity (param i32) (result i32) local.get 0)
+                      (func (export "write") (param i32) (result i32)
+                        i32.const 0 i32.const 19 i32.store8
+                        local.get 0 call $identity
+                        if unreachable end
+                        i32.const 0 i32.load8_u))
+                    """))
+            var source = ""
+            let entry = try CEmitter(module: module).emitCatalogCandidate(1, symbolPrefix: "wk_continuation") { source += $0 }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
+                let result = try module.instantiate(store: store, imports: [:], lazyCatalog: catalog)
+                let write = try #require(result.instance.exports[function: "write"])
+                let memory = try #require(result.instance.exports[memory: "memory"])
+                do {
+                    _ = try write([.i32(1)])
+                    Issue.record("expected the native continuation to trap")
+                } catch let trap as Trap {
+                    guard case .unreachable = trap.reason else { throw trap }
+                }
+                #expect(result.activation.installed == 1)
+                try memory.withUnsafeBufferPointer(offset: 0, count: 1) {
+                    #expect($0.first == 19)
+                }
+                #expect(try write([.i32(0)]) == [.i32(19)])
             }
         }
 

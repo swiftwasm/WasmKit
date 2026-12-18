@@ -181,6 +181,9 @@
                 else { continue }
                 var slots = [head]
                 if usesMemory { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
+                if candidate.usesUnreachable == true {
+                    slots.append(Instruction.unreachable(.init()).headSlot(threadingModel: .direct))
+                }
                 let globalDependencies = candidate.globals ?? []
                 guard body.globals.count == globalDependencies.count else { continue }
                 for (globalIndex, dependency) in zip(body.globals, globalDependencies) {

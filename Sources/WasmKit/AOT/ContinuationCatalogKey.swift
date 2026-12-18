@@ -137,6 +137,7 @@ package struct ContinuationCatalogEntry: Codable {
     let symbol: String
     let usesMemory: Bool?
     let globals: [GlobalDependency]?
+    let usesUnreachable: Bool?
 
     package var identity: Identity { Identity(key: key, calls: calls, globals: globals ?? []) }
     package var instructionHash: UInt64 { key.instructionHash }
