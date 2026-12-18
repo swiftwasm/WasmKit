@@ -586,3 +586,30 @@ same library took 414.8 ms per process with compact JSON metadata and
 VM-only took 319.9 ms. Indexing reduces the one-time cost of loading the
 accelerator. The remaining binding cost still dominates a one-expansion
 process.
+
+### JSC target on the held-out plugins
+
+The JSC comparison ran the shipped 1,583-entry catalog, VM-only WasmKit,
+and default JSC on CPU 2. Each cell is the median of three fresh process
+medians. Stringify and Foundation used 1,200 warmups. The other guests used
+300 warmups. Each process timed 101 expansions. The full expansion replies
+matched across all three engines.
+
+| Held-out guest | VM-only | Shipped catalog | JSC | Catalog / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 1.937 ms | 1.867 ms | 0.160 ms | 11.68× |
+| Foundation | 2.533 ms | 2.361 ms | 0.198 ms | 11.92× |
+| AddBlocker | 2.598 ms | 2.491 ms | 0.229 ms | 10.90× |
+| CaseDetection | 31.811 ms | 27.152 ms | 2.141 ms | 12.68× |
+| KeyNames | 4.464 ms | 3.490 ms | 0.378 ms | 9.24× |
+
+Reaching twice JSC’s latency across these guests would require removing
+82–87% of the VM-only expansion time. We scanned every function in the
+four donor binaries for instruction shapes shared with the held-out VM
+self-time profiles. After normalizing call and global indices, matching
+shapes accounted for 26–57% of sampled self time. Normalizing integer
+constants, memory immediates and local indices as well raised the estimates
+to 30–100%, with Stringify at 46% and Foundation at 39%. This shape probe
+ignores type and binding constraints and overcounts the usable matches.
+Increasing the whole-function catalog from these donors has limited room
+to close the gap.
