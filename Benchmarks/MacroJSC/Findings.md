@@ -844,3 +844,14 @@ concurrent builds. The other three ranged from 22.476 to 23.051 ms.
 The catalog covers 84.7% of CaseDetection's VM self time by body key,
 up from 66.0%. These results isolate the donor change with region
 activation disabled in both arms.
+
+We broadened the raw donor profiles with independent expressions
+containing declarations, interpolation, and control flow. The additional
+profiles contributed 714 more entry identities. We linked those entries,
+the earlier raw entries, and the 4,096-region pack with the original
+catalog in a single shared library. The 4,096-region library separately
+passed all 98,304 differential cases, including 43,376 memory traps.
+With the combined catalog frozen, all five held-out expansion replies
+matched VM-only execution in the diagnostic runtime. The replay used an
+empty compiler search path, recorded only a WasmKit process execution
+for each expansion, and preserved both catalog hashes.
