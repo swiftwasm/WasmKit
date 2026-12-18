@@ -114,3 +114,10 @@ signed greater-than branch recurred in `swift_retain` in both guests.
 A generated region can end at that branch and use the original branch
 instruction's relative offset. The same region must still dispatch a
 memory trap before executing either subsequent instruction.
+
+The six-template generated catalog passed all 141 WasmKit tests on its
+isolated baseline. In the paired release comparison, Testing moved from
+6.723 to 6.310 ms (6.2%) and MMIO from 12.990 to 12.352 ms (4.9%).
+Each median combines two warm processes. The comparison excludes the
+newer forwarding and shared-bounds changes in both builds, so these
+reductions cannot be added to the shared-bounds result.
