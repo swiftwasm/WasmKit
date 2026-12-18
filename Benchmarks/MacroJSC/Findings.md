@@ -676,3 +676,10 @@ KeyNames replay, 48% of sampled user cycles were in the catalog and 47%
 were in the WasmKit executable. The slow internal-call handler alone
 accounted for 10% of sampled cycles. All five guests still missed the
 2× gate.
+
+The same catalog was replayed with the existing VM regions enabled for
+interpreted functions. Enabling regions preserved every expansion reply.
+On CPU 12, three paired processes per guest gave hot medians of 2.861
+versus 2.828 ms for Stringify, 3.554 versus 3.652 ms for Foundation, 2.679
+versus 2.679 ms for AddBlocker, 31.092 versus 31.507 ms for CaseDetection,
+and 3.025 versus 3.124 ms for KeyNames. The combined mode stays opt-in.
