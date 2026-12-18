@@ -268,3 +268,16 @@ while other release builds were active on separate CPU affinities.
 A separate alternating comparison with the six-template build measured
 6.969 → 6.814 ms in Testing (2.2% lower) and 13.242 → 12.825 ms in MMIO
 (3.2% lower). Each value combines two warm processes pinned to CPU 2.
+
+## Mixed-width store run experiment
+
+One experimental handler decoded a compact descriptor for consecutive
+same-base 8-, 16-, and 32-bit stores. It checked the largest end offset once
+and looped through the writes in guest order. The release smoke test passed
+with the handler enabled and disabled, including unaligned stores, a trap
+on the first store, and a trap after three successful stores.
+
+In four alternating process runs per variant, Testing moved from 6.885 to
+6.997 ms and MMIO from 12.922 to 13.183 ms. The descriptor loop increased
+the medians by 1.6% and 2.0% respectively. The source remains in the
+experimental worktree.
