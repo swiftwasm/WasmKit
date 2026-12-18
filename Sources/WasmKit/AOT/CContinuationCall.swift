@@ -1,0 +1,70 @@
+/// Layout shared by a generated call segment and the linker. The cold path
+/// uses the same call operand as the interpreter to report stack exhaustion
+/// with the unmodified frame chain.
+struct CContinuationCall {
+    let callee: FunctionIndex
+    let arguments: Int
+    let calleeEntryOffset: Int
+    let isTyped: Bool
+
+    private enum Operand: Int {
+        case calleePC
+        case requiredBytes
+        case slowHandler
+        case rawCallee
+        case argumentAndFrameOffsets
+        case resumeHead
+    }
+
+    var cStackCheck: String {
+        """
+        uint64_t *operands = pc;
+        Sp end;
+        __builtin_memcpy(&end, (const char *)state + WK_STACK_END_OFFSET, sizeof(end));
+        if ((uintptr_t)end - (uintptr_t)sp <= operands[\(Operand.requiredBytes.rawValue)]) {
+            WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)operands[\(Operand.slowHandler.rawValue)])(
+                sp, operands + \(Operand.rawCallee.rawValue), md, ms, ireg, freg, state);
+        }
+
+        """
+    }
+
+    var cDispatch: String {
+        """
+        Sp new_sp = sp + \(arguments + calleeEntryOffset);
+        new_sp[-3] = operands[\(Operand.rawCallee.rawValue)];
+        new_sp[-2] = (uintptr_t)(operands + \(Operand.resumeHead.rawValue));
+        new_sp[-1] = (uintptr_t)sp;
+        uint64_t *entry = (uint64_t *)(uintptr_t)operands[\(Operand.calleePC.rawValue)];
+        WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)*entry)(
+            new_sp, entry + 1, md, ms, ireg, freg, state);
+
+        """
+    }
+
+    /// Link a continuation call with no callee frame initialization image.
+    /// The continuation's own operands follow the returned sequence.
+    func link(in instance: Instance, resume: CodeSlot) throws -> [CodeSlot] {
+        let function = instance.handle.functions[Int(callee)]
+        let store = instance.store
+        guard function.isWasm, function.wasm.instance == instance.handle,
+            let iseq = function.compiledIseq(), isTyped || iseq.frameInit.isEmpty,
+            iseq.entryOffset == calleeEntryOffset
+        else { throw AOTError("continuation call requires a linked local function with an empty frame image") }
+        let delta = arguments + calleeEntryOffset
+        let operand = Instruction.CallOperand(
+            rawCallee: UInt64(UInt(bitPattern: function.bitPattern)),
+            arguments: VReg(slotIndex: arguments), spAddend: LVReg(slotIndex: delta))
+        var slots = [
+            isTyped ? 0 : UInt64(UInt(bitPattern: iseq.baseAddress)), UInt64((delta + iseq.maxStackHeight) * MemoryLayout<StackSlot>.stride),
+            store.engine.internalCallSlowSlot,
+        ]
+        operand.emit { slots.append($0) }
+        slots.append(resume)
+        assert(slots.count == Operand.resumeHead.rawValue + 1)
+        // A typed call uses a native return address and consumes the operand
+        // record in place. Its slow stack-exhaustion path always traps.
+        if isTyped { slots.removeLast() }
+        return slots
+    }
+}

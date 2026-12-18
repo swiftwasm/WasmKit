@@ -18,6 +18,9 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
     let module: CEmitter
     let function: GuestFunction
+    let continuationLayout: StackLayout?
+    let typedLeaf: Bool
+    let typedCallees: Set<FunctionIndex>
     var binaryOffset = 0
     var height = 0
     var maxHeight = 0
@@ -26,16 +29,25 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     var nextLabel = 1
     var body = ""
     var directCallees: Set<Int> = []
+    var continuationCalls: [CContinuationCall] = []
+    var precedingSegments: [(body: String, incomingHeight: Int)] = []
+    var incomingHeight = 0
 
-    init(module: CEmitter, function: GuestFunction) throws {
+    init(
+        module: CEmitter, function: GuestFunction, continuationLayout: StackLayout? = nil,
+        typedLeaf: Bool = false, typedCallees: Set<FunctionIndex> = []
+    ) throws {
         self.module = module
         self.function = function
+        self.continuationLayout = continuationLayout
+        self.typedLeaf = typedLeaf
+        self.typedCallees = typedCallees
         for local in function.code.locals { _ = try CEmitter.cType(local) }
         frames = [.init(kind: .function, label: 0, base: 0, parameters: 0, results: function.type.results.count, entered: true)]
     }
 
     func finish() -> String {
-        var result = "wk_enter(ctx);\n"
+        var result = typedLeaf ? "" : "wk_enter(ctx);\n"
         for (index, type) in function.type.parameters.enumerated() {
             result += "uint64_t l\(index) = \(CEmitter.encode("p\(index)", as: type));\n"
         }
@@ -44,6 +56,74 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         }
         for index in 0..<maxHeight { result += "uint64_t s\(index);\n" }
         return result + body
+    }
+
+    func finishContinuation(symbolPrefix: String) -> String {
+        let layout = continuationLayout!
+        let localCount = function.type.parameters.count + function.code.locals.count
+        var result = ""
+        for index in 0..<localCount {
+            result += "#define l\(index) sp[\(layout.localSlotIndex(UInt32(index)))]\n"
+        }
+        let segments = precedingSegments + [(body, incomingHeight)]
+        for (index, segment) in segments.enumerated() {
+            let symbol = index == 0 ? "\(symbolPrefix)_entry" : "\(symbolPrefix)_resume_\(index)"
+            result += """
+                WASMKIT_TC_CC void \(symbol)(
+                    Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg,
+                    WASMKIT_TC_CONTEXT void *state) {
+
+                """
+            for slot in 0..<maxHeight {
+                let initialValue = slot < segment.incomingHeight ? " = sp[\(slot)]" : ""
+                result += "uint64_t s\(slot)\(initialValue);\n"
+            }
+            result += segment.body + "}\n"
+        }
+        for index in 0..<localCount { result += "#undef l\(index)\n" }
+        return result
+    }
+
+    private mutating func emitContinuationCall(_ index: FunctionIndex) throws {
+        let imported = module.module.importedFunctionTypes.count
+        guard Int(index) >= imported else { throw AOTError("continuation cannot call a host import") }
+        let callee = module.module.functions[Int(index) - imported]
+        let arguments = height - callee.type.parameters.count
+        let delta = StackLayout.entryOffset(
+            type: callee.type, localSlotCount: callee.code.locals.reduce(0) { $0 + $1.stackSlotCount },
+            codeSize: callee.code.expression.count)
+        guard VReg.canRepresent(slotIndex: arguments), LVReg.canRepresent(slotIndex: arguments + delta)
+        else { throw AOTError("continuation call exceeds the frame slot range") }
+        let isTyped = typedCallees.contains(index)
+        let call = CContinuationCall(
+            callee: index, arguments: arguments, calleeEntryOffset: delta, isTyped: isTyped)
+        continuationCalls.append(call)
+        if isTyped {
+            let values = callee.type.parameters.enumerated().map { index, type in
+                CEmitter.decode("s\(arguments + index)", as: type)
+            }
+            let args = (["sp", "pc", "md", "ms"] + values).joined(separator: ", ")
+            body += "{\n" + call.cStackCheck
+            body += "pc = operands + 5;\n"
+            height = arguments
+            let expression = "wk_typed_\(index)(\(args))"
+            if let type = callee.type.results.first {
+                push(CEmitter.encode(expression, as: type))
+            } else {
+                body += expression + ";\n"
+            }
+            body += "}\n"
+        } else {
+            for slot in 0..<height {
+                body += "sp[\(slot)] = s\(slot);\n"
+            }
+            body += call.cStackCheck + call.cDispatch
+            precedingSegments.append((body, incomingHeight))
+            height = arguments + callee.type.results.count
+            incomingHeight = height
+            maxHeight = max(maxHeight, height)
+            body = ""
+        }
     }
 
     mutating func pop() -> String {
@@ -97,6 +177,9 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     }
 
     mutating func visit(_ instruction: WasmParser.Instruction) throws {
+        if continuationLayout != nil || typedLeaf {
+            try Self.checkContinuationInstruction(instruction, allowCalls: !typedLeaf)
+        }
         switch instruction {
         case .block(let type):
             try begin(.block, type)
@@ -127,10 +210,30 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 || (frame.kind == .conditional && frame.entered && !frame.hasElse)
             height = frame.base + frame.results
             if frame.kind == .function {
-                body += "wk_leave(ctx);\n"
-                if let result = function.type.results.first {
-                    // Unreachable functions still need a C return expression.
-                    body += reachable ? "return \(CEmitter.decode("s0", as: result));\n" : "return 0;\n"
+                if let layout = continuationLayout {
+                    if !function.type.results.isEmpty {
+                        body += "sp[\(layout.returnSlotIndex(0))] = s0;\n"
+                    }
+                    body += """
+                        WASMKIT_DEAD_ACCUMULATOR(uint64_t, dead_ireg);
+                        WASMKIT_DEAD_ACCUMULATOR(double, dead_freg);
+                        if (sp[-2] & 1) {
+                            uint64_t *operands = pc;
+                            WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)*operands)(
+                                sp, operands + 1, md, ms, dead_ireg, dead_freg, state);
+                        }
+                        uint64_t *resume = (uint64_t *)(uintptr_t)sp[-2];
+                        Sp caller = (Sp)(uintptr_t)sp[-1];
+                        WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)*resume)(
+                            caller, resume + 1, md, ms, dead_ireg, dead_freg, state);
+
+                        """
+                } else {
+                    if !typedLeaf { body += "wk_leave(ctx);\n" }
+                    if let result = function.type.results.first {
+                        // Unreachable functions still need a C return expression.
+                        body += reachable ? "return \(CEmitter.decode("s0", as: result));\n" : "return 0;\n"
+                    }
                 }
             }
             return
@@ -166,8 +269,12 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             branch(UInt32(frames.count - 1))
             reachable = false
         case .call(let index):
-            directCallees.insert(Int(index))
-            try emitCall(module.signatures[Int(index)], target: "wk_f\(index)")
+            if continuationLayout != nil {
+                try emitContinuationCall(index)
+            } else {
+                directCallees.insert(Int(index))
+                try emitCall(module.signatures[Int(index)], target: "wk_f\(index)")
+            }
         case .callIndirect(let index, let table):
             guard table == 0 else { throw AOTError("unsupported table index \(table)") }
             let type = try module.module.types.functionType(at: index)
@@ -218,4 +325,23 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         default: throw AOTError("unsupported instruction at byte \(binaryOffset): \(instruction)")
         }
     }
+
+    private static func checkContinuationInstruction(
+        _ instruction: WasmParser.Instruction, allowCalls: Bool
+    ) throws {
+        switch instruction {
+        case .call where allowCalls: return
+        case .end, .nop, .drop, .select, .typedSelect,
+            .localGet, .localSet, .localTee, .i32Const, .i64Const, .f32Const, .f64Const, .i32Eqz, .i64Eqz:
+            return
+        case .binary(let op):
+            switch op {
+            case .i32Add, .i32Sub, .i32Mul, .i64Add, .i64Sub, .i64Mul: return
+            default: break
+            }
+        default: break
+        }
+        throw AOTError("unsupported instruction in continuation leaf: \(instruction)")
+    }
+
 }

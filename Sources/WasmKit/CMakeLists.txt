@@ -1,4 +1,5 @@
 add_wasmkit_library(WasmKit
+  AOT/CContinuationCall.swift
   AOT/CEmitter.swift
   AOT/CFunctionEmitter.swift
   AOT/CNumeric.swift

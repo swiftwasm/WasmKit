@@ -6,6 +6,7 @@ package struct CEmitter {
     let module: Module
     let signatures: [FunctionType]
     let typeIDs: [FunctionType: Int]
+    let continuationStackEndOffset: Int
 
     package init(module: Module) throws {
         try ModuleValidator(module: module).validate()
@@ -35,6 +36,7 @@ package struct CEmitter {
         validationModule.dropStartFunction()
         let configuration = EngineConfiguration(threadingModel: .token, compilationMode: .eager)
         let store = Store(engine: Engine(configuration: configuration))
+        continuationStackEndOffset = Execution.continuationStackEndOffset(store: store)
         var imports = Imports()
         for (index, entry) in module.imports.enumerated() {
             imports.define(
@@ -88,6 +90,55 @@ package struct CEmitter {
 
     package func emitHeader(to write: (String) throws -> Void) throws {
         try write(Self.runtimeHeader)
+    }
+
+    /// Emits a scalar function that uses the interpreter's frame and its
+    /// linked entry and continuation PCs.
+    func emitContinuationFunction(
+        _ index: Int, typedCallees: Set<FunctionIndex> = [], symbolPrefix: String = "wk_continuation",
+        to write: (String) throws -> Void
+    ) throws -> [CContinuationCall] {
+        let function = module.functions[index]
+        let layout = try StackLayout(
+            type: function.type, locals: function.code.locals, codeSize: function.code.expression.count)
+        var emitter = try CFunctionEmitter(
+            module: self, function: function, continuationLayout: layout, typedCallees: typedCallees)
+        var parser = ExpressionParser(code: function.code)
+        while let visit = try parser.parse() { try visit(visitor: &emitter) }
+        try write(
+            """
+            #include "_CWasmKit.h"
+            #define WK_STACK_END_OFFSET \(continuationStackEndOffset)
+            unsigned \(symbolPrefix)_abi(void) { return WASMKIT_TC_CHOICE; }
+            unsigned \(symbolPrefix)_stack_end_offset(void) { return WK_STACK_END_OFFSET; }
+
+            """)
+        for target in Set(emitter.continuationCalls.filter(\.isTyped).map(\.callee)).sorted() {
+            let callee = module.functions[Int(target) - module.importedFunctionTypes.count]
+            let signature = callee.type
+            guard (signature.parameters + signature.results).allSatisfy({ $0 == .i32 || $0 == .i64 })
+            else { throw AOTError("typed continuation leaves require integer signatures") }
+            let result = try signature.results.first.map(Self.cType) ?? "void"
+            let parameters = try signature.parameters.enumerated().map {
+                "\(try Self.cType($0.element)) p\($0.offset)"
+            }
+            var typed = try CFunctionEmitter(module: self, function: callee, typedLeaf: true)
+            var parser = ExpressionParser(code: callee.code)
+            while let visit = try parser.parse() { try visit(visitor: &typed) }
+            try write("#define wk_typed_\(target) \(symbolPrefix)_typed_\(target)\n")
+            try write(
+                """
+                __attribute__((visibility("hidden"), noinline, preserve_most)) \(result) \(symbolPrefix)_typed_\(target)(
+                    \((["Sp sp", "Pc pc", "Md md", "Ms ms"] + parameters).joined(separator: ", "))) {
+                \(typed.finish())
+                }
+
+                """)
+        }
+        try write(emitter.finishContinuation(symbolPrefix: symbolPrefix))
+        for target in typedCallees.sorted() { try write("#undef wk_typed_\(target)\n") }
+        try write("#undef WK_STACK_END_OFFSET\n")
+        return emitter.continuationCalls
     }
 
     func declarations(_ indices: some Sequence<Int>, to write: (String) throws -> Void) throws {

@@ -9,7 +9,7 @@ struct Execution: ~Copyable {
     let store: StoreRef
 
     /// The end of the VM stack space.
-    private let stackEnd: UnsafeMutablePointer<StackSlot>
+    private var stackEnd: UnsafeMutablePointer<StackSlot>
     /// The error trap thrown during execution.
     /// This property must not be assigned to be non-nil more than once.
     /// - Note: If the trap is set, it must be released manually.
@@ -43,6 +43,19 @@ struct Execution: ~Copyable {
     package init(store: StoreRef, stackEnd: UnsafeMutablePointer<StackSlot>) {
         self.store = store
         self.stackEnd = stackEnd
+    }
+
+    /// The C continuation artifact records this offset. The linker checks it
+    /// before using the artifact's inlined stack check.
+    static func continuationStackEndOffset(store: Store) -> Int {
+        withUnsafeTemporaryAllocation(of: StackSlot.self, capacity: 1) { stack in
+            var execution = Execution(store: StoreRef(store), stackEnd: stack.baseAddress!)
+            return withUnsafeMutablePointer(to: &execution) { state in
+                withUnsafeMutablePointer(to: &state.pointee.stackEnd) { stackEnd in
+                    UnsafeRawPointer(state).distance(to: UnsafeRawPointer(stackEnd))
+                }
+            }
+        }
     }
 
     /// Executes the given closure with a new execution state associated with

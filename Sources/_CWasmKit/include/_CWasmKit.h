@@ -108,6 +108,11 @@ typedef WASMKIT_TC_CC void (* WASMKIT_NONNULL wasmkit_tc_exec)(
     uint64_t *WASMKIT_NONNULL sp, Pc, Md, Ms, uint64_t ireg, double freg,
     WASMKIT_TC_CONTEXT void *WASMKIT_NULLABLE state);
 
+/// Identifies the handler convention selected by the engine build.
+static inline unsigned wasmkit_tc_calling_convention(void) {
+    return WASMKIT_TC_CHOICE;
+}
+
 /// Declares an accumulator value that the next handler never reads, for a
 /// handler that does not use the accumulator. Leaving it indeterminate lets a
 /// handler with a call in it pass on whatever the register holds instead of
