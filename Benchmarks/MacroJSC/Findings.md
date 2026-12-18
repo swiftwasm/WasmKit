@@ -491,3 +491,27 @@ Each hot median uses 101 requests after 1,200 warmups. Negative changes in
 the table indicate shorter times. The training workloads benefit from the
 broader native coverage. The held-out runs still provide no catalog with a
 repeatable end-to-end speedup across the plugins.
+
+### On-demand binding
+
+The same 385-entry structured-call catalog was frozen for six balanced
+rounds of VM-only, eager binding, and binding at first execution. The
+catalog and manifest hashes were unchanged. The complete expansion replies
+matched for each plugin and mode.
+
+| Guest | VM / eager / on-demand hot median | VM / eager / on-demand process median | Eager / on-demand installed |
+| --- | ---: | ---: | ---: |
+| Stringify | 2.510 / 2.541 / 2.529 ms | 3.610 / 3.750 / 3.641 s | 1,065 / 100 |
+| Foundation | 3.179 / 3.199 / 3.192 ms | 4.480 / 4.636 / 4.478 s | 1,077 / 79 |
+| AddBlocker | 3.322 / 3.236 / 3.229 ms | 4.596 / 4.998 / 4.564 s | 23,048 / 342 |
+
+On-demand binding reduced the hot AddBlocker median by 2.8% and the process
+median by 0.7% relative to the VM. Every AddBlocker process pair favored
+on-demand binding. The other two guests had no repeatable process gain.
+These runs preceded direct linking at the first call to a lazy callee.
+
+Binding typed scalar globals to the target instance expanded the donor
+catalog to 989 entries. The original compiler cloned structured bodies for
+each resume, producing 459.7 MB of C. Sharing a single body across its
+resume entries reduced this to 10.7 MB for the same 989 entries. The
+compiled libraries weighed 2.43 MB and 2.22 MB, respectively.
