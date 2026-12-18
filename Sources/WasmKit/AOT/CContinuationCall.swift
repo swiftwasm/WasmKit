@@ -18,6 +18,25 @@ struct CContinuationCall {
 
     static var slotsBeforeResume: Int { Operand.resumeHead.rawValue }
 
+    #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+        static func rememberUncompiled(in store: Store, operands: UnsafeMutablePointer<CodeSlot>, entryOffset: Int) {
+            let handler = operands + Operand.slowHandler.rawValue
+            store.pendingCatalogCalls[UInt(bitPattern: handler)] = entryOffset
+        }
+
+        static func completePending(
+            in store: Store, handler: UnsafeMutablePointer<CodeSlot>, call: Instruction.CallOperand, callee: InstructionSequence
+        ) {
+            guard !store.pendingCatalogCalls.isEmpty,
+                let entryOffset = store.pendingCatalogCalls.removeValue(forKey: UInt(bitPattern: handler)),
+                callee.entryOffset == entryOffset, callee.frameInit.isEmpty
+            else { return }
+            let operands = handler - Operand.slowHandler.rawValue
+            operands[Operand.calleePC.rawValue] = UInt64(UInt(bitPattern: callee.baseAddress))
+            operands[Operand.requiredBytes.rawValue] = UInt64(Int(call.spAddend.value) + callee.maxStackHeight * MemoryLayout<StackSlot>.stride)
+        }
+    #endif
+
     func cStackCheck(operands: String) -> String {
         """
         uint64_t *operands = \(operands);

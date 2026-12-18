@@ -66,13 +66,17 @@
                     return original
                 }
                 installed += 1
+                for call in prepared.calls where prepared.sequence.instructions[call.slot] == 0 {
+                    CContinuationCall.rememberUncompiled(
+                        in: store, operands: prepared.sequence.baseAddress + call.slot, entryOffset: call.entryOffset)
+                }
                 function.withValue { $0.code = .compiled(prepared.sequence) }
                 return prepared.sequence
             }
         }
 
         private typealias Match = (callees: [FunctionIndex], globals: [UInt32], candidates: [ContinuationCatalogEntry])
-        private typealias Prepared = (sequence: InstructionSequence, calls: [(slot: Int, target: FunctionIndex)])
+        private typealias Prepared = (sequence: InstructionSequence, calls: [(slot: Int, target: FunctionIndex, entryOffset: Int)])
 
         private func supports(_ instance: Instance) -> Bool {
             let engine = instance.store.engine
@@ -160,7 +164,7 @@
                     let offset = MemoryLayout<GlobalEntity>.offset(of: \.rawStorage)! + MemoryLayout<V128Storage>.offset(of: \.lo)!
                     slots.append(UInt64(UInt(bitPattern: global.bitPattern) + UInt(offset)))
                 }
-                var calls: [(slot: Int, target: FunctionIndex)] = []
+                var calls: [(slot: Int, target: FunctionIndex, entryOffset: Int)] = []
                 var segment = 0
                 for (dependency, targetIndex) in zip(candidate.calls, body.callees) {
                     let localIndex = Int(targetIndex) - imported
@@ -194,7 +198,7 @@
                         calleeEntryOffset: dependency.entryOffset, isTyped: typed)
                     guard let operands = try? call.link(in: instance, resume: resume, allowUncompiled: allowUncompiledCallees)
                     else { continue candidates }
-                    if !typed { calls.append((slots.count, targetIndex)) }
+                    if !typed { calls.append((slots.count, targetIndex, dependency.entryOffset)) }
                     slots += operands
                     if usesMemory && !typed { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
                 }

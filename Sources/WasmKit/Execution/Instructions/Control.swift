@@ -178,6 +178,9 @@ extension Execution {
         let headSlotPc = pc.advanced(by: -3)
         let callee = immediate.callee
         let iseq = try callee.wasm.ensureCompiled(store: store)
+        #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+            CContinuationCall.completePending(in: store.value, handler: headSlotPc, call: immediate, callee: iseq)
+        #endif
         let configuration = store.value.engine.configuration
         if configuration.threadingModel == .direct, configuration.nativeRegions, !callee.wasm.instance.isDebuggable,
             let height = NativeRegionCatalog.maskedUpdateStackHeight(callee: callee, iseq: iseq, store: store),

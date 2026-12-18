@@ -95,6 +95,7 @@ public final class Store {
     private var nativeCodeOwners: [AnyObject] = []
     #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
         var catalogActivations: [InternalInstance: ContinuationCatalog.Activation] = [:]
+        var pendingCatalogCalls: [UInt: Int] = [:]
     #endif
 
     func retainNativeCode(_ owner: AnyObject) {

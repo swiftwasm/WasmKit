@@ -216,6 +216,10 @@
                 #expect(accelerated.instance.handle.functions[0].compiledIseq() == nil)
                 let call = try #require(accelerated.instance.exports[function: "outer"])
                 #expect(try call([.i32(65535), .i32(5)]) == [.i32(10)])
+                let inner = try #require(accelerated.instance.handle.functions[0].compiledIseq())
+                let outer = try #require(accelerated.instance.handle.functions[2].compiledIseq())
+                #expect(outer.instructions[2] == UInt64(UInt(bitPattern: inner.baseAddress)))
+                #expect(store.pendingCatalogCalls.isEmpty)
                 #expect(try call([.i32(65535), .i32(7)]) == [.i32(14)])
                 #expect(throws: Trap.self) { try call([.i32(65536), .i32(7)]) }
                 #expect(accelerated.activation.installed == 2)
