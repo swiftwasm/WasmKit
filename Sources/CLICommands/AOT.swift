@@ -10,11 +10,18 @@
 
             static func loadCatalog(at path: String) throws -> ContinuationCatalog {
                 let directory = URL(filePath: path).standardizedFileURL
+                let library = directory.appending(path: "catalog.so").path
+                let index = directory.appending(path: IndexedContinuationManifest.filename)
+                if FileManager.default.fileExists(atPath: index.path) {
+                    let manifest = try IndexedContinuationManifest(bytes: Data(contentsOf: index, options: .mappedIfSafe))
+                    return try ContinuationCatalog(
+                        path: library, formatVersion: manifest.version,
+                        possibleBodySizes: manifest.possibleBodySizes, loadEntries: manifest.entries(for:))
+                }
                 let manifest = try JSONDecoder().decode(
                     Self.self, from: Data(contentsOf: directory.appending(path: "catalog.json")))
                 return try ContinuationCatalog(
-                    path: directory.appending(path: "catalog.so").path,
-                    formatVersion: manifest.version, entries: manifest.entries)
+                    path: library, formatVersion: manifest.version, entries: manifest.entries)
             }
         }
     #endif
@@ -60,6 +67,9 @@
             @Flag(help: "Encode continuation bytecode as hexadecimal to reduce manifest decoding time.")
             var compactCatalog = false
 
+            @Flag(help: "Write a continuation catalog with individually indexed entries.")
+            var indexedCatalog = false
+
             @Option(help: "Path to the engine's Sources/_CWasmKit/include directory.")
             var handlerInclude: String?
         #endif
@@ -97,6 +107,7 @@
                     return
                 }
                 guard !compactCatalog else { throw ValidationError("--compact-catalog requires --continuation") }
+                guard !indexedCatalog else { throw ValidationError("--indexed-catalog requires --continuation") }
             #endif
 
             try writeFile("module.h") { file in
@@ -225,10 +236,16 @@
                 }
                 try flush()
                 guard !entries.isEmpty else { throw ValidationError("no eligible continuation functions") }
-                let manifest = ContinuationManifest(version: CEmitter.continuationFormatVersion, entries: entries)
-                let encoder = JSONEncoder()
-                if compactCatalog { encoder.userInfo[ContinuationCatalogKey.compactEncoding] = true }
-                try encoder.encode(manifest).write(to: directory.appending(path: "catalog.json"), options: .atomic)
+                let version = CEmitter.continuationFormatVersion
+                if indexedCatalog {
+                    let bytes = try IndexedContinuationManifest.encode(version: version, entries: entries)
+                    try bytes.write(to: directory.appending(path: IndexedContinuationManifest.filename), options: .atomic)
+                } else {
+                    let encoder = JSONEncoder()
+                    if compactCatalog { encoder.userInfo[ContinuationCatalogKey.compactEncoding] = true }
+                    let manifest = ContinuationManifest(version: version, entries: entries)
+                    try encoder.encode(manifest).write(to: directory.appending(path: "catalog.json"), options: .atomic)
+                }
                 print("Emitted \(entries.count) continuation functions in \(directory.path)")
                 guard !emitOnly else { return }
 

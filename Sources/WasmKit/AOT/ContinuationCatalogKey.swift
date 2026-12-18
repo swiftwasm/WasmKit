@@ -67,6 +67,12 @@ package struct ContinuationCatalogKey: Codable, Hashable {
 extension ContinuationCatalogKey {
     package static let compactEncoding = CodingUserInfoKey(rawValue: "wasmkit.catalog.compactEncoding")!
 
+    // The index uses a stable bucket number. Entries still compare their
+    // whole key before binding, so collisions only affect how much we decode.
+    package var instructionHash: UInt64 {
+        instructions.reduce(0xcbf2_9ce4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case parameters, results, locals, instructions, entryOffset
     }
@@ -133,6 +139,14 @@ package struct ContinuationCatalogEntry: Codable {
     let globals: [GlobalDependency]?
 
     package var identity: Identity { Identity(key: key, calls: calls, globals: globals ?? []) }
+    package var instructionHash: UInt64 { key.instructionHash }
+
+    package var originalBodySizes: ClosedRange<Int> {
+        // A call or global index that occupies one byte in the key can
+        // occupy up to five bytes in the guest.
+        let count = key.instructions.count
+        return count...(count + 4 * (calls.count + (globals?.count ?? 0)))
+    }
 
     struct GlobalDependency: Codable, Hashable {
         let type: String

@@ -23,6 +23,41 @@
             #expect(throws: DecodingError.self) { try decoder.decode(ContinuationCatalogKey.self, from: data) }
         }
 
+        @Test func indexedCatalogRequiresFullKeyEquality() throws {
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                        (func (export "add") (param i32 i32) (result i32)
+                            local.get 0 local.get 1 i32.add)
+                        (func (export "sub") (param i32 i32) (result i32)
+                            local.get 0 local.get 1 i32.sub))
+                    """))
+            var source = ""
+            let add = try CEmitter(module: module).emitCatalogCandidate(0, symbolPrefix: "wk_continuation") { source += $0 }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                var requests: [UInt64] = []
+                let catalog = try ContinuationCatalog(
+                    path: path, formatVersion: CEmitter.continuationFormatVersion,
+                    possibleBodySizes: Set(add.originalBodySizes)
+                ) { hash in
+                    // Simulate a bucket that contains both a valid match and a
+                    // false positive, independent of the hash function used.
+                    if let hash { requests.append(hash) }
+                    return [add]
+                }
+                let result = try module.instantiate(store: store, imports: [:], lazyCatalog: catalog)
+                let addFunction = try #require(result.instance.exports[function: "add"])
+                let subFunction = try #require(result.instance.exports[function: "sub"])
+                #expect(requests.isEmpty)
+                #expect(try addFunction([.i32(9), .i32(4)]) == [.i32(13)])
+                #expect(try subFunction([.i32(9), .i32(4)]) == [.i32(5)])
+                #expect(requests.count == 2)
+                #expect(result.activation.installed == 1)
+            }
+        }
+
         enum Path: CaseIterable {
             case interpretedToNative
             case nativeToInterpreted

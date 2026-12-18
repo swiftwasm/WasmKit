@@ -4,37 +4,46 @@
 
     /// The manifest and shared library must come from the trusted offline compiler.
     package final class ContinuationCatalog {
+        private typealias Candidates = [ContinuationCatalogKey: [ContinuationCatalogEntry]]
         private let library: UnsafeMutableRawPointer?
-        private let entries: [ContinuationCatalogKey: [ContinuationCatalogEntry]]
+        private enum Entries {
+            case decoded(Candidates)
+            case indexed((UInt64?) -> [ContinuationCatalogEntry])
+        }
+        private let entries: Entries
         private let possibleBodySizes: Set<Int>
 
         package static var clangConvention: String {
             wasmkit_tc_calling_convention() == 1 ? "swiftasynccc" : "musttail"
         }
 
-        package init(path: String, formatVersion: Int, entries: [ContinuationCatalogEntry]) throws {
+        package convenience init(path: String, formatVersion: Int, entries: [ContinuationCatalogEntry]) throws {
+            var identities: Set<ContinuationCatalogEntry.Identity> = []
+            let unique = entries.filter { identities.insert($0.identity).inserted }
+            var sizes: Set<Int> = []
+            for entry in unique { sizes.formUnion(entry.originalBodySizes) }
+            try self.init(path: path, formatVersion: formatVersion, possibleBodySizes: sizes, entries: .decoded(Dictionary(grouping: unique, by: \.key)))
+        }
+
+        package convenience init(
+            path: String, formatVersion: Int, possibleBodySizes: Set<Int>, loadEntries: @escaping (UInt64?) -> [ContinuationCatalogEntry]
+        ) throws {
+            try self.init(path: path, formatVersion: formatVersion, possibleBodySizes: possibleBodySizes, entries: .indexed(loadEntries))
+        }
+
+        private init(path: String, formatVersion: Int, possibleBodySizes: Set<Int>, entries: Entries) throws {
             guard (1...CEmitter.continuationFormatVersion).contains(formatVersion) else {
                 library = nil
-                self.entries = [:]
-                possibleBodySizes = []
+                self.entries = .decoded([:])
+                self.possibleBodySizes = []
                 return
             }
             guard let library = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
                 throw AOTError("could not load the trusted continuation catalog")
             }
             self.library = library
-            var identities: Set<ContinuationCatalogEntry.Identity> = []
-            let unique = entries.filter { identities.insert($0.identity).inserted }
-            self.entries = Dictionary(grouping: unique, by: \.key)
-            // Normalization replaces each dependency index with one byte.
-            // The original guest index can use up to five bytes.
-            var sizes: Set<Int> = []
-            for entry in unique {
-                let normalizedSize = entry.key.instructions.count
-                let dependencyCount = entry.calls.count + (entry.globals?.count ?? 0)
-                sizes.formUnion(normalizedSize...(normalizedSize + 4 * dependencyCount))
-            }
-            possibleBodySizes = sizes
+            self.entries = entries
+            self.possibleBodySizes = possibleBodySizes
         }
 
         deinit {
@@ -44,6 +53,7 @@
         package final class Activation {
             let catalog: ContinuationCatalog
             let module: Module
+            private var decodedBuckets: [UInt64: Candidates] = [:]
             package private(set) var installed = 0
             package private(set) var rejected = 0
 
@@ -57,7 +67,7 @@
             ) -> InstructionSequence {
                 let instance = Instance(handle: function.instance, store: store)
                 let localIndex = Int(function.index) - module.importedFunctionTypes.count
-                guard let body = catalog.match(module.functions[localIndex]) else { return original }
+                guard let body = catalog.match(module.functions[localIndex], decodedBuckets: &decodedBuckets) else { return original }
                 guard
                     let prepared = try? catalog.prepare(
                         body: body, instance: instance, module: module, allowUncompiledCallees: true, original: { original })
@@ -83,7 +93,7 @@
             let configuration = engine.configuration
             // The experimental region matcher decodes compiled instruction
             // sequences as VM opcodes. A catalog stream contains native PCs.
-            return !entries.isEmpty && configuration.threadingModel == .direct && !configuration.nativeRegions
+            return !possibleBodySizes.isEmpty && configuration.threadingModel == .direct && !configuration.nativeRegions
                 && !configuration.epochInterruption && !configuration.fuelMetering && !engine.hasInterceptor
                 && !instance.handle.isDebuggable
         }
@@ -94,10 +104,27 @@
             }
         }
 
-        private func match(_ definition: GuestFunction) -> Match? {
+        private func match(_ definition: GuestFunction, decodedBuckets: inout [UInt64: Candidates]) -> Match? {
             guard possibleBodySizes.contains(definition.code.expression.count),
-                let body = try? ContinuationCatalogKey.describe(definition), let candidates = entries[body.key]
+                let body = try? ContinuationCatalogKey.describe(definition)
             else { return nil }
+            let candidates: [ContinuationCatalogEntry]
+            switch entries {
+            case .decoded(let entries):
+                guard let matches = entries[body.key] else { return nil }
+                candidates = matches
+            case .indexed(let loadEntries):
+                let hash = body.key.instructionHash
+                if decodedBuckets[hash] == nil {
+                    let bucket = loadEntries(hash)
+                    // Only cache on-disk buckets. Misses have no payload and
+                    // can otherwise grow with every distinct Wasm body.
+                    guard !bucket.isEmpty else { return nil }
+                    decodedBuckets[hash] = Dictionary(grouping: bucket, by: \.key)
+                }
+                guard let matches = decodedBuckets[hash]?[body.key] else { return nil }
+                candidates = matches
+            }
             return (body.callees, body.globals, candidates)
         }
 
@@ -109,9 +136,10 @@
             var linked: [(InternalFunction, InstructionSequence)] = []
             var nativeHeads: [FunctionIndex: CodeSlot] = [:]
             var nativeCalls: [(stream: UnsafeMutableBufferPointer<CodeSlot>, slot: Int, target: FunctionIndex)] = []
+            var decodedBuckets: [UInt64: Candidates] = [:]
             var rejected = 0
             for (index, definition) in module.functions.enumerated() {
-                guard let body = match(definition) else { continue }
+                guard let body = match(definition, decodedBuckets: &decodedBuckets) else { continue }
                 let function = instance.handle.functions[index + imported]
                 guard
                     let prepared = try prepare(
@@ -230,12 +258,15 @@
             guard let library else { return [:] }
             typealias Counter = @convention(c) (UInt32) -> UInt64
             var counts: [String: [UInt64]] = [:]
-            for candidates in entries.values {
-                for entry in candidates {
-                    guard let address = dlsym(library, entry.symbol + "_count") else { continue }
-                    let read = unsafeBitCast(address, to: Counter.self)
-                    counts[entry.symbol] = [read(0), read(1), read(2)]
-                }
+            let allEntries: [ContinuationCatalogEntry]
+            switch entries {
+            case .decoded(let entries): allEntries = entries.values.flatMap { $0 }
+            case .indexed(let loadEntries): allEntries = loadEntries(nil)
+            }
+            for entry in allEntries {
+                guard let address = dlsym(library, entry.symbol + "_count") else { continue }
+                let read = unsafeBitCast(address, to: Counter.self)
+                counts[entry.symbol] = [read(0), read(1), read(2)]
             }
             return counts
         }

@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -34,7 +35,12 @@ def measure(command, module_name, cpu):
 
 
 def catalog_digest(path):
-    return tuple(hashlib.sha256((path / name).read_bytes()).digest() for name in ("catalog.json", "catalog.so"))
+    return tuple(hashlib.sha256(file.read_bytes()).digest() for file in (catalog_manifest(path), path / "catalog.so"))
+
+
+def catalog_manifest(path):
+    index = path / "catalog.wkcat"
+    return index if index.is_file() else path / "catalog.json"
 
 
 def main():
@@ -100,8 +106,15 @@ def main():
         return library.stat().st_size, text_bytes
 
     def catalog_sizes(path):
-        manifest = json.loads((path / "catalog.json").read_text())
-        return len(manifest["entries"]), *binary_sizes(path / "catalog.so")
+        manifest = catalog_manifest(path)
+        if manifest.suffix == ".wkcat":
+            with manifest.open("rb") as file:
+                magic, _, entry_count = struct.unpack("<4sII", file.read(12))
+            if magic != b"WKCI":
+                raise ValueError(f"invalid continuation index: {manifest}")
+        else:
+            entry_count = len(json.loads(manifest.read_text())["entries"])
+        return entry_count, *binary_sizes(path / "catalog.so")
 
     out = csv.writer(sys.stdout)
     out.writerow((

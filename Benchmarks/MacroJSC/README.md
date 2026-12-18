@@ -133,6 +133,10 @@ Pass `--compact-catalog` when building a catalog to encode its instruction
 bytes as hexadecimal. Use a WasmKit build that supports this encoding to load
 the resulting catalog. The loader also accepts catalogs with the original
 numeric-array encoding.
+Pass `--indexed-catalog` to build an indexed manifest instead. WasmKit
+reads its index at startup and decodes entries only for matching body
+hashes. It checks the complete function key and typed dependencies before
+installing any native entry.
 
 ```sh
 swift build -c release --product wasmkit-cli
