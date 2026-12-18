@@ -173,3 +173,88 @@ A separate WasmKit profile of the same expand cases confirms where to start. The
 3. **Keep values live across longer sequences.** Extend the existing integer accumulator lowering to a second bounded temporary where profiles show a value repeatedly spilled and reloaded across independent operations. A more ambitious experiment is a compact register representation for hot basic blocks with explicit liveness at branches and calls. Fixed precompiled handlers can execute common memory, arithmetic, and control-flow sequences assembled by the translator.
 
 WAMR's [fast-interpreter loader](/home/katei/ghq/github.com/bytecodealliance/wasm-micro-runtime/core/iwasm/interpreter/wasm_loader.c:13936) rewrites the previous instruction's output into a local when it can avoid a copy. WasmKit already has the same opportunity in its [local write lowering](../../Sources/WasmKit/Translator.swift#L4677). Wasmtime's [Pulley interpreter](/home/katei/ghq/github.com/bytecodealliance/wasmtime/pulley/src/interp.rs:1582) has fixed, typed compare-and-branch immediates and a [tail-call dispatch ABI](/home/katei/ghq/github.com/bytecodealliance/wasmtime/pulley/src/interp/tail_loop.rs:43). These are implementation examples for keeping translated operands compact and lifting work out of repeated dispatch. They suggest reusable VM instructions for these macro guests and other Swift Wasm programs.
+
+## Reusable C continuation catalogs
+
+The catalog compiler currently covers straight-line scalar functions, basic
+integer arithmetic, and direct calls that can use the interpreter's existing
+frame. Testing and MMIO produced 71,273 eligible bodies before deduplication
+and 3,097 distinct catalog entries. I profiled WasmKit VM function entries
+over 15 expansions after five warmups for each workload. The checked-in
+`continuation-order.json` ranks the 190 Testing and 167 MMIO eligible
+functions reached by those profiles. Its indices exclude imports.
+
+The nested sets retained the top 8, the top 32, or all observed eligible
+functions per training guest, then deduplicated them by normalized body and
+typed dependencies. The broad set retained all eligible functions in both
+training modules. To reproduce a subset, take the desired prefix of each
+array in `continuation-order.json`, sort each prefix by its defined-function
+index to preserve build order, and pass that JSON to `--continuation-order`.
+Select both Testing and MMIO as described in `README.md`.
+
+| Catalog | Distinct entries | Native text bytes | Testing VM→AOT / AOT→VM | MMIO VM→AOT / AOT→VM |
+| --- | ---: | ---: | ---: | ---: |
+| Broad eligibility | 3,097 | 541,193 | 300,374 / 245,127 | 999,092 / 918,999 |
+| All profiled | 115 | 20,825 | 300,374 / 245,127 | 999,092 / 918,999 |
+| Top 32 per guest | 34 | 5,977 | 283,507 / 236,643 | 996,163 / 917,989 |
+| Top 8 per guest | 9 | 1,705 | 145,945 / 145,945 | 656,702 / 656,702 |
+
+Counts are over 101 requests in separately instrumented catalogs. The 115-entry
+catalog keeps the broad catalog's observed crossings with 96% less native
+text. These counts describe transfers and do not measure the instruction
+coverage of the compiled code.
+
+
+| Hot expansion | Testing (ms) | MMIO (ms) |
+| --- | ---: | ---: |
+| JSC | 0.373 | 0.707 |
+| Whole-module C AOT | 0.523 | 1.046 |
+| VM only | 5.155 | 9.811 |
+| Broad catalog (3,097 entries) | 5.187 | 9.894 |
+| All profiled (115 entries) | 5.696 | 9.840 |
+| Top 32 per guest (34 entries) | 5.610 | 9.778 |
+| Top 8 per guest (9 entries) | 5.159 | 9.755 |
+
+
+Each cell is the median of three fresh process medians, with 1,200 warmups
+and 101 timed requests per process. The training sweep pinned all engines
+to CPU 2 on an AMD Ryzen 9 5900HX. The held-out sweep used CPU 4 for both
+modes. WasmKit used the same pipe-backed exchange across modes. JSC used
+its in-memory adapter. Timings use a relinked, optimized Swift engine and
+Clang 21 native code. Catalog binding and other startup work are outside
+the hot interval.
+
+Whole-module C AOT came in at 1.40× JSC for Testing and 1.48× for MMIO. The
+mixed catalogs remained around VM latency across configurations and missed
+the 2× JSC target for both workloads. The 115-entry configuration took
+5.696 ms for Testing and 9.840 ms for MMIO, versus 5.155 and 9.811 ms in
+the VM. The smallest catalog also had mixed results across process pairs.
+
+The 115-entry catalog was frozen before the Stringify replay. It installed
+109 functions. Nine catalog entries executed, with 13,938 VM→AOT and 10,908
+AOT→VM transfers over 101 requests. The hot median was 2.205 ms for VM-only
+and 2.204 ms for the frozen catalog. The direction changed across process
+pairs. Stringify used the existing interpreter for functions that missed
+the catalog. A separate replay compared the complete parsed expansion reply
+between the VM and the profiled catalog. The replies matched for Testing,
+MMIO, and Stringify.
+
+Lean 4.19.0 checked the nested continuation model. The engine fixture
+compared four caller and callee combinations, verified renumbered dependency
+matching, and exercised exhaustion and a trap after a visible nested store.
+In Clang 21's x86-64 output, both mixed paths use tail jumps for entry and
+resume with ordinary guest slots. The typed native path uses a direct machine
+call. These inspections cover the fixture's supported call shapes. The
+relinked WasmKit suite passed 146 tests in 28 suites, and both CoreMark
+binaries validated their checksums.
+
+The most-used native entry in each macro guest was a forwarding wrapper.
+In the 101-request diagnostic runs, the hottest entries each made exactly
+one interpreter call per native entry. The counts were 114,534 in Testing,
+491,365 in MMIO, and 5,555 in Stringify. The linked MMIO wrapper's generated
+code loads parameters from their homes, stores them directly in the outgoing
+slots, checks stack capacity, initializes the ordinary frame, and tail-jumps
+to the interpreter's entry. Its compiled continuation copies the callee's
+result into its own caller's result slot and tail-jumps to that caller's
+continuation. These high entry counts measure frequent boundary use. The
+forwarded work itself still runs in the VM.

@@ -55,12 +55,14 @@ def main():
             "--mode", mode, "--warmup", str(args.warmup), "--samples", str(args.samples),
         ]
 
-    def catalog_sizes(path):
-        manifest = json.loads((path / "catalog.json").read_text())
-        library = path / "catalog.so"
+    def binary_sizes(library):
         sections = subprocess.check_output(["size", "-A", library], text=True)
         text_bytes = next(int(line.split()[1]) for line in sections.splitlines() if line.startswith(".text "))
-        return len(manifest["entries"]), library.stat().st_size, text_bytes
+        return library.stat().st_size, text_bytes
+
+    def catalog_sizes(path):
+        manifest = json.loads((path / "catalog.json").read_text())
+        return len(manifest["entries"]), *binary_sizes(path / "catalog.so")
 
     out = csv.writer(sys.stdout)
     out.writerow((
@@ -71,7 +73,7 @@ def main():
         variants = [("vm", wasmkit(case, "vm", "/dev/null"), ("", "", ""))]
         if not args.held_out:
             variants += [
-                ("whole-aot", wasmkit(case, "aot", aot[case]), ("", "", "")),
+                ("whole-aot", wasmkit(case, "aot", aot[case]), ("", *binary_sizes(aot[case]))),
                 ("jsc", [
                     str(args.jsc.resolve()), "Benchmarks/MacroJSC/run.js", "--", case, "hot",
                     str(args.samples), str(args.warmup),
