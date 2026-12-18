@@ -74,6 +74,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                     WASMKIT_TC_CONTEXT void *state) {
 
                 """
+            if index == 0 { result += "WK_COUNT_ENTER(sp);\n" }
             for slot in 0..<maxHeight {
                 let initialValue = slot < segment.incomingHeight ? " = sp[\(slot)]" : ""
                 result += "uint64_t s\(slot)\(initialValue);\n"

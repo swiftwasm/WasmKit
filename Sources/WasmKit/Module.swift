@@ -162,6 +162,18 @@ public struct Module: Sendable {
         Instance(handle: try self.instantiateHandle(store: store, imports: imports), store: store)
     }
 
+    #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+        package func instantiate(
+            store: Store, imports: Imports, catalog: ContinuationCatalog
+        ) throws -> (instance: Instance, nativeFunctionCount: Int) {
+            var count = 0
+            let handle = try instantiateHandle(store: store, imports: imports) { instance in
+                count = try catalog.bind(module: self, instance: Instance(handle: instance, store: store))
+            }
+            return (Instance(handle: handle, store: store), count)
+        }
+    #endif
+
     /// Returns the type of an exported function, if it exists.
     ///
     /// This is metadata only; it does not instantiate the module.
@@ -189,7 +201,10 @@ public struct Module: Sendable {
 
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#instantiation>
-    private func instantiateHandle(store: Store, imports: Imports, isDebuggable: Bool = false) throws -> InternalInstance {
+    private func instantiateHandle(
+        store: Store, imports: Imports, isDebuggable: Bool = false,
+        prepareExecution: ((InternalInstance) throws -> Void)? = nil
+    ) throws -> InternalInstance {
         try ModuleValidator(module: self).validate()
 
         // Steps 5-8.
@@ -219,6 +234,8 @@ public struct Module: Sendable {
 
         // Step 16.
         try initializeActiveDataSegments(instance: instance, constEvalContext: constEvalContext)
+
+        try prepareExecution?(instance)
 
         // Step 17.
         if let startIndex = start {

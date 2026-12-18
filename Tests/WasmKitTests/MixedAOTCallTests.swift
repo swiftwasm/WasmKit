@@ -75,6 +75,106 @@
             }
         }
 
+        @Test func catalogMatchesRenumberedDependenciesAcrossInstances() throws {
+            func makeModule(prefix: String, operation: String) throws -> Module {
+                try parseWasm(
+                    bytes: wat2wasm(
+                        """
+                        (module
+                            \(prefix)
+                            (func $sub (param i64 i64) (result i64)
+                                local.get 0 local.get 1 \(operation))
+                            (func (export "outer") (param i64 i64 i64) (result i64)
+                                local.get 0 local.get 1 call $sub
+                                local.get 2 i64.add))
+                        """))
+            }
+            let training = try makeModule(prefix: "", operation: "i64.sub")
+            let renumbered = try makeModule(prefix: "(func)", operation: "i64.sub")
+            let changed = try makeModule(prefix: "(func)", operation: "i64.add")
+            var source = ""
+            let candidate = try CEmitter(module: training).emitCatalogCandidate(
+                1, symbolPrefix: "wk_continuation", typedCallees: [0]
+            ) { source += $0 }
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(
+                    path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [candidate])
+                let first = try training.instantiate(store: store, imports: [:], catalog: catalog)
+                let second = try renumbered.instantiate(store: store, imports: [:], catalog: catalog)
+                let fallback = try changed.instantiate(store: store, imports: [:], catalog: catalog)
+                #expect(first.nativeFunctionCount == 1)
+                #expect(second.nativeFunctionCount == 1)
+                #expect(fallback.nativeFunctionCount == 0)
+                let firstEntry = try #require(first.instance.handle.functions[1].compiledIseq()?.instructions[0])
+                #expect(second.instance.handle.functions[2].compiledIseq()?.instructions[0] == firstEntry)
+                let firstOuter = try #require(first.instance.exports[function: "outer"])
+                let secondOuter = try #require(second.instance.exports[function: "outer"])
+                let fallbackOuter = try #require(fallback.instance.exports[function: "outer"])
+                #expect(try firstOuter([.i64(37), .i64(12), .i64(5)]) == [.i64(30)])
+                #expect(try secondOuter([.i64(37), .i64(12), .i64(6)]) == [.i64(31)])
+                #expect(try fallbackOuter([.i64(37), .i64(12), .i64(5)]) == [.i64(54)])
+            }
+        }
+
+        @Test func interpretedTrapKeepsEffectsAndSkipsTheCompiledContinuation() throws {
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                      (memory (export "memory") 1)
+                      (func $write (param i32 i32)
+                        local.get 0 local.get 1 i32.store)
+                      (func $fail (param i32 i32)
+                        local.get 0 local.get 1 call $write unreachable)
+                      (func (export "outer") (param i32 i32 i32)
+                        local.get 0 local.get 1 call $fail
+                        local.get 0 local.get 2 call $write))
+                    """))
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            var source = ""
+            let candidate = try CEmitter(module: module).emitCatalogCandidate(
+                2, symbolPrefix: "wk_continuation"
+            ) { source += $0 }
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(
+                    path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [candidate])
+                let result = try module.instantiate(store: store, imports: [:], catalog: catalog)
+                try #require(result.nativeFunctionCount == 1)
+                let outer = try #require(result.instance.exports[function: "outer"])
+                let memory = try #require(result.instance.exports[memory: "memory"])
+                do {
+                    _ = try outer([.i32(0), .i32(37), .i32(99)])
+                    Issue.record("expected the interpreted callee to trap")
+                } catch let trap as Trap {
+                    guard case .unreachable = trap.reason else { throw trap }
+                }
+                try memory.withUnsafeBufferPointer(offset: 0, count: 4) {
+                    #expect(Array($0) == [37, 0, 0, 0])
+                }
+
+                let frame = try #require(result.instance.handle.functions[2].compiledIseq())
+                let capacity = StackLayout.numberOfSavingSlots + frame.entryOffset + frame.maxStackHeight + 1
+                let smallStore = Store(
+                    engine: Engine(
+                        configuration: EngineConfiguration(
+                            threadingModel: .direct, stackSize: capacity * MemoryLayout<StackSlot>.stride)))
+                let small = try module.instantiate(store: smallStore, imports: [:], catalog: catalog)
+                try #require(small.nativeFunctionCount == 1)
+                let limited = try #require(small.instance.exports[function: "outer"])
+                do {
+                    _ = try limited([.i32(0), .i32(37), .i32(99)])
+                    Issue.record("expected the compiled caller to protect the guest stack")
+                } catch let trap as Trap {
+                    guard case .callStackExhausted = trap.reason else { throw trap }
+                }
+                let untouched = try #require(small.instance.exports[memory: "memory"])
+                try untouched.withUnsafeBufferPointer(offset: 0, count: 4) {
+                    #expect(Array($0) == [0, 0, 0, 0])
+                }
+            }
+        }
+
         private func withLibrary(source: String, store: Store, body: (String, UnsafeMutableRawPointer) throws -> Void) throws {
             let manager = FileManager.default
             let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)

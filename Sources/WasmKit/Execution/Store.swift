@@ -92,6 +92,11 @@ public final class Store {
     let allocator: StoreAllocator
     /// The engine associated with this store.
     public let engine: Engine
+    private var nativeCodeOwners: [AnyObject] = []
+
+    func retainNativeCode(_ owner: AnyObject) {
+        nativeCodeOwners.append(owner)
+    }
 
     /// Create a new store associated with the given engine.
     public init(engine: Engine) {

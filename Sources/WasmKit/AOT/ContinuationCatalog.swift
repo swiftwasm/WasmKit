@@ -1,0 +1,142 @@
+#if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+    import Glibc
+    import _CWasmKit
+
+    /// The manifest and shared library must come from the trusted offline compiler.
+    package final class ContinuationCatalog {
+        private let library: UnsafeMutableRawPointer?
+        private let entries: [ContinuationCatalogKey: [ContinuationCatalogEntry]]
+
+        package static var clangConvention: String {
+            wasmkit_tc_calling_convention() == 1 ? "swiftasynccc" : "musttail"
+        }
+
+        package init(path: String, formatVersion: Int, entries: [ContinuationCatalogEntry]) throws {
+            guard formatVersion == CEmitter.continuationFormatVersion else {
+                library = nil
+                self.entries = [:]
+                return
+            }
+            guard let library = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
+                throw AOTError("could not load the trusted continuation catalog")
+            }
+            self.library = library
+            self.entries = Dictionary(grouping: entries, by: \.key)
+        }
+
+        deinit {
+            if let library { dlclose(library) }
+        }
+
+        /// Prepare matched instruction streams before publishing any code. A
+        /// mixed call may explicitly target the preserved interpreter sequence
+        /// even if the same guest function has a native entry for other callers.
+        func bind(module: Module, instance: Instance) throws -> Int {
+            let store = instance.store
+            let configuration = store.engine.configuration
+            guard configuration.threadingModel == .direct, !configuration.epochInterruption,
+                !configuration.fuelMetering, !store.engine.hasInterceptor, !instance.handle.isDebuggable
+            else { return 0 }
+            let contextOffset = Execution.continuationStackEndOffset(store: store)
+            let imported = module.importedFunctionTypes.count
+            var linked: [(InternalFunction, InstructionSequence)] = []
+            for (index, definition) in module.functions.enumerated() {
+                guard let body = try? ContinuationCatalogKey.describe(definition), let candidates = entries[body.key]
+                else { continue }
+                let function = instance.handle.functions[index + imported]
+                for candidate in candidates where candidate.calls.count == body.callees.count {
+                    guard conventionMatches(candidate.symbol, offset: contextOffset),
+                        let head = symbol(candidate.symbol + "_entry")
+                    else { continue }
+                    var slots = [head]
+                    var compatible = true
+                    var segment = 0
+                    for (dependency, targetIndex) in zip(candidate.calls, body.callees) {
+                        let localIndex = Int(targetIndex) - imported
+                        guard dependency.arguments >= 0, VReg.canRepresent(slotIndex: dependency.arguments),
+                            localIndex >= 0, localIndex < module.functions.count,
+                            let target = try? ContinuationCatalogKey.describe(module.functions[localIndex]),
+                            target.key.parameters == dependency.parameters, target.key.results == dependency.results,
+                            target.key.entryOffset == dependency.entryOffset,
+                            dependency.typedBody == nil || (dependency.typedBody == target.key && target.callees.isEmpty)
+                        else {
+                            compatible = false
+                            break
+                        }
+                        let callee = instance.handle.functions[Int(targetIndex)]
+                        _ = try callee.wasm.ensureCompiled(store: StoreRef(store))
+                        let typed = dependency.typedBody != nil
+                        let resume: CodeSlot
+                        if typed {
+                            resume = 0
+                        } else {
+                            segment += 1
+                            guard let entry = symbol(candidate.symbol + "_resume_\(segment)") else {
+                                compatible = false
+                                break
+                            }
+                            resume = entry
+                        }
+                        let call = CContinuationCall(
+                            callee: targetIndex, arguments: dependency.arguments,
+                            calleeEntryOffset: dependency.entryOffset, isTyped: typed)
+                        guard let operands = try? call.link(in: instance, resume: resume) else {
+                            compatible = false
+                            break
+                        }
+                        slots += operands
+                    }
+                    guard compatible else { continue }
+                    let original = try function.wasm.ensureCompiled(store: StoreRef(store))
+                    slots.append(store.engine.crossInstanceReturnSlot)
+                    let stream = store.allocator.iseqAllocator.allocateInstructions(capacity: slots.count)
+                    _ = stream.initialize(fromContentsOf: slots)
+                    linked.append(
+                        (
+                            function,
+                            InstructionSequence(
+                                instructions: stream, maxStackHeight: original.maxStackHeight,
+                                frameInit: (original.frameInitAnchor, original.frameInitOffset),
+                                entryOffset: original.entryOffset, parameterSlotCount: original.parameterSlotCount)
+                        ))
+                    break
+                }
+            }
+            if !linked.isEmpty { store.retainNativeCode(self) }
+            for (function, sequence) in linked {
+                function.wasm.withValue { $0.code = .compiled(sequence) }
+            }
+            return linked.count
+        }
+
+        /// Diagnostic counters are available only in an instrumented library.
+        /// Columns are same-instance entry, VM call and other-instance entry.
+        package func crossingCounts() -> [String: [UInt64]] {
+            guard let library else { return [:] }
+            typealias Counter = @convention(c) (UInt32) -> UInt64
+            var counts: [String: [UInt64]] = [:]
+            for candidates in entries.values {
+                for entry in candidates {
+                    guard let address = dlsym(library, entry.symbol + "_count") else { continue }
+                    let read = unsafeBitCast(address, to: Counter.self)
+                    counts[entry.symbol] = [read(0), read(1), read(2)]
+                }
+            }
+            return counts
+        }
+
+        private func symbol(_ name: String) -> CodeSlot? {
+            guard let library else { return nil }
+            return dlsym(library, name).map { UInt64(UInt(bitPattern: $0)) }
+        }
+
+        private func conventionMatches(_ prefix: String, offset: Int) -> Bool {
+            typealias Property = @convention(c) () -> UInt32
+            guard let library, let convention = dlsym(library, prefix + "_abi"),
+                let context = dlsym(library, prefix + "_stack_end_offset")
+            else { return false }
+            return unsafeBitCast(convention, to: Property.self)() == wasmkit_tc_calling_convention()
+                && Int(unsafeBitCast(context, to: Property.self)()) == offset
+        }
+    }
+#endif

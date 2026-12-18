@@ -31,6 +31,7 @@ struct CContinuationCall {
 
     var cDispatch: String {
         """
+        WK_COUNT_CALL();
         Sp new_sp = sp + \(arguments + calleeEntryOffset);
         new_sp[-3] = operands[\(Operand.rawCallee.rawValue)];
         new_sp[-2] = (uintptr_t)(operands + \(Operand.resumeHead.rawValue));
