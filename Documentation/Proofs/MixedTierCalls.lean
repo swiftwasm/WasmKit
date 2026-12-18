@@ -305,4 +305,56 @@ theorem trap_does_not_resume (exhausted reason : Trap)
 
 end Continuations
 
+namespace BoundLiterals
+
+inductive Literal where
+  | i32 (bits : BitVec 32)
+  | i64 (bits : BitVec 64)
+
+inductive Instruction (Operation : Type) where
+  | operation (op : Operation)
+  | literal (value : Literal)
+
+inductive Shape (Operation : Type) where
+  | operation (op : Operation)
+  | i32
+  | i64
+
+def shape : Instruction Operation → Shape Operation
+  | .operation op => .operation op
+  | .literal (.i32 _) => .i32
+  | .literal (.i64 _) => .i64
+
+def literal : Instruction Operation → Option Literal
+  | .operation _ => none
+  | .literal value => some value
+
+def link : List (Shape Operation) → List Literal → Option (List (Instruction Operation))
+  | [], [] => some []
+  | .operation op :: rest, values => (link rest values).map (.operation op :: ·)
+  | .i32 :: rest, .i32 bits :: values => (link rest values).map (.literal (.i32 bits) :: ·)
+  | .i64 :: rest, .i64 bits :: values => (link rest values).map (.literal (.i64 bits) :: ·)
+  | _, _ => none
+
+theorem reconstruct (body : List (Instruction Operation)) :
+    link (body.map shape) (body.filterMap literal) = some body := by
+  induction body with
+  | nil => rfl
+  | cons instruction rest ih =>
+    cases instruction with
+    | operation op => simp [shape, literal, link, ih]
+    | literal value => cases value <;> simp [shape, literal, link, ih]
+
+theorem linked_donor_uses_guest_instructions (donor guest : List (Instruction Operation))
+    (sameShape : donor.map shape = guest.map shape) :
+    link (donor.map shape) (guest.filterMap literal) = some guest := by
+  rw [sameShape]
+  exact reconstruct guest
+
+theorem rebase_parameter_slot (base frameOffset slot : Nat) :
+    (base + frameOffset - frameOffset) + slot = base + slot := by
+  simp
+
+end BoundLiterals
+
 end MixedTierCalls

@@ -99,6 +99,13 @@ The number of transfers in the model is an obligation on lowering and
 linking. Checking that obligation in real machine code requires inspecting
 the executable ABI fixture.
 
+`linked_donor_uses_guest_instructions` checks literal binding in the
+instruction model. When a donor has the guest's operation shapes, binding
+the guest's width-tagged integer literals reconstructs the guest instruction
+list. `rebase_parameter_slot` checks how the target frame offset recovers
+the original parameter or result slot. The model assumes decoding produces
+those instruction lists and lowering implements each operation.
+
 ## Formal call-boundary model
 
 Let a reference state be `(S, K, F, pc, L, V, b)`, where `S` is the guest
