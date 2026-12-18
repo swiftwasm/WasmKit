@@ -198,3 +198,30 @@ Testing from 5.179 to 4.914 ms and MMIO from 9.661 to 9.168 ms, about
 5.1% in each case. Each median combines two warm processes. This isolates
 catalog breadth in those builds. The comparison does not include the
 newer shared-bounds and native fallback changes.
+
+## Longer lowered sequences
+
+Two randomized sampling runs decoded successors using VM opcode layout widths
+and stopped at the first control instruction or at eight instructions.
+The replay used the earlier symbolized WasmKit release with native regions
+enabled. The results count decoded entry samples, including entries that
+already execute a native region. They describe sequence availability at
+sampled sites and omit handlers whose program counter could not be recovered.
+
+| Case | Decoded starts, first / holdout | At least 4 instructions, first / holdout | At least 8 instructions, first / holdout |
+| --- | ---: | ---: | ---: |
+| Testing | 1,944 / 1,951 | 43.3% / 42.6% | 19.0% / 18.2% |
+| MMIO | 4,147 / 4,113 | 34.3% / 33.9% | 10.9% / 11.0% |
+
+A replay against the holdout matched 304 Testing starts and 645 MMIO starts
+with the 31 generated templates. Adding the 32 most frequently sampled
+four-instruction prefixes from the first run increased those counts to 345
+and 789. The ranking gives each workload equal weight. These counts give
+one credit per sampled start and precede overlap removal and operand checks.
+
+Both profiles contain longer runs, including a mixed-width store sequence
+in Testing and accumulator sequences in MMIO. The replay suggests that
+adding more exact four-opcode patterns yields limited additional coverage.
+A useful next experiment is to match instruction families or operand
+relationships across a longer region and measure dispatches and slot
+traffic inside that region.
