@@ -126,7 +126,8 @@
                     """
                     (module
                       (memory 1)
-                      (func $identity (param i32) (result i32) local.get 0)
+                      (func $identity (param i32) (result i32) (local i32)
+                        local.get 0 local.get 1 i32.add)
                       (func (export "readOrWrite") (param i32 i32 i32) (result i32)
                         local.get 2
                         if
@@ -149,6 +150,8 @@
                 let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: entries)
                 let accelerated = try module.instantiate(store: store, imports: [:], catalog: catalog)
                 #expect(accelerated.nativeFunctionCount == 3)
+                let callee = try #require(accelerated.instance.handle.functions[0].compiledIseq())
+                #expect(!callee.frameInit.isEmpty)
                 for instance in [try module.instantiate(store: store), accelerated.instance] {
                     let access = try #require(instance.exports[function: "readOrWrite"])
                     let resumed = try #require(instance.exports[function: "writeThenRead"])
