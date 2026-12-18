@@ -7,6 +7,15 @@
         struct ContinuationManifest: Codable {
             let version: Int
             let entries: [ContinuationCatalogEntry]
+
+            static func loadCatalog(at path: String) throws -> ContinuationCatalog {
+                let directory = URL(filePath: path).standardizedFileURL
+                let manifest = try JSONDecoder().decode(
+                    Self.self, from: Data(contentsOf: directory.appending(path: "catalog.json")))
+                return try ContinuationCatalog(
+                    path: directory.appending(path: "catalog.so").path,
+                    formatVersion: manifest.version, entries: manifest.entries)
+            }
         }
     #endif
 

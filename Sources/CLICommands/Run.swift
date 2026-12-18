@@ -56,6 +56,11 @@ package struct Run: AsyncParsableCommand {
     @Flag(name: .customLong("wasi-threads"), help: "Enable WASI Threads (implies --feature threads)")
     package var wasiThreads = false
 
+    #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+        @Option(help: "Load a trusted precompiled continuation catalog directory for core Wasm modules.")
+        var continuationCatalog: String?
+    #endif
+
     @Option(
         name: .customLong("wasi-threads-max"),
         help: "Maximum concurrently live WASI guest threads"
@@ -229,9 +234,19 @@ package struct Run: AsyncParsableCommand {
     package init() {}
 
     package func run() async throws {
+        #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+            if continuationCatalog != nil && wasiThreads {
+                throw ValidationError("--continuation-catalog is unavailable with --wasi-threads.")
+            }
+        #endif
         #if WasmDebuggingSupport && !os(Windows)
 
             if let debuggerPort {
+                #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+                    if continuationCatalog != nil {
+                        throw ValidationError("--continuation-catalog is unavailable in debugger mode.")
+                    }
+                #endif
                 let debuggerServer = DebuggerServer(
                     port: debuggerPort,
                     logLevel: self.verbose ? .trace : .info,
@@ -276,6 +291,11 @@ package struct Run: AsyncParsableCommand {
 
             #if ComponentModel
                 if fileType == .component {
+                    #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+                        if continuationCatalog != nil {
+                            throw ValidationError("--continuation-catalog requires a core Wasm module.")
+                        }
+                    #endif
                     log("Detected component binary, parsing component...", verbose: true)
                     let parsedComponent = try parseComponent(filePath: path)
                     try runComponent(component: parsedComponent)
@@ -514,7 +534,7 @@ package struct Run: AsyncParsableCommand {
                 try wasi.runAndClose { wasi in
                     var imports = Imports()
                     wasi.link(to: &imports, store: store)
-                    let moduleInstance = try module.instantiate(store: store, imports: imports)
+                    let moduleInstance = try instantiateCoreModule(module, store: store, imports: imports)
                     let exitCode = try wasi.start(moduleInstance)
                     throw ExitCode(Int32(exitCode))
                 }
@@ -532,7 +552,7 @@ package struct Run: AsyncParsableCommand {
         let engine = Engine(configuration: deriveRuntimeConfiguration(), interceptor: interceptor)
         let store = Store(engine: engine)
         applyFuelBudget(to: store)
-        let instance = try module.instantiate(store: store)
+        let instance = try instantiateCoreModule(module, store: store)
         return (
             store,
             {
@@ -545,6 +565,16 @@ package struct Run: AsyncParsableCommand {
                 print(results.description)
             }
         )
+    }
+
+    private func instantiateCoreModule(_ module: Module, store: Store, imports: Imports = [:]) throws -> Instance {
+        #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+            if let continuationCatalog {
+                let catalog = try ContinuationManifest.loadCatalog(at: continuationCatalog)
+                return try module.instantiate(store: store, imports: imports, catalog: catalog).instance
+            }
+        #endif
+        return try module.instantiate(store: store, imports: imports)
     }
 
     /// Gives the store the budget requested with `--fuel`, if any.

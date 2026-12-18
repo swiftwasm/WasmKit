@@ -115,6 +115,11 @@ wasm32 subset used by these guests.
 
 ## Replay with a reusable continuation catalog
 
+One catalog directory contains both the precompiled library and the records
+WasmKit uses to bind compatible functions. Keep the directory unchanged when
+evaluating another guest. On Linux x86-64, the regular core-module runner
+also accepts `wasmkit run --continuation-catalog "$CATALOG" guest.wasm`.
+
 On x86-64 Linux, build a catalog from Testing and MMIO. WasmKit compiles
 eligible scalar functions through C and Clang. The catalog contains trusted
 native code and descriptors for matching validated functions in other modules.

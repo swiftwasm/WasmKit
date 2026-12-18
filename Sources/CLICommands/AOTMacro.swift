@@ -66,12 +66,7 @@
                     wasi.link(to: &imports, store: store)
                     let instance: Instance
                     if continuation {
-                        let directory = URL(filePath: library).standardizedFileURL
-                        let manifest = try JSONDecoder().decode(
-                            ContinuationManifest.self, from: Data(contentsOf: directory.appending(path: "catalog.json")))
-                        let catalog = try ContinuationCatalog(
-                            path: directory.appending(path: "catalog.so").path,
-                            formatVersion: manifest.version, entries: manifest.entries)
+                        let catalog = try ContinuationManifest.loadCatalog(at: library)
                         let bound = try module.instantiate(store: store, imports: imports, catalog: catalog)
                         instance = bound.instance
                         nativeCount = bound.nativeFunctionCount
