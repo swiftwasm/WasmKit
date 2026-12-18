@@ -106,6 +106,7 @@
                 #expect(first.nativeFunctionCount == 1)
                 #expect(second.nativeFunctionCount == 1)
                 #expect(fallback.nativeFunctionCount == 0)
+                #expect(fallback.catalogFallbackCount == 1)
                 let firstEntry = try #require(first.instance.handle.functions[1].compiledIseq()?.instructions[0])
                 #expect(second.instance.handle.functions[2].compiledIseq()?.instructions[0] == firstEntry)
                 let firstOuter = try #require(first.instance.exports[function: "outer"])

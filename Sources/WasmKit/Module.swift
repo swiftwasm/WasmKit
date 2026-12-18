@@ -165,12 +165,12 @@ public struct Module: Sendable {
     #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
         package func instantiate(
             store: Store, imports: Imports, catalog: ContinuationCatalog
-        ) throws -> (instance: Instance, nativeFunctionCount: Int) {
-            var count = 0
+        ) throws -> (instance: Instance, nativeFunctionCount: Int, catalogFallbackCount: Int) {
+            var counts = (installed: 0, rejected: 0)
             let handle = try instantiateHandle(store: store, imports: imports) { instance in
-                count = try catalog.bind(module: self, instance: Instance(handle: instance, store: store))
+                counts = try catalog.bind(module: self, instance: Instance(handle: instance, store: store))
             }
-            return (Instance(handle: handle, store: store), count)
+            return (Instance(handle: handle, store: store), counts.installed, counts.rejected)
         }
     #endif
 

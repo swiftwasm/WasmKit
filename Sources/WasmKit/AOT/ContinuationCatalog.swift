@@ -31,19 +31,23 @@
         /// Prepare matched instruction streams before publishing any code. A
         /// mixed call may explicitly target the preserved interpreter sequence
         /// even if the same guest function has a native entry for other callers.
-        func bind(module: Module, instance: Instance) throws -> Int {
+        func bind(module: Module, instance: Instance) throws -> (installed: Int, rejected: Int) {
             let store = instance.store
             let configuration = store.engine.configuration
-            guard configuration.threadingModel == .direct, !configuration.epochInterruption,
+            // The experimental region matcher decodes compiled instruction
+            // sequences as VM opcodes. A catalog stream contains native PCs.
+            guard configuration.threadingModel == .direct, !configuration.nativeRegions, !configuration.epochInterruption,
                 !configuration.fuelMetering, !store.engine.hasInterceptor, !instance.handle.isDebuggable
-            else { return 0 }
+            else { return (0, 0) }
             let contextOffset = Execution.continuationStackEndOffset(store: store)
             let imported = module.importedFunctionTypes.count
             var linked: [(InternalFunction, InstructionSequence)] = []
+            var rejected = 0
             for (index, definition) in module.functions.enumerated() {
                 guard let body = try? ContinuationCatalogKey.describe(definition), let candidates = entries[body.key]
                 else { continue }
                 let function = instance.handle.functions[index + imported]
+                let previousCount = linked.count
                 for candidate in candidates where candidate.calls.count == body.callees.count {
                     guard conventionMatches(candidate.symbol, offset: contextOffset),
                         let head = symbol(candidate.symbol + "_entry")
@@ -88,6 +92,14 @@
                     }
                     guard compatible else { continue }
                     let original = try function.wasm.ensureCompiled(store: StoreRef(store))
+                    // A mixed call uses canonical slots even if the VM
+                    // translator kept some values in its accumulators. Only
+                    // publish the entry when the original frame reservation
+                    // also covers all generated outgoing and result slots.
+                    let required = candidate.calls.lazy.filter { $0.typedBody == nil }.map {
+                        $0.arguments + max($0.parameters.count, $0.results.count)
+                    }.max() ?? 0
+                    guard required <= original.maxStackHeight else { continue }
                     slots.append(store.engine.crossInstanceReturnSlot)
                     let stream = store.allocator.iseqAllocator.allocateInstructions(capacity: slots.count)
                     _ = stream.initialize(fromContentsOf: slots)
@@ -101,12 +113,13 @@
                         ))
                     break
                 }
+                if linked.count == previousCount { rejected += 1 }
             }
             if !linked.isEmpty { store.retainNativeCode(self) }
             for (function, sequence) in linked {
                 function.wasm.withValue { $0.code = .compiled(sequence) }
             }
-            return linked.count
+            return (linked.count, rejected)
         }
 
         /// Diagnostic counters are available only in an instrumented library.
