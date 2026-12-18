@@ -729,8 +729,15 @@ memory32 load and store handlers accounted for 8.8% and 9.3%.
 
 The 5,477-entry candidate added 181 variants that inline small integer
 callees to the linked-frame catalog. Callers with a matching inline variant
-accounted for at most 0.61% of the five VM self-time profiles. A separate scan allowed leaves
-with integer loads from private memory32, no writes or calls, and up to
+accounted for at most 0.61% of the five VM self-time profiles. Four paired
+processes per guest on CPU 10 gave median changes of −1.17% for Stringify,
+−0.33% for Foundation, +1.01% for AddBlocker, −1.02% for CaseDetection,
+and +0.76% for KeyNames. All full replies matched. Each process used
+300 warmups and 101 timed expansions. The inline catalog occupied 38.5 MB,
+up from 34.6 MB for the linked-frame catalog.
+
+A separate scan allowed leaves with integer loads from private memory32,
+no writes or calls, and up to
 192 bytes of Wasm. It searched all four donors for exact leaf keys and
 counted their callers with catalog body keys. This optimistic estimate
 stayed below 1% on Stringify, Foundation, and AddBlocker and reached
