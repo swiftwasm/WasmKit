@@ -720,9 +720,16 @@ traced process execution. The only program executed was WasmKit. Each
 guest installed 537–1,003 native entries, matched its full VM reply, and
 left both catalog file checksums intact.
 
+A separate 3,500-expansion profile attributed 88.7% of Foundation's user
+cycles and 86.5% of AddBlocker's to the WasmKit executable. The native
+catalog accounted for 7.6% and 10.7% respectively. These figures discard
+the first 20% of each recording. Among the remaining samples, direct
+copy-and-call handlers accounted for 8.6% and 9.1%, and the scalar
+memory32 load and store handlers accounted for 8.8% and 9.3%.
+
 The 5,477-entry candidate added 181 variants that inline small integer
-callees to the linked-frame catalog. Callers with a matching inline variant accounted for at most
-0.61% of the five VM self-time profiles. A separate scan allowed leaves
+callees to the linked-frame catalog. Callers with a matching inline variant
+accounted for at most 0.61% of the five VM self-time profiles. A separate scan allowed leaves
 with integer loads from private memory32, no writes or calls, and up to
 192 bytes of Wasm. It searched all four donors for exact leaf keys and
 counted their callers with catalog body keys. This optimistic estimate
