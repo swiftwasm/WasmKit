@@ -172,3 +172,11 @@ slots with fixed-size copies. In a paired release sweep against the same
 source baseline, Testing moved from 7.248 to 7.215 ms and MMIO from 13.092
 to 13.619 ms. Each median combines two warm processes. The experiment
 did not improve both cases and remains outside the main branch.
+
+Adding the six generated templates to the forwarding and shared-bounds
+build passed all 142 WasmKit tests. Across four warm process runs per
+variant, Testing moved from 6.938 to 6.926 ms and MMIO from 12.969 to
+12.830 ms. This is about 0.2% and 1.1%, respectively, much smaller than
+the isolated comparison against the earlier baseline. Keep the integrated
+experiment available as `b68a608e`; it does not establish a repeatable
+suite-wide gain.
