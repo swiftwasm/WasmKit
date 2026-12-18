@@ -312,3 +312,16 @@ This successor-address partition did not improve throughput. The
 counter window includes startup and 1,200 warmup expansions. The
 measurement does not isolate the cost of predictor aliasing or the
 instruction-cache footprint of the extra handler copies.
+
+## Folding a callee prologue into its call
+
+In a fresh attributed sample of fast internal calls, the original callee
+entry was `i32GlobalSubSet` at 123 of 441 Testing samples and 243 of 1,308
+MMIO samples. A specialization entered the original small frame, executed
+that first global update, and dispatched to the subsequent instruction.
+The release smoke test checked that linked and ordinary calls updated the
+global once per invocation.
+
+In four alternating process runs per variant, Testing moved from 7.064
+to 7.010 ms and MMIO from 12.978 to 13.072 ms. The experiment remains
+outside the main branch.
