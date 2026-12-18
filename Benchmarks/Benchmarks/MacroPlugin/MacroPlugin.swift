@@ -102,7 +102,7 @@ let benchmarks: @Sendable () -> () = {
            }
         }
         """,
-        "MMIOMacros.wasm": """
+        "MMIOMacros.wasm": #"""
         {
           "expandAttachedMacro": {
             "attributeSyntax": {
@@ -137,7 +137,7 @@ let benchmarks: @Sendable () -> () = {
             "macroRole": "member"
           }
         }
-        """
+        """#
     ]
 
     for file in try! FileManager.default.contentsOfDirectory(
@@ -207,10 +207,14 @@ let benchmarks: @Sendable () -> () = {
                 return [UInt8](message)
             }
 
-            func tick() throws {
-                try writeMessage(expandMessage)
+            func exchange(_ message: String) throws {
+                try writeMessage(message)
                 try pump()
                 _ = try readMessage()
+            }
+
+            func tick() throws {
+                try exchange(expandMessage)
             }
 
             func close() throws {
@@ -224,7 +228,7 @@ let benchmarks: @Sendable () -> () = {
 
         Benchmark("Startup \(file)") { benchmark in
             let setup = try Setup(filePath: macrosDir.appendingPathComponent(file).path, expandMessage: expandMessage)
-            try setup.writeMessage(handshakeMessage)
+            try setup.exchange(handshakeMessage)
             try setup.tick()
             try setup.close()
         }
@@ -237,7 +241,7 @@ let benchmarks: @Sendable () -> () = {
                 filePath: macrosDir.appendingPathComponent(file).path,
                 expandMessage: expandMessage
             )
-            try setup.writeMessage(handshakeMessage)
+            try setup.exchange(handshakeMessage)
 
             // Warmup
             try setup.tick()
