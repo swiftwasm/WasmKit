@@ -2356,6 +2356,70 @@ the helper's donor bodies. Three alternating pairs on CPU 4 measured
 on the other four guests. The selected library does not use this
 lookup.
 
+#### Donor-guided code placement and linear memory alias analysis
+
+Cycle profiles of TestingOpt119 and MMIOOpt119 selected 42 installed
+catalog bodies that accounted for 35.3% of catalog samples across the
+two donors, weighted equally. The first build recompiled 31 bodies
+whose active symbols all came from the original source object.
+A follow-up also rebuilt the remaining 11 shared bodies and retained
+their already-specialized resume entries. The index and region pack
+were identical across the test arms.
+
+The control recompiled the same C fragments with separate function
+sections. The placement variant used the donor symbol order at link
+time. The alias variant used the control's link recipe and qualified
+the linear memory argument with C's `restrict`. The VM operand stack
+and linear memory are separate allocations. This changed the
+disassembly of 24 of the 31 initial fragments. Each library in both
+builds reproduced all five full VM replies with WasmKit as the only
+executable in the replay traces.
+
+| Held-out guest | Selected catalog | Relink control | Donor placement | Restricted memory |
+| --- | ---: | ---: | ---: | ---: |
+| Foundation | 1.181 ms | 1.201 ms | 1.189 ms | 1.181 ms |
+| Stringify | 1.277 ms | 1.279 ms | 1.267 ms | 1.266 ms |
+| AddBlocker | 1.173 ms | 1.158 ms | 1.151 ms | 1.132 ms |
+| CaseDetection | 14.182 ms | 14.052 ms | 14.383 ms | 14.398 ms |
+| KeyNames | 2.007 ms | 2.010 ms | 2.017 ms | 1.985 ms |
+
+The table uses five rotating process rounds on CPU 4 with 225
+warmups and 81 measured expansions. A separate coverage audit found
+that these bodies accounted for zero AddBlocker samples even in the
+last quarter of its cycle profile. Its timing changes therefore
+cannot establish a speedup in those bodies.
+
+In four separate counter pairs on CPU 0, the placement variant
+changed retired instructions by less than 0.1% on both AddBlocker
+and CaseDetection. Branch misses fell 4.7% on AddBlocker and rose
+3.8% on CaseDetection. These counters cover complete processes.
+The 42-body follow-up also gave mixed results on CPU 12. For example,
+the restricted-memory median on AddBlocker went from 1.221 to
+1.224 ms relative to its relink control. The selected catalog
+retains its original code placement and memory arguments.
+
+A selection audit added optimized Testing and MMIO variants and
+three NodeInventory builds, with equal weight per donor family.
+Held-out samples were used only to evaluate the resulting ranks.
+The last quarter of each profiled process reduces the influence of
+initialization on the following cycle shares. The audit excluded
+the October Testing variant because the benchmark request trapped
+in VM-only replay as well.
+
+| Held-out guest | Original 42 bodies | Diverse 42 | Diverse 96 | Diverse 256 |
+| --- | ---: | ---: | ---: | ---: |
+| Foundation | 5.37% | 5.00% | 5.93% | 9.07% |
+| Stringify | 4.87% | 4.06% | 5.27% | 5.68% |
+| AddBlocker | 0.00% | 4.14% | 8.90% | 16.98% |
+| CaseDetection | 3.19% | 5.33% | 9.85% | 18.96% |
+| KeyNames | 2.06% | 1.32% | 6.18% | 11.91% |
+
+Under a model where only the selected bodies change, even
+eliminating all sampled work in the diverse 256 would save about
+6% to 19% of user cycles on these replays. That scale is below the
+54% to 68% reduction in expansion latency needed to move the
+selected catalog's five earlier medians below twice JSC's.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
