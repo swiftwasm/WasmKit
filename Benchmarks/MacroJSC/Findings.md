@@ -4672,6 +4672,102 @@ independent plugins against their own paired references. No candidate
 cleared the under-2× JSC gate on any workload. The existing continuation
 catalog remains selected.
 
+#### Donor-trained accumulator branches in the VM fallback
+
+This probe precompiles seven integer accumulator producers and their
+following conditional branches in the engine. The linker keeps the
+same frozen function catalog. During VM translation, the resolved
+opcodes and operand widths select a template. The first handler is
+replaced and the original branch slot remains in place. The generated
+handler uses the original producer and branch semantics, carries the
+integer in the accumulator, and dispatches once at the branch exit.
+A failing load leaves at the original trap continuation before it can
+take the branch. The probe requires ordinary direct-threaded execution
+with native regions enabled.
+
+Twenty-second mixed-tier replays of Testing and MMIO supplied the
+selection. The sampler decodes the next lowered opcode from the
+interrupted handler when its frame and instruction pointer are still
+recognizable. The seven producer–branch pairs with at least five
+samples across the donors qualified. The independent inputs were
+sampled after the selection closed.
+
+| Guest | Samples with decoded VM instruction | Samples starting a selected pair |
+| --- | ---: | ---: |
+| Testing donor control | 2,148 | 143 |
+| MMIO donor control | 1,532 | 66 |
+| OptionsPlugin | 2,186 | 35 |
+| AsyncPeerPlugin | 2,439 | 60 |
+
+The counts cover samples at recognizable VM locations. Fewer than 3% of the decoded samples
+on either independent guest start one of the selected pairs.
+
+A focused loop alternating between zero and nonzero loaded values took
+7.900 ns per iteration with the existing regions and 7.641 ns with the
+new pair, a 3.5% median paired reduction across eight alternating
+rounds. Each process used nine warmups and 31 measurements of 200,000
+iterations. A breakpoint confirmed that the loop reached
+`wasmkit_tc_nativeRegionI32LoadToAccAndSlotBrIfNotAcc`. The x86-64
+disassembly shows one indirect dispatch for the fused handler and one
+for each of the original handlers. The focused bounds fixture
+preserved both branch results, the state update before a trapping
+load, the named `test` and `outer` frames, and recovery on the next
+valid call. The checked [Lean model](../../Documentation/Proofs/MixedTierCalls.lean)
+covers the branch and trap cursor calculations.
+
+Separate warmed cycle samples found the new handlers at 22 of 4,764
+sampled locations on Stringify and 81 of 22,035 on OptionsPlugin.
+Stringify retired 6.17 million instructions per expansion with the
+existing regions and 6.13 million with the added regions in a
+counter sweep. Median indirect branch misses remained near 81,000.
+
+The nine-workload gate used the same engine binary and frozen catalog
+in every mixed arm. The selected configuration disables VM regions.
+The existing region arm enables the earlier templates, and the
+candidate enables the seven new templates in addition. Each process
+used 180 warmups and 61 timed expansions. Foundation, Stringify, and
+the independent plugins used four rotating rounds. The remaining
+workloads used three. Times are in milliseconds. The paired columns
+compare the candidate with existing regions and JSC within each round.
+
+Five holdouts.
+
+| Guest | Selected | Existing regions | Accumulator regions | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.520 | 1.523 | 1.648 | 3.366 | 0.395 | +4.4% | 4.15× |
+| Stringify | 1.516 | 1.501 | 1.509 | 2.436 | 0.311 | +0.6% | 4.96× |
+| CaseDetection | 13.732 | 14.886 | 14.414 | 38.062 | 2.520 | -3.2% | 5.72× |
+| AddBlocker | 1.261 | 1.242 | 1.244 | 3.005 | 0.256 | -0.6% | 4.82× |
+| KeyNames | 1.995 | 2.010 | 2.008 | 4.725 | 0.409 | -0.2% | 4.91× |
+
+Independent plugins.
+
+| Guest | Selected | Existing regions | Accumulator regions | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.242 | 11.657 | 12.019 | 26.034 | 1.856 | +1.9% | 6.29× |
+| AsyncPeerPlugin | 3.856 | 3.821 | 3.832 | 8.955 | 0.777 | -0.7% | 5.00× |
+
+Donor controls.
+
+| Guest | Selected | Existing regions | Accumulator regions | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.778 | 2.986 | 3.119 | 6.449 | 0.686 | +4.4% | 4.30× |
+| MMIO | 4.055 | 4.223 | 4.071 | 11.473 | 1.007 | -3.6% | 4.12× |
+
+The installed catalog counts stayed fixed across the mixed arms.
+Full replies agreed with VM-only and JSC on all nine regular requests.
+Ten alternate holdout requests agreed with VM-only, including the kinds
+and guest frames of the three traps. Both independent diagnostics and
+the next valid expansion matched in the same instances. The traced
+candidate runs invoked only WasmKit. The engine and frozen library
+and index hashes agreed before and after the sweeps.
+
+The focused speedup had limited reach in macro replay. CaseDetection
+improved by 3.2% against the existing regions and remained slower
+than the selected configuration. The independent guests stayed at
+6.29× and 5.00× JSC. The existing continuation catalog remains
+selected and the seven templates remain experimental.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
