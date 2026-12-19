@@ -1538,3 +1538,19 @@ also passed with Clang's integer divide-by-zero and signed overflow
 sanitizers enabled. CoreMark checksums validated in both modes, with
 medians of 2,280 iterations per second on the base build and 2,248 on
 the experiment across two pairs.
+
+#### Layout of function tables in the holdouts
+
+All five held-out modules have one local function table. The table is
+neither imported nor exported, and the module bodies contain no
+`table.set`, `table.grow`, `table.fill`, `table.init`, or
+`table.copy` instructions. The table scan detected imports, exports,
+and writes in separate test fixtures.
+
+In the earlier call profiles, 11.33% of CaseDetection's recorded
+Wasm-to-Wasm calls originated in catalog bodies with a `call_indirect`
+and went to a callee that was absent from the caller's direct targets.
+The same lower-bound count was 8.41% for Stringify, 7.49% for AddBlocker,
+and 6.81% for Foundation. The profiles group events by caller and
+callee, so they cannot determine the target distribution at an
+individual call site.
