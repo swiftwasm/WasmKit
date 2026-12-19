@@ -1484,3 +1484,13 @@ previous VM-only profiles gives 90.42% for Foundation, 57.66% for
 Stringify, 86.92% for AddBlocker, and 86.83% for CaseDetection. This
 estimates the original VM work covered by the installed bodies. It
 does not measure where the accelerated replay spends its time.
+
+The hottest CaseDetection body missing from the catalog accounted for
+2.64% of its profiled VM self time. The body shape matched function
+33393 in the independent Swift 6.2 NodeInventory linker output, where
+the donor's own profile ranked it 65th. The continuation emitter
+rejected that donor body at `i32.div_s`. Ten other audited donor
+bodies were rejected at signed or unsigned integer division.
+This is a code-generation gap in bodies that already have donor
+matches. The diagnostic used the held-out profiles to explain misses
+and did not use them to select a shipping catalog.
