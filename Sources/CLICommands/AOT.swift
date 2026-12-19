@@ -61,6 +61,9 @@
             @Option(help: "JSON map from training input filenames to ordered defined-function indices.")
             var continuationOrder: String?
 
+            @Option(help: "JSON map from training input filenames to defined-function indices whose closed resumes should be emitted separately.")
+            var continuationSplitResumes: String?
+
             @Flag(help: "Count transitions in a separate diagnostic catalog build.")
             var continuationInstrument = false
 
@@ -228,9 +231,17 @@
                 let order = try continuationOrder.map {
                     try JSONDecoder().decode([String: [Int]].self, from: Data(contentsOf: URL(filePath: $0)))
                 }
+                let splitResumes = try continuationSplitResumes.map {
+                    try JSONDecoder().decode([String: Set<Int>].self, from: Data(contentsOf: URL(filePath: $0)))
+                }
                 for (moduleIndex, path) in ([input] + continuationModule).enumerated() {
                     let training = moduleIndex == 0 ? emitter : try CEmitter(module: parseWasm(filePath: path))
-                    let indices = order?[URL(filePath: path).lastPathComponent] ?? Array(0..<training.functionCount)
+                    let filename = URL(filePath: path).lastPathComponent
+                    let indices = order?[filename] ?? Array(0..<training.functionCount)
+                    let splitIndices = splitResumes?[filename] ?? []
+                    if let invalid = splitIndices.first(where: { !(0..<training.functionCount).contains($0) }) {
+                        throw ValidationError("defined-function index \(invalid) out of range for \(path)")
+                    }
                     var selected = 0
                     var eligibility: [UInt32: Bool] = [:]
                     for index in indices where selected < limit {
@@ -238,9 +249,11 @@
                             throw ValidationError("defined-function index \(index) out of range for \(path)")
                         }
                         var source = ""
+                        let splitClosedResumes = splitIndices.contains(index)
                         guard
                             let candidate = try? training.emitCatalogCandidate(
-                                index, symbolPrefix: "wk_catalog_\(moduleIndex)_\(index)", to: { source += $0 })
+                                index, symbolPrefix: "wk_catalog_\(moduleIndex)_\(index)",
+                                splitClosedResumes: splitClosedResumes, to: { source += $0 })
                         else { continue }
                         selected += 1
                         try record(candidate, source: source)
@@ -252,7 +265,8 @@
                             var inlineSource = ""
                             if let entry = try? training.emitCatalogCandidate(
                                 index, symbolPrefix: "wk_inlined_\(moduleIndex)_\(index)",
-                                typedCallees: typedCallees, to: { inlineSource += $0 })
+                                typedCallees: typedCallees, splitClosedResumes: splitClosedResumes,
+                                to: { inlineSource += $0 })
                             {
                                 try record(entry, source: inlineSource)
                             }
@@ -261,14 +275,15 @@
                             var boundSource = ""
                             if let bound = try? training.emitCatalogCandidate(
                                 index, symbolPrefix: "wk_bound_\(moduleIndex)_\(index)", bindLiterals: true,
-                                to: { boundSource += $0 })
+                                splitClosedResumes: splitClosedResumes, to: { boundSource += $0 })
                             {
                                 try record(bound, source: boundSource)
                                 if !typedCallees.isEmpty {
                                     var inlineSource = ""
                                     if let entry = try? training.emitCatalogCandidate(
                                         index, symbolPrefix: "wk_inlined_bound_\(moduleIndex)_\(index)",
-                                        typedCallees: typedCallees, bindLiterals: true, to: { inlineSource += $0 })
+                                        typedCallees: typedCallees, bindLiterals: true, splitClosedResumes: splitClosedResumes,
+                                        to: { inlineSource += $0 })
                                     {
                                         try record(entry, source: inlineSource)
                                     }

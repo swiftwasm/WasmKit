@@ -130,6 +130,44 @@
             }
         }
 
+        @Test func standaloneResumeKeepsCrossSegmentBranchesInSharedBody() throws {
+            let increments = String(repeating: "call $inc\n", count: 9)
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                        (func $dec (param i32) (result i32) local.get 0 i32.const 1 i32.sub)
+                        (func $inc (param i32) (result i32) local.get 0 i32.const 1 i32.add)
+                        (func (export "outer") (param i32) (result i32)
+                            i32.const 13
+                            loop $again
+                                local.get 0 call $dec local.tee 0 br_if $again
+                            end
+                            \(increments)))
+                    """))
+            let emitter = try CEmitter(module: module)
+            var source = ""
+            let entry = try emitter.emitCatalogCandidate(
+                2, symbolPrefix: "wk_continuation", bindLiterals: true, splitClosedResumes: true
+            ) { source += $0 }
+            let wrappers = source.components(separatedBy: "WASMKIT_TC_CC void wk_continuation_resume_").dropFirst()
+            let branchBack = try #require(wrappers.first)
+            let closed = try #require(wrappers.dropFirst().first)
+            #expect(branchBack.contains("return wk_continuation_body("))
+            #expect(!closed.contains("return wk_continuation_body("))
+
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(
+                    path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
+                let activated = try module.instantiate(store: store, imports: [:], catalog: catalog)
+                #expect(activated.nativeFunctionCount == 1)
+                let outer = try #require(activated.instance.exports[function: "outer"])
+                #expect(try outer([.i32(1)]) == [.i32(22)])
+                #expect(try outer([.i32(3)]) == [.i32(22)])
+            }
+        }
+
         @Test func catalogMatchesRenumberedDependenciesAcrossInstances() throws {
             func makeModule(prefix: String, operation: String) throws -> Module {
                 try parseWasm(

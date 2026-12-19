@@ -16,6 +16,15 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         var hasElse = false
     }
 
+    private struct Segment {
+        let body: String
+        let incomingHeight: Int
+        let labels: Set<String>
+        let targets: Set<String>
+
+        var hasLocalTargets: Bool { targets.isSubset(of: labels) }
+    }
+
     let module: CEmitter
     let function: GuestFunction
     let continuationLayout: StackLayout?
@@ -32,8 +41,11 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     var body = ""
     var directCallees: Set<Int> = []
     var continuationCalls: [CContinuationSite] = []
-    var precedingSegments: [(body: String, incomingHeight: Int)] = []
-    var incomingHeight = 0
+    private var precedingSegments: [Segment] = []
+    private var incomingHeight = 0
+    private var segmentLabels: Set<String> = []
+    private var segmentTargets: Set<String> = []
+    let splitClosedResumes: Bool
     var usesContinuationMemory = false
     var usesContinuationUnreachable = false
     var usesContinuationIntegerTraps = false
@@ -42,7 +54,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
     init(
         module: CEmitter, function: GuestFunction, continuationLayout: StackLayout? = nil,
-        typedLeaf: Bool = false, typedCallees: Set<FunctionIndex> = [], bindLiterals: Bool = false
+        typedLeaf: Bool = false, typedCallees: Set<FunctionIndex> = [], bindLiterals: Bool = false,
+        splitClosedResumes: Bool = false
     ) throws {
         self.module = module
         self.function = function
@@ -50,6 +63,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         self.typedLeaf = typedLeaf
         self.typedCallees = typedCallees
         self.bindLiterals = bindLiterals
+        self.splitClosedResumes = splitClosedResumes
         for local in function.code.locals { _ = try CEmitter.cType(local) }
         frames = [.init(kind: .function, label: 0, base: 0, parameters: 0, results: function.type.results.count, entered: true)]
     }
@@ -85,7 +99,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 result += "#define l\(index) \(storage)\n"
             }
         }
-        let segments = precedingSegments + [(body, incomingHeight)]
+        let segments = precedingSegments + [currentSegment]
         let usesFixedOperands = bindLiterals || continuationGlobalCount != 0 || usesContinuationUnreachable || usesContinuationIntegerTraps || (hasBranch && !continuationCalls.isEmpty)
         var resumeOffsets = [0]
         if usesFixedOperands {
@@ -127,12 +141,12 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         // Only branches need labels shared across native resumes. A straight-line
         // resume can recover the fixed operand base and execute its segment directly.
         let sharedBody = hasBranch && segments.count > 1
+        let specializesResumes = sharedBody && segments.count <= 9 && segments.reduce(0) { $0 + $1.body.utf8.count } <= 48 * 1024
         if sharedBody {
             // Use the dead integer accumulator for the resume number. Each
             // public entry reconstructs the operand base before tail-entering
             // this body. Inline short bodies so Clang can remove the switch
             // and unreachable paths at each constant resume.
-            let specializesResumes = segments.count <= 9 && segments.reduce(0) { $0 + $1.body.utf8.count } <= 48 * 1024
             let attributes = specializesResumes ? "__attribute__((always_inline)) static inline " : "__attribute__((noinline)) static "
             result += attributes + continuationDeclaration("\(symbolPrefix)_body")
             result += "uint64_t *wk_base = pc;\n"
@@ -156,7 +170,11 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             let symbol = index == 0 ? "\(symbolPrefix)_entry" : "\(symbolPrefix)_resume_\(index)"
             result += continuationDeclaration(symbol)
             if index == 0 { result += "WK_COUNT_ENTER(sp);\n" }
-            if sharedBody {
+            // The shared body keeps every segment for branches arriving
+            // from another segment. A resume can also enter a separate copy
+            // when all branches leaving its entry stay inside that copy.
+            let standalone = sharedBody && splitClosedResumes && !specializesResumes && segment.hasLocalTargets
+            if sharedBody && !standalone {
                 result += """
                     WASMKIT_TC_MUSTTAIL return \(symbolPrefix)_body(
                         sp, (uint64_t *)pc - \(resumeOffsets[index]), md, ms, \(index), freg, state);
@@ -165,8 +183,11 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                     """
                 continue
             }
+            if standalone {
+                result += "pc = (uint64_t *)pc - \(resumeOffsets[index]);\nireg = \(index);\n"
+            }
             if usesFixedOperands {
-                let operandBase = index == 0 ? "pc" : "(uint64_t *)pc - \(resumeOffsets[index])"
+                let operandBase = index == 0 || standalone ? "pc" : "(uint64_t *)pc - \(resumeOffsets[index])"
                 result += "uint64_t *wk_base = \(operandBase);\n"
                 if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
             } else if usesContinuationMemory {
@@ -190,6 +211,29 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             for index in 0..<localCount { result += "#undef l\(index)\n" }
         }
         return result
+    }
+
+    private var currentSegment: Segment {
+        Segment(body: body, incomingHeight: incomingHeight, labels: segmentLabels, targets: segmentTargets)
+    }
+
+    private mutating func endSegment(resumingAt height: Int) {
+        precedingSegments.append(currentSegment)
+        self.height = height
+        incomingHeight = height
+        body = ""
+        segmentLabels.removeAll()
+        segmentTargets.removeAll()
+    }
+
+    private mutating func emitLabel(_ label: String) {
+        if splitClosedResumes { segmentLabels.insert(label) }
+        body += "\(label):;\n"
+    }
+
+    private mutating func emitGoto(_ target: String) {
+        if splitClosedResumes { segmentTargets.insert(target) }
+        body += "goto \(target);\n"
     }
 
     private func continuationDeclaration(_ symbol: String) -> String {
@@ -237,11 +281,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 body += "sp[\(slot)] = s\(slot);\n"
             }
             body += "{\n" + call.cStackCheck(operands: operands) + call.cDispatch + "}\n"
-            precedingSegments.append((body, incomingHeight))
-            height = arguments + callee.type.results.count
-            incomingHeight = height
+            endSegment(resumingAt: arguments + callee.type.results.count)
             maxHeight = max(maxHeight, height)
-            body = ""
         }
     }
 
@@ -266,11 +307,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             }
 
             """
-        precedingSegments.append((body, incomingHeight))
-        height = arguments + type.results.count
-        incomingHeight = height
+        endSegment(resumingAt: arguments + type.results.count)
         maxHeight = max(maxHeight, height)
-        body = ""
     }
 
     mutating func pop() -> String {
@@ -299,8 +337,11 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             .init(
                 kind: kind, label: label, base: height - (reachable ? parameters : 0),
                 parameters: parameters, results: signature.results.count, entered: reachable))
-        if let condition { body += "if (!(uint32_t)\(condition)) goto E\(label);\n" }
-        if kind == .loop { body += "L\(label):;\n" }
+        if let condition {
+            body += "if (!(uint32_t)\(condition)) "
+            emitGoto("E\(label)")
+        }
+        if kind == .loop { emitLabel("L\(label)") }
     }
 
     mutating func branch(_ depth: UInt32) {
@@ -314,7 +355,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         for offset in 0..<arity where frame.base + offset != height - arity + offset {
             body += "s\(frame.base + offset) = s\(height - arity + offset);\n"
         }
-        body += "goto \(loop ? "L" : "B")\(frame.label);\n"
+        emitGoto("\(loop ? "L" : "B")\(frame.label)")
     }
 
     mutating func emitCall(_ type: FunctionType, target: String) throws {
@@ -346,18 +387,18 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         case .else:
             let index = frames.count - 1
             if reachable {
-                body += "goto B\(frames[index].label);\n"
+                emitGoto("B\(frames[index].label)")
                 frames[index].targeted = true
             }
             frames[index].hasElse = true
-            body += "E\(frames[index].label):;\n"
+            emitLabel("E\(frames[index].label)")
             reachable = frames[index].entered
             height = frames[index].base + frames[index].parameters
             return
         case .end:
             let frame = frames.removeLast()
-            if frame.kind == .conditional && !frame.hasElse { body += "E\(frame.label):;\n" }
-            body += "B\(frame.label):;\n"
+            if frame.kind == .conditional && !frame.hasElse { emitLabel("E\(frame.label)") }
+            emitLabel("B\(frame.label)")
             reachable =
                 reachable || (frame.targeted && frame.kind != .loop)
                 || (frame.kind == .conditional && frame.entered && !frame.hasElse)

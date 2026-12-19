@@ -131,13 +131,14 @@ package struct CEmitter {
     /// linked entry and continuation PCs.
     func emitContinuationFunction(
         _ index: Int, typedCallees: Set<FunctionIndex> = [], symbolPrefix: String = "wk_continuation", bindLiterals: Bool = false,
-        to write: (String) throws -> Void
+        splitClosedResumes: Bool = false, to write: (String) throws -> Void
     ) throws -> (calls: [CContinuationSite], usesMemory: Bool, usesUnreachable: Bool, usesIntegerTraps: Bool) {
         let function = module.functions[index]
         let layout = try StackLayout(
             type: function.type, locals: function.code.locals, codeSize: function.code.expression.count)
         var emitter = try CFunctionEmitter(
-            module: self, function: function, continuationLayout: layout, typedCallees: typedCallees, bindLiterals: bindLiterals)
+            module: self, function: function, continuationLayout: layout, typedCallees: typedCallees, bindLiterals: bindLiterals,
+            splitClosedResumes: splitClosedResumes)
         var parser = ExpressionParser(code: function.code)
         while let visit = try parser.parse() { try visit(visitor: &emitter) }
         try write(
@@ -191,12 +192,14 @@ package struct CEmitter {
     }
 
     package func emitCatalogCandidate(
-        _ index: Int, symbolPrefix: String, typedCallees: Set<UInt32> = [], bindLiterals: Bool = false, to write: (String) throws -> Void
+        _ index: Int, symbolPrefix: String, typedCallees: Set<UInt32> = [], bindLiterals: Bool = false,
+        splitClosedResumes: Bool = false, to write: (String) throws -> Void
     ) throws -> ContinuationCatalogEntry {
         let (key, _, globals, literals) = try ContinuationCatalogKey.describe(module.functions[index], bindLiterals: bindLiterals)
         guard !bindLiterals || !literals.isEmpty else { throw AOTError("no integer literals to bind") }
         let (calls, usesMemory, usesUnreachable, usesIntegerTraps) = try emitContinuationFunction(
-            index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, bindLiterals: bindLiterals, to: write)
+            index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, bindLiterals: bindLiterals,
+            splitClosedResumes: splitClosedResumes, to: write)
         let dependencies = try calls.map { site in
             switch site {
             case .indirect(let typeIndex, let arguments, let selector):
