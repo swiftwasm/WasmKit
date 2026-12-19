@@ -1494,3 +1494,22 @@ bodies were rejected at signed or unsigned integer division.
 This is a code-generation gap in bodies that already have donor
 matches. The diagnostic used the held-out profiles to explain misses
 and did not use them to select a shipping catalog.
+
+#### Checked integer arithmetic in native continuations
+
+The version 11 experiment lowers signed and unsigned integer division and
+remainder for both scalar widths. It checks division by zero and signed
+division overflow before using C arithmetic. Signed remainder returns zero
+for the minimum signed value modulo −1. The two exceptional cases tail
+dispatch to VM trap handlers. The arithmetic entries are on
+`experiment/aot-checked-integer`.
+
+The frozen catalog added 190 variants selected by independent
+NodeInventory donor profiles. The optimized runner reproduced all five
+held-out replies and invoked no child executable. CaseDetection's
+one-request replay activated 1,168 entries, up from 1,145. The added
+bodies accounted for 4.52% of its previous VM self-time profile. The
+corresponding estimates were 2.93% on AddBlocker, 1.94% on Foundation,
+and 0.73% on Stringify. These estimates used matched bodies and their
+typed dependencies before replay. Clang emitted a native `idivl` in
+the literal-bound variant of the newly covered hot CaseDetection body.
