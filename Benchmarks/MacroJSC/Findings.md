@@ -1390,6 +1390,19 @@ time across the five holdouts. The version 9 loader and the experimental
 catalog builders are on `experiment/aot-linked-native-entries`. The
 selected catalog still uses the ordinary continuation ABI.
 
+A guarded variant entered the scalar ABI from the VM only when the
+caller had at least one prebound native callee. Native callers could
+still reach eligible leaf bodies. Under the same eager settings, the
+guard preserved all five replies without invoking a compiler. The
+guarded artifact still increased median expansion time in six
+alternating pairs per guest.
+
+| Held-out guest | Ordinary catalog | Guarded scalar entry |
+| --- | ---: | ---: |
+| Foundation | 1.612 ms | 1.711 ms |
+| Stringify | 1.761 ms | 1.792 ms |
+| AddBlocker | 1.801 ms | 1.933 ms |
+
 A separate profile of the selected catalog attributed 44.43% of
 Stringify's sampled user cycles to WasmKit and 45.91% to the catalog
 library. CaseDetection spent 38.92% in WasmKit and 54.78% in the library.
