@@ -3677,6 +3677,98 @@ expansion in the same instance.
 The original frozen catalog remains selected. Both probes stayed
 above twice JSC's median expansion time on every guest.
 
+#### Broad typed calls through linked catalog entries
+
+This relink replaces 3,638 entries from eight archived donor
+groups in the selected frozen catalog. It uses the original
+manifest and exports. The generator uses donor C with scalar
+signatures, at most six scalar parameters, at most one result,
+and fixed operands on entries that call other functions. Calls
+that require the linked frame-image form stay in continuations.
+Both library variants use the same linker and base objects.
+
+A typed caller checks the existing Wasm stack bound, reads the
+callee entry selected by the catalog linker, and finds a typed
+body registered with that address and scalar signature. It uses
+an ordinary machine call on a hit. On a miss, depth limit, or
+trap, it restores the guest values and unwinds the machine calls
+before resuming the existing handler. The original resume
+entries remain available to that handler.
+
+The second variant also looks up typed targets on validated
+private-table cache hits. It uses 1,726 eligible indirect call
+sites. The diagnostic binds the existing C cache handler for a
+checksum-verified engine binary. The table cache's selector and
+type check, write invalidation, stack check, and fallback remain
+in effect. The dedicated fixture observed 498 typed table hits
+and matched table replacement, a null-entry trap, and recovery.
+With the cache disabled it produced the same results with zero
+typed table hits. The direct-call fixtures matched memory growth,
+prior stores, native and VM traps, guest backtrace depth, nested
+exceptions, stack exhaustion, and recovery.
+
+The direct and cached comparisons ran as separate sweeps.
+The five tuning holdouts and the donor controls ran three
+rotating rounds on CPU 4 with 180 warmups and 61 measured
+expansions. The two independent plugins ran four rounds on
+CPU 2 with 200 warmups and 81 measurements. Paired change is
+the median of each round's latency change.
+
+| Guest | Continuations → typed direct | Paired change | Typed direct → with cached indirect calls | Paired change | Cached / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stringify | 1.340 → 1.372 ms | +2.3% | 1.513 → 1.667 ms | +4.8% | 5.22× |
+| Foundation | 1.194 → 1.224 ms | +2.3% | 1.428 → 1.468 ms | +0.4% | 3.85× |
+| CaseDetection | 13.574 → 14.060 ms | +3.6% | 15.097 → 16.074 ms | +2.4% | 6.40× |
+| KeyNames | 2.343 → 2.779 ms | +18.5% | 2.110 → 2.121 ms | +0.8% | 5.19× |
+| AddBlocker | 1.435 → 1.436 ms | +0.0% | 1.312 → 1.282 ms | -2.3% | 5.00× |
+
+Donor controls.
+
+| Guest | Continuations → typed direct | Paired change | Typed direct → with cached indirect calls | Paired change | Cached / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.866 → 3.128 ms | +9.2% | 2.356 → 2.341 ms | +2.1% | 4.75× |
+| MMIO | 3.895 → 4.120 ms | +2.4% | 4.053 → 4.006 ms | -2.5% | 4.53× |
+
+Independent plugin replays.
+
+| Guest | Continuations → typed direct | Paired change | Typed direct → with cached indirect calls | Paired change | Cached / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.150 → 11.371 ms | +4.9% | 12.320 → 12.538 ms | +1.2% | 6.93× |
+| AsyncPeerPlugin | 4.683 → 4.981 ms | +6.0% | 4.126 → 4.079 ms | -1.2% | 5.52× |
+
+Instrumented runs counted successful lookups in the typed
+registry. The estimates subtract one measured expansion from
+21 with the same 25 warmups. All 3,638 entries registered
+successfully. Counts exclude calls that reach the ordinary
+handler before the lookup.
+
+| Guest | Typed calls per expansion, direct | Typed calls per expansion, with cached indirect |
+| --- | ---: | ---: |
+| CaseDetection | 80,473 | 96,085 |
+| OptionsPlugin | 77,386 | 92,849 |
+| AsyncPeerPlugin | 25,944 | 30,852 |
+| Testing | 556 | 980 |
+| MMIO | 2,162 | 5,381 |
+
+The cached variant completed about 20% more typed calls on the
+two independent plugins. In separate hardware-counter runs the
+direct variant retired 23.0% and 21.8% more instructions on
+OptionsPlugin and AsyncPeerPlugin than the continuation control.
+Indirect branch misses fell by 14.0% and 8.6%. In an Options
+profile, the registry lookup accounted for 3.45% of sampled
+instructions in the direct variant and 4.37% in the cached
+variant. The remaining instruction increase also includes entry
+conversion, calls, exits, and changes in generated body code.
+
+Both frozen libraries matched VM-only and JSC replies on all
+nine workloads. Candidate process traces launched only WasmKit.
+The ten alternate requests matched the VM's replies and trap
+kinds, and all three trapping requests preserved their guest
+backtraces. The independent plugins recovered in the same
+instance after their diagnostic requests. Library, index,
+and runner checksums were verified for both sweeps. The
+continuation catalog remains selected.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
