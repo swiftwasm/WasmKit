@@ -57,7 +57,10 @@ def main():
     parser.add_argument("--held-out", action="store_true", help="Measure Stringify against the final catalog after it is frozen.")
     parser.add_argument("--lazy-catalog", action="store_true", help="bind continuation entries on first execution")
     parser.add_argument("--check-replies", action="store_true", help="compare full parsed replies before each held-out timing sweep")
-    parser.add_argument("--max-jsc-ratio", type=float, help="require a catalog median strictly below this multiple of JSC on each held-out guest")
+    parser.add_argument(
+        "--max-jsc-ratio", type=float,
+        help="require native catalog entries and a median strictly below this multiple of JSC on each held-out guest",
+    )
     guest = parser.add_mutually_exclusive_group()
     guest.add_argument("--case", choices=("Stringify", "Foundation"), action="append", help="vendored held-out guest")
     guest.add_argument("--guest", type=Path, help="external held-out Wasm plugin")
@@ -174,6 +177,8 @@ def main():
             order = variants if round_index % 2 == 0 else reversed(variants)
             for label, command, sizes in order:
                 row, process_ms = measure(command, module_name, args.cpu)
+                if args.max_jsc_ratio is not None and label == labels[0] and int(row.get("native_functions") or 0) <= 0:
+                    misses.append(f"{case} round {round_index + 1} installed no native catalog entries")
                 medians[label].append(float(row["median_ms"]))
                 processes[label].append(process_ms)
                 out.writerow((
