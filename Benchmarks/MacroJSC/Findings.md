@@ -2064,6 +2064,35 @@ showed that the trial affected only one of six inspected hot native
 bodies. A broader trial applies the same partition to eligible
 functions across the frozen donor catalog.
 
+#### Branch costs with independent resume groups
+
+On the CaseDetection guest-specific diagnostic, processor counters
+gave the following per-expansion estimates. The measurements on CPU 4
+subtract a one-sample process from a 401-sample process with the same
+240 warmups.
+
+| Code layout | User cycles | Instructions retired | Branch misses |
+| --- | ---: | ---: | ---: |
+| Original continuations | 53.13 M | 54.34 M | 613,368 |
+| Independent groups | 40.20 M | 51.52 M | 363,233 |
+| Whole-module AoT | 12.23 M | 39.62 M | 28,075 |
+
+A separate AMD IBS profile of the grouped catalog classified 1,506 of
+1,993 resolved user-space mispredictions as indirect jumps. The
+hottest return jump reached 105 distinct observed targets. Its most
+frequent target accounted for 33 of 408 samples at that jump and 2 of
+its 226 mispredictions. A direct prediction for that one target would
+cover little of the observed cost. The whole-module control used
+ordinary calls and returns more often and had 14 sampled indirect
+jump mispredictions in its separate profile.
+
+Reusing explicit Wasm-local reads inside straight-line generated code
+passed a 1,024-input control covering writes, branches, loads, and a
+call. It also reproduced the full CaseDetection reply. In eight
+alternating pairs the guest-specific grouped catalog took 11.798 ms
+and the read-cache variant took 11.921 ms on CPU 4. The selected
+catalog excludes the read cache.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
