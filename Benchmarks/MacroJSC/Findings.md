@@ -3000,6 +3000,89 @@ Both catalog checksums matched before and after the gate.
 The catalog cut VM-only median latency by 31–59% across the five
 guests. Every guest exceeded the strict under-2× JSC release gate.
 
+#### Grouped native calls and prebound VM entry
+
+The exact-guest diagnostic varies call grouping and VM entry
+independently. The grouping build keeps the VM-facing entry set
+fixed. It adds 80 native-only bodies for Foundation and 20 for
+CaseDetection. Calls within a group use ordinary typed C calls. Edges
+that fall back to the interpreter use the scalar bridge to populate
+argument slots and resume with the instance's current memory view.
+This factor measures both the added coverage and the direct edges.
+
+The prebound runner captures the native adapter and record when it
+installs each entry. It reads and writes the caller's existing scalar
+slots, holds temporary invocation state on the native stack, and
+borrows a fallback stack by re-entry depth. The interpreter resumes
+at the caller's existing continuation through the host-call dispatch
+path, including its memory refresh. This prototype has no dedicated
+machine-code continuation jump.
+
+The leaf loop ran 100,000 VM-to-native entries with zero fallbacks
+per sample. On CPU 4, the median cached-adapter iteration fell from
+221.62 ns to 102.69 ns with prebinding. The corresponding VM-only
+iterations were 7.44 ns and 7.66 ns, giving an excess of about 214 ns
+and 95 ns per crossing on this leaf. The callback adapter fell from
+150.52 ns to 55.54 ns. Those measurements include loop and callee work.
+
+The reverse crossing fixture executes the same leaf from a native
+loop with a native callee or a cached interpreter fallback. The
+median native iteration took 2.26 ns, and the fallback iteration
+took 14.58 ns. The paired excess was 12.32 ns and includes the
+change in execution tier for the leaf. The prebound runner's paired
+excess was 12.84 ns.
+
+Both optimized runners passed the grouped trap fixture. All variants
+preserved the result, the write before the unreachable trap, and the
+next invocation. The VM backtrace contains `trap`, `inner`, and
+`run`. The ungrouped bridge retains `trap` and `inner`; grouped
+execution retains only `trap`. Prebinding preserved the same
+backtrace behavior within each grouping configuration.
+
+The factorial replay used six rotating rounds on CPU 2, 150 warmups,
+and 61 measured expansions per process. The full default replies
+matched VM-only and JSC. Separate counted runs estimate warm
+crossings per expansion.
+
+| Exact guest | Configuration | Median | Time / JSC | VM → native | Native → VM |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Foundation | Baseline | 3.822 ms | 14.51× | 8,150 | 697 |
+| Foundation | Grouped | 3.480 ms | 13.21× | 7,414 | 285 |
+| Foundation | Prebound | 2.717 ms | 10.31× | 8,150 | 697 |
+| Foundation | Both | 2.498 ms | 9.48× | 7,414 | 285 |
+| CaseDetection | Baseline | 14.512 ms | 6.91× | 30,439 | 6,401 |
+| CaseDetection | Grouped | 12.079 ms | 5.75× | 24,656 | 5,725 |
+| CaseDetection | Prebound | 10.518 ms | 5.01× | 30,439 | 6,400 |
+| CaseDetection | Both | 8.619 ms | 4.10× | 24,654 | 5,722 |
+
+Foundation's VM-only and JSC medians were 2.582 and 0.263 ms.
+CaseDetection's were 31.870 and 2.101 ms. Both changes together
+closed 40% of Foundation's baseline gap to twice JSC's time and
+57% of CaseDetection's.
+
+The transfer check used one frozen typed donor library with prebound
+entry and regular interpreter fallback. The exact-guest groups were
+outside this artifact. Validated matching prepared the binding records
+without invoking a native compiler. Three rotating rounds on CPU 2
+used 80 warmups and 31 timed expansions. Replies on the four supported
+holdouts matched VM-only and JSC. The traced replay launched only
+WasmKit, and the library and manifest checksums stayed fixed.
+
+| Holdout | VM only | Frozen library and prebound entry | Time / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 2.610 ms | 2.736 ms | 9.13× |
+| Stringify | 2.064 ms | 2.159 ms | 8.91× |
+| CaseDetection | 32.135 ms | 10.551 ms | 2.49× |
+| KeyNames | 4.212 ms | 4.095 ms | 8.96× |
+| AddBlocker | — | Rejected at binding | — |
+
+AddBlocker's 8,740 globals exceed the prototype's one-global limit.
+The raw vendored donor inputs also exceed that limit. Their optimized
+donor forms passed separately as controls. TestingOpt119 reached
+0.572 ms (1.15× JSC), and MMIOOpt119 reached 0.994 ms (1.05× JSC).
+Both controls had two VM-to-native entries and four native-to-VM
+fallbacks per expansion. The five-holdout release gate remains unmet.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
