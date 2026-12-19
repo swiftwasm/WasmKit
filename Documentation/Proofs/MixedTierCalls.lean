@@ -752,6 +752,22 @@ theorem resumeAgrees
       dispatch callerHead callerStack callerPC outcome := by
   cases outcome <;> rfl
 
+/-- A fixed return target may use the original resume entry even after a
+    semantically equivalent replacement of that entry. The cursors and
+    effects on a cold exit are independent of the return target. -/
+theorem fixedReturnAgrees {Observation : Type}
+    (observe : World × Code × Cursor × Cursor → Observation)
+    (linkedHead originalHead : Code) (callerStack callerPC : Cursor)
+    (equivalent : ∀ world,
+      observe (world, linkedHead, callerStack, callerPC) =
+        observe (world, originalHead, callerStack, callerPC))
+    (outcome : Outcome Code Cursor World) :
+    observe (dispatch linkedHead callerStack callerPC outcome) =
+      observe (dispatch originalHead callerStack callerPC outcome) := by
+  cases outcome with
+  | returned world => exact equivalent world
+  | exited _ _ _ _ => rfl
+
 end StackSlotReturns
 
 namespace CatalogKernels
