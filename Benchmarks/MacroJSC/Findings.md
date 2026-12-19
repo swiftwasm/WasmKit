@@ -1591,3 +1591,28 @@ gate measured 5.56× to 7.84×. In six separate cold pairs, the proof scan
 raised CaseDetection's median process wall time from 748 ms to 881 ms
 and Foundation's from 683 ms to 801 ms. The Swift implementation remains
 on `experiment/aot-private-table-cache`.
+
+All 160 WasmKit tests passed for the Swift-cache experiment.
+
+A second experiment filled the cache with the callee's frame layout and
+entry address on a validated miss. A hit initializes the guest frame and
+tail-dispatches directly from C. The cold path still uses the same VM
+resolver. All five full replies matched with the same frozen catalog
+and no compiler invocation. All 18 focused tests passed in both dispatch
+modes. Lean checked the packed-key equality, lookup refinement, and
+stack-bound arithmetic in `Documentation/Proofs/PrivateTableCache.lean`
+on `experiment/aot-private-table-c-dispatch`.
+
+| Held-out guest | Cache disabled | Swift dispatch | C dispatch |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.749 ms | 1.761 ms | 1.738 ms |
+| Stringify | 1.925 ms | 1.909 ms | 1.878 ms |
+| AddBlocker | 1.825 ms | 1.798 ms | 1.768 ms |
+| CaseDetection | 22.639 ms | 22.028 ms | 21.992 ms |
+| KeyNames | 3.068 ms | 3.012 ms | 3.006 ms |
+
+These are six alternating warmed process triples on CPU 8, all using
+the C experiment's engine and the same artifact. The separate JSC gate
+measured 5.19× to 7.89×. Two CaseDetection counter pairs on CPU 0 retired
+7.2% fewer user instructions with the C handler enabled. User cycles
+were effectively unchanged and user branch misses increased by 4.0%.
