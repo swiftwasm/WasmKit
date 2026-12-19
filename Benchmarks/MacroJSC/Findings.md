@@ -1403,6 +1403,9 @@ alternating pairs per guest.
 | Stringify | 1.761 ms | 1.792 ms |
 | AddBlocker | 1.801 ms | 1.933 ms |
 
+The guarded artifact stayed between 5.98× and 9.00× JSC across all five
+held-out guests.
+
 A separate profile of the selected catalog attributed 44.43% of
 Stringify's sampled user cycles to WasmKit and 45.91% to the catalog
 library. CaseDetection spent 38.92% in WasmKit and 54.78% in the library.
@@ -1411,3 +1414,25 @@ sampled cycles on Stringify and 13.07% on CaseDetection. The three
 hottest catalog functions we inspected had 90, 255, and 2,274 call
 sites. Two included indirect calls. The broad scalar experiment
 excluded those bodies because of its size and direct-call limits.
+
+#### Large guest frames in native continuations
+
+The existing frame-image helper handles images up to 128 bytes. A
+larger frame goes through the Swift call handler. The experimental
+version 10 linker lets the native continuation initialize the complete
+target image after the stack check, then tail-dispatches to the callee.
+For an uncompiled callee, the ordinary first call still compiles it
+and patches the call record before later calls take the native path.
+The existing versions retain their frame-size limits. The change is on
+`experiment/aot-full-frame-images`.
+
+The focused mixed-AOT suite passed with eager and lazy linking, including
+17- and 128-local frames, repeated calls that dirty the reused frame, and
+stack exhaustion before the callee can perform a store. A single frozen
+library with 13,961 eligible direct call sites reproduced all five
+held-out replies without any compiler invocation. A diagnostic build
+counted no large copies across the initial expansion replays of
+Foundation, Stringify, CaseDetection, or KeyNames. AddBlocker performed
+312,065 large copies during startup and the first expansion combined.
+Its second expansion added 667 copies. This limits the likely impact
+on warmed expansion time with the current catalog.
