@@ -5458,3 +5458,133 @@ The earlier return census attributes 39,215 OptionsPlugin returns,
 per expansion to those sites. This measures sites where the
 linker could choose a precompiled fragment at target resolution.
 The measured prototype still checks the target on each invocation.
+
+#### Binding fused caller entries at link time
+
+The previous donor-only build used a list of hot retain and release
+sites and checked the linked callee's code head on each execution.
+This experiment generates precompiled caller variants from the
+existing donor archive using the emitted caller layout and callee
+signature. It found 12,690 standalone caller slots and 1,844 slots
+in shared continuations. The generator used no holdout bodies or
+profiles. The experiment preserved the selected v11 manifest
+byte for byte. The library grew from 128.4 MB to 145.5 MB and
+added one export for the optional recipe lookup.
+
+A recipe identifies the generic segment head and supplies guarded
+and bound heads for each supported retain or release target.
+The eager linker publishes the variant after resolving the call
+target and its frame operands. The lazy linker does the same when
+it completes a pending call or finds an already compiled callee.
+Publication requires the generic head and an exact match to the
+installed callee code head. The bound variant can skip the repeated
+identity check. The guarded and bound variants both retain stack
+checks, retain and release conditions, and the generic call at
+cold exits. ARC targets keep their original entry heads so the
+identity checked by the linker stays valid.
+
+The replays compare the previously selected artifact, the expanded
+library with recipes disabled, the guarded variant, the bound variant,
+VM-only, and JSC. The three experimental arms share the same engine,
+manifest, and installed bodies. Each round uses 180 warmups and 61
+samples on the same request. Times are in milliseconds. Relative
+changes and JSC ratios are medians of the per-round paired ratios.
+
+Five holdouts.
+
+| Guest | Selected | Generic | Guarded | Bound | VM | JSC | Guarded vs generic | Bound vs generic | Bound vs guarded | Bound / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.736 | 1.551 | 1.534 | 1.575 | 3.422 | 0.429 | +0.1% | +1.8% | +3.0% | 3.56× |
+| Stringify | 1.657 | 1.580 | 1.592 | 1.597 | 2.637 | 0.302 | +2.1% | +1.2% | +0.1% | 5.31× |
+| CaseDetection | 14.925 | 15.693 | 15.990 | 15.538 | 39.876 | 2.593 | +2.6% | +2.4% | -3.4% | 6.12× |
+| AddBlocker | 1.272 | 1.280 | 1.256 | 1.263 | 3.035 | 0.267 | -1.7% | -2.0% | +0.6% | 4.70× |
+| KeyNames | 2.038 | 2.000 | 1.953 | 2.001 | 4.687 | 0.415 | -2.2% | +0.1% | +1.1% | 4.83× |
+
+Independent plugins.
+
+| Guest | Selected | Generic | Guarded | Bound | VM | JSC | Guarded vs generic | Bound vs generic | Bound vs guarded | Bound / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 12.274 | 11.964 | 11.983 | 11.818 | 28.004 | 2.035 | +0.2% | -0.3% | +1.0% | 5.95× |
+| AsyncPeerPlugin | 3.943 | 3.872 | 3.881 | 3.850 | 8.974 | 0.765 | -1.1% | -0.6% | -1.2% | 4.99× |
+
+Donor controls.
+
+| Guest | Selected | Generic | Guarded | Bound | VM | JSC | Guarded vs generic | Bound vs generic | Bound vs guarded | Bound / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.842 | 2.840 | 2.955 | 2.990 | 6.652 | 0.704 | +3.8% | +4.2% | +3.2% | 4.24× |
+| MMIO | 4.606 | 4.712 | 4.643 | 4.569 | 11.784 | 1.062 | -1.5% | -3.0% | -1.6% | 4.25× |
+
+
+The assembly for a standalone retain body loads the linked head
+and branches on identity in the guarded variant. The bound
+variant omits those loads and comparison on the hot path. Both
+bodies retain the stack check and tail-jump to the same native
+resume on success.
+
+The eager and lazy loaders produced identical replies for Foundation
+and OptionsPlugin. Eager linking exercised 647 fused returns on
+the OptionsPlugin verification request sequence, while Foundation
+retained generic entries on the exercised eager path. With lazy
+linking, both guests exercised bound and guarded entries. The
+previous engine loaded the expanded artifact with zero fused
+returns. Each timed experimental arm installed the same number
+of bodies as its matched generic control. Process tracing of
+reply replays recorded only the WasmKit executable. The
+release artifact checksum held across the replays.
+
+Two differential fixtures exercised one real standalone caller and
+one real shared caller with ASan and UBSan. Across 37,632 cases
+they checked matched and mismatched target heads, stack exhaustion,
+a memory trap, and post-call state. All nine plugins returned the
+same full expansion replies. The varied holdout requests yielded
+seven matching replies and three matching traps. The two memory
+traps and one unreachable trap retained every observed guest
+frame. On both independent plugins the diagnostic and subsequent
+valid expansion matched within the same instance. The CoreMark
+VM replay completed and validated its CRC in each arm.
+
+The instrumented copy of the library uses the same manifest.
+Subtracting a one-expansion run from a 51-expansion run after the
+same 50 warmups estimates successful and cold entries per expansion.
+Each successful fusion avoids the original call and return
+dispatches. The guarded and bound arms showed the same counts
+within run-to-run variation.
+
+| Guest | Retain fast returns | Release fast returns | Cold exits |
+| --- | ---: | ---: | ---: |
+| Foundation | 789 | 0 | 0 |
+| Stringify | 1,526 | 0 | 0 |
+| CaseDetection | 35,780 | 15,620 | 2,970 |
+| AddBlocker | 0 | 0 | 0 |
+| KeyNames | 5,205 | 3,625 | 607 |
+| Testing | 2,007 | 0 | 0 |
+| MMIO | 13,587 | 0 | 0 |
+| OptionsPlugin | 25,462 | 19,246 | 2,942 |
+| AsyncPeerPlugin | 8,185 | 6,269 | 1,127 |
+
+OptionsPlugin PMU counters use the difference between one and
+201 samples after 150 warmups. Each row is the median of
+three pairs. Whole AOT loads the exact-guest diagnostic build.
+
+| Arm | Retired instructions | Indirect branch misses |
+| --- | ---: | ---: |
+| Generic | 53.56 M | 390,042 |
+| Guarded | 51.99 M | 374,008 |
+| Bound | 51.73 M | 363,842 |
+| Whole AOT | 27.47 M | 5,582 |
+
+Compared with the guarded variant, publishing the bound entry
+saved about 265,000 instructions and 10,200 indirect branch
+misses per OptionsPlugin expansion. The bound variant still
+retired 1.88× as many instructions and incurred 65× as many
+indirect branch misses as exact-guest whole AOT.
+
+The frozen donor build improved on VM-only latency in the five
+holdouts and both independent plugins. The holdouts ranged from
+3.56× to 6.12× JSC, and the independent plugins reached 5.95× and
+4.99×. Despite the lower per-entry instruction count, the bound
+variant's paired latency changes relative to the generic arm
+were small and varied by workload. AddBlocker installed native
+bodies but exercised no fused calls, so its measured variance
+does not establish a fusion improvement. The experiment missed
+the under-2× gate. Its runtime and library remain experimental.
