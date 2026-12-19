@@ -1795,3 +1795,31 @@ The experimental index contains the stronger counts with the same
 native library. The current loader can read that index and reproduce
 the CaseDetection reply. Application of the recorded counts still
 requires loader support.
+
+#### Native resumes with small branch-reachable groups
+
+The standalone resume layout copied one segment when every outgoing
+branch remained inside it. A follow-up relink also copied two- and
+three-segment groups whose branches stay inside the group. A wrapper
+reloads the operand stack at entry. Branches inside the wrapper keep
+the current C operand values. The existing shared body still handles
+entries that need larger groups.
+
+The relink selected 10,331 additional resume wrappers in 380 of the
+previously selected donor bodies. It kept the same index and grew
+the shared library from 118.8 MiB to 121.9 MiB. All five expansion
+replies matched the VM, and each trace recorded only WasmKit.
+
+| Held-out guest | Single-segment resumes | With small resume groups |
+| --- | ---: | ---: |
+| Foundation | 1.498 ms | 1.487 ms |
+| Stringify | 1.712 ms | 1.709 ms |
+| AddBlocker | 1.509 ms | 1.493 ms |
+| CaseDetection | 17.950 ms | 17.599 ms |
+| KeyNames | 2.507 ms | 2.472 ms |
+
+The two columns use six alternating pairs on CPU 6 with the
+straight-line local trimming engine, 300 warmups, and 101 measured
+expansions per process. CaseDetection retired 0.6% fewer user
+instructions, used 0.8% fewer user cycles, and had 3.4% fewer user
+branch misses in two separate counter pairs on CPU 4.
