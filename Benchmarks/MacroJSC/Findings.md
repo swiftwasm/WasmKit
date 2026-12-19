@@ -6666,3 +6666,21 @@ improved them another 5.6% and 2.8%, leaving median latency at
 improvement observed from this compiler and layout treatment
 on an unchanged mixed call graph. It leaves the larger
 whole-module performance gap to be explained by other work.
+
+Three OptionsPlugin counter pairs subtract a one-expansion process
+from a 201-expansion process after 150 matching warmups. Every mode
+reproduced the same full reply.
+
+| Mode | Cycles | Retired instructions | Indirect branch misses | Instruction-cache misses |
+| --- | ---: | ---: | ---: | ---: |
+| Prior donor | 41.83 M | 59.11 M | 372,953 | 3.66 M |
+| Expanded donor | 42.79 M | 58.51 M | 388,892 | 3.65 M |
+| Exact-request profile | 39.92 M | 56.85 M | 369,431 | 3.15 M |
+| Whole AOT diagnostic | 8.36 M | 27.46 M | 5,106 | 0.69 M |
+
+In this separate counter sweep, the expanded donor library retired
+1.0% fewer instructions than the prior library while cycles rose
+2.3%. Exact-request training reduced cycles by 6.7% and instruction-cache
+misses by 13.6% against expanded donor training. Whole AOT still
+took roughly one fifth as many cycles as the exact-profile mixed
+library.
