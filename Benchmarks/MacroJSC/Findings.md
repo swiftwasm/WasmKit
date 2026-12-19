@@ -1720,3 +1720,28 @@ A separate build with the new emitter selected functions 45 and 122
 from the NodeInventory donor. CaseDetection activated both entries
 and reproduced its full VM reply with only WasmKit executing. The
 latencies in the table above are from the larger offline relink.
+
+#### Repeated spills in standalone resumes
+
+An offline relink removed 12,031 stores from 5,567 standalone resumes.
+Each removed store wrote a slot that the segment had loaded and had not
+assigned since that load. The catalog index and installed native
+function counts were identical to the previous standalone artifact.
+All five benchmark replies matched the VM, with WasmKit as the only
+executable in each trace. A further ten requests produced seven
+matching full replies and three matching guest trap kinds.
+
+| Held-out guest | Standalone resumes | Without repeated spills |
+| --- | ---: | ---: |
+| Foundation | 1.584 ms | 1.622 ms |
+| Stringify | 1.754 ms | 1.726 ms |
+| AddBlocker | 1.593 ms | 1.611 ms |
+| CaseDetection | 19.878 ms | 19.709 ms |
+| KeyNames | 2.634 ms | 2.628 ms |
+
+These are six alternating pairs on CPU 0 with 300 warmups and 101
+measured expansions. Two separate CaseDetection counter pairs on CPU 2
+retired effectively the same number of user instructions with either
+library. The changed library used 1.0% more user cycles and had 1.2%
+more user branch misses in those pairs. The selected artifact retains
+the original standalone resume code.
