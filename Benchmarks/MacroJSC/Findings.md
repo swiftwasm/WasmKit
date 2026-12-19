@@ -3195,6 +3195,80 @@ focused fixture exercised both shared and split resumes and
 confirmed the trap kind, guest memory write, recovery on the
 next invocation, and named frames.
 
+The warm macro-level recovery check sent two valid requests, then
+the trap request, then another valid request to the same guest.
+Foundation's injected trap varied between stack exhaustion and
+bounds failure even in VM-only and in the control. The subsequent
+expansion trapped out of bounds in all variants. This sequence
+did not establish deterministic warmed trap parity.
+
+#### Stringify coverage for the hot function at index 32440
+
+The VM-only self-time profile ranked absolute function 32440
+(defined index 32426) first at 66.85 ms of profiled self time,
+or 7.1% of that profile. The next-ranked function, 32448, already
+installed as `wk_catalog_2_33136`. The next missing functions
+included 59 (36.69 ms), 32628 (17.64 ms), and 138 (16.26 ms).
+Across the top 80, the lazy linker audit observed an installation
+for every exact or bound catalog match. The other functions had
+no key in the selected catalog and the emitter could lower them.
+This ranks functions by their VM-only self time; the mixed-mode
+hardware samples do not identify the guest PC in an interpreted
+frame. Function 32440 contains a loop with memory accesses and
+calls. The region-pack toggle below is an aggregate test of
+existing region coverage, without a per-loop hit count.
+
+An exact-guest diagnostic added only 32440. The lazy native set
+grew from 1,033 to 1,034, with the other installed symbols
+identical. In eight paired rounds on CPU 6 the median went from
+1.399 to 1.264 ms, a **10.1% paired reduction**. VM-only took
+2.064 ms and JSC 0.216 ms. Separate mixed-mode cycle profiles
+placed 48.75% of the baseline samples in non-call VM handlers
+and 43.64% after the addition, while overall sampled cycles
+fell from 31.52 to 29.17 billion. With the same region pack
+enabled in both configs, four paired rounds showed a smaller
+2.7% median paired reduction (1.431 to 1.383 ms by separate
+medians). Both sensitivity runs are diagnostics.
+
+TestingOctober25Opt119 function 32918 has the same
+literal-bound Wasm key as Stringify function 32440. Compiling
+that donor body offline and relinking it with the original
+portable catalog yielded a single frozen library and manifest.
+The catalog matcher installed the donor body from the
+validated key and dependencies, with no Stringify-native
+object used in that artifact.
+
+The default reply, trap kinds on two alternate requests, and
+ordered backtrace frames matched VM-only for the donor
+variant. After two successful requests, both trap requests
+were followed by a retry in the same instance. VM, control,
+and donor each trapped on retry, with the same trap kinds
+across three runs per request. The isolated resume fixture
+recovered successfully and preserved its write before the
+trap.
+
+The frozen donor variant passed the full-reply check on all five
+holdouts and both donor controls. Each check traced WasmKit as
+the only executable with an unavailable executable search path.
+Both catalog checksums matched before and after the sweep. Three
+rotating rounds used 180 warmups and 61 samples on CPU 2.
+
+| Guest | Frozen control | Added donor body | VM-only | Donor / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 1.394 ms | 1.252 ms | 2.011 ms | 5.54× |
+| Foundation | 1.120 ms | 1.135 ms | 2.668 ms | 4.37× |
+| CaseDetection | 12.889 ms | 13.533 ms | 31.512 ms | 6.45× |
+| KeyNames | 1.983 ms | 1.995 ms | 4.544 ms | 5.32× |
+| AddBlocker | 1.120 ms | 1.130 ms | 2.620 ms | 4.99× |
+| TestingOpt119 (donor control) | 2.081 ms | 2.101 ms | 4.883 ms | 4.36× |
+| MMIOOpt119 (donor control) | 3.414 ms | 3.444 ms | 9.435 ms | 4.46× |
+
+Only Stringify installed an additional body in this sweep. Its
+median fell by 10.2%. The CaseDetection median increased by 5.0%
+despite an unchanged installed count. The cause of that shift
+was outside the scope of the paired sweep. Every holdout
+remained above the release gate.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
