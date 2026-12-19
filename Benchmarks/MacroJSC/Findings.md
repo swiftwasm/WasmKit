@@ -5931,3 +5931,133 @@ The region-loader test worktree passed all 163 WasmKit tests in
 both pinned direct-threaded CoreMark runs with external regions
 disabled. The two-run medians were 2,441 and 2,365 iterations
 per second, respectively.
+
+#### Returning from resolved VM misses without unwinding typed callers
+
+The prebound typed catalog normally materializes guest slots and
+unwinds the native call chain when a call has to take the generic
+path. This probe invokes an already linked local target from the
+typed caller and uses a temporary return continuation to refresh
+the memory view and read the existing result slots. The typed
+caller then continues with its live C values. A trap keeps its
+existing guest frame chain and propagates the pending VM error
+to the outer dispatcher. The temporary return slot is restored
+before the helper exits.
+
+The linker publishes one capability word per installed function
+in catalog format 13. It leaves the existing instruction stream
+and typed call words at the same relative interfaces after
+shifting the typed lookup displacements. The capability requires
+software bounds checks, parsing and execution with Wasm exceptions
+disabled, at most one private wasm32 memory, and only host
+function imports. The fast-frame arm enters only resolved targets that fit the
+linked frame. The all-frame arm delegates other direct calls to
+the existing VM call handler using a temporary operand record.
+Lazy compilation may update that temporary record. The original
+linked stream remains available to the generic path. On a thread
+already inside a synchronous fallback, the helper declines so a
+guest cannot extend the native stack through repeated re-entry. No machine return crosses a
+WasmKit API boundary with a C stack local still in use.
+
+The new catalog uses the same donor entries as the 3,638-body
+typed prebound library. It adds the fallback on 14,013 direct
+sites, reads the relocated typed words, and refreshes the
+memory view after a nested typed call. Guest native code
+does not contribute to the benchmark artifact. The V13 unwind
+control disables the capability and uses the exact same
+library as the synchronous arm. V12 typed and the selected
+continuation catalog use the same experimental runner, guest
+inputs, and software bounds checks.
+
+For the timing sweeps, each process uses 180 warmups and 61 timed
+expansions. Foundation, Stringify, and the two independent
+plugins use four rotating rounds. The other guests use three.
+Times are in milliseconds. Paired changes and JSC ratios are
+medians of the per-round ratios.
+
+Five holdouts.
+
+| Guest | Selected | V13 unwind | V12 typed | Sync fast frame | Sync all frames | VM | JSC | V12 vs V13 unwind | Sync vs V13 unwind | Sync vs V12 | All vs fast frames | Sync / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.722 | 1.717 | 1.820 | 1.815 | 1.778 | 3.494 | 0.428 | +5.4% | +3.7% | -1.6% | -0.7% | 4.21× |
+| Stringify | 1.693 | 1.835 | 1.819 | 1.838 | 1.860 | 2.682 | 0.319 | -0.9% | +2.2% | +2.7% | -0.1% | 5.79× |
+| CaseDetection | 15.606 | 17.156 | 17.027 | 17.966 | 17.734 | 42.000 | 2.821 | -0.5% | +0.9% | +3.9% | -0.4% | 6.27× |
+| AddBlocker | 1.388 | 1.486 | 1.445 | 1.513 | 1.514 | 3.315 | 0.291 | -2.8% | +2.0% | +4.8% | -0.2% | 5.20× |
+| KeyNames | 2.256 | 2.390 | 2.338 | 2.418 | 2.473 | 5.090 | 0.444 | -2.1% | +3.2% | +5.5% | -2.2% | 5.56× |
+
+Independent plugins.
+
+| Guest | Selected | V13 unwind | V12 typed | Sync fast frame | Sync all frames | VM | JSC | V12 vs V13 unwind | Sync vs V13 unwind | Sync vs V12 | All vs fast frames | Sync / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 12.735 | 13.409 | 13.492 | 14.007 | 14.203 | 29.772 | 2.160 | -1.8% | +2.0% | +4.5% | +1.4% | 6.39× |
+| AsyncPeerPlugin | 4.284 | 4.450 | 4.513 | 4.645 | 4.656 | 9.896 | 0.845 | +1.8% | +3.9% | +1.5% | -0.5% | 5.51× |
+
+Donor controls.
+
+| Guest | Selected | V13 unwind | V12 typed | Sync fast frame | Sync all frames | VM | JSC | V12 vs V13 unwind | Sync vs V13 unwind | Sync vs V12 | All vs fast frames | Sync / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 3.085 | 3.079 | 3.141 | 3.214 | 3.184 | 6.832 | 0.717 | +2.1% | +3.4% | +1.9% | -3.2% | 4.34× |
+| MMIO | 4.965 | 5.146 | 5.264 | 5.139 | 5.064 | 12.917 | 1.139 | -1.9% | +0.1% | -4.7% | -1.3% | 4.37× |
+
+
+A separate instrumented library subtracts a one-expansion replay
+from 41 expansions after 80 warmups. Declined calls use the
+original unwind path. Counts include direct fallback attempts
+only.
+
+| Guest | Declined | Returned to the typed caller | Traps |
+| --- | ---: | ---: | ---: |
+| Foundation | 1,491 | 274 | 0 |
+| Stringify | 2,891 | 73 | 0 |
+| CaseDetection | 31,482 | 566 | 0 |
+| AddBlocker | 3,553 | 1,133 | 0 |
+| KeyNames | 6,340 | 77 | 0 |
+| OptionsPlugin | 29,735 | 84 | 0 |
+| AsyncPeerPlugin | 11,471 | 84 | 0 |
+| Testing | 4,300 | 159 | 0 |
+| MMIO | 12,695 | 188 | 0 |
+
+The PMU comparison uses the median of three user-mode counter
+pairs. It subtracts a one-expansion process from 201 expansions
+after 150 identical warmups. The whole AOT library is an
+exact-guest diagnostic.
+
+| Guest | Mode | Cycles | Retired instructions | Indirect branch misses | Store dispatches |
+| --- | --- | ---: | ---: | ---: | ---: |
+| OptionsPlugin | V13 unwind | 43.37 M | 63.62 M | 369,843 | 16.75 M |
+| OptionsPlugin | V12 typed | 46.83 M | 63.22 M | 366,373 | 16.40 M |
+| OptionsPlugin | Sync fast frame | 46.64 M | 65.23 M | 366,055 | 17.19 M |
+| OptionsPlugin | Sync all frames | 47.32 M | 65.22 M | 370,071 | 17.05 M |
+| OptionsPlugin | Whole AOT | 9.54 M | 27.45 M | 5,726 | 4.41 M |
+| AsyncPeerPlugin | V13 unwind | 16.15 M | 22.68 M | 138,253 | 5.91 M |
+| AsyncPeerPlugin | V12 typed | 16.35 M | 22.53 M | 135,090 | 5.66 M |
+| AsyncPeerPlugin | Sync fast frame | 17.20 M | 23.31 M | 137,328 | 6.09 M |
+| AsyncPeerPlugin | Sync all frames | 16.81 M | 23.30 M | 140,385 | 6.10 M |
+| AsyncPeerPlugin | Whole AOT | 3.27 M | 9.77 M | 2,398 | 1.57 M |
+
+The one-level cap completes about 84 calls in place per expansion
+on each independent plugin. That is below 1% of the measured
+misses. The all-frame arm retired 1.60 million more instructions
+than the V13 unwind control on OptionsPlugin and 0.63 million
+more on AsyncPeerPlugin. In the focused guest loop, the V13
+unwind arm took 147 ns per iteration and the synchronous arm
+274 ns. Both modes share the fixture's typed-entry counters.
+The loop uses eight alternating process pairs with three
+warmups and nine measurements of 150,000 iterations per process.
+
+Both lazy and eager fixtures matched VM-only for unchanged and
+rebound calls, nested re-entry, memory growth, stores before traps,
+named backtraces, and successful post-trap calls. Keeping Wasm
+exceptions enabled produced zero synchronous calls in either binding
+mode. The separate C fixtures passed 1,024 ASan and UBSan cases
+covering both VM ingress paths, a temporary call record rewrite,
+stack exhaustion, and nesting. An older V12 runner installed zero
+V13 entries and reproduced the Foundation reply.
+
+All nine full expansion replies and installed body counts matched
+across the V13 timing arms. Candidate process traces showed only
+WasmKit. The ten alternate holdout requests agreed with the VM
+on replies and all three observed guest backtraces. Both independent
+diagnostic replies and subsequent expansions matched within the
+same instances. The runner and catalog checksums held across the
+timing sweeps.
