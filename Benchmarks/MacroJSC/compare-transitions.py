@@ -31,6 +31,8 @@ def main():
     parser.add_argument("--count-samples", type=int, default=11)
     parser.add_argument("--count-warmup", type=int, default=10)
     parser.add_argument("--minimum-statements", type=int, default=64)
+    parser.add_argument("--trace-replies", action="store_true",
+                        help="verify that each native reply runs without spawning guest compilation")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.rounds < 1 or args.count_samples < 2 or args.samples < 1 or min(args.warmup, args.count_warmup) < 0:
@@ -47,6 +49,7 @@ def main():
             variants["both"] = (args.entry_runner, args.grouped_library, args.grouped_records)
 
     def invoke(mode, samples, warmup, reply=None, count=False):
+        trace = None
         if mode == "jsc":
             cmd = [args.jsc.resolve(), "Benchmarks/MacroJSC/run.js", "--", "--guest",
                    args.guest.resolve(), args.handshake.resolve(), args.request.resolve(), "hot",
@@ -67,10 +70,19 @@ def main():
                 cmd += ["--reply-output", reply]
             if count:
                 cmd += ["--typed-counts"]
+            if reply and mixed and args.trace_replies:
+                trace = args.output / f"{mode}.trace"
+                cmd = ["strace", "-f", "-qq", "-E", "PATH=/nonexistent",
+                       "-e", "trace=execve,execveat", "-o", trace, *cmd]
         completed = subprocess.run(["taskset", "-c", args.cpu, *cmd], env=os.environ.copy(),
                                    text=True, capture_output=True, timeout=240)
         if completed.returncode:
             raise RuntimeError(f"{mode} failed ({completed.returncode}): {completed.stderr}\n{completed.stdout}")
+        if trace:
+            launches = [line for line in trace.read_text().splitlines()
+                        if "execve(" in line or "execveat(" in line]
+            if len(launches) != 1 or str(runner.resolve()) not in launches[0]:
+                raise RuntimeError(f"{mode} ran an unexpected executable: {launches}")
         if reply:
             return json.loads(completed.stdout if mode == "jsc" else reply.read_text())
         row, = csv.DictReader(io.StringIO(completed.stdout))
