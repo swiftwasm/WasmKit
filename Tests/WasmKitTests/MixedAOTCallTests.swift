@@ -189,7 +189,8 @@
             }
         }
 
-        @Test func catalogUsesTheTargetsFrameLayoutForInterpretedCallees() throws {
+        @Test(arguments: [1, 17])
+        func catalogUsesTheTargetsFrameLayoutForInterpretedCallees(localCount: Int) throws {
             func makeModule(locals: String, body: String) throws -> Module {
                 try parseWasm(
                     bytes: wat2wasm(
@@ -201,7 +202,8 @@
                         """))
             }
             let donor = try makeModule(locals: "", body: "local.get 0")
-            let target = try makeModule(locals: "(local i32)", body: "local.get 0 local.get 1 i32.add i32.const 1 i32.add")
+            let locals = String(repeating: "i32 ", count: localCount)
+            let target = try makeModule(locals: "(local \(locals))", body: "local.get 0 local.get 1 i32.add i32.const 1 i32.add")
             var source = ""
             let entry = try CEmitter(module: donor).emitCatalogCandidate(1, symbolPrefix: "wk_continuation") { source += $0 }
             let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
@@ -210,7 +212,12 @@
                 let accelerated = try target.instantiate(store: store, imports: [:], catalog: catalog)
                 #expect(accelerated.nativeFunctionCount == 1)
                 let callee = try #require(accelerated.instance.handle.functions[0].compiledIseq())
-                #expect(callee.entryOffset != entry.calls.first?.entryOffset)
+                let donorCode = donor.functions[0]
+                let donorOffset = StackLayout.entryOffset(type: donorCode.type, localSlotCount: 0, codeSize: donorCode.code.expression.count)
+                #expect(callee.entryOffset != donorOffset)
+                #expect(callee.hasSmallFrameInit == (localCount == 1))
+                let caller = try #require(accelerated.instance.handle.functions[1].compiledIseq())
+                #expect((caller.instructions[4] == .max) == (localCount == 17))
                 let call = try #require(accelerated.instance.exports[function: "outer"])
                 #expect(try call([.i32(4), .i32(5)]) == [.i32(10)])
             }
@@ -293,7 +300,7 @@
                 #expect(try call([.i32(65535), .i32(5)]) == [.i32(10)])
                 let inner = try #require(accelerated.instance.handle.functions[0].compiledIseq())
                 let outer = try #require(accelerated.instance.handle.functions[2].compiledIseq())
-                #expect(outer.instructions[2] == UInt64(UInt(bitPattern: inner.baseAddress)))
+                #expect(outer.instructions[4] == UInt64(UInt(bitPattern: inner.baseAddress)))
                 #expect(store.pendingCatalogCalls.isEmpty)
                 #expect(try call([.i32(65535), .i32(7)]) == [.i32(14)])
                 #expect(throws: Trap.self) { try call([.i32(65536), .i32(7)]) }
@@ -330,7 +337,7 @@
                 let inner = try #require(accelerated.instance.handle.functions[0].compiledIseq())
                 let outer = try #require(accelerated.instance.handle.functions[1].compiledIseq())
                 #expect(inner.frameInit.isEmpty)
-                #expect(outer.instructions[1] == UInt64(UInt(bitPattern: inner.baseAddress)))
+                #expect(outer.instructions[3] == UInt64(UInt(bitPattern: inner.baseAddress)))
                 let call = try #require(accelerated.instance.exports[function: "outer"])
                 #expect(try call([.i32(4), .i32(5), .i32(6)]) == [.i32(15)])
             }
@@ -482,9 +489,10 @@
                     bytes: wat2wasm(
                         """
                         (module
-                          (func $id (param i64) (result i64)
+                          (func $id (param i64) (result i64) (local i64 i64 i64 i64 i64)
                             \(calleePadding)
-                            local.get 0)
+                            local.get 0 local.get 5 i64.add
+                            local.get 0 local.set 5)
                           (func (export "run") (param i64 i32) (result i64) (local i64)
                             \(padding)
                             local.get 0 i64.const \(i64) \(operation) call $id
@@ -515,7 +523,8 @@
                 #expect(try first([.i64(5), .i32(1001)]) == [.i64((1 << 40) + 6)])
                 let callerSequence = try #require(accelerated.instance.handle.functions[1].compiledIseq())
                 let calleeSequence = try #require(accelerated.instance.handle.functions[0].compiledIseq())
-                let callHead = 2 + (entry.literalCount ?? 0)
+                #expect(calleeSequence.frameInit.count == 5)
+                let callHead = 4 + (entry.literalCount ?? 0)
                 #expect(callerSequence.instructions[callHead] == CodeSlot(UInt(bitPattern: calleeSequence.baseAddress)))
                 #expect(try original([.i64(5), .i32(1001)]) == [.i64(1008)])
                 #expect(try first([.i64(5), .i32(1001)]) == [.i64((1 << 40) + 6)])

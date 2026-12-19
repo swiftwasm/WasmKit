@@ -10,8 +10,13 @@ struct CContinuationCall {
     // A valid entry offset includes the saved slots. This marker requests the
     // target's linked call operand instead of a baked-in donor offset.
     static let targetFrameOffset = -1
+    // This variant prefixes the normal call record with the image address and
+    // size. The VM still sees its ordinary operands and resume slot.
+    static let targetFrameWithImage = -2
 
-    private var usesTargetFrameOffset: Bool { calleeEntryOffset == Self.targetFrameOffset }
+    private var usesTargetFrameOffset: Bool { calleeEntryOffset == Self.targetFrameOffset || linksFrameImage }
+    private var linksFrameImage: Bool { calleeEntryOffset == Self.targetFrameWithImage }
+    var frameOperandSlots: Int { linksFrameImage ? 2 : 0 }
 
     private enum Operand: Int {
         case calleePC
@@ -24,6 +29,14 @@ struct CContinuationCall {
 
     static var slotsBeforeResume: Int { Operand.resumeHead.rawValue }
 
+    private static func frameOperands(_ callee: InstructionSequence) -> (CodeSlot, CodeSlot) {
+        let image = callee.frameInit
+        return (
+            UInt64(UInt(bitPattern: image.baseAddress)),
+            UInt64(image.count * MemoryLayout<StackSlot>.stride)
+        )
+    }
+
     #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
         static func rememberUncompiled(in store: Store, operands: UnsafeMutablePointer<CodeSlot>, entryOffset: Int) {
             let handler = operands + Operand.slowHandler.rawValue
@@ -34,10 +47,18 @@ struct CContinuationCall {
             in store: Store, handler: UnsafeMutablePointer<CodeSlot>, call: Instruction.CallOperand, callee: InstructionSequence
         ) {
             guard !store.pendingCatalogCalls.isEmpty,
-                let entryOffset = store.pendingCatalogCalls.removeValue(forKey: UInt(bitPattern: handler)),
-                entryOffset == targetFrameOffset || callee.entryOffset == entryOffset, callee.frameInit.isEmpty
+                let entryOffset = store.pendingCatalogCalls.removeValue(forKey: UInt(bitPattern: handler))
             else { return }
             let operands = handler - Operand.slowHandler.rawValue
+            if entryOffset == targetFrameWithImage {
+                guard callee.hasSmallFrameInit else { return }
+                let (image, bytes) = frameOperands(callee)
+                operands[-2] = image
+                operands[-1] = bytes
+            } else {
+                guard entryOffset == targetFrameOffset || callee.entryOffset == entryOffset, callee.frameInit.isEmpty
+                else { return }
+            }
             operands[Operand.calleePC.rawValue] = UInt64(UInt(bitPattern: callee.baseAddress))
             operands[Operand.requiredBytes.rawValue] = UInt64(Int(call.spAddend.value) + callee.maxStackHeight * MemoryLayout<StackSlot>.stride)
         }
@@ -68,9 +89,36 @@ struct CContinuationCall {
         } else {
             newSP = "Sp new_sp = sp + \(arguments + calleeEntryOffset);"
         }
+        let frameInit: String
+        if linksFrameImage {
+            // The linker sends larger images through the VM. Overlapping
+            // fixed-size copies cover the small image without calling libc.
+            frameInit = """
+                size_t bytes = operands[-1];
+                if (bytes != 0) {
+                    const char *src = (const char *)(uintptr_t)operands[-2];
+                    char *dst = (char *)(new_sp - \(StackLayout.numberOfSavingSlots)) - bytes;
+                    if (bytes >= 64) {
+                        __builtin_memcpy_inline(dst, src, 64);
+                        __builtin_memcpy_inline(dst + bytes - 64, src + bytes - 64, 64);
+                    } else if (bytes >= 32) {
+                        __builtin_memcpy_inline(dst, src, 32);
+                        __builtin_memcpy_inline(dst + bytes - 32, src + bytes - 32, 32);
+                    } else if (bytes >= 16) {
+                        __builtin_memcpy_inline(dst, src, 16);
+                        __builtin_memcpy_inline(dst + bytes - 16, src + bytes - 16, 16);
+                    } else {
+                        __builtin_memcpy_inline(dst, src, 8);
+                    }
+                }
+                """
+        } else {
+            frameInit = ""
+        }
         return """
             WK_COUNT_CALL();
             \(newSP)
+            \(frameInit)
             new_sp[-3] = operands[\(Operand.rawCallee.rawValue)];
             new_sp[-2] = (uintptr_t)(operands + \(Operand.resumeHead.rawValue));
             new_sp[-1] = (uintptr_t)sp;
@@ -105,7 +153,8 @@ struct CContinuationCall {
             // The normal compiling-call handler rewrites itself at operand
             // slot 2 and returns to the native resume head.
             let handler = Instruction.compilingCall(call).headSlot(threadingModel: store.engine.configuration.threadingModel)
-            var slots: [CodeSlot] = [0, UInt64.max, handler]
+            var slots = Array(repeating: CodeSlot(0), count: frameOperandSlots)
+            slots += [0, UInt64.max, handler]
             call.emit { slots.append($0) }
             slots.append(resume)
             return slots
@@ -121,16 +170,20 @@ struct CContinuationCall {
             rawCallee: UInt64(UInt(bitPattern: function.bitPattern)),
             arguments: VReg(slotIndex: arguments), spAddend: LVReg(slotIndex: delta))
         let requiredBytes = UInt64((delta + iseq.maxStackHeight) * MemoryLayout<StackSlot>.stride)
-        // Calls with baked offsets and calls that need a frame image still
-        // use the VM handler when direct entry cannot initialize the frame.
-        let needsVMCall = !isTyped && ((!usesTargetFrameOffset && iseq.entryOffset != calleeEntryOffset) || !iseq.frameInit.isEmpty)
-        var slots = [
+        let canInitializeFrame = linksFrameImage ? iseq.hasSmallFrameInit : iseq.frameInit.isEmpty
+        let needsVMCall = !isTyped && ((!usesTargetFrameOffset && iseq.entryOffset != calleeEntryOffset) || !canInitializeFrame)
+        var slots: [CodeSlot] = []
+        if linksFrameImage {
+            let (image, bytes) = Self.frameOperands(iseq)
+            slots += [image, bytes]
+        }
+        slots += [
             isTyped ? 0 : UInt64(UInt(bitPattern: iseq.baseAddress)), needsVMCall ? UInt64.max : requiredBytes,
             store.engine.internalCallSlowSlot,
         ]
         operand.emit { slots.append($0) }
         slots.append(resume)
-        assert(slots.count == Operand.resumeHead.rawValue + 1)
+        assert(slots.count == frameOperandSlots + Operand.resumeHead.rawValue + 1)
         // A typed call uses a native return address and consumes the operand
         // record in place. Its slow stack-exhaustion path always traps.
         if isTyped { slots.removeLast() }
@@ -153,8 +206,13 @@ enum CContinuationSite {
 
     var slotsBeforeResume: Int {
         switch self {
-        case .direct: return CContinuationCall.slotsBeforeResume
+        case .direct(let call): return CContinuationCall.slotsBeforeResume + call.frameOperandSlots
         case .indirect: return 3  // The handler plus the two CallIndirectOperand slots.
         }
+    }
+
+    var frameOperandSlots: Int {
+        if case .direct(let call) = self { return call.frameOperandSlots }
+        return 0
     }
 }

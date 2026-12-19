@@ -284,7 +284,7 @@
                     // instance has a different callee behind the same call.
                     entries = entries.filter(\.hasTypedCalls) + entries.filter { !$0.hasTypedCalls }
                 }
-                let version = continuationBindLiterals ? CEmitter.continuationFormatVersion : CEmitter.exactContinuationFormatVersion
+                let version = CEmitter.continuationFormatVersion
                 if indexedCatalog {
                     let bytes = try IndexedContinuationManifest.encode(version: version, entries: entries)
                     try bytes.write(to: directory.appending(path: IndexedContinuationManifest.filename), options: .atomic)

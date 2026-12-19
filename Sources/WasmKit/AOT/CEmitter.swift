@@ -8,9 +8,9 @@ package struct CEmitter {
     let typeIDs: [FunctionType: Int]
     let continuationStackEndOffset: Int
 
-    package static let exactContinuationFormatVersion = 5
     package static let literalContinuationFormatVersion = 6
-    package static let continuationFormatVersion = 7
+    static let linkedFrameContinuationFormatVersion = 8
+    package static let continuationFormatVersion = linkedFrameContinuationFormatVersion
 
     package init(module: Module) throws {
         try ModuleValidator(module: module).validate()

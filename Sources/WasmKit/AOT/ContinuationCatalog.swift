@@ -14,6 +14,7 @@
         private let entries: Entries
         private let possibleBodySizes: Set<Int>
         private let bindsLiterals: Bool
+        private let linksFrameImages: Bool
 
         package static var clangConvention: String {
             wasmkit_tc_calling_convention() == 1 ? "swiftasynccc" : "musttail"
@@ -39,6 +40,7 @@
                 self.entries = .decoded([:])
                 self.possibleBodySizes = []
                 bindsLiterals = false
+                linksFrameImages = false
                 return
             }
             guard let library = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
@@ -48,6 +50,7 @@
             self.entries = entries
             self.possibleBodySizes = possibleBodySizes
             bindsLiterals = formatVersion >= CEmitter.literalContinuationFormatVersion
+            linksFrameImages = formatVersion >= CEmitter.linkedFrameContinuationFormatVersion
         }
 
         deinit {
@@ -246,6 +249,9 @@
                     else { continue candidates }
                     let target = module.functions[localIndex]
                     guard matchesSignature(target.type, dependency) else { continue candidates }
+                    if dependency.entryOffset == CContinuationCall.targetFrameWithImage {
+                        guard linksFrameImages, !typed else { continue candidates }
+                    }
                     if let typedBody = dependency.typedBody {
                         guard let actual = try? ContinuationCatalogKey.describe(target), actual.key == typedBody,
                             actual.callees.isEmpty
@@ -260,7 +266,7 @@
                         calleeEntryOffset: dependency.entryOffset, isTyped: typed)
                     guard let operands = try? call.link(in: instance, resume: resume, allowUncompiled: allowUncompiledCallees)
                     else { continue candidates }
-                    if !typed { calls.append((slots.count, targetIndex, dependency.entryOffset)) }
+                    if !typed { calls.append((slots.count + call.frameOperandSlots, targetIndex, dependency.entryOffset)) }
                     slots += operands
                     if usesMemory && !typed { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
                 }

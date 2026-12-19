@@ -92,7 +92,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             if usesContinuationUnreachable { result += "#define WK_UNREACHABLE_HEAD wk_base[\(trapOffset)]\n" }
             result += "#define WK_GLOBAL_STORAGE(index) ((void *)(uintptr_t)wk_base[\(globalBase) + (index)])\n"
             for (index, call) in continuationCalls.enumerated() {
-                result += "#define WK_CALL_SLOT_\(index) \(offset)\n"
+                result += "#define WK_CALL_SLOT_\(index) \(offset + call.frameOperandSlots)\n"
                 offset += call.slotsBeforeResume
                 if !call.isTyped {
                     offset += 1
@@ -104,7 +104,10 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             result += "#define WK_RETURN_OPERANDS(pc) (wk_base + \(offset))\n"
             result += "#define WK_ADVANCE_OPERANDS(pc, operands) ((void)0)\n"
         } else {
-            result += "#define WK_CALL_OPERANDS(index, pc) ((uint64_t *)pc)\n"
+            for (index, call) in continuationCalls.enumerated() {
+                result += "#define WK_CALL_SLOT_\(index) \(call.frameOperandSlots)\n"
+            }
+            result += "#define WK_CALL_OPERANDS(index, pc) ((uint64_t *)pc + WK_CALL_SLOT_ ## index)\n"
             result += "#define WK_RETURN_OPERANDS(pc) ((uint64_t *)pc)\n"
             result += "#define WK_ADVANCE_OPERANDS(pc, operands) ((pc) = (operands) + \(CContinuationCall.slotsBeforeResume))\n"
         }
@@ -163,8 +166,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         if usesFixedOperands {
             result += "#undef WK_GLOBAL_STORAGE\n#undef WK_UNREACHABLE_HEAD\n"
             if bindLiterals { result += "#undef WK_PARAMETERS\n#undef WK_LITERAL\n" }
-            for index in continuationCalls.indices { result += "#undef WK_CALL_SLOT_\(index)\n" }
         }
+        for index in continuationCalls.indices { result += "#undef WK_CALL_SLOT_\(index)\n" }
         for index in 0..<localCount { result += "#undef l\(index)\n" }
         return result
     }
@@ -191,7 +194,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         let isTyped = typedCallees.contains(index)
         let call = CContinuationCall(
             callee: index, arguments: arguments,
-            calleeEntryOffset: bindLiterals && !isTyped ? CContinuationCall.targetFrameOffset : delta, isTyped: isTyped)
+            calleeEntryOffset: isTyped ? delta : CContinuationCall.targetFrameWithImage, isTyped: isTyped)
         let operands = "WK_CALL_OPERANDS(\(continuationCalls.count), pc)"
         continuationCalls.append(.direct(call))
         if isTyped {
