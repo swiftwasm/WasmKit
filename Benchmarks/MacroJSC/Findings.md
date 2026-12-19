@@ -6546,3 +6546,21 @@ while AsyncPeerPlugin was 0.5% faster. The sparse build remained
 between 4.39× and 6.67× JSC on the seven unseen guests. The selected
 continuation catalog had the lowest process median among the
 catalog arms on all seven.
+
+Three OptionsPlugin hardware-counter pairs subtract a one-expansion
+process from a 201-expansion process after the same 150 warmups.
+Every mode reproduced the same reply. Whole AOT is an exact-guest
+diagnostic.
+
+| Mode | Cycles | Retired instructions | Indirect branch misses | Instruction-cache misses |
+| --- | ---: | ---: | ---: | ---: |
+| Inlined control | 43.19 M | 59.13 M | 390,997 | 3.81 M |
+| Full profile | 42.79 M | 59.43 M | 386,824 | 3.67 M |
+| Sparse profile | 43.36 M | 59.12 M | 367,426 | 3.74 M |
+| Whole AOT diagnostic | 8.40 M | 27.46 M | 5,316 | 0.70 M |
+
+The sparse build recorded 5.0% fewer indirect branch misses and
+0.5% fewer retired instructions than the full-profile build.
+Instruction-cache misses rose by 2.0% and cycles by 1.3%. This
+replay shows no reduction in total execution cost from dropping
+the zero-count records.
