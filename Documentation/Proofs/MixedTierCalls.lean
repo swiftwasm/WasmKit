@@ -817,4 +817,50 @@ theorem fusedPairRefines (branchHead branchWidth : Nat) (branchOffset : Int)
 
 end AccumulatorRegion
 
+namespace PrivateLocalWriteback
+
+variable {Value : Type}
+
+/-- Machine-local updates leave the physical slot untouched until the
+    continuation exits. A read observes the most recent guest write. -/
+def materialize (slot : Value) (pending : Option Value) : Value :=
+  pending.getD slot
+
+def immediateWrites (slot : Value) (writes : List Value) : Value :=
+  writes.foldl (fun _ v => v) slot
+
+def deferredWrites (pending : Option Value) (writes : List Value) : Option Value :=
+  writes.foldl (fun _ v => some v) pending
+
+theorem materializeWrites (slot : Value) (pending : Option Value) (writes : List Value) :
+    materialize slot (deferredWrites pending writes) =
+      immediateWrites (materialize slot pending) writes := by
+  induction writes generalizing pending with
+  | nil => rfl
+  | cons v rest ih =>
+    change materialize slot (deferredWrites (some v) rest) = immediateWrites v rest
+    exact ih (some v)
+
+inductive Use (Value : Type) where
+  | read
+  | overwrite (value : Value)
+  | lifetimeEnd
+
+def observations (slot : Value) : List (Use Value) → List Value
+  | [] => []
+  | .read :: rest => slot :: observations slot rest
+  | .overwrite value :: rest => observations value rest
+  | .lifetimeEnd :: _ => []
+
+/-- If a resume overwrites the slot before it reads it, or ends the slot's
+    lifetime, the physical value at that resume cannot affect observations. -/
+theorem omitDeadWriteback (slot : Value) (pending : Option Value) (path : List (Use Value))
+    (kills : ∃ first rest, path = first :: rest ∧
+      (first = .lifetimeEnd ∨ ∃ value, first = .overwrite value)) :
+    observations (materialize slot pending) path = observations slot path := by
+  obtain ⟨first, rest, rfl, h⟩ := kills
+  rcases h with h | ⟨value, h⟩ <;> subst first <;> rfl
+
+end PrivateLocalWriteback
+
 end MixedTierCalls
