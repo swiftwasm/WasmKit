@@ -5588,3 +5588,23 @@ were small and varied by workload. AddBlocker installed native
 bodies but exercised no fused calls, so its measured variance
 does not establish a fusion improvement. The experiment missed
 the under-2× gate. Its runtime and library remain experimental.
+
+Independent plugins with the other benchmark jobs stopped.
+
+| Guest | Selected | Generic | Guarded | Bound | VM | JSC | Guarded vs generic | Bound vs generic | Bound vs guarded | Bound / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.340 | 10.328 | 10.073 | 10.101 | 24.272 | 1.698 | -2.4% | -1.7% | +0.5% | 5.93× |
+| AsyncPeerPlugin | 3.727 | 3.654 | 3.603 | 3.588 | 8.498 | 0.720 | -1.4% | -1.1% | +0.2% | 5.00× |
+
+CaseDetection with the other benchmark jobs stopped.
+
+| Guest | Selected | Generic | Guarded | Bound | VM | JSC | Guarded vs generic | Bound vs generic | Bound vs guarded | Bound / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CaseDetection | 12.557 | 12.999 | 12.771 | 12.722 | 33.836 | 2.322 | -1.0% | -1.9% | -0.3% | 5.47× |
+
+The isolated reruns put the bound variant 1.1–1.9% ahead of
+the generic control. Bound and guarded were within 0.5% of
+each other. The 34.7 ms bound median from the first concurrent
+CaseDetection round did not recur in the five isolated rounds.
+CaseDetection's isolated 5.47× JSC ratio uses the JSC timings
+from the same rerun.
