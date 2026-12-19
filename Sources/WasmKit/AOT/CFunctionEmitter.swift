@@ -117,8 +117,11 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         if sharedBody {
             // Use the dead integer accumulator for the resume number. Each
             // public entry reconstructs the operand base before tail-entering
-            // this body, so all labels and spills are shared across resumes.
-            result += "__attribute__((noinline)) static " + continuationDeclaration("\(symbolPrefix)_body")
+            // this body. Inline short bodies so Clang can remove the switch
+            // and unreachable paths at each constant resume.
+            let specializesResumes = segments.count <= 9 && segments.reduce(0) { $0 + $1.body.utf8.count } <= 48 * 1024
+            let attributes = specializesResumes ? "__attribute__((always_inline)) static inline " : "__attribute__((noinline)) static "
+            result += attributes + continuationDeclaration("\(symbolPrefix)_body")
             result += "uint64_t *wk_base = pc;\n"
             if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
             for slot in 0..<maxHeight { result += "uint64_t s\(slot);\n" }
