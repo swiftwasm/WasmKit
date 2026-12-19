@@ -1891,4 +1891,50 @@ activates the trusted pack when a function has no catalog match or
 its whole-function entry cannot link. The debug replay reproduced
 all five replies without invoking a compiler. A CaseDetection
 profile sampled execution in the region handlers, confirming the
-pack was used. Optimized timing for this fallback path is pending.
+pack was used.
+
+#### Activating the native region fallback
+
+The optimized runner at `0683bcac` used the same combined artifact
+with and without activating the pack. Six alternating pairs on CPU 8
+used 300 warmups and 101 measured expansions per process. The
+compiler-free check matched every full reply and verified the frozen
+catalog hashes.
+
+| Held-out guest | Whole-function entries only | With the region pack | With regions / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.555 ms | 1.582 ms | 4.36× |
+| Stringify | 1.931 ms | 1.681 ms | 6.17× |
+| AddBlocker | 1.602 ms | 1.517 ms | 4.97× |
+| CaseDetection | 19.360 ms | 18.887 ms | 6.17× |
+| KeyNames | 2.534 ms | 2.499 ms | 5.28× |
+
+The JSC ratios are from a separate three-process gate on CPU 2. That
+gate measured 38% to 60% lower median expansion time than VM-only.
+In six cold process pairs on CPU 4, region activation increased
+Foundation's process median from 721.0 to 802.0 ms and
+CaseDetection's from 752.4 to 841.1 ms. All four CoreMark runs
+validated their checksums. The previous runner averaged 2,026
+iterations per second and the new runner averaged 1,998.
+
+An instruction-based sample of CaseDetection's earlier whole-function
+catalog run recorded 4,649 samples in the indirect dispatcher and
+29 in its slow handler. The first cache-record load had 91 L1 hits
+among 133 samples. That distribution points to the hit path and its
+dependent loads as the better target for further work on indirect
+calls.
+
+#### Result-copy returns in precompiled regions
+
+An offline relink adds 226 return-ending regions selected from
+Testing, MMIO, and the two NodeInventory donor profiles. The native
+region copies the result and returns directly within one instance.
+If the saved continuation needs to restore instance state, it
+dispatches to the original VM return handler before copying. The
+loader change is at `1d245f20`.
+
+A C fixture exercised 4,096 calls covering both same-instance
+returns and the original-handler fallback. Debug replay reproduced
+all five full replies without invoking a compiler, and sampled
+CaseDetection in the new return-ending regions. The optimized gate
+for this artifact is running.
