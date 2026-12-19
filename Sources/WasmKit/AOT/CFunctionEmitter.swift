@@ -149,29 +149,39 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 for label in segment.labels { owners[label] = index }
             }
         }
+        let groups = splitSharedBody ? Self.resumeGroups(segments, owners: owners) : [Array(segments.indices)]
+        var groupForSegment = Array(repeating: 0, count: segments.count)
+        func bodyName(_ group: Int) -> String {
+            group == 0 ? "\(symbolPrefix)_body" : "\(symbolPrefix)_body_group_\(group)"
+        }
         if sharedBody {
             // Use the dead integer accumulator for the resume number. Each
             // public entry reconstructs the operand base before tail-entering
             // this body. Inline short bodies so Clang can remove the switch
             // and unreachable paths at each constant resume.
             let attributes = specializesResumes ? "__attribute__((always_inline)) static inline " : "__attribute__((noinline)) static "
-            result += attributes + continuationDeclaration("\(symbolPrefix)_body")
-            result += "uint64_t *wk_base = pc;\n"
-            if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
-            for slot in 0..<maxHeight { result += "uint64_t s\(slot);\n" }
-            result += "switch (ireg) {\ncase 0: break;\n"
-            for index in segments.indices.dropFirst() {
-                result += "case \(index): goto WK_RESUME_\(index);\n"
-            }
-            result += "default: __builtin_unreachable();\n}\n"
-            for (index, segment) in segments.enumerated() {
-                if index != 0 {
-                    result += "WK_RESUME_\(index):;\n"
-                    for slot in 0..<segment.incomingHeight { result += "s\(slot) = sp[\(slot)];\n" }
+            for (groupIndex, group) in groups.enumerated() {
+                for index in group { groupForSegment[index] = groupIndex }
+                if group.count == 1 { continue }
+                result += attributes + continuationDeclaration(bodyName(groupIndex))
+                result += "uint64_t *wk_base = pc;\n"
+                if usesContinuationMemory { result += "uintptr_t wk_memory_trap = *wk_base;\n" }
+                for slot in 0..<maxHeight { result += "uint64_t s\(slot);\n" }
+                result += "switch (ireg) {\n"
+                for index in group {
+                    result += index == 0 ? "case 0: break;\n" : "case \(index): goto WK_RESUME_\(index);\n"
                 }
-                result += segment.body
+                result += "default: __builtin_unreachable();\n}\n"
+                for index in group {
+                    let segment = segments[index]
+                    if index != 0 {
+                        result += "WK_RESUME_\(index):;\n"
+                        for slot in 0..<segment.incomingHeight { result += "s\(slot) = sp[\(slot)];\n" }
+                    }
+                    result += segment.body
+                }
+                result += "}\n"
             }
-            result += "}\n"
         }
         for (index, segment) in segments.enumerated() {
             let symbol = index == 0 ? "\(symbolPrefix)_entry" : "\(symbolPrefix)_resume_\(index)"
@@ -181,7 +191,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             let standalone = copiedSegments != nil
             if sharedBody && !standalone {
                 result += """
-                    WASMKIT_TC_MUSTTAIL return \(symbolPrefix)_body(
+                    WASMKIT_TC_MUSTTAIL return \(bodyName(groupForSegment[index]))(
                         sp, (uint64_t *)pc - \(resumeOffsets[index]), md, ms, \(index), freg, state);
                     }
 
@@ -221,6 +231,37 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             for index in 0..<localCount { result += "#undef l\(index)\n" }
         }
         return result
+    }
+
+    /// Group both ends of a native branch so C operands can stay live across
+    /// the branch. Calls and public resumes still use the existing slot ABI.
+    private static func resumeGroups(_ segments: [Segment], owners: [String: Int]) -> [[Int]] {
+        var neighbors = Array(repeating: [Int](), count: segments.count)
+        for (index, segment) in segments.enumerated() {
+            for label in segment.targets {
+                // If a target has no recorded owner, keep the original body.
+                guard let target = owners[label] else { return [Array(segments.indices)] }
+                if target == index { continue }
+                neighbors[index].append(target)
+                neighbors[target].append(index)
+            }
+        }
+        var groups: [[Int]] = []
+        var visited = Array(repeating: false, count: segments.count)
+        for root in segments.indices where !visited[root] {
+            var group = [root]
+            var pending = [root]
+            visited[root] = true
+            while let index = pending.popLast() {
+                for next in neighbors[index] where !visited[next] {
+                    visited[next] = true
+                    group.append(next)
+                    pending.append(next)
+                }
+            }
+            groups.append(group.sorted())
+        }
+        return groups
     }
 
     /// Returns the extra segments needed to keep every branch in the wrapper.
