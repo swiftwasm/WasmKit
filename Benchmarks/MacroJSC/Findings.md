@@ -5184,3 +5184,123 @@ The sampled paths mostly finish without calling onward. An offline
 optimization that requires statically closed bodies would exclude
 these paths. A reusable path specialization needs to keep a valid
 continuation for each cold call when another request reaches it.
+
+#### Prebinding small frame initialization on internal calls
+
+In matched replays, the ordinary internal-call, one-copy call, and
+two-copy call handlers accounted for 4.3% of sampled user cycles on
+OptionsPlugin and 4.7% on AsyncPeerPlugin. They accounted for 6.0%
+and 6.4% of the sampled indirect branch misses respectively. The
+exact whole-module AOT counterparts enter functions without these
+VM handlers.
+
+The prototype selects precompiled x86-64 handlers when a lazy,
+non-debuggable catalog instance resolves a direct Wasm call. It
+verifies the callee's installed sequence and frame fields before
+selecting a handler. The control keeps the ordinary variable-size
+copy. The exact-copy variant uses a handler for the resolved frame
+image size from zero through 128 bytes. The zero-fill variant can
+also select a handler that writes zeros when every image cell is
+zero. The frame-bound check, guest header, and continuation slot
+are shared. A failed bound still enters the ordinary slow handler
+with the copied arguments and the original caller frame.
+
+In the 24-byte one-copy handler, Clang emits a 16-byte move and
+an 8-byte move after the stack check. The zero-fill handler emits
+the same-width stores without loading the image. The C fixture
+matched 408 cases across all three operand layouts, including
+overlapping arguments and frame exhaustion at the exact stack
+limit. Lean checks that a zero fill of the verified image range
+has the same effect as the existing frame copy.
+
+The runner uses the same frozen donor library and manifest in all
+catalog arms. The selected runner is a separate deployment
+reference. The paired performance comparison uses the prototype
+runner for its generic, exact-copy, and zero-fill modes so all
+three share the same engine build.
+
+The isolated translated loop exercised the two-copy handler with a
+40-byte nonzero image. In the six quiet rotating rounds, the median
+was 12.34 ns per iteration with the generic handler,
+11.57 ns with exact copy, and 11.57 ns with zero
+fill enabled. The median paired exact-copy change was -6.4%.
+The zero-fill mode also selected exact copy for this image. The
+loop retains its guest arithmetic and callee body.
+
+All nine macro replies matched VM-only and JSC. The ten alternate
+requests included three trapping requests with matching trap kinds
+and guest frames. Both independent guests matched their diagnostic
+reply and subsequent valid expansion in the same instance. The loop
+fixture preserved the write before a nested trap and the full
+stack-exhaustion trace. The traced macro replays invoked only
+WasmKit, and the artifact hashes and installed entry counts matched
+throughout the candidate comparisons.
+
+Each timing process used 180 warmups and 61 timed expansions.
+Foundation, Stringify, and the independent guests used four
+rotating rounds. The other guests used three. The paired changes
+are medians of within-round ratios against the generic arm.
+Expansion times are in milliseconds.
+
+Five holdouts.
+
+| Guest | Selected | Generic | Exact copy | Zero fill | VM | JSC | Exact vs generic | Zero vs generic | Zero / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.549 | 1.588 | 1.591 | 1.502 | 3.285 | 0.366 | -2.3% | -7.4% | 4.10× |
+| Stringify | 1.532 | 1.541 | 1.554 | 1.553 | 2.490 | 0.321 | -0.6% | -0.5% | 5.15× |
+| CaseDetection | 15.000 | 14.465 | 15.210 | 14.980 | 38.872 | 2.677 | +3.0% | +4.1% | 5.74× |
+| AddBlocker | 1.352 | 1.350 | 1.331 | 1.393 | 3.161 | 0.278 | +0.4% | +2.7% | 5.00× |
+| KeyNames | 2.003 | 2.067 | 2.080 | 2.015 | 4.732 | 0.415 | +0.6% | -0.2% | 5.07× |
+
+Independent plugins.
+
+| Guest | Selected | Generic | Exact copy | Zero fill | VM | JSC | Exact vs generic | Zero vs generic | Zero / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 12.084 | 12.050 | 12.122 | 12.068 | 26.676 | 2.040 | +1.1% | -0.5% | 5.92× |
+| AsyncPeerPlugin | 3.952 | 4.003 | 4.065 | 4.032 | 9.103 | 0.799 | +2.1% | +1.9% | 5.11× |
+
+Donor controls.
+
+| Guest | Selected | Generic | Exact copy | Zero fill | VM | JSC | Exact vs generic | Zero vs generic | Zero / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.700 | 2.846 | 2.914 | 2.899 | 6.267 | 0.726 | +2.4% | +1.6% | 3.99× |
+| MMIO | 4.511 | 4.636 | 4.712 | 4.732 | 11.736 | 1.469 | +0.3% | +0.2% | 3.22× |
+
+Independent plugins with the other benchmark jobs stopped.
+
+| Guest | Selected | Generic | Exact copy | Zero fill | VM | JSC | Exact vs generic | Zero vs generic | Zero / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.273 | 10.441 | 10.592 | 10.288 | 24.116 | 1.711 | +2.3% | -1.0% | 5.96× |
+| AsyncPeerPlugin | 3.662 | 3.654 | 3.681 | 3.640 | 8.455 | 0.722 | +0.5% | -0.7% | 5.04× |
+
+The runner contains 99 specialized handler symbols totaling 11,729
+machine-code bytes. Separate profiles reached the new handlers on
+both independent plugins. The exact-copy handlers accounted for
+4.8% of sampled cycles on OptionsPlugin and 5.9% on AsyncPeerPlugin.
+Those profiles keep the frame checks and final indirect dispatch.
+
+Hardware-counter replays subtract a one-expansion process from a
+201-expansion process after identical 150-expansion warmups. These
+are median user-mode events per expansion over three pairs. The
+exact-guest AOT libraries are diagnostic controls.
+
+| Guest | Engine | Retired instructions | Indirect branch misses |
+| --- | --- | ---: | ---: |
+| OptionsPlugin | Generic | 53.57 M | 397,399 |
+| OptionsPlugin | Exact copy | 52.68 M | 402,082 |
+| OptionsPlugin | Zero fill | 52.65 M | 392,999 |
+| OptionsPlugin | Exact whole-module AOT | 27.46 M | 5,311 |
+| AsyncPeerPlugin | Generic | 19.24 M | 151,352 |
+| AsyncPeerPlugin | Exact copy | 18.90 M | 151,294 |
+| AsyncPeerPlugin | Zero fill | 18.88 M | 150,930 |
+| AsyncPeerPlugin | Exact whole-module AOT | 9.77 M | 2,379 |
+
+The zero-fill variant retires about 1.7% fewer instructions on
+OptionsPlugin and 1.9% fewer on AsyncPeerPlugin. Indirect branch
+misses remain about 74× and 63× those of the respective
+whole-module diagnostics.
+
+In the quiet independent replay, zero fill improved paired expansion
+times by 1.0% on OptionsPlugin and 0.7% on AsyncPeerPlugin. The same
+arm took 5.96× and 5.04× JSC respectively. The variants remain
+experimental.
