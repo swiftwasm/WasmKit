@@ -1200,7 +1200,8 @@ compiler-free replays.
 In six alternating CPU 4 pairs against the older Testing catalog,
 Foundation went from 1.767 to 1.884 ms, Stringify from 1.588 to 1.644 ms,
 and AddBlocker from 1.695 to 1.716 ms. The experiment is preserved on
-`experiment/aot-memory-leaves` and was excluded from the release catalog.
+`experiment/aot-memory-leaves`. The selected catalog retains the original
+continuations.
 
 #### Catalog call graph coverage
 
@@ -1221,6 +1222,24 @@ the calls between prospective native bodies. A typed native call path
 that supports transitions back to the VM has substantially more
 opportunity than one confined to closed call graphs.
 
+#### Indexed typed calls in the whole-module control
+
+We recompiled 174 Foundation caller bodies in the whole-module control
+with their direct C calls replaced by typed calls through a read-only
+function-pointer table. The selected callers accounted for 90.1% of
+the edges in the VM profile. The rewrite changed 6,903 static call sites.
+The compiled code used indirect machine calls and the full expansion
+replies matched the direct-call build and JSC.
+
+In six alternating CPU 4 replays, the direct-call control took 0.303 ms,
+the indexed-call control took 0.320 ms, and JSC took 0.306 ms. The indexed
+variant had about 5,500 user branch misses per expansion against 3,600
+for the direct variant, substantially below the 64,000 measured for the
+same-plugin continuation catalog. This control keeps one native instance
+and a global function-pointer table. It isolates typed call indirection
+while leaving per-instance linking and VM boundary costs for a mixed
+replay.
+
 #### Projected Testing profile
 
 We mapped the newer Testing profile to the October 2024 Testing binary
@@ -1228,5 +1247,5 @@ by matching opcode sequences, without using any held-out profile to
 select donor functions. The extra 373 catalog entries reproduced all
 five full replies without a compiler. In six alternating CPU 4 pairs,
 Foundation took 1.567 ms with these entries and 1.569 ms without them.
-Stringify took 1.562 ms with them and 1.506 ms without them. The extra
-entries were excluded from the release catalog.
+Stringify took 1.562 ms with them and 1.506 ms without them. The selected
+catalog excludes the additional entries.
