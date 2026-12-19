@@ -704,4 +704,40 @@ theorem preboundTarget (resolve : Head → Signature → Option Body)
 
 end PreboundTypedOperands
 
+namespace StackSlotReturns
+
+variable {Code Cursor World : Type}
+
+inductive Outcome (Code Cursor World : Type) where
+  | returned (world : World)
+  | exited (world : World) (head : Code) (stack pc : Cursor)
+
+/-- A stack-slot entry carries the state after the prefix has executed.
+    Only a successful return takes the caller's linked continuation. -/
+def dispatch (callerHead : Code) (callerStack callerPC : Cursor) :
+    Outcome Code Cursor World → World × Code × Cursor × Cursor
+  | .returned world => (world, callerHead, callerStack, callerPC)
+  | .exited world head stack pc => (world, head, stack, pc)
+
+def encode : Outcome Code Cursor World → World × Option (Code × Cursor × Cursor)
+  | .returned world => (world, none)
+  | .exited world head stack pc => (world, some (head, stack, pc))
+
+def resume (callerHead : Code) (callerStack callerPC : Cursor)
+    (packet : World × Option (Code × Cursor × Cursor)) : World × Code × Cursor × Cursor :=
+  match packet with
+  | (world, none) => (world, callerHead, callerStack, callerPC)
+  | (world, some (head, stack, pc)) => (world, head, stack, pc)
+
+/-- Encoding an exit for the machine return leaves the post-execution
+    world and next VM state identical to dispatching at the exit site. -/
+theorem resumeAgrees
+    (callerHead : Code) (callerStack callerPC : Cursor)
+    (outcome : Outcome Code Cursor World) :
+    resume callerHead callerStack callerPC (encode outcome) =
+      dispatch callerHead callerStack callerPC outcome := by
+  cases outcome <;> rfl
+
+end StackSlotReturns
+
 end MixedTierCalls
