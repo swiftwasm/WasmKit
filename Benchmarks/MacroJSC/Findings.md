@@ -1660,7 +1660,8 @@ private-table scan. The benchmarks for write invalidation used
 to its destination range. An optimized storage probe using the table
 implementation checked that writes preserve unrelated buckets and
 covered collisions, growth, and bulk writes larger than the cache.
-The full suite for the refined write-invalidation build is running.
+All 161 WasmKit tests passed for the refined write-invalidation build
+at `e5bb5fc5`.
 
 #### Standalone continuation resumes
 
@@ -1696,3 +1697,11 @@ layout reduced user branch misses by 12.6%, user cycles by 6.2%, and
 retired user instructions by 0.9%. These counters include warmup.
 Disassembly of the replacement for `wk_bound_2_45_resume_2` shows the
 resume entering its own stack and memory operations directly.
+
+In the separate JSC gate the standalone catalog also took 29% to 52%
+less time than the VM across the five requests. Every JSC ratio
+exceeded the 2× release threshold. In a warmed CaseDetection profile,
+the two shared resume bodies that motivated the experiment fell from
+8.7% to 3.1% of sampled user cycles combined. The direct call handlers
+and catalog indirect handler together accounted for 19.7% of sampled
+cycles in the new profile.
