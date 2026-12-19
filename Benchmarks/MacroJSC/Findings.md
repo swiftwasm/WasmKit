@@ -1561,3 +1561,33 @@ The same lower-bound count was 8.41% for Stringify, 7.49% for AddBlocker,
 and 6.81% for Foundation. The profiles group events by caller and
 callee, so they cannot determine the target distribution at an
 individual call site.
+
+#### Cached private-table calls
+
+The first experiment kept the frozen version 11 library and changed only
+how WasmKit enters indirect callees. During linking it checked that the
+table was private and that the guest could not write it. It then bound
+the continuation to a cache with the same two operand slots. A cache hit
+requires the same selector and expected signature. The existing VM
+handler resolves misses and reports traps. The cache only holds
+same-instance targets with a small frame image.
+
+One diagnostic CaseDetection build counted 284,023 hits and 1,434
+misses across four additional expansions after the first request. The
+instrumented run measured coverage rather than timing. The optimized
+runner reproduced all five full replies from the same library with no
+compiler invocation.
+
+| Held-out guest | Cache disabled | Swift cache |
+| --- | ---: | ---: |
+| Foundation | 1.668 ms | 1.675 ms |
+| Stringify | 1.860 ms | 1.847 ms |
+| AddBlocker | 1.739 ms | 1.693 ms |
+| CaseDetection | 22.206 ms | 21.882 ms |
+| KeyNames | 2.961 ms | 2.889 ms |
+
+These are six paired warmed process medians on CPU 8. The separate JSC
+gate measured 5.56× to 7.84×. In six separate cold pairs, the proof scan
+raised CaseDetection's median process wall time from 748 ms to 881 ms
+and Foundation's from 683 ms to 801 ms. The Swift implementation remains
+on `experiment/aot-private-table-cache`.
