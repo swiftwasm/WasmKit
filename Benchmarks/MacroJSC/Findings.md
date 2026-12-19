@@ -6564,3 +6564,105 @@ The sparse build recorded 5.0% fewer indirect branch misses and
 Instruction-cache misses rose by 2.0% and cycles by 1.3%. This
 replay shows no reduction in total execution cost from dropping
 the zero-count records.
+
+#### Broader donor training and exact-request profile diagnostics
+
+The previous sparse profile left most typed entries from the two
+independent guests unobserved during training. This experiment
+adds 14 requests from the existing donor families to the original
+profile. They cover size-optimized Testing and MMIO and the control,
+declarations, and expressions requests on four more NodeInventory
+builds: raw Swift 6.0 and 6.2, and Swift 6.0 postprocessed with
+Binaryen 109 and 119. Each added replay used 100 warmups and 100
+measured expansions. The instrumented replies matched the unprofiled control.
+The expanded profile excludes zero-count records.
+
+The expanded donor profile trains one frozen library. Two separate
+diagnostic libraries use exact OptionsPlugin or AsyncPeerPlugin
+request profiles recorded earlier with 50 warmups and 51 measured
+expansions. No holdout counters enter the expanded donor profile.
+All three builds compile the same generated C translation units with
+the same Clang 21.1.5 `-O2`, sparse profile use, cold block splitting,
+and linker section mapping. They share the original manifest,
+exports, runner, and installed body counts. The diagnostic libraries
+recompile the same donor catalog with workload-specific counts.
+The whole AOT controls instead compile the exact guest modules.
+
+The expanded profile has 1,372 nonzero records, including 974
+VM-facing wrappers. The earlier sparse profile has 412 records
+and 300 such wrappers. The steady-state audit uses the previous
+one-versus-51 expansion block-counter difference. The table counts distinct public entries whose counters increased.
+
+| Guest | Wrappers exercised | Previous donor coverage | Expanded donor coverage |
+| --- | ---: | ---: | ---: |
+| Foundation | 175 | 105 | 138 (78.9%) |
+| Stringify | 268 | 129 | 185 (69.0%) |
+| CaseDetection | 304 | 79 | 231 (76.0%) |
+| AddBlocker | 150 | 119 | 119 (79.3%) |
+| KeyNames | 353 | 79 | 181 (51.3%) |
+| OptionsPlugin | 366 | 80 | 193 (52.7%) |
+| AsyncPeerPlugin | 382 | 89 | 201 (52.6%) |
+
+Both exact-request profiles cover every wrapper seen in the
+corresponding steady-state audit. This isolates profile coverage
+from code coverage: the profiles can tune already-installed bodies
+and the linker still selects the same bodies and edges.
+
+Even the expanded donor profile never observes
+`wk_catalog_2_33128_entry`, a hot wrapper in both independent
+guests. The donor build keeps its 2,959-byte entry intact. Both
+exact-request profiles drive the compiler to place 563 bytes in
+the hot entry and about 2.1 KiB in a separate cold fragment.
+The expanded catalog library is 145,194,104 bytes, with 1,168
+split fragments including 938 public entry fragments.
+
+The pinned replays use 180 warmups and 61 timed expansions per
+process. Foundation, Stringify, and both independent workloads
+use four rotating rounds. The rest use three. Times are milliseconds
+and the percentage changes and JSC ratios use within-round ratios.
+
+Five holdouts.
+
+| Guest | Selected | Inlined | Prior donor | Expanded donor | VM | JSC | Expanded vs prior | Expanded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.146 | 1.149 | 1.154 | 1.137 | 2.601 | 0.271 | -0.9% | 4.19× |
+| Stringify | 1.251 | 1.303 | 1.290 | 1.288 | 2.056 | 0.220 | 0.0% | 5.84× |
+| CaseDetection | 11.791 | 12.516 | 12.497 | 12.155 | 32.096 | 2.164 | -1.9% | 5.62× |
+| AddBlocker | 1.106 | 1.166 | 1.153 | 1.138 | 2.669 | 0.231 | -1.2% | 4.97× |
+| KeyNames | 1.773 | 1.858 | 1.833 | 1.836 | 4.320 | 0.371 | +0.1% | 4.86× |
+
+Independent plugins and exact-request diagnostics.
+
+| Guest | Selected | Inlined | Prior donor | Expanded donor | Exact-request profile | Whole AOT | VM | JSC | Expanded vs prior | Exact vs expanded | Expanded / JSC | Exact / JSC | Whole / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 9.779 | 10.140 | 10.978 | 9.885 | 9.388 | 2.070 | 23.381 | 1.605 | -4.9% | -5.6% | 6.17× | 5.81× | 1.28× |
+| AsyncPeerPlugin | 3.422 | 3.586 | 3.538 | 3.483 | 3.378 | 0.776 | 8.194 | 0.663 | -1.6% | -2.8% | 5.23× | 5.09× | 1.17× |
+
+Donor controls.
+
+| Guest | Selected | Inlined | Prior donor | Expanded donor | VM | JSC | Expanded vs prior | Expanded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.029 | 2.079 | 2.057 | 2.079 | 4.997 | 0.434 | +0.6% | 4.78× |
+| MMIO | 3.441 | 3.638 | 3.544 | 3.497 | 9.634 | 0.756 | -0.6% | 4.66× |
+
+The expanded library matched the full VM and JSC replies and
+used the same installed body counts as the earlier catalog arms
+with the typed ABI. Eleven traced expanded-profile requests each
+launched only WasmKit with executable lookup disabled. Each
+independent guest also matched both diagnostic builds. Library,
+manifest, profile, and runner hashes held during the gate.
+
+The ten alternate holdout requests reproduced replies and trap
+kinds. All three trapping requests retained their guest frames.
+Both independent plugins matched the diagnostic reply and the
+following valid expansion within the same instance, including
+when using their own profile diagnostic.
+
+Broader training improved the independent replays by 4.9% and
+1.6% against the prior sparse profile. Exact-request profiles
+improved them another 5.6% and 2.8%, leaving median latency at
+5.81× and 5.09× JSC. Whole-module AOT on the same inputs reached
+1.28× and 1.17× JSC. This exact-profile comparison bounds the
+improvement observed from this compiler and layout treatment
+on an unchanged mixed call graph. It leaves the larger
+whole-module performance gap to be explained by other work.
