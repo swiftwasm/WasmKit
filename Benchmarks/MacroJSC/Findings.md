@@ -1823,3 +1823,72 @@ straight-line local trimming engine, 300 warmups, and 101 measured
 expansions per process. CaseDetection retired 0.6% fewer user
 instructions, used 0.8% fewer user cycles, and had 3.4% fewer user
 branch misses in two separate counter pairs on CPU 4.
+
+The opt-in emitter implementation is on
+`experiment/aot-closed-resume-groups` at `4f874694`. Focused tests
+exercise a back edge within a copied group and a branch table whose
+group is too large. A separate build with the emitter selected two
+NodeInventory donor bodies. CaseDetection activated both and
+reproduced the full VM reply with only WasmKit executing.
+
+#### Local initialization summaries emitted offline
+
+The implementation at `bfacb278` records a count of locals that
+still need initialization in the trusted catalog after analyzing the
+validated donor. The loader applies the count after matching the
+full function key. Missing or out-of-range counts retain the full
+local image. The Swift analyzer agreed with the independent
+control-flow calculation across all 11,023 audited entries.
+Focused tests cover the default value on a skipped write, a write
+in both arms, eager and lazy activation, and older catalog records.
+Separate emitter fixtures exercised loop back edges, branch tables,
+and traps. All 163 WasmKit tests passed on the offline metadata branch.
+
+| Held-out guest | Full local image | Runtime prefix scan | Offline analysis |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.598 ms | 1.543 ms | 1.440 ms |
+| Stringify | 1.688 ms | 1.731 ms | 1.692 ms |
+| AddBlocker | 1.550 ms | 1.516 ms | 1.372 ms |
+| CaseDetection | 19.926 ms | 18.924 ms | 17.724 ms |
+| KeyNames | 2.781 ms | 2.684 ms | 2.495 ms |
+
+Six alternating triples on CPU 8 used the same frozen library, with
+300 warmups and 101 measured expansions per process. The full-image
+and offline modes used the same binary. The prefix scan used the
+earlier runner. In two separate CaseDetection counter pairs, the
+offline mode retired 11.4% fewer instructions, used 10.6% fewer
+cycles, and had 10.4% fewer branch misses than the full-image mode.
+Removing the second parse had mixed cold process measurements.
+The offline mode took 683.9 ms for Foundation and 679.2 ms for
+CaseDetection, compared with 681.0 ms and 695.9 ms for the prefix scan.
+All four CoreMark checksums validated.
+
+The combined artifact uses the offline counts and the small
+resume groups. Frozen hashes were checked before and after the
+release gate. All five full replies matched the VM, with WasmKit as
+the sole executable in each trace. Seven additional requests
+reproduced full replies and three matched guest trap kinds.
+
+| Held-out guest | VM only | Combined catalog | JSC | Combined time / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Foundation | 3.422 ms | 1.586 ms | 0.359 ms | 4.42× |
+| Stringify | 2.699 ms | 1.878 ms | 0.284 ms | 6.61× |
+| AddBlocker | 3.614 ms | 1.569 ms | 0.307 ms | 5.11× |
+| CaseDetection | 39.738 ms | 16.765 ms | 2.672 ms | 6.27× |
+| KeyNames | 5.373 ms | 2.438 ms | 0.467 ms | 5.22× |
+
+The gate used three fresh processes per guest and engine on CPU 6,
+with 300 warmups and 101 measured expansions. The combined artifact
+reduced median time by 30% to 58% versus VM-only. Every ratio
+exceeded the 2× release threshold. A separate CaseDetection profile
+of the combined artifact attributed 5.1% of sampled user cycles to
+the cached indirect-call dispatcher, 3.0% to the internal-call
+handler, and 2.4% to its slow path.
+
+The runner for this gate did not activate the 4,096-region pack
+already present in the shared library. A follow-up at `0683bcac`
+activates the trusted pack when a function has no catalog match or
+its whole-function entry cannot link. The debug replay reproduced
+all five replies without invoking a compiler. A CaseDetection
+profile sampled execution in the region handlers, confirming the
+pack was used. Optimized timing for this fallback path is pending.
