@@ -2803,7 +2803,7 @@ continues to use the existing catalog with its VM fallback.
 #### Typed donor bodies with interpreter fallback
 
 An experimental runner binds the same small-constant donor bodies into
-a WasmKit instance. The single 7.86 MB DSO includes precompiled scalar
+a WasmKit instance. The single 7.99 MB DSO includes precompiled scalar
 adapters derived from donor signatures and a fixed family of common
 scalar signatures. WasmKit provides the guest's globals, table entries,
 linear memory, and WASI imports. Native code and interpreted functions
@@ -2854,7 +2854,28 @@ calls do not increment either counter. The cost of entering small native
 functions from the interpreter overwhelms the native work saved on
 Foundation and Stringify. CaseDetection has enough native work per
 entry to beat VM-only execution, and its remaining transitions still
-put it outside the release target.
+put it outside the release target. Six macro requests reproduced their
+full replies, including the three default requests after 25 warmups.
+Three other requests reproduced the VM's trap kind.
+
+The first entry-selection probe discarded every donor body with fewer
+than 64 generated C statements. That also removed the body from the
+native-to-native call graph. In one 50-warmup diagnostic round it
+raised CaseDetection to 180.3 ms and roughly 191,000 VM fallbacks per
+expansion. Keeping the same donor bodies available to native callers
+while limiting VM-facing entries avoids that effect. The 64-statement
+entry filter yielded about 30,442 VM entries and 6,407 fallbacks for
+CaseDetection, 8,150 and 697 for Foundation, and 3,202 and 2,094 for
+Stringify in four-versus-one counted replays.
+
+A separate slot-based bridge reads scalar parameters and writes the
+result through existing interpreter frame slots. Its fixture and
+counted replays agreed with the value-based bridge, including memory
+growth and trap recovery in the fixture. The independently linked
+build used for these checks slowed the Foundation VM baseline to
+107.3 ms, so its timings cannot be compared with the whole-module-
+optimized release measurements. The portable release still uses the
+previous continuation catalog.
 
 #### Merging the catalog size filter ranges
 
