@@ -2951,6 +2951,55 @@ hit. It improved two of three mixed replays and
 left both Foundation and Stringify slower than VM-only. The
 continuation catalog remains the five-plugin release candidate.
 
+#### Isolating VM-to-native entry
+
+The interpreter ran a loop calling a single scalar Wasm leaf 100,000
+times per sample. The leaf loaded an i32 from guest memory and added
+it and a constant to its argument. The mixed runners bound the same
+precompiled donor body and returned the same checksum as the VM. A
+separate counted run verified exactly 100,000 native entries and zero
+native-to-VM fallbacks for each adapter.
+
+Three processes on CPU 2 each rotated the three modes across 15
+samples after warmup. These are medians of the process medians with
+transition counting disabled.
+
+| Mode | Time per loop iteration |
+| --- | ---: |
+| VM-only call | 6.76 ns |
+| Scalar-slot entry with the callback adapter | 137.08 ns |
+| Scalar-slot entry with the cached fallback adapter | 204.10 ns |
+
+The cached adapter cost about 67 ns more per entry even with zero
+fallbacks. At the measured Foundation entry rate of roughly 8,150 per
+expansion, the callback adapter's 130 ns excess over VM-only would
+account for about 1.06 ms if the leaf cost carried over. Foundation's
+paired median needs to fall by about 2.92 ms to reach twice JSC's time.
+This single-leaf estimate gives the scale of the entry cost. Even
+under that estimate, Foundation would need to save more time by
+replacing additional interpreted work.
+
+#### Final five-plugin release gate
+
+The region-enabled runner at `0683bcac` replayed the same five guests
+with the frozen 15,303-entry combined catalog. Three fresh processes
+per engine and guest on CPU 2 used 300 warmups and 101 measured
+expansions. Full replies matched both VM-only WasmKit and JSC. In a
+separate replay with an empty executable search path, every plugin
+installed native entries and WasmKit was the only executed program.
+Both catalog checksums matched before and after the gate.
+
+| Held-out guest | VM only | Frozen catalog | JSC | Catalog / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Foundation | 2.522 ms | 1.127 ms | 0.240 ms | 4.70× |
+| Stringify | 1.968 ms | 1.361 ms | 0.204 ms | 6.67× |
+| AddBlocker | 2.604 ms | 1.110 ms | 0.223 ms | 4.99× |
+| CaseDetection | 31.969 ms | 12.976 ms | 2.089 ms | 6.21× |
+| KeyNames | 4.214 ms | 1.853 ms | 0.352 ms | 5.27× |
+
+The catalog cut VM-only median latency by 31–59% across the five
+guests. Every guest exceeded the strict under-2× JSC release gate.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
