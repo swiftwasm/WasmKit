@@ -6435,3 +6435,21 @@ unseen workloads relative to the inlined control. The independent
 guests remained at 6.44× and 5.20× JSC. The selected continuation
 catalog retained the lowest process median among the catalog arms on
 all seven unseen workloads.
+
+Three OptionsPlugin counter pairs subtract a one-expansion process
+from a 201-expansion process with the same 150 warmups. Each mode
+reproduces the same reply. The whole-module library is an exact-guest
+diagnostic.
+
+| Mode | Cycles | Retired instructions | Indirect branch misses | Instruction-cache misses |
+| --- | ---: | ---: | ---: | ---: |
+| Inlined control | 43.48 M | 59.15 M | 389,153 | 3.71 M |
+| PGO | 42.97 M | 59.43 M | 378,984 | 3.72 M |
+| Cold split | 43.04 M | 59.43 M | 377,462 | 3.62 M |
+| Whole AOT diagnostic | 8.39 M | 27.45 M | 5,070 | 0.69 M |
+
+Splitting reduced instruction-cache misses by 2.8% relative to the
+matched PGO build. Retired instructions and cycles both changed by
+less than 0.2% in that comparison. The counter run gives evidence of
+a front-end effect at this placement, with median expansion latency
+still above the shipping gate.
