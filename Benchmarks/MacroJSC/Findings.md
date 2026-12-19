@@ -2029,7 +2029,8 @@ branch in the same C body. Each independent group has its own resume
 dispatch. A call still uses the catalog's existing slot and resume ABI.
 The default fixture emitted identical C before and after the change,
 and both layouts produced the same VM results for 1,024 fixture inputs
-with an unusable compiler path.
+with an unusable compiler path. The full WasmKit suite passed all 161
+tests in 28 suites, including both resume-group fixtures.
 
 | Guest-specific CaseDetection catalog | Median expansion |
 | --- | ---: |
@@ -2143,6 +2144,15 @@ The machine return helped when the shared return jump had many
 destinations. A selective CaseDetection probe targets 187 resume
 sites observed in the guest-specific branch profile to measure this
 tradeoff with Wasm frames, stack checks, and real instruction streams.
+The probe uses software bounds checks, disables Wasm exception
+handling, and runs a guest with no Wasm tail calls. The runtime guard
+bypasses the probe at a call site unless its actual native callee
+matches the profiled candidate. A fixture exercised memory growth,
+a callee trap with both guest frames intact, a store before the trap,
+and successful execution after the trap. An instrumented replay
+counted 3,314,307 successful returns through the native sentinel
+over the handshake, 20 warmups, and one measured expansion. It
+reproduced the VM reply without invoking a compiler.
 
 #### Merging the catalog size filter ranges
 
