@@ -6217,3 +6217,96 @@ The smaller objects increased retired instructions by 4.0% at
 The experiment shows that reducing the static code footprint at
 these compiler settings does not reduce the executed instruction
 or instruction-cache cost on this replay.
+
+#### Inlining the private typed call at VM entry
+
+The VM-facing version-13 wrapper initializes a C context, calls the
+private typed function, and dispatches the result to the saved guest
+continuation or to the original VM fallback. This experiment requests
+inlining at that one call site. It exposes depth zero and the wrapper's
+existing local context to Clang. The separately callable typed definition
+remains available for the same resolved typed edges. The underlying
+guest body, function registry, original trap helpers, and lazy bindings
+stay fixed.
+
+Clang 21.1.5 builds both arms with `-O2`. The candidate adds a
+statement-scoped `clang::always_inline` attribute at 2,860 of
+3,638 wrapper calls. The sole selection rule is that the archived
+C definition is at most 24 KiB, including its closing syntax.
+Neither independent plugin nor any holdout profile contributes to
+selection. The two libraries have byte-identical manifests and
+matching dynamic exports. Synchronous VM fallback is disabled
+in both arms. The candidate library grows from 141,858,920 to
+144,545,864 bytes.
+
+In the focused fixture, the public entry for `run` grows from 210 to
+516 bytes and loses the direct call to its private `typed_3` function.
+It retains the inner typed call and the existing fallback continuations.
+In the catalog, `wk_catalog_2_33128_entry` grows from 213 to 2,959
+bytes, while `wk_catalog_2_33136_entry` grows from 210 to 607 bytes.
+Both lose the call to their own private typed implementation.
+This trades a wrapper call for more code at the public entry.
+
+The focused loop invokes the same linked guest `run` on each iteration.
+In the zero-fallback arm, the input takes its early return before any
+outgoing guest call. The fallback arm enters interpreted code before
+returning. The table uses eight alternating process pairs, with nine
+samples of 150,000 iterations after three warmups per process.
+Times are nanoseconds per iteration.
+
+| Binding and path | Control | Inlined entry | Paired change |
+| --- | ---: | ---: | ---: |
+| Lazy, zero fallback | 9.28 | 7.75 | -16.6% |
+| Eager, zero fallback | 9.31 | 7.63 | -18.4% |
+| Lazy, VM fallback | 63.39 | 55.96 | -11.3% |
+| Eager, VM fallback | 62.59 | 56.05 | -10.2% |
+
+Each matched macro replay uses one pinned CPU, 180 warmups and 61
+timed expansions per process. Foundation, Stringify, and the two
+independent guests use four rotating rounds. The other guests use
+three. Times are in milliseconds. The percentage and JSC ratio
+are medians of the paired round ratios. The selected continuation
+catalog is a separate reference.
+
+Five holdouts.
+
+| Guest | Selected | Typed control | Inlined | VM | JSC | Paired change | Inlined / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.127 | 1.183 | 1.169 | 2.560 | 0.268 | -0.5% | 4.37× |
+| Stringify | 1.244 | 1.310 | 1.288 | 2.039 | 0.219 | -1.4% | 5.92× |
+| CaseDetection | 11.671 | 12.838 | 12.998 | 32.114 | 2.194 | +0.9% | 5.75× |
+| AddBlocker | 1.095 | 1.168 | 1.145 | 2.671 | 0.236 | -2.0% | 4.84× |
+| KeyNames | 1.819 | 1.933 | 1.834 | 4.216 | 0.361 | -5.3% | 5.09× |
+
+Independent plugins.
+
+| Guest | Selected | Typed control | Inlined | VM | JSC | Paired change | Inlined / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 9.615 | 10.217 | 10.111 | 22.787 | 1.616 | -2.7% | 6.09× |
+| AsyncPeerPlugin | 3.394 | 3.669 | 3.546 | 8.089 | 0.667 | -2.9% | 5.30× |
+
+Donor controls.
+
+| Guest | Selected | Typed control | Inlined | VM | JSC | Paired change | Inlined / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.048 | 2.140 | 2.114 | 4.973 | 0.436 | -1.7% | 4.84× |
+| MMIO | 3.416 | 3.610 | 3.640 | 9.628 | 0.741 | +1.0% | 4.91× |
+
+All nine workloads matched the full VM and JSC replies. The
+installed body count agreed between the typed control and candidate.
+The eleven candidate traces each launched only WasmKit with
+executable lookup disabled. Both artifacts and the runner matched
+their original checksums throughout the timing gate.
+
+All ten alternate holdout requests matched VM replies or traps.
+The two bounds traps and one unreachable trap retained their guest
+frames. Both independent diagnostic requests and their subsequent
+valid expansions matched within the same instance. Eager and lazy
+fixtures covered unchanged and rebound callees, nested re-entry,
+memory growth, prior guest stores, trap frames, and recovery.
+
+Inlining improved six of the seven holdouts and independent plugins
+relative to the matched typed control. CaseDetection was 0.9% slower.
+The selected continuation catalog still had a lower process median
+on all seven. The candidate remained at 4.37–6.09× JSC across those
+workloads, leaving the shipping threshold unmet.
