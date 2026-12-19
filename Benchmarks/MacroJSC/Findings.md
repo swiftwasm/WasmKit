@@ -1338,3 +1338,11 @@ vary between the October Testing donor and its holdouts barely changed
 the prospective opcode coverage. It remained 60.52% of Stringify's VM
 self time and moved from 97.86% to 97.87% for Foundation. This leaves
 Stringify's limited code coverage as a separate problem from the call ABI.
+
+Applying Binaryen 109 and 117 with `-Os` to the independent Swift 6.0.2
+NodeInventory linker output raised the union of prospective Stringify
+body matches from 64.35% to 67.69% of profiled VM self time. The union
+also includes the earlier Testing donor and raw NodeInventory output.
+Binaryen 119 and 121 added no further matches to that union. Both older
+optimizer variants reproduced NodeInventory's own reference reply.
+Catalog selection used their NodeInventory profiles.
