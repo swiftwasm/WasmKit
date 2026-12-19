@@ -4243,6 +4243,141 @@ in the same instance. The frozen files passed their checksum checks.
 The isolated gain did not transfer to either independent plugin.
 The existing continuation catalog remains selected.
 
+#### Inlining cached indirect dispatch
+
+AMD IBS samples put 1,890 of 2,735 classified OptionsPlugin
+branch misses on indirect jumps in the frozen continuation
+catalog replay. The exact whole-module AOT diagnostic had 26
+indirect-jump misses out of 285 sampled branch misses. The
+processes include warmup and timed expansions, and the counts
+are samples rather than hardware event totals. The portable
+CaseDetection replay had 2,108 indirect-jump misses out of 3,060.
+The generic cached table handler's final indirect jump accounted
+for 65 and 76 samples respectively. On OptionsPlugin the two
+largest individual miss sites were catalog returns.
+
+This probe copies the empty-frame hit path of the cached table
+handler into generated callers. The caller uses the stack-slot
+indices already present in its manifest. It compares the full
+selector and type key in the existing cache record, checks the
+stack bound, writes the same three guest frame slots, then
+jumps to the callee. Records that need a frame image, cache
+misses, and other handlers still use the original dispatch.
+Table writes use the original cache invalidation. The Lean
+model verifies full-key equality and the equivalence of the
+two saved frame layouts.
+
+The diagnostic fast path is enabled only for the matching
+Linux x86-64 runner build ID and handler address. An older or
+different runner still uses the handler in the linked operand.
+The two libraries use matching offline relinks of 473 archived
+donor fragments. The change reaches 5,535 indirect call sites
+and adds 998,096 library bytes. The index bytes, visible export
+names, and installed entry counts agree. Selection used static
+site counts and older profiles of the three donors and five
+tuning plugins. OptionsPlugin and AsyncPeerPlugin did not inform
+selection.
+
+An instrumented fixture recorded 500 inlined hits in both eager
+and lazy mode, and zero with the cache disabled or an incompatible
+runner fingerprint. The VM and catalog agreed on invalidation after
+table replacement, wrong types, null entries, out-of-bounds selectors,
+a store before an unreachable trap, guest backtraces, and recovery.
+
+The diagnostic counters subtract one measured expansion from 51
+after 50 warmups. No reached rewritten site used a different
+handler in these replays. The remaining exits use the original
+cache handler.
+
+| Guest | Inlined hits per expansion | Cache misses | Frame or stack fallback |
+| --- | ---: | ---: | ---: |
+| Foundation | 2,362 | 18 | 119 |
+| Stringify | 1,728 | 743 | 101 |
+| CaseDetection | 67,714 | 100 | 1,330 |
+| AddBlocker | 2,491 | 3 | 14 |
+| KeyNames | 9,682 | 8 | 233 |
+| OptionsPlugin | 48,914 | 17 | 1,186 |
+| AsyncPeerPlugin | 16,445 | 25 | 329 |
+| Testing | 4,987 | 57 | 70 |
+| MMIO | 21,963 | 41 | 88 |
+
+The gate used 180 warmups and 61 samples per process. Foundation,
+Stringify, OptionsPlugin, and AsyncPeerPlugin used four rotating
+rounds. The remaining guests used three. Paired change compares
+the inlined arm with the relink control within each round.
+
+| Guest | Original (ms) | Relink (ms) | Inlined (ms) | VM-only (ms) | JSC (ms) | Paired change | Inlined / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.583 | 1.592 | 1.608 | 3.356 | 0.435 | +1.9% | 3.70× |
+| Stringify | 1.563 | 1.558 | 1.595 | 2.543 | 0.288 | -0.1% | 5.53× |
+| CaseDetection | 13.419 | 14.333 | 13.864 | 37.136 | 2.507 | -3.3% | 5.53× |
+| AddBlocker | 1.248 | 1.278 | 1.254 | 3.032 | 0.269 | -1.6% | 4.66× |
+| KeyNames | 2.065 | 2.080 | 1.982 | 4.801 | 0.433 | -3.0% | 4.58× |
+
+Donor controls.
+
+| Guest | Original (ms) | Relink (ms) | Inlined (ms) | VM-only (ms) | JSC (ms) | Paired change | Inlined / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 3.154 | 2.938 | 3.004 | 6.374 | 0.655 | +4.5% | 4.59× |
+| MMIO | 4.150 | 4.424 | 4.406 | 11.482 | 1.148 | -3.7% | 3.84× |
+
+Independent plugins.
+
+| Guest | Original (ms) | Relink (ms) | Inlined (ms) | VM-only (ms) | JSC (ms) | Paired change | Inlined / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.851 | 11.509 | 11.587 | 26.916 | 1.943 | +3.2% | 5.96× |
+| AsyncPeerPlugin | 3.898 | 3.834 | 3.811 | 8.951 | 0.775 | -1.0% | 4.92× |
+
+A CaseDetection repeat used six alternating rounds on CPU 14 with
+115 warmups and 51 samples. Original, relink, and inlined medians
+were 13.183, 13.287, and 13.286 ms. The paired change against the
+relink control was -1.0%.
+
+The OptionsPlugin counter pairs subtract a one-sample process
+from a 201-sample process after 150 warmups. Retired instructions
+fell from 53.55 to 53.39 million per expansion. Indirect branch
+misses fell from about 398,000 to 385,000. Median cycles rose
+from 42.75 to 44.04 million.
+
+Full replies matched VM-only and JSC across the nine workloads.
+Each candidate trace launched only WasmKit. The ten alternate
+requests agreed, including three traps with matching guest
+backtraces. The independent diagnostics and their next valid
+expansions matched in the same instances. The catalog and runner
+checksums matched before and after the gate.
+
+#### Return-target diversity at hot catalog bodies
+
+A separate diagnostic counted the linked continuation addresses
+at five existing return epilogues. The same artifact ran the
+holdouts and the Testing, MMIO, and NodeInventory donors. This
+census subtracts one expansion from 41 with the same 80 warmups.
+A target counts as direct only when its native resume symbol maps
+to a direct call dependency in the catalog index. The donor
+coverage columns measure the fraction of all returns whose
+direct resume symbol appeared in the donor runs.
+
+| Guest | Callee symbol | Returns per expansion | Distinct return addresses | Direct share | Direct share seen in donors |
+| --- | --- | ---: | ---: | ---: | ---: |
+| OptionsPlugin | `wk_catalog_2_33128` | 53,517 | 304 | 97.3% | 23.6% |
+| OptionsPlugin | `wk_catalog_2_33136` | 44,534 | 120 | 72.5% | 35.6% |
+| AsyncPeerPlugin | `wk_catalog_2_33128` | 17,574 | 329 | 94.8% | 27.5% |
+| AsyncPeerPlugin | `wk_catalog_2_33136` | 14,187 | 138 | 72.5% | 36.7% |
+| CaseDetection | `wk_catalog_2_33136` | 61,599 | 119 | 99.6% | 35.6% |
+| CaseDetection | `wk_raw_catalog_0_33195` | 73,820 | 308 | 98.6% | 0.0% |
+
+OptionsPlugin and AsyncPeerPlugin returned from `wk_catalog_2_33128`
+to more than 300 different addresses. The leading return target
+in both also led in all three Swift 6.2 NodeInventory donor
+replays. It accounted for only about 8% of that body's returns on
+each independent plugin. A clone for every directly linked native
+edge could cover much more execution than clones for the
+donor-observed resume names. The census is a coverage bound
+before any checks on the callee ABI or code size.
+
+The production catalog remains selected. Inlining cached indirect
+dispatch did not reach the under-2× JSC gate.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
