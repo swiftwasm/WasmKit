@@ -3376,6 +3376,77 @@ bodies. The new workloads independently confirm that the
 remaining gap includes a large cost inside native catalog
 code. Both miss the under-2× release gate.
 
+#### Donor-trained PGO for hot catalog bodies
+
+This experiment holds the expanded 48-body catalog manifest
+fixed. It ranks native body fragments in cycle profiles of
+TestingOpt119, MMIOOpt119, and NodeInventoryLinkOnly62. The
+24 selected fragments account for 9.84%, 23.82%, and 5.94% of
+the sampled process cycles, respectively. Neither OptionsPlugin
+nor AsyncPeerPlugin informed the ranking or the compiler profile.
+
+The relink localizes the original exported wrappers in the
+affected objects and supplies matching wrappers rebuilt from
+the same donor sources. Existing separately compiled resume
+overrides keep their exports. Both comparison libraries use
+the same relink and Clang 21 O2 flags. The candidate adds
+an instrumentation profile collected from the three donor
+replays. Instrumentation stays in the training library.
+The original frozen artifact serves as a third control for
+differences introduced by rebuilding and relinking.
+
+The manifest bytes and visible dynamic symbol sets are identical
+between the O2 relink and the PGO relink. The instrumented donor
+replies matched the frozen artifact on all three training requests.
+Despite the selected fragments' prominence in the donor profiles,
+their symbols account for only 1.52% of sampled OptionsPlugin
+cycles and 1.20% of AsyncPeerPlugin cycles in the earlier frozen
+catalog profiles. The donor ranking therefore targets only a small
+part of those workloads.
+
+The frozen PGO relink and O2 control had identical exported symbol
+sets and identical manifests. All five gate replies and both donor
+controls matched VM-only and JSC, and each traced candidate replay
+launched only WasmKit. Ten alternate requests matched the control,
+including the three trap kinds and their guest backtraces. On the
+independent plugins, the diagnostics and subsequent valid expansions
+in the same instance also matched VM-only.
+
+Three gate rounds on CPU 4 used 180 warmups and 61 measured
+expansions. The paired changes compare the PGO and O2 relinks.
+
+| Guest | O2 relink | PGO relink | Median paired change | PGO / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 1.377 ms | 1.380 ms | +0.2% | 5.34× |
+| Foundation | 1.179 ms | 1.172 ms | −0.8% | 4.35× |
+| CaseDetection | 13.107 ms | 12.902 ms | −2.4% | 5.48× |
+| KeyNames | 1.931 ms | 1.883 ms | −1.9% | 4.69× |
+| AddBlocker | 1.217 ms | 1.223 ms | +1.2% | 5.03× |
+| TestingOpt119 (donor control) | 2.144 ms | 2.157 ms | +1.3% | 4.50× |
+| MMIOOpt119 (donor control) | 3.875 ms | 3.659 ms | −3.0% | 4.24× |
+
+A separate counter replay on CPU 6 used 200 warmups and 401 timed
+expansions. OptionsPlugin's user cycles fell by 3.8% and branch
+misses by 4.2%; retired instructions changed by less than 0.1%.
+AsyncPeerPlugin's user cycles fell by 0.9% and branch misses by
+3.1%, also with less than a 0.1% instruction change. These
+process-level counts include startup.
+
+The independent macro replay used six rotating rounds on CPU 2,
+300 warmups, and 101 measured expansions. The catalog installed
+1,287 entries for OptionsPlugin and 1,291 for AsyncPeerPlugin in
+all three native configurations.
+
+| Independent plugin | Original frozen | O2 relink | PGO relink | Median paired change vs O2 | PGO / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.535 ms | 10.451 ms | 10.086 ms | −3.9% | 6.06× |
+| AsyncPeerPlugin | 3.491 ms | 3.505 ms | 3.364 ms | −1.3% | 5.14× |
+
+All full replies and diagnostics matched VM-only and JSC, and
+the traced candidate replays launched only WasmKit. The catalog
+and guest checksums matched before and after both gates. No guest
+cleared the under-2× JSC gate.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
