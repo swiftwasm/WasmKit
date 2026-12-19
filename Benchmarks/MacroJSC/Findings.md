@@ -2042,8 +2042,27 @@ regional fallback library, with 250 warmups and 81 measured expansions
 each. All three variants installed 1,041 native functions and
 reproduced the full VM reply. The smaller dispatch groups cut the
 median by 25.9% against `-O2`. These libraries use a profile of the
-exact guest. The separate portable trial uses 4,864 resume wrappers
-from 220 bodies on the existing donor selection list.
+exact guest.
+
+The portable trial outlined 4,864 wrappers from 220 bodies on the
+existing donor selection list. It kept the catalog index byte-for-byte
+and reproduced all five full replies, with WasmKit as the only
+executable in the traces.
+
+| Held-out guest | Existing portable catalog | With independent groups | With groups / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.522 ms | 1.505 ms | 4.46× |
+| Stringify | 1.529 ms | 1.523 ms | 5.73× |
+| AddBlocker | 1.385 ms | 1.400 ms | 4.67× |
+| CaseDetection | 16.201 ms | 15.921 ms | 6.21× |
+| KeyNames | 2.394 ms | 2.348 ms | 4.90× |
+
+The first two columns use six alternating process pairs on CPU 6. The
+JSC gate ran separately on CPU 2. No guest reached the 2× threshold.
+Mapping the earlier CaseDetection samples to the installed symbols
+showed that the trial affected only one of six inspected hot native
+bodies. A broader trial applies the same partition to eligible
+functions across the frozen donor catalog.
 
 #### Merging the catalog size filter ranges
 
