@@ -2250,6 +2250,14 @@ exited to the VM 113,030 times. CaseDetection completed 184,116
 register calls and exited 1,677,572 times. This donor catalog
 increased latency on four guests and remains experimental.
 
+A donor-profile gate kept 177 VM-facing typed entries while retaining
+the register-call bodies for native callers. All five holdout replies
+still matched. Four alternating process pairs put Foundation,
+AddBlocker, CaseDetection, and KeyNames within 2.1% of the control.
+Stringify improved from 2.040 to 1.869 ms in that run. Ten follow-up
+pairs on a separate core measured 2.291 ms for the control and 2.319 ms
+with the gate, so the improvement did not reproduce.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
