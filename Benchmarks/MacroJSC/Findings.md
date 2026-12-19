@@ -6453,3 +6453,96 @@ matched PGO build. Retired instructions and cycles both changed by
 less than 0.2% in that comparison. The counter run gives evidence of
 a front-end effect at this placement, with median expansion latency
 still above the shipping gate.
+
+#### Omitting unobserved records from the donor profile
+
+The cold-placement experiment had donor counts for only 22–23% of
+the wrappers exercised by the two independent plugins. The full
+instrumentation profile records zero counts for unobserved functions.
+This experiment tests what happens when those functions receive
+the compiler's default heuristics. It rebuilds the same 87 C
+translation units with Clang 21.1.5 `-O2`,
+`-fsplit-machine-functions`, and the same linker script. The full
+profile arm is the existing cold-split build. The sparse arm uses
+`llvm-profdata-21 merge --sparse` on the exact same donor profile.
+The earlier inlined library has no profile. The machine code still
+comes from the same donor sources and the runner binds the same
+manifest and exported entries.
+
+Filtering leaves 412 of the 7,363 instrumentation records, including
+all 300 observed VM-facing wrappers. Every retained record keeps its
+original hash and counters. The profile total remains 88,706,520
+counts. No held-out information affects filtering or code generation.
+
+In optimized IR, the full profile marks both
+`wk_catalog_2_33128_entry` and its private typed body cold with a
+zero entry count. Neither annotation is present with the sparse
+profile. The wrapper is 2,905 bytes in the full-profile build and
+2,959 bytes in both the sparse and unprofiled builds. The latter two
+have the same 643 instruction mnemonics in wrapper disassembly.
+The trained `wk_catalog_2_33136_entry` retains its 4,664,541
+entry count and the same 197-byte hot fragment in both profile
+builds. Among 3,338 wrappers with no training counts, 2,917 have
+the same public entry size as the unprofiled control in the
+sparse build, compared with 258 in the full-profile build.
+Both profiled libraries retain 138,592 bytes in the split
+text section. The sparse library is 79,968 bytes larger on disk
+than the full-profile one.
+
+The focused fixture trains only the early-return entry path. The
+two trained builds are within 0.02 ns of each other on the
+zero-fallback path. When the request takes the untrained VM
+fallback, the lazy medians are 56.44 ns for the unprofiled
+control, 59.32 ns for the full profile, and 58.31 ns for the
+sparse profile. These use eight alternating rounds of nine
+150,000-iteration samples with three warmups per process.
+
+Each matched macro process uses 180 warmups and 61 timed expansions
+on one pinned CPU. Foundation, Stringify, and both independent guests
+use four rotating rounds. The rest use three. Times are milliseconds.
+Percentage changes and ratios are medians of within-round ratios.
+The selected continuation catalog remains a separate reference.
+
+Five holdouts.
+
+| Guest | Selected | Inlined control | Full | Sparse | VM | JSC | Sparse vs inlined | Sparse vs full | Sparse / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.123 | 1.157 | 1.173 | 1.155 | 2.584 | 0.263 | +0.1% | -1.0% | 4.39× |
+| Stringify | 1.253 | 1.303 | 1.300 | 1.292 | 2.065 | 0.226 | -0.3% | +0.4% | 5.66× |
+| CaseDetection | 11.749 | 12.658 | 12.430 | 12.333 | 32.351 | 2.173 | -2.5% | -0.4% | 5.68× |
+| AddBlocker | 1.116 | 1.160 | 1.154 | 1.146 | 2.654 | 0.231 | -0.7% | -0.7% | 4.97× |
+| KeyNames | 1.795 | 1.859 | 1.829 | 1.831 | 4.241 | 0.356 | -1.4% | 0.0% | 5.13× |
+
+Independent plugins.
+
+| Guest | Selected | Inlined control | Full | Sparse | VM | JSC | Sparse vs inlined | Sparse vs full | Sparse / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 9.605 | 9.938 | 10.050 | 10.612 | 22.490 | 1.590 | +3.1% | +4.5% | 6.67× |
+| AsyncPeerPlugin | 3.423 | 3.559 | 3.541 | 3.524 | 8.089 | 0.673 | -1.2% | -0.5% | 5.21× |
+
+Donor controls.
+
+| Guest | Selected | Inlined control | Full | Sparse | VM | JSC | Sparse vs inlined | Sparse vs full | Sparse / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.031 | 2.102 | 2.100 | 2.073 | 5.083 | 0.450 | -0.9% | -0.9% | 4.63× |
+| MMIO | 3.400 | 3.627 | 3.504 | 3.601 | 9.685 | 0.765 | +0.8% | +2.8% | 4.64× |
+
+The sparse library matched full VM and JSC replies on all nine
+workloads and kept the same installed counts as the full profile
+and inlined arms. All eleven traced candidate requests launched
+only WasmKit with executable lookup disabled. The runner and
+catalog hashes held across all replay groups.
+
+The ten alternate requests reproduced replies, two bounds traps,
+and one unreachable trap with matching guest frames. The two
+independent instances reproduced diagnostics and their subsequent
+successful expansions. The eager and lazy fixtures also matched
+rebound calls, memory growth, effects before traps, and recovery.
+
+Treating unobserved functions as unprofiled restored their usual
+code size in most cases. It did not produce a consistent latency
+gain. OptionsPlugin was 4.5% slower than the full-profile build,
+while AsyncPeerPlugin was 0.5% faster. The sparse build remained
+between 4.39× and 6.67× JSC on the seven unseen guests. The selected
+continuation catalog had the lowest process median among the
+catalog arms on all seven.
