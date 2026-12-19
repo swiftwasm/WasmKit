@@ -2343,6 +2343,19 @@ alternating process pairs on CPU 0, where the control took
 1.273 ms and the relink took 1.313 ms.
 The full relink remains experimental.
 
+Moving the registry lookup to a separate helper also reproduced all
+five replies. In four alternating CPU 6 pairs with the two-donor
+library, Stringify's median fell by 1.1% and the other medians rose
+by 1.3% to 2.6%. For a full-library test, 95 entries matched the donor
+metadata and 64 also had matching generated frame and operand
+layouts. The relink replaced those 64 entries and reproduced all
+five replies with the region pack active and no compiler invocation.
+The library grew from 129.6 MB to 158.3 MB because it also retained
+the helper's donor bodies. Three alternating pairs on CPU 4 measured
+2.2% less expansion time on KeyNames and increases of 0.1% to 2.1%
+on the other four guests. The selected library does not use this
+lookup.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
