@@ -2165,6 +2165,12 @@ Removing that lookup with the initial-exec TLS model still gave
 10.260 ms versus 9.179 ms for the control in eight alternating CPU 4
 pairs. The selected accelerator keeps the existing return path.
 
+A separate C control routed the same indirect return through two,
+four, or eight jump sites based on the target address. At 128
+destinations, median iteration time was 13.123 ns with one site and
+14.072, 13.873, and 18.858 ns with the split sites. The extra routing
+also slowed the lower fan-out cases.
+
 #### Statically closed direct-call regions
 
 CaseDetection installed 1,170 entries from the existing portable
@@ -2223,6 +2229,26 @@ The cache diagnostic checks the linked handler's identity using
 the measured runner's symbol address and verifies that runner's
 checksum before replay. A production catalog needs the engine to
 provide this binding through its catalog ABI.
+
+The transfer trial compiled from Testing and NodeInventory donor
+profiles and retained the same 1,067 catalog entries. It replaced the
+VM entry for 856 typed bodies. Both libraries reproduced all five
+holdouts with WasmKit as the only executable in each trace.
+
+| Held-out guest | Paired donor control | Open typed donor catalog |
+| --- | ---: | ---: |
+| Foundation | 1.917 ms | 1.974 ms |
+| Stringify | 1.795 ms | 1.861 ms |
+| AddBlocker | 2.793 ms | 2.784 ms |
+| CaseDetection | 33.725 ms | 34.047 ms |
+| KeyNames | 4.447 ms | 4.520 ms |
+
+The medians are from six alternating process pairs on CPU 6. In
+separate instrumented replays of 20 warmups and one expansion, the
+typed catalog completed 48,193 register calls on Stringify and
+exited to the VM 113,030 times. CaseDetection completed 184,116
+register calls and exited 1,677,572 times. This donor catalog
+increased latency on four guests and remains experimental.
 
 #### Merging the catalog size filter ranges
 
