@@ -1026,6 +1026,7 @@ added 2,132 entries. In five alternating process pairs on CPU 2,
 Foundation installed 661 native entries, up from 565, and its median
 fell from 2.023 to 1.910 ms (5.6%). The wider artifact reproduced the
 full replies on all five holdouts with an empty compiler search path.
+Its separate release gate ranged from 6.10× to 8.74× JSC.
 
 #### Linked small-frame initialization
 
@@ -1053,5 +1054,7 @@ Sharing a precompiled copy-and-dispatch helper for nonempty images reduced
 catalog text by 2.59 MB compared with duplicating the copy at each site.
 With the same 1,425 installed entries, AddBlocker took 1.970 ms against
 2.019 ms for the legacy catalog in six alternating CPU 12 pairs. The
-empty-image case still dispatches directly. All five holdouts reproduced
-their full replies with an empty compiler search path.
+empty-image case dispatches directly. All five holdouts reproduced their
+full replies with an empty compiler search path. A generated 521-entry
+catalog linked two translation units into one library with one copy of
+the helper.
