@@ -2161,7 +2161,26 @@ runner, linker, and regional fallback pack. A separate CPU 2 counter
 comparison measured 15.1% fewer branch misses with the probe, while
 retired instructions increased by 20.7% and cycles by 14.8%.
 Disassembly showed a dynamic TLS lookup on the selected call sites.
-The native-return probe remains experimental.
+Removing that lookup with the initial-exec TLS model still gave
+10.260 ms versus 9.179 ms for the control in eight alternating CPU 4
+pairs. The selected accelerator keeps the existing return path.
+
+#### Statically closed direct-call regions
+
+CaseDetection installed 1,170 entries from the existing portable
+catalog. Cross-referencing those entries with the guest's whole-module
+C code found 955 bodies with only direct calls to guest functions or
+no calls. Requiring every transitive callee to be installed and
+direct-only left 305 bodies. This is a static closure check, before
+checking eligibility for a typed ABI.
+
+The warmed VM trace counted 141,202 calls within that closure and
+474,191 calls into it, out of 3,146,260 guest calls. The closed regions
+therefore cover only 4.5% of observed calls internally. Installed direct-
+only callers reached installed callees 1,919,009 times, or 61.0% of
+guest calls. The difference measures the potential reach of typed
+regions that can retain their normal calling convention across
+occasional mixed-tier exits.
 
 #### Merging the catalog size filter ranges
 
