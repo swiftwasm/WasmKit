@@ -3269,6 +3269,62 @@ despite an unchanged installed count. The cause of that shift
 was outside the scope of the paired sweep. Every holdout
 remained above the release gate.
 
+#### Expanding coverage with matched donor bodies
+
+This sweep starts from the frozen artifact that added the
+TestingOctober25Opt119 body for Stringify function 32440. For
+each of five guests, it ranks VM-only self time by function and
+cross-references the lazy linker audit to find bodies without an
+observed standalone installation. These profiles prioritize the
+search. Inlining, partial native regions, and work between calls
+mean their weights cannot measure residual mixed-mode cycles.
+
+The search screened normalized C shapes from independent Testing,
+MMIO, and NodeInventory builds. A C match only nominated a
+candidate. The builder emitted the donor continuation and
+required equality with a target's literal-bound Wasm key before
+adding it to the manifest. The ordinary catalog loader still
+checked frame requirements and dependencies. The builder retained
+48 distinct new donor keys, with the previous catalog and
+Stringify donor body carried forward. For example, one
+NodeInventoryRaw60 body linked to definitions in Stringify,
+CaseDetection, and KeyNames. No native body came from one of the
+five measured guests.
+
+The same five replay requests informed candidate selection, so
+the gate on those requests tests the tuned batch. The separate
+requests check semantic parity.
+
+Three rotating process rounds on CPU 2 used 180 warmups and 61
+measured expansions. Every full reply matched VM-only and JSC.
+The traced candidate replay launched only WasmKit for all seven
+guests, and both catalog files retained their checksums.
+
+| Guest | Frozen control | Expanded catalog | VM-only | Median paired change | Expanded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stringify | 1.379 ms | 1.334 ms | 2.189 ms | −3.3% | 5.27× |
+| Foundation | 1.257 ms | 1.198 ms | 2.721 ms | −2.3% | 4.15× |
+| CaseDetection | 13.050 ms | 12.340 ms | 33.235 ms | −6.3% | 5.59× |
+| KeyNames | 1.854 ms | 1.756 ms | 4.183 ms | −5.4% | 4.84× |
+| AddBlocker | 1.125 ms | 1.090 ms | 2.644 ms | −3.1% | 4.74× |
+| TestingOpt119 (donor control) | 2.045 ms | 2.053 ms | 4.907 ms | +1.5% | 4.67× |
+| MMIOOpt119 (donor control) | 3.447 ms | 3.478 ms | 9.460 ms | +0.9% | 4.57× |
+
+The lazy linker audit observed 7 additional installations on
+Foundation, 15 on Stringify, 20 on CaseDetection, 17 on
+KeyNames, and 12 on AddBlocker. A separate counter run on CPU 12
+recorded 9.9% fewer retired user instructions on CaseDetection
+with 200 warmups and 500 samples per process. Its process cycle
+count fell by 9.4%. The same counter test on Stringify measured
+2.8% fewer instructions and 0.8% more cycles.
+
+The ten alternate requests matched VM-only and the control.
+All three trap cases preserved their ordered guest frames.
+Stringify's warmed retries again produced matching traps.
+Foundation's first warmed trap remained inconclusive because
+the control varied between stack exhaustion and bounds failure.
+Every configuration then trapped out of bounds on retry.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
