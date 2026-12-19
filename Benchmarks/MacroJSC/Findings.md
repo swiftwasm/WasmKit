@@ -1264,3 +1264,45 @@ the manifest and all other batches unchanged. The five compiler-free
 replays matched the full VM replies. In six alternating CPU 0 pairs,
 Foundation took 1.569 ms instead of 1.597 ms, and Stringify took 1.534 ms
 instead of 1.507 ms. This change was not enabled.
+
+#### Returning from the VM to a typed caller
+
+An offline fixture enters an interpreted function from typed C using
+the ordinary guest stack and validated call record. Its terminal handler
+returns to C and supplies the refreshed memory pointer and size. A
+trapping callee skips that handler and leaves the error and guest frames
+for the existing outer dispatcher. The fixture agreed with interpreted
+execution on scalar results, a load after interpreted memory growth, a
+store before a trap, the trap's two guest frames, and stack exhaustion
+before the callee's first side effect. The linked libraries were prepared
+before execution and replayed without a compiler on the search path.
+
+In eight alternating CPU 4 rounds on the optimized runtime, each mode
+ran 500,000 iterations with one scalar call per iteration. The median
+includes the loop and callee, along with the call and return.
+
+| Call path | Median per iteration |
+| --- | ---: |
+| VM caller to VM callee | 8.55 ns |
+| Catalog continuation to VM callee | 5.21 ns |
+| Typed C caller to VM callee and back | 7.59 ns |
+| Typed C caller to typed C callee | 1.45 ns |
+
+We also traced five warmed expansions of the three remaining held-out
+plugins and applied the same catalog call-graph audit used for Foundation
+and AddBlocker. A matched source calling an unmatched target estimates a
+potential native-to-VM fallback. The estimates assume body and dependency
+matches survive linking and count Wasm-to-Wasm calls only.
+
+| Held-out guest | Both endpoints match | Potential native-to-VM calls per expansion |
+| --- | ---: | ---: |
+| Stringify | 34.16% | 4,582 |
+| Foundation | 82.90% | 1,345 |
+| AddBlocker | 85.23% | 3,386 |
+| CaseDetection | 78.56% | 30,587 |
+| KeyNames | 80.56% | 3,459 |
+
+The scalar fallback costs about 2.4 ns more per iteration than today's
+continuation. Its purpose is to preserve the typed caller between VM
+calls and make cheaper typed-to-typed calls possible in the rest of the
+graph. The fixture does not measure those savings on macro expansions.
