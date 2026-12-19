@@ -784,6 +784,26 @@ theorem overwriteTemporary (globals : Nat → UInt64) (index : Nat)
 
 end CatalogKernels
 
+namespace FusedCallResume
+
+/-- A successful fused call may omit a callee's scratch frame when each
+    location read by the caller's continuation retains its ordinary value.
+    Result slots can overlap the area used by the callee. -/
+theorem omit_scratch_frame {Value : Type}
+    (ordinary fused : Nat → Value) (scratchStart : Nat)
+    (results reads : List Nat)
+    (caller : ∀ i < scratchStart, ordinary i = fused i)
+    (returned : ∀ i ∈ results, ordinary i = fused i)
+    (live : ∀ i ∈ reads, i < scratchStart ∨ i ∈ results) :
+    reads.map ordinary = reads.map fused := by
+  apply List.map_congr_left
+  intro i inReads
+  rcases live i inReads with below | result
+  · exact caller i below
+  · exact returned i result
+
+end FusedCallResume
+
 namespace AccumulatorRegion
 
 inductive ProducerExit (World Trap : Type) where
