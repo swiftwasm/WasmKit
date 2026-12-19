@@ -4837,6 +4837,72 @@ the relink, while median indirect branch misses fell from 404,693
 to 392,628. The candidate remained at 5.81× and 4.99× JSC on the
 independent guests.
 
+##### Omitting dead writebacks
+
+The follow-up uses the same 500 rewritten fragments and 3,003 frame
+slots. Its control is byte-identical to the full-writeback relink.
+A backwards liveness analysis adds an edge from a compiled call to
+its verified resume inside the same generated function. A slot is
+live if any path reads it before the next write. Unresolved resumes,
+trap exits, and explicit frame accesses keep the full writeback.
+Normal returns can discard dead private locals. The pass removed
+8,998 potential writeback operations across 489 generated functions.
+
+A differential fixture exercised both a resume that consumes a
+previously written local and one that overwrites it before reading it.
+Across 130,816 cases the original and candidate produced the same
+results, guest-memory effects, trap exits, and resumed values. In
+56,356 cases the fixture observed a dead slot whose writeback was
+omitted. The checked Lean model covers observation after a slot is
+overwritten or reaches the end of its lifetime.
+
+The second sweep added the full-writeback candidate to each rotating
+round. The paired columns compare the live-writeback candidate with
+the relink control and JSC. Times are in milliseconds.
+
+The candidate preserved all nine complete replies, the trap kinds and
+guest frames in the three trapping requests, and same-instance
+recovery on the two independent plugins. The installed entry counts,
+index, and engine were fixed. The traced replays launched only WasmKit.
+Separate cycle profiles attributed 726 of 8,604 catalog samples on
+OptionsPlugin and 247 of 3,022 on AsyncPeerPlugin to functions that
+this probe changed. That is about 8% of sampled catalog execution on
+each independent guest.
+
+In a separate OptionsPlugin counter sweep, median load dispatches
+fell from 25.00 million to 24.40 million per expansion and store
+dispatches fell from 11.79 million to 11.60 million. These dispatch
+counters can include speculative work. Median retired instructions
+stayed near 53.55 million. The measured coverage leaves most catalog execution outside the probe.
+
+Five holdouts.
+
+| Guest | Selected | Relink | Full writeback | Live writeback | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.506 | 1.501 | 1.607 | 1.593 | 3.400 | 0.384 | +4.7% | 4.14× |
+| Stringify | 1.593 | 1.589 | 1.655 | 1.608 | 2.587 | 0.317 | +1.9% | 5.09× |
+| CaseDetection | 13.863 | 15.633 | 15.393 | 15.081 | 39.140 | 2.584 | +1.5% | 5.84× |
+| AddBlocker | 1.210 | 1.247 | 1.263 | 1.250 | 2.929 | 0.250 | +0.2% | 5.01× |
+| KeyNames | 1.963 | 1.943 | 1.953 | 1.946 | 4.614 | 0.398 | +1.5% | 4.92× |
+
+Independent plugins.
+
+| Guest | Selected | Relink | Full writeback | Live writeback | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.777 | 11.758 | 12.022 | 11.847 | 26.701 | 1.989 | -1.0% | 5.99× |
+| AsyncPeerPlugin | 3.693 | 3.759 | 3.708 | 3.752 | 8.807 | 0.716 | +0.4% | 5.16× |
+
+Donor controls.
+
+| Guest | Selected | Relink | Full writeback | Live writeback | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.763 | 2.883 | 3.007 | 2.946 | 6.498 | 0.682 | +7.4% | 4.32× |
+| MMIO | 4.274 | 4.499 | 4.966 | 4.761 | 11.722 | 1.104 | +4.3% | 4.31× |
+
+Omitting dead writebacks left OptionsPlugin and AsyncPeerPlugin at
+5.99× and 5.16× JSC. The two writeback probes remain experimental.
+The selected continuation catalog is the release-gate baseline.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
