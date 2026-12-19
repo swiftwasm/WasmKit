@@ -4378,6 +4378,176 @@ before any checks on the callee ABI or code size.
 The production catalog remains selected. Inlining cached indirect
 dispatch did not reach the under-2× JSC gate.
 
+#### Machine returns with Wasm stack-slot arguments
+
+This probe uses an ordinary machine call for a linked catalog
+callee and leaves its arguments and results in their existing
+Wasm stack slots. The caller performs the same stack capacity
+check and installs the same guest frame header. The alternate
+entry executes the callee's initial native segment. If it returns
+without a further call, the native caller resumes at its known
+continuation. If the segment reaches an outgoing call or trap,
+the entry returns the dispatch head, guest stack pointer, and
+operand pointer after performing the prefix's guest effects.
+The caller tail-dispatches that packet with the original guest
+frame chain. The alternate entry never starts another guest
+call on the machine stack.
+
+The linker reuses the version-12 operand prefix to publish the
+alternate address from the actual linked callee's entry. The
+catalog registry keys entries by that address, independent of
+the caller's identity. Calls without a published entry or with
+an incompatible frame use the original continuation path.
+The alternate copies are built from archived donor functions.
+The probe derives new call sites from existing source and
+manifest operands. No executable code is generated for a
+loaded plugin.
+
+The relink contains 645 alternate entries and 8,411 rewritten
+direct call sites in 535 caller bodies. Selection uses older
+profiles and donor return addresses rather than either
+independent timing run. A second relink keeps the same
+selection and changes only the private machine-call
+convention to Clang `preserve_most`. The control allocates the
+same operand prefix and leaves the ordinary dispatch in
+place. All three use the same index bytes and export names.
+The ordinary machine-call relink adds 1,563,544 bytes and the
+`preserve_most` relink adds 1,457,336 bytes to the control library.
+
+Wasmtime's function references similarly allow several entry
+conventions for one callable function. Here the alternate
+address stays private to the bound catalog operand. The Lean
+model checks that staging the post-prefix state in a return
+packet preserves the next dispatch and guest effects. It
+models packet semantics and leaves compiler calling-convention
+checks to the implementation fixtures.
+
+Eager and lazy fixtures observed successful machine returns on
+both an original guest and a guest with a rebound direct callee.
+A separate lazy fixture observed six side exits, including a
+trap in the alternate entry and a trap deeper in the interpreter.
+The interpreter and both native calling conventions agreed on
+trap kinds, named guest frames, memory growth, and stores
+before the trap. The next invocation succeeded after either
+trap. The older loader installed zero entries and reproduced
+the AsyncPeerPlugin VM reply.
+
+Separate instrumented executions subtract a one-expansion
+process from a 51-expansion process with 50 warmups. Counts
+cover the specialized caller sites. The last column includes
+the sites that still went through the original dispatch
+because the linker had no compatible alternate entry.
+
+| Guest | Successful machine returns per expansion | Side exits | Ordinary dispatch at a specialized site |
+| --- | ---: | ---: | ---: |
+| Foundation | 4,130 | 2,472 | 2,776 |
+| Stringify | 1,586 | 1,369 | 2,319 |
+| CaseDetection | 89,810 | 25,529 | 43,215 |
+| AddBlocker | 2,037 | 4,083 | 6,862 |
+| KeyNames | 11,651 | 3,315 | 4,834 |
+| Testing | 3,621 | 1,041 | 4,383 |
+| MMIO | 16,566 | 6,631 | 13,785 |
+| OptionsPlugin | 71,144 | 16,286 | 27,212 |
+| AsyncPeerPlugin | 20,653 | 6,348 | 9,585 |
+
+Both sweeps used 180 warmups and 61 timed expansions per
+process with rotating arm order. Foundation, Stringify, and the
+two independent plugins used four rounds. The other guests
+used three. Paired change compares the machine-return catalog
+with the relink control inside each round.
+
+**System V C convention**
+
+The comparison arm uses the original frozen continuation catalog.
+
+| Guest | Comparison arm (ms) | Relink control (ms) | Machine return (ms) | VM-only (ms) | JSC (ms) | Paired change | Machine return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.468 | 1.389 | 1.590 | 3.314 | 0.378 | +16.7% | 4.21× |
+| Stringify | 1.558 | 1.598 | 1.653 | 2.625 | 0.294 | +1.9% | 5.62× |
+| CaseDetection | 15.690 | 15.951 | 17.120 | 41.677 | 2.827 | +7.3% | 6.06× |
+| AddBlocker | 1.603 | 1.562 | 1.713 | 3.638 | 0.293 | +11.9% | 5.84× |
+| KeyNames | 2.390 | 2.403 | 2.600 | 5.870 | 0.515 | +8.6% | 5.04× |
+
+Donor controls.
+
+| Guest | Comparison arm (ms) | Relink control (ms) | Machine return (ms) | VM-only (ms) | JSC (ms) | Paired change | Machine return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.806 | 3.008 | 2.910 | 6.359 | 0.614 | -3.1% | 4.74× |
+| MMIO | 4.945 | 5.034 | 5.052 | 12.496 | 1.353 | +10.3% | 3.73× |
+
+Independent plugins.
+
+| Guest | Comparison arm (ms) | Relink control (ms) | Machine return (ms) | VM-only (ms) | JSC (ms) | Paired change | Machine return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 12.459 | 12.327 | 13.440 | 28.965 | 2.073 | +8.3% | 6.48× |
+| AsyncPeerPlugin | 4.901 | 4.848 | 5.124 | 10.831 | 1.055 | +5.7% | 4.86× |
+
+
+**Clang `preserve_most`**
+
+The comparison arm reruns the System V stack-slot candidate.
+
+| Guest | Comparison arm (ms) | Relink control (ms) | Machine return (ms) | VM-only (ms) | JSC (ms) | Paired change | Machine return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.558 | 1.400 | 1.548 | 3.359 | 0.380 | +10.5% | 4.08× |
+| Stringify | 1.670 | 1.620 | 1.655 | 2.742 | 0.322 | +1.0% | 5.14× |
+| CaseDetection | 16.961 | 15.100 | 15.483 | 41.158 | 2.606 | -0.5% | 5.94× |
+| AddBlocker | 1.645 | 1.527 | 1.614 | 3.586 | 0.310 | +5.5% | 5.20× |
+| KeyNames | 2.509 | 2.260 | 2.256 | 5.569 | 0.458 | +7.1% | 4.93× |
+
+Donor controls.
+
+| Guest | Comparison arm (ms) | Relink control (ms) | Machine return (ms) | VM-only (ms) | JSC (ms) | Paired change | Machine return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.992 | 2.780 | 2.874 | 6.455 | 0.705 | +3.4% | 4.08× |
+| MMIO | 4.805 | 4.636 | 4.870 | 11.710 | 0.984 | +10.0% | 4.95× |
+
+Independent plugins.
+
+| Guest | Comparison arm (ms) | Relink control (ms) | Machine return (ms) | VM-only (ms) | JSC (ms) | Paired change | Machine return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 12.520 | 11.935 | 13.040 | 28.288 | 1.988 | +5.1% | 6.56× |
+| AsyncPeerPlugin | 4.841 | 4.567 | 4.740 | 10.684 | 0.920 | +2.6% | 5.15× |
+
+
+Separate OptionsPlugin counter pairs subtract a one-sample run
+from a 201-sample run with the same 150 warmups. The System V
+variant executed about 87,300 more machine returns per expansion
+and dispatched about 4.15 million additional stores. Those
+dispatch counts include speculative work. The separate
+`preserve_most` counter sweep lowered the candidate's retired
+instruction count slightly and still retired over 7 million
+more instructions than its own control.
+
+| OptionsPlugin arm | Retired instructions | Store dispatches | Near machine returns |
+| --- | ---: | ---: | ---: |
+| Relink control | 53.58 M | 11.74 M | 30,460 |
+| System V stack-slot calls | 61.55 M | 15.88 M | 117,753 |
+| Exact whole-module diagnostics | 27.46 M | 4.40 M | 498,893 |
+
+The whole-module control has far more machine returns and
+fewer stores. The stack-slot path keeps the same guest frame
+stores and adds the work to preserve the caller's machine state.
+
+A separate IBS sample classified a store as using the machine
+stack when the instruction was a push, a call, or used `rsp`
+in its addressing mode. Among samples with decoded user-mode
+instructions, this share was 46.6% for the relink control,
+57.5% for System V, and 58.1% for `preserve_most`. The sample
+classification does not identify every store through an alias
+of the stack pointer.
+
+Both probes reproduced all nine VM-only and JSC replies and
+kept the installed entry counts. Candidate traces showed only
+WasmKit. Ten alternate requests agreed with VM-only, including
+the guest backtraces of all three traps. Both independent
+diagnostics matched, along with the subsequent successful
+expansion in the same instances. The catalogs and runner
+retained their checksums across the sweeps.
+
+Neither machine-return relink cleared the under-2× JSC gate.
+The existing continuation catalog remains selected.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
