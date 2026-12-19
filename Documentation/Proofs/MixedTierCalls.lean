@@ -886,6 +886,38 @@ theorem fusedPairRefines (branchHead branchWidth : Nat) (branchOffset : Int)
 
 end AccumulatorRegion
 
+namespace RegisterIndependentRegion
+
+structure BinaryOp (Value : Type) where
+  dst : Nat
+  lhs : Nat
+  rhs : Nat
+  apply : Value → Value → Value
+
+def execute {Value : Type} (resolve : Nat → Nat) (frame : Nat → Value)
+    (op : BinaryOp Value) : Nat → Value :=
+  fun slot =>
+    if slot = resolve op.dst then op.apply (frame (resolve op.lhs)) (frame (resolve op.rhs))
+    else frame slot
+
+def bind {Value : Type} (resolve : Nat → Nat) (op : BinaryOp Value) : BinaryOp Value :=
+  ⟨resolve op.dst, resolve op.lhs, resolve op.rhs, op.apply⟩
+
+/-- An opcode template can resolve each operand occurrence against the guest
+    instruction stream. Executing each operation against the current frame
+    preserves sequential writes even when several operands name one slot. -/
+theorem executeBoundRegion {Value : Type} (resolve : Nat → Nat) (ops : List (BinaryOp Value))
+    (frame : Nat → Value) :
+    (ops.map (bind resolve)).foldl (execute id) frame = ops.foldl (execute resolve) frame := by
+  induction ops generalizing frame with
+  | nil => rfl
+  | cons op ops ih =>
+    simp only [List.map_cons, List.foldl_cons]
+    rw [ih]
+    rfl
+
+end RegisterIndependentRegion
+
 namespace PrivateLocalWriteback
 
 variable {Value : Type}
