@@ -1181,3 +1181,52 @@ previous catalog. Resume selection used the NodeInventory profile.
 Clang reused that profile for unchanged functions and discarded the
 stale counts for rewritten wrappers. The specialized library reproduced
 all five full replies without invoking a compiler.
+
+#### Inlining small memory leaves
+
+An experimental emitter inlined small scalar callees with loads or
+stores after checking their complete body keys. It reserved the original
+guest stack space and materialized the callee's frame only on a memory
+trap. A regression test exercised eager and lazy catalog binding and
+checked the backtrace and the value stored before a later load trapped.
+
+The frozen library added 564 specialized caller entries from Testing
+and NodeInventory. In the existing five-expansion traces, 1,445 of
+206,503 Foundation calls and 1,070 of 272,955 AddBlocker calls had a
+specialized caller match and matching embedded callees. These estimates
+precede the full link checks. All five full VM replies matched in
+compiler-free replays.
+
+In six alternating CPU 4 pairs against the older Testing catalog,
+Foundation went from 1.767 to 1.884 ms, Stringify from 1.588 to 1.644 ms,
+and AddBlocker from 1.695 to 1.716 ms. The experiment is preserved on
+`experiment/aot-memory-leaves` and was excluded from the release catalog.
+
+#### Catalog call graph coverage
+
+We audited the same five-expansion VM traces against the 15,113-entry
+catalog. The audit checked body keys, direct-call signatures, embedded
+typed callees, and global types. The percentages count calls from a
+matched caller, divided by all profiled calls. These are prospective
+matches before linking.
+
+| Target requirement | Foundation | AddBlocker |
+| --- | ---: | ---: |
+| Target matches a catalog body | 82.90% | 85.23% |
+| Target has no indirect calls and all its immediate callees match | 60.02% | 46.58% |
+| Target and all transitively reachable callees match, with no indirect calls | 27.14% | 19.68% |
+
+Requiring the full downstream call graph to be native excludes most of
+the calls between prospective native bodies. A typed native call path
+that supports transitions back to the VM has substantially more
+opportunity than one confined to closed call graphs.
+
+#### Projected Testing profile
+
+We mapped the newer Testing profile to the October 2024 Testing binary
+by matching opcode sequences, without using any held-out profile to
+select donor functions. The extra 373 catalog entries reproduced all
+five full replies without a compiler. In six alternating CPU 4 pairs,
+Foundation took 1.567 ms with these entries and 1.569 ms without them.
+Stringify took 1.562 ms with them and 1.506 ms without them. The extra
+entries were excluded from the release catalog.
