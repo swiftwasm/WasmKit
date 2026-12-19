@@ -6766,3 +6766,13 @@ The fresh debug test build overlapped the start of the timed
 gate on separate cores. The goal's 30-turn stopping condition
 ends the work with the portable performance target unmet. No
 release artifact was published.
+
+The same release CLI and catalog repeated the independent gate
+with the compiler idle, using three rounds of 180 warmups and
+61 measurements. OptionsPlugin took 11.470 ms versus 23.128 ms
+in the VM and 1.559 ms in JSC. AsyncPeerPlugin took 4.053 ms
+versus 8.195 ms in the VM and 0.661 ms in JSC. The catalog was
+2.02× as fast as the VM on each. Both still failed the strict
+gate at 7.35× and 6.13× JSC, respectively. The repeat checked
+the same full replies, positive native entry counts, and
+unchanged input and binary digests.
