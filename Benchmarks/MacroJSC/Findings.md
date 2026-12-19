@@ -3447,6 +3447,82 @@ the traced candidate replays launched only WasmKit. The catalog
 and guest checksums matched before and after both gates. No guest
 cleared the under-2× JSC gate.
 
+#### Clang O3 on donor-ranked catalog bodies
+
+The catalog keeps explicit checks on scalar linear-memory accesses.
+WasmKit can fall back to malloc-backed storage when the virtual
+reservation fails, even with mprotect configured. Direct-threaded
+execution can also switch the active memory. A guarded catalog
+would need to verify that the active memory has a suitable
+reservation and fault handler at every eligible entry. Wasmtime
+checks the reservation against the maximum index plus the access
+offset and width before it elides the explicit check. WAMR
+establishes the thread-local signal environment for AOT invocation.
+Neither condition follows from the portable catalog ABI.
+
+The 90 donor-ranked C fragments in this experiment contain 12,394
+scalar loads and 6,296 scalar stores in the emitted source. Of the
+loads, 12,339 have an offset plus width within the default 64 KiB
+guard. These are static sites, including repeated code in resume
+functions. The guard-size test alone cannot justify check removal.
+
+The relink compares Clang 21 O2 and O3 for these same 90 fragments.
+Both use the same native calling convention and object order. The
+preexisting independently emitted resume overrides retain their
+exports. The catalog manifest and dynamic export names are
+identical across the two relinks. The donor selection accounts for
+21.62% of sampled user cycles on TestingOpt119, 39.43% on
+MMIOOpt119, and 16.82% on NodeInventoryLinkOnly62. The same symbols
+account for only 3.28% on independent OptionsPlugin and 2.97% on
+AsyncPeerPlugin in the earlier frozen-catalog profiles.
+
+O3 produced identical object text before relocation for 40 of the
+90 fragments. The recompiled objects contain 1,845,124 bytes of
+text with O3 and 1,837,548 bytes with O2, a 0.41% increase.
+
+The holdout and donor controls used three rotating rounds on CPU 4,
+180 warmups, and 61 measured expansions per process. Paired change
+is the median of the per-round O3/O2 changes.
+
+| Guest | O2 relink | O3 relink | VM-only | JSC | Paired change | O3 / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stringify | 1.347 ms | 1.377 ms | 2.198 ms | 0.262 ms | +2.7% | 5.25× |
+| Foundation | 1.177 ms | 1.207 ms | 2.737 ms | 0.279 ms | +0.8% | 4.33× |
+| CaseDetection | 12.541 ms | 12.727 ms | 34.230 ms | 2.317 ms | +1.5% | 5.49× |
+| KeyNames | 1.920 ms | 1.918 ms | 4.636 ms | 0.394 ms | +0.9% | 4.87× |
+| AddBlocker | 1.202 ms | 1.195 ms | 2.897 ms | 0.249 ms | -0.2% | 4.80× |
+
+Donor controls used the same replay procedure.
+
+| Guest | O2 relink | O3 relink | VM-only | JSC | Paired change | O3 / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.187 ms | 2.144 ms | 5.385 ms | 0.535 ms | -1.9% | 4.00× |
+| MMIO | 3.768 ms | 3.700 ms | 10.229 ms | 0.811 ms | -0.2% | 4.56× |
+
+The independent guests used four rotating rounds on CPU 2, 200
+warmups, and 81 measured expansions per process. The original frozen
+catalog's medians were 10.446 ms on OptionsPlugin and 3.716 ms on
+AsyncPeerPlugin.
+
+| Guest | O2 relink | O3 relink | VM-only | JSC | Paired change | O3 / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.304 ms | 10.429 ms | 24.174 ms | 1.685 ms | +1.2% | 6.19× |
+| AsyncPeerPlugin | 3.707 ms | 3.695 ms | 8.697 ms | 0.738 ms | -0.1% | 5.01× |
+
+The O2 and O3 relinks installed the same number of native entries
+on every guest. Full replies matched VM-only and JSC across the
+nine replays. WasmKit was the sole executable in the candidate
+traces. Ten alternate requests matched the VM, including three
+trapping requests with backtrace parity. Both independent plugins
+returned matching diagnostics and then reproduced the valid reply
+in the same instance. The candidate checksums matched before and
+after both benchmark sweeps.
+
+O3 improved the Testing donor control by 1.9% in the paired replay.
+The independent guests changed by +1.2% and −0.1%, with O3 still
+at 6.19× and 5.01× JSC. The five tuning holdouts ranged from 4.33×
+to 5.49× JSC. The original frozen catalog remains selected.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
