@@ -1385,6 +1385,11 @@ ordinary catalog. The linked variant retired 7.70 million instructions
 and had 82,000 branch misses. The faster native call in isolation did
 not offset the costs of the mixed implementation.
 
+The broad scalar artifact took 6.05× to 9.18× JSC's median expansion
+time across the five holdouts. The version 9 loader and the experimental
+catalog builders are on `experiment/aot-linked-native-entries`. The
+selected catalog still uses the ordinary continuation ABI.
+
 A separate profile of the selected catalog attributed 44.43% of
 Stringify's sampled user cycles to WasmKit and 45.91% to the catalog
 library. CaseDetection spent 38.92% in WasmKit and 54.78% in the library.
