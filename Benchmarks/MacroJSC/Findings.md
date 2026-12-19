@@ -2182,6 +2182,48 @@ guest calls. The difference measures the potential reach of typed
 regions that can retain their normal calling convention across
 occasional mixed-tier exits.
 
+#### Register calls with a tail exit to the VM
+
+The open typed prototype installs the guest frame header before a
+register call. At an unsupported edge, the innermost body supplies
+the existing handler and saved PC. Suspended callers restore their
+locals and live operand prefixes as the machine calls unwind. The
+outer entry can then dispatch without a native return sentinel.
+Fixtures passed nested exits, memory growth, traps and recovery.
+A catalog built from a donor without an exception tag also handled
+a variant with a tag, including catch, recursion, and stack
+exhaustion. Lean checked that caller restoration preserves the
+active callee's slot range.
+
+An exact CaseDetection diagnostic with 19 typed bodies and 477
+direct register call sites took 8.510 ms versus 8.598 ms for the
+grouped control in eight alternating CPU 4 pairs. Expanding to 178
+typed bodies gave 8.768 ms versus 8.673 ms in a separate paired run.
+The implementation also tested entering typed callees on validated
+private-table cache hits. The table fixture recorded 498 typed hits
+and passed table replacement, a null-entry trap, and recovery. It
+also passed with the cache disabled.
+
+| Exact CaseDetection diagnostic | Median expansion |
+| --- | ---: |
+| Grouped control | 8.779 ms |
+| Direct register calls | 8.639 ms |
+| Direct and cached indirect register calls | 8.427 ms |
+
+Six rotating rounds on CPU 4 used 250 warmups and 81 measured
+expansions per process. All three variants installed 1,041 native
+functions and reproduced the VM reply. The cached variant completed
+about 1.03 million typed indirect calls over 20 warmups and one
+measurement. In the separate instrumented replays, indirect VM
+exits fell from 1.19 million to 224,000. Separate CPU 2 counters
+measured 14.7% more retired instructions and 21.0% fewer branch
+misses per expansion than the grouped control.
+
+The cache diagnostic checks the linked handler's identity using
+the measured runner's symbol address and verifies that runner's
+checksum before replay. A production catalog needs the engine to
+provide this binding through its catalog ABI.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
