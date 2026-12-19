@@ -6118,3 +6118,9 @@ independent guests were 3.5% and 0.5% slower. Testing improved
 5.1% and MMIO moved by 0.1%. The serial independent comparisons
 also left the bridge above the V13 unwind baseline and the
 under-2× JSC release gate.
+
+The typed-fallback test worktree passed all 163 WasmKit tests
+in 28 suites. Both selected and experimental runners validated
+the direct-threaded CoreMark checksums in two pinned runs with
+external catalogs disabled. Their medians were 2,475 and
+2,398 iterations per second, respectively.
