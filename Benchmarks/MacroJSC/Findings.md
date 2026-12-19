@@ -1020,3 +1020,25 @@ beyond the wider donor set. That set already included the original and
 optimized NodeInventory variants and the linker-only 6.2.3 output. The
 same operand-normalized scan rose from 41.1% to 49.0% of Foundation's VM
 self time and from 48.5% to 51.4% of Stringify's.
+
+#### Linked small-frame initialization
+
+The version 8 catalog can link the target callee's frame image and copy
+small images directly in C after the stack check. Empty images require no
+copy. Large images, first entry into an uncompiled callee, and stack
+exhaustion use the existing VM handlers. The 15 mixed-AOT tests passed,
+including nonempty small images, large images, repeated calls, and stack
+traps. Lean 4.19 checked the copy-range arithmetic.
+
+In six alternating process pairs on CPU 12, AddBlocker took 2.424 ms
+with the previous catalog and 2.423 ms with 1,509 linker-only records
+rebuilt for version 8. Both arms installed 1,425 native entries. In
+separate 3,500-expansion profiles, the combined sample share of the two
+VM internal-call handlers fell from 16.7% to 7.4%. The paired latency
+shows that moving the frame work into native code did not improve the
+median in this configuration.
+
+Adding short-resume specialization to the linked-frame catalog lowered
+the median from 2.451 to 2.288 ms in another six-pair CPU 12 replay.
+One candidate process took 3.653 ms. Both catalog variants matched all
+five full replies in compiler-free replays.
