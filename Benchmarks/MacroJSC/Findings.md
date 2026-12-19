@@ -986,3 +986,21 @@ Foundation's VM self time and 40.8% of Stringify's. This scan ignores the
 integer literals and call and global operands. Matching the optimizer
 stage recovered much less code here than the linker-only NodeInventory
 donor recovered for AddBlocker.
+
+#### Specializing short native resumes
+
+For 770 of the linker-only entries, we asked Clang to inline the shared C
+body into each fixed resume entry. The experiment capped the number of
+resumes at eight and the generated source for each entry at 48 KiB. The
+manifest and other entries were identical in both arms. In one sampled
+hot function, Clang folded the resume switch and emitted the resumed
+operation and return without a host stack frame. That function's object
+text grew from 1,434 to 1,515 bytes.
+
+Six alternating process pairs on CPU 4 with 300 warmups and 61 measured
+expansions lowered AddBlocker's median from 1.865 to 1.744 ms (6.5%).
+Both arms installed 1,425 entries. The final library passed compiler-free
+replay and full reply comparison on all five holdouts. A separate
+experiment marking the generated frame, code, and memory pointers as
+non-aliasing moved AddBlocker's median from 1.860 to 1.850 ms under the
+same methodology.
