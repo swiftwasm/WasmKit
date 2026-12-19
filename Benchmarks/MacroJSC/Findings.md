@@ -2605,6 +2605,107 @@ only executable in each trace. The packed catalog ran at 4.79× to
 6.26× JSC's medians in the three-process CPU 2 gate. It remains
 experimental, and the previous frozen catalog is still selected.
 
+#### Whole-AoT bodies with typed link records
+
+The whole-module control puts direct call targets, global indices, and
+indirect-call type IDs in the generated C. The typed link record assigns
+each dependency a slot in the caller's record. A native call loads the
+target's code and record, passes ordinary typed arguments, and returns
+through the machine call stack. Global accesses and indirect calls use
+the current instance. The indirect call still checks the table bounds,
+entry, and signature. Wasmtime's `VMFuncRef` is a reference for the
+checked signature and context. WAMR's Fast JIT function-pointer table
+provides a reference for selecting a compiled entry or a tier-specific
+transition stub.
+
+The compact layout loads the target's record and then its code pointer.
+The paired layout stores those two pointers together in the caller's
+slot so the processor can load them independently. The Lean
+`TypedLink` model checks that the two lookup layouts agree if their
+pointers agree at binding time. It also checks that changing type IDs by
+an injective renumbering preserves successful lookups and traps. The
+model covers lookup semantics.
+
+A fixture called the same compiled body address with two independent
+instances. Each instance supplied its own callee, global slot, and
+table type ID. Across 320 comparisons with the original whole-AoT
+modules, the borrowed body agreed on results, changes to globals and
+memory, wrong-signature and null entries, out-of-bounds indices, and
+successful calls after a trap. The fixture used Clang's function-type
+sanitizer in trap mode.
+
+The first replay changed direct calls and indirect type IDs while
+keeping globals at their original indices. Disassembly of CaseDetection
+function 6077 showed a record load followed by a memory-indirect call in
+the compact arm. The paired arm loads the record and issues the indirect
+call from adjacent slots at the same base address. Both use machine
+returns. All modes reproduced the complete VM reply.
+
+| Guest | Direct whole-AoT | Compact slots | Paired slots | JSC |
+| --- | ---: | ---: | ---: | ---: |
+| CaseDetection | 3.871 ms | 4.336 ms | 4.448 ms | 3.165 ms |
+| Foundation | 0.337 ms | 0.392 ms | | 0.409 ms |
+
+Five rotating process rounds on CPU 0 used 240 warmups and 101 measured
+expansions. The CaseDetection direct column uses the rebuilt control
+with the same C compilation flags as the paired and compact arms.
+The extra lookup and record argument added 12.0% in that compact replay.
+The paired layout added another 2.6%, so the full-binding experiment
+uses compact records.
+
+The shared library contains 1,021 distinct typed bodies from
+TestingOpt119, MMIOOpt119, and NodeInventoryRaw60. Selection considered
+the first 600 ranked functions per donor and deduplicated C bodies after
+renumbering direct targets and globals, binding indirect type IDs, and
+keeping the integer literals. Clang compiled the 5.23 MB library before
+either guest was matched. Matching compares the normalized C exactly,
+including typed parameters and calls. Each guest control binds matched
+records to this library and retains its own whole-AoT code for the
+remaining bodies, instance setup, and exports.
+
+| Guest | Direct whole-AoT | All bindings, guest code | All bindings, donor library | JSC | Donor mode / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CaseDetection | 3.202 ms | 3.656 ms | 3.596 ms | 2.470 ms | 1.46× |
+| Foundation | 0.296 ms | 0.347 ms | 0.364 ms | 0.293 ms | 1.24× |
+
+Five rotating process rounds on CPU 0 used 300 warmups and 101
+measured expansions. The full replies matched VM-only and JSC, each
+typed replay's process trace contained only WasmKit, and the frozen
+manifest and library hashes matched before and after both replays.
+The CaseDetection control linked 780 functions to 119 frozen symbols.
+Foundation linked 717 functions to 194, with 95 symbols common to both
+link graphs. A separate warmed cycle profile sampled 18 of the same
+frozen symbols executing in both guests. The donor library accounted
+for 284 of 1,520 CaseDetection samples and 194 of 588 Foundation samples
+in the final half of each profile.
+
+A separate census measures both-endpoint match coverage in the original
+VM call profiles. The literal-slot columns allow generated C integer
+constants to differ by occurrence and width. These are matching
+estimates. The timed library retains the original constants.
+
+| Guest | Exact C, three donors | Literal slots, three donors | Literal slots, seven donors |
+| --- | ---: | ---: | ---: |
+| CaseDetection | 5.90% | 25.86% | 99.92% |
+| Foundation | 16.15% | 51.38% | 52.24% |
+
+The seven-donor census adds TestingOctober25Opt119, MMIOOptZ119,
+NodeInventoryRaw62, and NodeInventoryLinkOnly62. In 15 separately
+instrumented expansions, the three-donor frozen matches cover 21.75%
+of CaseDetection's VM self time and 35.00% of Foundation's. Considering
+all bodies from the three donors with literal slots raises the
+respective estimates to 35.47% and 47.69%. The independent
+NodeInventoryRaw62 donor alone accounts for the CaseDetection result.
+With exact C it matches both ends of 61.89% of the profiled guest
+calls and 68.00% of VM self time. Allowing literal slots raises
+coverage to 99.92% of both endpoints and 99.94% of VM self time.
+
+Both diagnostic controls require guest-specific native code. The
+portable release still uses its existing catalog. The measured
+typed call cost leaves room below twice JSC for both exact-guest
+controls. Realizing that margin with the reusable library requires
+binding guest state and connecting unmatched calls to the VM.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
