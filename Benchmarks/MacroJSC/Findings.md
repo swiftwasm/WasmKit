@@ -4768,6 +4768,75 @@ than the selected configuration. The independent guests stayed at
 6.29× and 5.00× JSC. The existing continuation catalog remains
 selected and the seven templates remain experimental.
 
+#### Keeping guest locals in compiled continuation bodies
+
+A Clang 21 relink of the selected donor catalog promotes addressable
+guest locals to compiler-managed values. The original C reloads and
+stores these locals through the guest frame even inside the same
+native region. The probe reads the current slot at entry, keeps
+subsequent accesses in the cached value, and writes dirty slots back
+before every tail dispatch. A fixed result home that overlaps a
+cached local uses the same value. Calls with unsupported frame
+accesses retain their original path.
+
+The selection used archived donor profiles from Testing, MMIO, and
+NodeInventory. The two catalogs use the same 512 candidate fragments,
+with promotion applied to 3,003 slots in 505 generated functions
+across 500 fragments. They use the same linker inputs, catalog index,
+dynamic symbols, and engine. The relink control resolves the same
+local references directly to the frame. No guest supplied code to
+the build.
+
+A C fixture reached loops, bounds exits, a synchronous test callee that
+reentered at a public resume, and a result that aliases a local.
+It compared all frame slots, memory, exit kinds, and resumed results
+across 65,408 cases. The checked [Lean model](../../Documentation/Proofs/MixedTierCalls.lean)
+covers delayed local writeback.
+
+Each replay used 180 warmups and 61 timed expansions. Foundation,
+Stringify, and the independent plugins used four rotating rounds. The
+remaining workloads used three. Times are in milliseconds. The
+paired columns compare the candidate with its relink control and JSC
+in each round.
+
+Five holdouts.
+
+| Guest | Selected | Relink | Full writeback | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.335 | 1.307 | 1.366 | 3.013 | 0.359 | +3.6% | 3.83× |
+| Stringify | 1.490 | 1.475 | 1.501 | 2.416 | 0.272 | +1.6% | 5.52× |
+| CaseDetection | 14.400 | 14.566 | 14.548 | 36.096 | 2.453 | -0.1% | 5.78× |
+| AddBlocker | 1.424 | 1.482 | 1.512 | 3.464 | 0.295 | -3.2% | 5.12× |
+| KeyNames | 2.405 | 2.328 | 2.410 | 5.213 | 0.609 | +1.0% | 3.75× |
+
+Independent plugins.
+
+| Guest | Selected | Relink | Full writeback | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.469 | 11.582 | 11.377 | 25.852 | 1.938 | -1.5% | 5.81× |
+| AsyncPeerPlugin | 4.607 | 4.634 | 4.483 | 10.030 | 0.894 | -3.2% | 4.99× |
+
+Donor controls.
+
+| Guest | Selected | Relink | Full writeback | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.526 | 2.516 | 2.687 | 5.905 | 0.583 | +7.5% | 4.63× |
+| MMIO | 4.090 | 4.272 | 4.423 | 11.102 | 1.112 | +3.5% | 3.90× |
+
+Full replies matched VM-only and JSC, and each traced candidate
+process invoked only WasmKit. Ten alternate requests matched VM-only,
+including trap kinds and guest frames on all three traps. Both
+independent guests matched the diagnostic and the next valid
+expansion in the same instance. The engine and catalog checksums
+and installed entry counts agreed across replays.
+
+The full-writeback variant improved the two independent guests by
+1.5% and 3.2% against the relink control. OptionsPlugin retired
+53.88 million instructions per expansion, up from 53.56 million in
+the relink, while median indirect branch misses fell from 404,693
+to 392,628. The candidate remained at 5.81× and 4.99× JSC on the
+independent guests.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
