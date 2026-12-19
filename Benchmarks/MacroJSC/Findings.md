@@ -5925,3 +5925,9 @@ variants on Stringify. The most extensive pack reached 4.32–5.94×
 JSC on the five holdouts and 5.99× and 5.08× on the serial
 independent replays. It remains a benchmark prototype above the
 under-2× release gate.
+
+The region-loader test worktree passed all 163 WasmKit tests in
+28 suites. The selected and experimental runners each validated
+both pinned direct-threaded CoreMark runs with external regions
+disabled. The two-run medians were 2,441 and 2,365 iterations
+per second, respectively.
