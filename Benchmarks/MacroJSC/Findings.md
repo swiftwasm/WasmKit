@@ -3523,6 +3523,75 @@ The independent guests changed by +1.2% and −0.1%, with O3 still
 at 6.19× and 5.01× JSC. The five tuning holdouts ranged from 4.33×
 to 5.49× JSC. The original frozen catalog remains selected.
 
+#### Coverage and the whole-module ceiling on independent plugins
+
+The same frozen catalog from the independent transfer experiment
+installed 1,287 entries on OptionsPlugin and 1,291 on AsyncPeerPlugin
+in a lazy-binding audit. Cross-referencing those function indices
+with a separate VM-only self-time profile assigns 92.2% and 91.3%
+of the corresponding VM-only self time to functions that received
+native entries.
+
+For each guest, 75 of the 80 VM functions with the largest self
+times installed native entries. The five misses were eligible for
+the continuation emitter but had neither an exact key nor a
+literal-bound key in the frozen manifest. Those misses account
+for 5.23% of OptionsPlugin and 5.01% of AsyncPeerPlugin VM-only
+self time. The other missing functions outside the top 80 account
+for 2.61% and 3.73%, respectively. A shape scan normalized literals
+and link operands in 11 archived donor builds. It found no candidate
+for the five OptionsPlugin misses and one candidate among the
+AsyncPeerPlugin misses. That candidate accounts for 0.31% of
+AsyncPeerPlugin's VM-only self time. A shape hit is a candidate
+for emitter and linker validation.
+
+The hottest sampled frozen-catalog symbol on both guests was
+`wk_catalog_2_33128_body`. It linked to function 33176 in OptionsPlugin
+and 33156 in AsyncPeerPlugin, counting imports. Its 1,185-byte
+body has a resume selector and indirect continuation jumps.
+The corresponding whole-module bodies are each 698 bytes.
+They use direct calls to other compiled guest functions and
+a machine return.
+
+The matched replay used four rotating process rounds, 240 warmups,
+and 101 timed expansions. OptionsPlugin ran on CPU 2 and
+AsyncPeerPlugin on CPU 4. Both were already-built Wasm inputs.
+The whole-module controls were compiled separately with Clang 21
+O2 from each exact guest. The frozen portable arm used the same
+donor library and manifest for both guests.
+
+| Independent guest | VM-only | Frozen portable | Exact whole-module AOT | JSC | Portable / JSC | Whole / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 23.355 ms | 10.536 ms | 2.060 ms | 1.734 ms | 6.07× | 1.19× |
+| AsyncPeerPlugin | 8.915 ms | 3.793 ms | 0.832 ms | 0.807 ms | 4.70× | 1.03× |
+
+Successful and diagnostic replies matched across all four modes.
+The portable replay used an unavailable executable search path,
+and after the affinity wrapper the trace showed only WasmKit.
+The portable artifact and input hashes matched before and after
+the sweep. The exact-guest AOT libraries are diagnostic controls.
+
+Three hardware-counter pairs per engine subtract a one-sample
+process from a 301-sample process with the same 200 warmups.
+The table reports median user-mode events per additional expansion.
+
+| Guest | Engine | Cycles | Retired instructions | Branch misses | Indirect branch misses |
+| --- | --- | ---: | ---: | ---: | ---: |
+| OptionsPlugin | VM-only | 97.92 M | 138.32 M | 2,090,016 | 2,070,570 |
+| OptionsPlugin | Frozen portable | 41.38 M | 53.56 M | 445,245 | 390,756 |
+| OptionsPlugin | Exact whole-module AOT | 8.40 M | 27.46 M | 17,989 | 4,953 |
+| AsyncPeerPlugin | VM-only | 34.71 M | 48.99 M | 757,868 | 749,181 |
+| AsyncPeerPlugin | Frozen portable | 15.11 M | 19.25 M | 169,172 | 147,470 |
+| AsyncPeerPlugin | Exact whole-module AOT | 3.22 M | 9.77 M | 8,701 | 2,281 |
+
+The whole-module controls retire about half as many instructions
+and record 65 to 79 times fewer indirect branch misses than the
+portable runs. The guest-wide counters combine ABI, code
+generation, and coverage differences. Coupled with the binding
+audit, they prioritize work on the compiled paths the catalog
+already covers. The frozen catalog still misses the under-2× JSC
+gate on both independent plugins.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
