@@ -1513,3 +1513,28 @@ corresponding estimates were 2.93% on AddBlocker, 1.94% on Foundation,
 and 0.73% on Stringify. These estimates used matched bodies and their
 typed dependencies before replay. Clang emitted a native `idivl` in
 the literal-bound variant of the newly covered hot CaseDetection body.
+
+In six alternating process pairs on CPU 8, both arms used the same native
+library. The earlier manifest omitted the 190 checked-arithmetic entries.
+Each process warmed up with 300 expansions and measured 101.
+
+| Held-out guest | Earlier manifest | Checked integer entries | Checked integer time / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.704 ms | 1.645 ms | 5.37× |
+| Stringify | 1.823 ms | 1.809 ms | 6.76× |
+| AddBlocker | 1.769 ms | 1.659 ms | 5.92× |
+| CaseDetection | 22.432 ms | 21.040 ms | 7.93× |
+| KeyNames | 2.895 ms | 2.849 ms | 6.70× |
+
+The JSC ratios come from a separate three-process gate that compared full
+replies. The paired CaseDetection median fell by 6.2%. Two further
+counter pairs on CPU 6 recorded about 5.4% fewer retired user instructions
+and 9.8% fewer user branch misses over the whole process with the new
+entries. Each process in the counter replay ran 501 expansions,
+including warmup. Every guest still exceeds the 2× JSC target.
+
+The 16 mixed-AOT tests passed. The eight new width/operation combinations
+also passed with Clang's integer divide-by-zero and signed overflow
+sanitizers enabled. CoreMark checksums validated in both modes, with
+medians of 2,280 iterations per second on the base build and 2,248 on
+the experiment across two pairs.
