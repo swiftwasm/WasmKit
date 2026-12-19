@@ -526,4 +526,51 @@ theorem relativeHead (resolver entry : Int) :
 
 end DispatchHead
 
+namespace TypedLink
+
+structure Entry (Code Slot : Type) where
+  code : Code
+  slots : Slot
+  deriving DecidableEq
+
+structure TableEntry (Code Slot TypeID : Type) where
+  entry : Entry Code Slot
+  typeID : TypeID
+
+def select [DecidableEq TypeID]
+    (table : Nat → Option (TableEntry Code Slot TypeID))
+    (count index : Nat) (expected : TypeID) : Option (Entry Code Slot) :=
+  if index < count then
+    (table index).bind fun entry =>
+      if entry.typeID = expected then some entry.entry else none
+  else none
+
+/-- Changing the numbering of validated type IDs preserves every table lookup,
+    including the null, out-of-bounds, and wrong-signature cases. -/
+theorem selectRenumbered [DecidableEq TypeID] [DecidableEq NewTypeID]
+    (table : Nat → Option (TableEntry Code Slot TypeID))
+    (renumber : TypeID → NewTypeID)
+    (injective : ∀ a b, renumber a = renumber b → a = b)
+    (count index : Nat) (expected : TypeID) :
+    select (fun i => (table i).map fun entry => ⟨entry.entry, renumber entry.typeID⟩)
+      count index (renumber expected) = select table count index expected := by
+  unfold select
+  split
+  · cases entryAtIndex : table index with
+    | none => simp [entryAtIndex]
+    | some entry =>
+      have same : renumber entry.typeID = renumber expected ↔ entry.typeID = expected :=
+        ⟨injective _ _, congrArg renumber⟩
+      simp [entryAtIndex, same]
+  · rfl
+
+/-- The compact and paired binding layouts supply the same native code and
+    callee record if the separately stored code pointer agrees with the record. -/
+theorem pairedEntry (records : Slot → Code) (slot : Slot) (code : Code)
+    (agrees : code = records slot) :
+    (Entry.mk code slot : Entry Code Slot) = Entry.mk (records slot) slot := by
+  rw [agrees]
+
+end TypedLink
+
 end MixedTierCalls
