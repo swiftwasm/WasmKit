@@ -770,4 +770,51 @@ theorem overwriteTemporary (globals : Nat → UInt64) (index : Nat)
 
 end CatalogKernels
 
+namespace AccumulatorRegion
+
+inductive ProducerExit (World Trap : Type) where
+  | success (world : World) (value : UInt64)
+  | trapped (world : World) (reason : Trap)
+
+variable {World Trap : Type}
+
+/-- The ordinary dispatcher advances past the producer's immediate and reads
+    the branch head before running a checked producer. -/
+def dispatchPair (branchHead branchWidth : Nat) (branchOffset : Int)
+    (condition : World → UInt64 → Bool)
+    (produce : ProducerExit World Trap) : World × Int × Option Trap :=
+  match produce with
+  | .trapped w reason => (w, Int.ofNat (branchHead + 1), some reason)
+  | .success w accumulator =>
+    let fallthroughPC := Int.ofNat ((branchHead + 1) + branchWidth)
+    let nextPC := if condition w accumulator then fallthroughPC + branchOffset else fallthroughPC
+    (w, nextPC + 1, none)
+
+/-- The region skips the branch head and interprets the branch operand at the
+    unchanged offset. A trap exits before the branch observes the accumulator. -/
+def fusedPair (branchHead branchWidth : Nat) (branchOffset : Int)
+    (condition : World → UInt64 → Bool)
+    (produce : ProducerExit World Trap) : World × Int × Option Trap :=
+  match produce with
+  | .trapped w reason => (w, Int.ofNat (branchHead + 1), some reason)
+  | .success w accumulator =>
+    let fallthroughPC := Int.ofNat branchHead + Int.ofNat branchWidth + 1
+    (w, (if condition w accumulator then fallthroughPC + branchOffset else fallthroughPC) + 1, none)
+
+theorem fusedPairRefines (branchHead branchWidth : Nat) (branchOffset : Int)
+    (condition : World → UInt64 → Bool) (produce : ProducerExit World Trap) :
+    fusedPair branchHead branchWidth branchOffset condition produce =
+      dispatchPair branchHead branchWidth branchOffset condition produce := by
+  cases produce with
+  | trapped => rfl
+  | success =>
+    have h : Int.ofNat branchHead + Int.ofNat branchWidth + 1 =
+        Int.ofNat ((branchHead + 1) + branchWidth) := by
+      change (branchHead : Int) + (branchWidth : Int) + 1 =
+        ((branchHead + 1 + branchWidth : Nat) : Int)
+      omega
+    simp only [fusedPair, dispatchPair, h]
+
+end AccumulatorRegion
+
 end MixedTierCalls
