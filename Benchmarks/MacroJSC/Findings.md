@@ -1088,6 +1088,17 @@ attributed 42.7% to the catalog and 52.1% to the executable. The higher
 native coverage leaves substantial execution time inside the
 continuations themselves.
 
+A CPU 0 counter run measured 1.594 ms for the Foundation-only catalog
+and 0.303 ms for whole-module AOT. Subtracting a separate process with
+the same 250 warmup expansions and one timed expansion from each
+1,800-sample process gave about 5.46 million versus 2.90 million retired
+user instructions per expansion. The continuation path retired 0.89
+instructions per cycle and had about 64,000 branch misses per expansion,
+compared with 2.49 instructions per cycle and 3,900 misses for whole-module
+AOT. In a separate branch-miss sampling run, the catalog library accounted
+for 74% of samples. The largest individual contributor was the catalog's
+shared continuation body for function 2019, at 6.6% of samples.
+
 An AddBlocker-only diagnostic catalog installed 1,553 native entries.
 On CPU 4 it reached 1.570 ms against 3.479 ms for the VM and 0.319 ms
 for JSC in three fresh processes with 260 warmups and 101 measured
