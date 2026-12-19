@@ -1956,6 +1956,7 @@ gate on CPU 2. CoreMark validated its checksums in all four runs. The
 existing and return-fusion runners averaged 2,167 and 2,188 iterations
 per second, respectively. The small, mixed changes in the paired macro
 measurements leave the existing region pack as the candidate.
+The return-fusion runner passed all 163 WasmKit tests in 28 suites.
 
 #### Call edges covered by installed native entries
 
@@ -1987,6 +1988,39 @@ catalog share includes native entry, body, and resume code. The
 profile puts a limit on the gain from tuning only the engine call
 handlers and motivates comparing the native bodies and their
 continuations against a whole-module reference.
+
+#### CaseDetection whole-module and guest-specific controls
+
+Three alternating process rounds on CPU 8 used the same request,
+300 warmups, and 101 measured expansions. Every mode reproduced the
+same full expansion reply. The shipped-artifact candidate in this
+comparison is the frozen portable library with the existing region
+pack. The two diagnostic libraries were generated from the exact
+CaseDetection guest.
+
+| Mode | Median expansion | Time / JSC |
+| --- | ---: | ---: |
+| JSC | 2.593 ms | 1.00× |
+| Whole-module AoT | 3.305 ms | 1.27× |
+| Guest-specific continuation catalog | 14.727 ms | 5.68× |
+| Frozen portable catalog | 16.167 ms | 6.24× |
+| VM only | 36.478 ms | 14.07× |
+
+The guest-specific catalog improved median expansion time by 8.9%
+over the frozen catalog. It generated 981 entries using the guest's
+VM profile. The same portable region pack was available in both
+catalog modes.
+
+In a separate CPU 4 counter comparison, subtracting the one-sample
+run from the 401-sample run with the same 240 warmups gave 73.7 million
+versus 54.3 million retired user instructions per expansion for the
+portable and guest-specific catalogs. The respective cycle counts
+were 58.3 and 57.6 million, and branch misses were approximately
+545,000 and 639,000. A separate sample attributed 85.6% of the
+guest-specific run's user cycles to its catalog library, including
+10.3% in two shared continuation bodies. Their 256 and 91 resume
+segments have 175 and 76 independent control-flow groups,
+respectively, when grouping both ends of every native branch.
 
 #### Merging the catalog size filter ranges
 
