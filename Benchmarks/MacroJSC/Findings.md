@@ -6684,3 +6684,85 @@ In this separate counter sweep, the expanded donor library retired
 misses by 13.6% against expanded donor training. Whole AOT still
 took roughly one fifth as many cycles as the exact-profile mixed
 library.
+
+## Release audit after 30 goal turns
+
+This gate uses the current checkout's unmodified SwiftPM release CLI
+built with `swift build -c release --jobs 6 --product wasmkit-cli`
+and the selected version-11 continuation catalog from the 48-body
+expansion. The same 15,352-entry manifest and 128,430,928-byte native
+library serve every request. Their SHA-256 digests match the original
+frozen digests.
+
+- `catalog.wkcat` SHA-256 `22cd0a6901136fa45c5b512e69dba8d5714c0a4dcb3cca5bb2476e7fa677b79a`
+- `catalog.so` SHA-256 `e31b46ba07c3a1375243c600f73d624ef1c47365b684eb43061038278c68df65`
+
+The five tuning workloads informed the catalog's selection while
+using donor code. OptionsPlugin and AsyncPeerPlugin are the
+independent transfer tests. Testing and MMIO are donor controls.
+The gate pins all runs to CPU 2. It uses the checked-in
+`compare-continuation.py --held-out --check-replies --lazy-catalog
+--max-jsc-ratio 2` for each guest. The independent plugins use
+five alternating rounds of 240 warmups and 101 samples. The other
+workloads use three alternating rounds of 180 warmups and 61
+samples. Latencies are medians of the per-process medians, and
+the gate divides those medians by the corresponding JSC median.
+
+**Independent transfer**
+
+| Guest | Native entries | Frozen (ms) | VM (ms) | JSC (ms) | VM / frozen | Frozen / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 1287 | 12.762 | 25.102 | 1.681 | 1.97× | 7.59× |
+| AsyncPeerPlugin | 1291 | 4.540 | 9.021 | 0.730 | 1.99× | 6.22× |
+
+**Tuning workloads**
+
+| Guest | Native entries | Frozen (ms) | VM (ms) | JSC (ms) | VM / frozen | Frozen / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1071 | 1.582 | 2.618 | 0.298 | 1.66× | 5.31× |
+| Stringify | 1049 | 1.321 | 2.062 | 0.223 | 1.56× | 5.93× |
+| CaseDetection | 1190 | 14.353 | 32.338 | 2.122 | 2.25× | 6.76× |
+| AddBlocker | 1476 | 1.330 | 2.676 | 0.229 | 2.01× | 5.81× |
+| KeyNames | 1142 | 2.132 | 4.308 | 0.356 | 2.02× | 5.98× |
+
+**Donor controls**
+
+| Guest | Native entries | Frozen (ms) | VM (ms) | JSC (ms) | VM / frozen | Frozen / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 1377 | 2.399 | 5.075 | 0.446 | 2.12× | 5.38× |
+| MMIO | 1478 | 4.414 | 9.805 | 0.765 | 2.22× | 5.77× |
+
+The strict under-2× gate failed on all nine workloads. The frozen
+catalog accelerated both independently built plugins by about
+2× compared with the same release engine's VM. It still took
+7.59× and 6.22× JSC's median expansion time. The earlier exact
+whole-module AOT diagnostics reached 1.28× and 1.17× JSC on these
+requests, with separate artifacts compiled from each exact guest.
+
+The full replies matched across the frozen catalog, VM, and JSC
+for all nine standard requests. Each traced catalog replay
+recorded only the release CLI with executable lookup disabled.
+The timed and reply gate processes used a search path containing
+only the affinity and size utilities. The catalog, runner,
+JSC shell, and replay inputs retained their digests.
+
+Ten alternate requests reproduced replies or trap kinds on the
+release CLI. Both bounds traps and the unreachable trap kept
+the same ordered guest frames. The release CLI also reproduced
+the independent diagnostics. The separate recovery harness
+verified the matching valid response after each diagnostic in
+the same instance using that same frozen catalog. Presenting
+the experimental v13 catalog to the release CLI produced zero
+native entries and the full VM reply on OptionsPlugin.
+
+The current checkout passed all 19 `MixedAOTCallTests` in a
+fresh `swift test --jobs 6 --filter MixedAOTCallTests` build.
+That suite exercises full-key matching, renumbered dependencies,
+instance-local globals, memory accesses, trap paths, and
+continuation calls. Lean 4.19.0 also checked
+[the mixed-tier model](../../Documentation/Proofs/MixedTierCalls.lean).
+
+The fresh debug test build overlapped the start of the timed
+gate on separate cores. The goal's 30-turn stopping condition
+ends the work with the portable performance target unmet. No
+release artifact was published.
