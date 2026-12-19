@@ -4548,6 +4548,130 @@ retained their checksums across the sweeps.
 Neither machine-return relink cleared the under-2× JSC gate.
 The existing continuation catalog remains selected.
 
+#### Bulk byte comparison and reference count updates
+
+An offline probe replaced eight existing donor entries in the selected
+continuation catalog. It kept the same index, entry ABI, guest binding,
+and call edges. The relink control used the same object split and link
+order with the original entry bodies. The byte-only and reference-count-only
+arms isolate the two changes. The combined arm includes both.
+
+- Three byte comparison entries scan eight bytes at a time and return
+  the difference of the first unequal byte pair. Two byte equality
+  entries use a bulk equality check. The fast paths first check both
+  full ranges against committed guest memory using widened arithmetic.
+  If a range fails the check, the original loop preserves the order
+  of early mismatches and traps. The catalog binds a single unshared
+  memory. A second sweep tried inline loads for equality up to 16 bytes.
+- One retain and two release entries update the count on paths that
+  cannot trap or call onward. The release paths elide the temporary
+  global store when the final store overwrites the same slot. They
+  preserve the temporary value when the guest binds the two accesses
+  to different globals. Other branches enter the original code.
+
+The x86-64 candidate and inline equality follow-up each agreed with the
+original entries on 205,079 differential C fixtures. These checked exact
+comparison results, memory and global effects, boundary addresses,
+traps, and exits to the original continuation. The release fixture also
+checked all 27 assignments of the three global accesses to three slots.
+The Lean model checks the equal-block step and the shadowed-store
+identity in [MixedTierCalls.lean](../../Documentation/Proofs/MixedTierCalls.lean).
+
+The instrumented catalog showed that bulk scans rarely had much work
+to skip. OptionsPlugin executed about 16,942 equality checks per
+expansion, with 15,091 on lengths below eight bytes. CaseDetection
+executed 34,112 checks below eight bytes and 261 on lengths from eight
+through 31. Both recorded zero equality checks of 32 bytes or more.
+OptionsPlugin also took about 44,534 retain and 43,803 release fast
+paths, including null and immortal cases, with 9,714 release slow exits.
+
+A separate OptionsPlugin counter sweep subtracts a one-sample run from
+a 201-sample run with the same 150 warmups. Median retired instructions
+fell from 53.56 million to 52.73 million per expansion, while retired
+branch misses rose from 434,911 to 479,830. Median user-mode cycles rose
+from 42.49 million to 46.02 million.
+
+**Bulk bytes and reference counts**
+
+Each process used 180 warmup expansions and 61 timed expansions on the
+same request. Arms rotated across three or four paired rounds with
+software bounds checks. AddBlocker uses a five-round repeat after the
+initial sweep showed large timing swings across multiple arms. Times are
+in milliseconds. The paired columns report the median of within-round
+ratios for the combined arm against the relink control and JSC.
+
+Five holdouts.
+
+| Guest | Selected | Relink | Bytes | Reference counts | Combined | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.320 | 1.314 | 1.356 | 1.296 | 1.280 | 2.900 | 0.360 | -3.3% | 3.69× |
+| Stringify | 1.433 | 1.451 | 1.437 | 1.435 | 1.457 | 2.313 | 0.277 | +1.0% | 5.28× |
+| CaseDetection | 13.099 | 14.160 | 13.648 | 14.216 | 13.721 | 35.733 | 2.475 | -4.1% | 5.59× |
+| AddBlocker | 1.281 | 1.293 | 1.309 | 1.278 | 1.309 | 3.101 | 0.271 | -3.5% | 4.85× |
+| KeyNames | 2.295 | 2.209 | 2.276 | 2.249 | 2.311 | 5.357 | 0.464 | +1.2% | 5.00× |
+
+Independent plugins.
+
+| Guest | Selected | Relink | Bytes | Reference counts | Combined | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.843 | 10.839 | 10.917 | 11.067 | 11.087 | 24.785 | 1.841 | +1.8% | 6.05× |
+| AsyncPeerPlugin | 4.568 | 4.341 | 4.525 | 4.541 | 4.600 | 9.898 | 0.944 | +4.5% | 5.01× |
+
+Donor controls.
+
+| Guest | Selected | Relink | Bytes | Reference counts | Combined | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.528 | 2.487 | 2.387 | 2.393 | 2.525 | 5.712 | 0.593 | +3.5% | 4.24× |
+| MMIO | 4.194 | 4.206 | 4.154 | 4.133 | 4.180 | 10.737 | 0.993 | -3.2% | 4.21× |
+
+**Short inline equality**
+
+The follow-up kept the combined arm as its matched reference and used
+the same warmup and sample counts. The paired columns compare inline
+equality with the combined arm and JSC. Times are in milliseconds.
+
+Five holdouts.
+
+| Guest | Relink | Combined | Inline equality | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.424 | 1.429 | 1.518 | 3.200 | 0.382 | +4.8% | 3.85× |
+| Stringify | 1.628 | 1.704 | 1.662 | 2.593 | 0.329 | -2.3% | 5.02× |
+| CaseDetection | 14.832 | 15.256 | 15.430 | 38.089 | 2.731 | +0.2% | 5.78× |
+| AddBlocker | 1.320 | 1.263 | 1.281 | 3.124 | 0.273 | +1.4% | 4.70× |
+| KeyNames | 1.997 | 2.174 | 2.080 | 4.757 | 0.442 | +1.6% | 4.70× |
+
+Independent plugins.
+
+| Guest | Relink | Combined | Inline equality | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.804 | 12.112 | 12.442 | 27.234 | 1.981 | +2.7% | 6.18× |
+| AsyncPeerPlugin | 3.989 | 3.978 | 4.021 | 9.359 | 0.785 | +1.3% | 5.01× |
+
+Donor controls.
+
+| Guest | Relink | Combined | Inline equality | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.705 | 2.728 | 2.758 | 6.324 | 0.617 | +2.5% | 4.67× |
+| MMIO | 4.582 | 4.469 | 4.532 | 12.037 | 1.068 | +1.1% | 4.49× |
+
+**Correctness checks**
+
+Both candidates reproduced the full replies on all nine regular
+requests, including the replies from VM-only and JSC. On ten alternate
+holdout requests, seven successful replies matched VM-only and three
+traps matched in kind and guest backtrace. The two independent
+plugins matched VM-only on a diagnostic request and the subsequent
+valid expansion in the same instance. The startup traces showed only
+the WasmKit executable. Each sweep checked the frozen index, native
+library, and runner hashes before and after replay, and measured
+identical installed entry counts for all candidate and control arms.
+
+The combined arm improved Foundation by 3.3% and CaseDetection by 4.1%
+against the matched relink control. Both candidates slowed both
+independent plugins against their own paired references. No candidate
+cleared the under-2× JSC gate on any workload. The existing continuation
+catalog remains selected.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
