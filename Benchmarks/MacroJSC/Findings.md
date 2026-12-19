@@ -5608,3 +5608,107 @@ each other. The 34.7 ms bound median from the first concurrent
 CaseDetection round did not recur in the five isolated rounds.
 CaseDetection's isolated 5.47× JSC ratio uses the JSC timings
 from the same rerun.
+
+#### Link-bound direct calls and returns
+
+This experiment uses the existing v11 recipe lookup to replace a
+caller segment after its local call has resolved. The first variant
+makes the linked call a direct native tail jump. The second variant
+jumps to a copy of the callee's original C entry and body. A
+same-instance return from that copy jumps directly to the caller's
+original resume entry. Both variants keep the Wasm arguments and
+results in the original slots, construct the original callee frame,
+and pass the existing operand pointers. No runtime branch chooses
+between the variants.
+
+The linker publishes a variant only when the loaded callee head
+matches the recipe. Unresolved or incompatible calls use the
+original path. Stack exhaustion, the frame image helper, and
+cross-instance returns also use the original paths. If the
+copied callee itself dispatches to a guest call, that call uses
+the original callee resume and any subsequent return dispatches
+normally. A direct return still uses the saved operand cursor
+and caller stack, and can enter the original resume when
+another optimization has installed an equivalent resume entry.
+
+The candidate reuses donor sources for the three retain and
+release entries from the previous experiment. It generates
+22,959 pairs of variants across 14,534 candidate caller slots.
+The generation uses the selected donor sources and manifest
+operands. Holdout code and profile data do not contribute to the
+artifact. The canonical manifest is byte-identical and both
+variants share the same runtime, artifact, matching, frame
+layout, and installed function count as the generic arm. The
+older selected artifact is included as a separate reference.
+
+Disassembly of a standalone pair shows a direct jump from the
+caller into the copied callee body and a direct jump from that
+body into the caller resume. The direct-call-only arm jumps
+to the original callee, whose same-instance return still
+dispatches indirectly.
+
+The timed replays use identical requests with 180 warmups and 61
+samples per process. Foundation, Stringify, and both independent
+plugins use four rotating rounds, and the other workloads use
+three. Times are in milliseconds. Percentage changes and JSC
+ratios are medians of the per-round paired ratios.
+
+Five holdouts.
+
+| Guest | Selected | Generic | Direct call | Direct call and return | VM | JSC | Direct call vs generic | Direct call and return vs generic | Direct call and return vs direct call | Direct call and return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.535 | 1.499 | 1.527 | 1.537 | 3.364 | 0.394 | +0.5% | +3.3% | +1.6% | 3.92× |
+| Stringify | 1.634 | 1.631 | 1.658 | 1.680 | 2.645 | 0.306 | +2.9% | +3.2% | +1.3% | 5.57× |
+| CaseDetection | 14.882 | 15.657 | 16.155 | 16.140 | 40.986 | 2.648 | +3.2% | +3.1% | -1.0% | 6.10× |
+| AddBlocker | 1.242 | 1.239 | 1.231 | 1.238 | 3.021 | 0.261 | -0.7% | -0.1% | +0.3% | 4.72× |
+| KeyNames | 2.087 | 2.014 | 2.470 | 2.351 | 5.143 | 0.440 | +22.6% | +16.7% | +3.2% | 5.11× |
+
+Independent plugins.
+
+| Guest | Selected | Generic | Direct call | Direct call and return | VM | JSC | Direct call vs generic | Direct call and return vs generic | Direct call and return vs direct call | Direct call and return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 12.171 | 11.922 | 13.018 | 12.448 | 28.260 | 2.142 | +3.1% | +1.9% | -2.4% | 5.84× |
+| AsyncPeerPlugin | 4.228 | 3.808 | 4.058 | 4.040 | 8.984 | 0.875 | +4.0% | +3.6% | -2.0% | 4.82× |
+
+Donor controls.
+
+| Guest | Selected | Generic | Direct call | Direct call and return | VM | JSC | Direct call vs generic | Direct call and return vs generic | Direct call and return vs direct call | Direct call and return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.803 | 2.892 | 2.812 | 2.918 | 6.444 | 0.666 | -2.0% | +1.7% | +3.8% | 4.38× |
+| MMIO | 4.566 | 4.886 | 4.660 | 4.571 | 12.062 | 1.305 | +1.6% | -0.2% | -1.9% | 3.50× |
+
+Independent plugins with the other benchmark jobs stopped.
+
+| Guest | Selected | Generic | Direct call | Direct call and return | VM | JSC | Direct call vs generic | Direct call and return vs generic | Direct call and return vs direct call | Direct call and return / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.385 | 10.852 | 11.027 | 10.696 | 24.198 | 1.730 | +2.2% | -0.7% | -2.2% | 6.22× |
+| AsyncPeerPlugin | 3.655 | 3.718 | 3.755 | 3.739 | 8.540 | 0.710 | +0.9% | +0.7% | -0.5% | 5.27× |
+
+OptionsPlugin PMU counts are per expansion, from three pairs
+subtracting a one-sample process from a 201-sample process after
+150 identical warmups. Whole AOT is an exact-guest diagnostic.
+
+| Arm | Retired instructions | Indirect branch misses | Instruction-cache misses |
+| --- | ---: | ---: | ---: |
+| Generic | 53.58 M | 396,757 | 3.24 M |
+| Direct call | 53.38 M | 400,052 | 3.46 M |
+| Direct call and return | 53.11 M | 388,005 | 3.78 M |
+| Whole AOT | 27.45 M | 5,579 | 0.70 M |
+
+The paired direct jumps save 0.47 million retired instructions and
+about 8,750 indirect branch misses per OptionsPlugin expansion,
+while instruction-cache misses increase by 16.7%. In a separate
+profile, the new caller and callee bodies account for 5.3% of
+sampled cycles on the full direct variant. The library grows from
+128.4 MB to 171.7 MB with the full set of copies.
+
+Two differential fixtures cover one real standalone caller and one
+real shared caller. Across 37,632 cases they agree on results,
+memory effects, traps, and original dispatch on mismatches or
+stack exhaustion. All nine macro workloads match the full VM
+and JSC replies, with only WasmKit executing during the traced
+replays. The ten alternate holdout requests agree, including two
+memory traps and one unreachable trap with matching guest
+backtraces. Both independent plugins match the diagnostic and
+subsequent valid response in the same instance. The artifact
+checksums match before and after every timed cohort.
