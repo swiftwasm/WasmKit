@@ -497,4 +497,33 @@ theorem reuseBound {base laterBase checkedEnd laterEnd bytes laterBytes : Nat}
 
 end MemoryRanges
 
+namespace DispatchHead
+
+inductive Target
+  | cached (entry : Nat)
+  | resolver
+
+def resolve (current : Nat) : Target → Nat
+  | .cached entry => entry
+  | .resolver => current
+
+/-- A cached dispatch agrees with a late read when the published entry head
+    is stable. With no stable head, the resolver reads the current head. -/
+theorem resolveAgrees (current : Nat) (target : Target)
+    (stable : ∀ entry, target = .cached entry → entry = current) :
+    resolve current target = current := by
+  cases target with
+  | resolver => rfl
+  | cached entry => exact stable entry rfl
+
+/-- Storing a relocation in the upper half preserves the low stack bound. -/
+theorem stackBoundPreserved (upper bound : Nat) (fits : bound < 2 ^ 32) :
+    (upper * 2 ^ 32 + bound) % (2 ^ 32) = bound := by
+  omega
+
+theorem relativeHead (resolver entry : Int) :
+    resolver + (entry - resolver) = entry := by omega
+
+end DispatchHead
+
 end MixedTierCalls
