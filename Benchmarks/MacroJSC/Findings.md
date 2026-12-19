@@ -1993,7 +1993,7 @@ continuations against a whole-module reference.
 
 Three alternating process rounds on CPU 8 used the same request,
 300 warmups, and 101 measured expansions. Every mode reproduced the
-same full expansion reply. The shipped-artifact candidate in this
+same full expansion reply. The portable candidate in this
 comparison is the frozen portable library with the existing region
 pack. The two diagnostic libraries were generated from the exact
 CaseDetection guest.
@@ -2021,6 +2021,29 @@ guest-specific run's user cycles to its catalog library, including
 10.3% in two shared continuation bodies. Their 256 and 91 resume
 segments have 175 and 76 independent control-flow groups,
 respectively, when grouping both ends of every native branch.
+
+#### Partitioning independent resume groups
+
+The opt-in emitter at `38b65431` places the endpoints of every native
+branch in the same C body. Each independent group has its own resume
+dispatch. A call still uses the catalog's existing slot and resume ABI.
+The default fixture emitted identical C before and after the change,
+and both layouts produced the same VM results for 1,024 fixture inputs
+with an unusable compiler path.
+
+| Guest-specific CaseDetection catalog | Median expansion |
+| --- | ---: |
+| Original C, Clang `-O2` | 13.843 ms |
+| Original C, Clang `-O3` | 13.307 ms |
+| Independent resume groups, Clang `-O2` | 10.258 ms |
+
+Six rotating rounds on CPU 4 used the same optimized runner and
+regional fallback library, with 250 warmups and 81 measured expansions
+each. All three variants installed 1,041 native functions and
+reproduced the full VM reply. The smaller dispatch groups cut the
+median by 25.9% against `-O2`. These libraries use a profile of the
+exact guest. The separate portable trial uses 4,864 resume wrappers
+from 220 bodies on the existing donor selection list.
 
 #### Merging the catalog size filter ranges
 
