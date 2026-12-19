@@ -2544,6 +2544,67 @@ engine on CPU 2, with 300 warmups and 101 measured expansions.
 The portable guard catalog reached 4.68× to 6.32× JSC's medians.
 The selected catalog retains its existing dispatch path.
 
+#### Caching the installed native dispatch head
+
+The linker knows which native entry it actually installed. A prototype
+used that information to replace the dependent read of the entry head
+at a continuation call. For zero-byte frame images, the prototype used
+the image's unused pointer slot for the native head. The existing
+nonempty-image helper still initializes the frame and dispatches with
+its original operands.
+
+A second layout packed a signed resolver-relative offset in the upper
+32 bits of the stack-check slot. The low bits retained the stack bound.
+Sites converted from fixed frame layouts used the existing linked
+frame addend. The test runner used the default 512 KiB Wasm stack.
+For interpreted targets, the offset selected a precompiled resolver
+that read the current entry head. This preserves the effect of
+interpreter call-handler updates. Only installed native continuations
+were eligible for caching. `DispatchHead` in the Lean proof models
+this stability condition and the packed stack bound.
+
+Both layouts passed eager and lazy fixtures on original and rebound
+guests. The counters recorded 302 cached dispatches and 101 resolver
+dispatches in each test run. The image layout also exercised 100
+nonempty images per run. The fixtures checked traps and successful
+execution after a trap. With a 2 KiB VM stack, both layouts preserved
+the VM's 31-frame stack-exhaustion backtrace. The previous loader
+used VM execution for both new catalog formats.
+
+Ten alternating microbenchmark rounds on CPU 12 measured 3.076 ns
+per dispatch with the dependent head load, 3.072 ns with a cached
+head, and 3.093 ns with the packed offset. Dispatch through the
+resolver took 9.525 ns. The loop used the same target sequence for
+all modes.
+
+The broad packed relink rewrote 220 shared-body fragments and 100
+specialized resume fragments using the previous donor-only ranks.
+It encoded 15,645 distinct packed call operands. The paired control
+was relinked from the same archived sources with the ordinary layout.
+
+| Held-out guest | Selected catalog | Relink control | Packed layout |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.202 ms | 1.199 ms | 1.201 ms |
+| Stringify | 1.295 ms | 1.285 ms | 1.292 ms |
+| AddBlocker | 1.185 ms | 1.212 ms | 1.160 ms |
+| CaseDetection | 14.711 ms | 15.070 ms | 14.044 ms |
+| KeyNames | 1.985 ms | 1.969 ms | 1.945 ms |
+
+The medians are from five rotating CPU 4 rounds with 180 warmups
+and 81 measurements. This variant changes both head dispatch and
+frame address calculation at sites that previously baked their
+frame offsets into C. An audit identified 601,591 potentially
+eligible native-to-native packed calls in CaseDetection's 3,146,260
+profiled edges, about 19.1%. These opportunities use installed
+symbols and direct call-site matches. An instrumented replay averaged
+252 resolver calls per expansion on CaseDetection, 10 on KeyNames,
+and zero on the three other holdouts.
+
+Both relinks reproduced all five held-out replies with WasmKit as the
+only executable in each trace. The packed catalog ran at 4.79× to
+6.26× JSC's medians in the three-process CPU 2 gate. It remains
+experimental, and the previous frozen catalog is still selected.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
