@@ -3325,6 +3325,57 @@ Foundation's first warmed trap remained inconclusive because
 the control varied between stack exhaustion and bounds failure.
 Every configuration then trapped out of bounds on retry.
 
+#### Transfer to two new macro plugins
+
+The expanded 48-body catalog and its predecessor were frozen
+before this replay. Two new Wasm executables used the SwiftSyntax
+example implementations `OptionSetMacro` (member role) and
+`AddAsyncMacro` (peer role). Each executable registered only its
+designated macro. The build reused the Swift 6.2.0 Wasm SDK and
+the SwiftSyntax library objects from the KeyNames fixture,
+compiled the new plugin sources to Wasm, and optimized them with
+Binaryen 121. This tests transfer to new macro implementations
+with the same library and toolchain family. Neither plugin nor
+its requests participated in donor or body selection.
+
+The successful requests expand an eight-case options enum and
+a callback-to-async peer function. Separate requests expect
+diagnostics for an options struct without its nested enum and
+for applying the async macro to an already-async function.
+The benchmarks use full parsed reply equality, rotate the
+engines on CPU 2, and use 300 warmups and 101 measured
+expansions per process. During the traced candidate replays,
+WasmKit ran with an unavailable executable search path.
+
+Six rotating rounds produced the following medians. The expanded
+catalog installed 16 additional entries in each plugin, from
+1,271 to 1,287 for Options and from 1,275 to 1,291 for AsyncPeer.
+
+| New plugin | Prior catalog | Expanded catalog | VM-only | JSC | Expanded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.129 ms | 9.582 ms | 22.318 ms | 1.561 ms | 6.14× |
+| AsyncPeerPlugin | 3.618 ms | 3.384 ms | 8.062 ms | 0.645 ms | 5.25× |
+
+The expanded catalog saved 57.1% and 58.0% versus VM-only.
+The median paired reductions versus the prior catalog were
+5.4% and 6.6%. Both successful expansions and both diagnostics
+matched VM-only and JSC in full. In a separate same-instance
+check, a valid request following each diagnostic reproduced
+the VM's successful expansion. The checksums of both artifacts'
+replay inputs and the expanded catalog were verified after the
+sweep. The traced candidate reply for each plugin launched
+only WasmKit.
+
+Separate flat user-cycle profiles attributed 64.1% of Options
+cycles and 59.2% of AsyncPeer cycles to catalog code. Non-call
+VM instruction handlers accounted for 21.4% and 19.0%, while
+VM call and return handlers accounted for 7.4% and 7.2%.
+These are process-wide symbol-location shares and include
+startup. They do not count call work performed inside catalog
+bodies. The new workloads independently confirm that the
+remaining gap includes a large cost inside native catalog
+code. Both miss the under-2× release gate.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
