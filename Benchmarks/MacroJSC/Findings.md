@@ -2800,6 +2800,62 @@ respectively. Those extra candidates were not in the timed libraries.
 The larger sets are coverage estimates. The current portable release
 continues to use the existing catalog with its VM fallback.
 
+#### Typed donor bodies with interpreter fallback
+
+An experimental runner binds the same small-constant donor bodies into
+a WasmKit instance. The single 7.86 MB DSO includes precompiled scalar
+adapters derived from donor signatures and a fixed family of common
+scalar signatures. WasmKit provides the guest's globals, table entries,
+linear memory, and WASI imports. Native code and interpreted functions
+access the same memory and scalar global. Functions that perform
+`memory.grow` stay in the VM, and the fallback callback refreshes the
+native base and length after any interpreted call.
+
+For this prototype, a preparation command validates the guest and
+emits source for exact template matching. The replay consumes only
+the matching records and the original Wasm. It loads no guest-specific
+native library. The fallback slots point to precompiled adapters that
+invoke the original interpreter definitions. In the other direction,
+selected definitions are installed as typed host functions in the
+instance's function index space.
+
+An eight-function fixture used a separate donor and guest. It exercised
+VM-to-native calls, typed-to-VM indirect calls, re-entry into the donor,
+and a native load after interpreted memory growth. The results, memory
+contents, and prior global writes agreed with the VM. A VM fallback
+trap and a native bounds trap propagated to the caller, and the next
+invocation succeeded. This prototype covers validated scalar wasm32
+replays with the whole-AoT table restrictions and at most one scalar
+global. The typed tier still has a separate depth check and incomplete
+native trap diagnostics.
+
+| Held-out guest | VM only | Typed donor plus VM | JSC | Mixed time / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| CaseDetection | 33.847 ms | 27.170 ms | 2.435 ms | 11.16× |
+| Foundation | 2.750 ms | 6.892 ms | 0.307 ms | 22.42× |
+| Stringify | 2.191 ms | 7.994 ms | 0.254 ms | 31.48× |
+
+Two rotating process rounds on CPU 0 used 120 warmups and 81 timed
+expansions. All three mixed replays reproduced the full VM and JSC
+reply. The mixed replay file traces show WasmKit as the sole executable,
+one frozen donor library, and no guest-native fallback library or
+emitted C source opened. Library and manifest hashes matched before
+and after the replays.
+
+| Held-out guest | VM-to-typed entries per expansion | Typed-to-VM fallbacks per expansion |
+| --- | ---: | ---: |
+| CaseDetection | 47,779 | 12,547 |
+| Foundation | 14,416 | 1,665 |
+| Stringify | 11,828 | 4,594 |
+
+The estimates subtract a separately counted one-expansion replay from
+a 20-expansion replay with the same handshake and warmup. Typed-to-typed
+calls do not increment either counter. The cost of entering small native
+functions from the interpreter overwhelms the native work saved on
+Foundation and Stringify. CaseDetection has enough native work per
+entry to beat VM-only execution, and its remaining transitions still
+put it outside the release target.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
