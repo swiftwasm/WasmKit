@@ -6124,3 +6124,76 @@ in 28 suites. Both selected and experimental runners validated
 the direct-threaded CoreMark checksums in two pinned runs with
 external catalogs disabled. Their medians were 2,475 and
 2,398 iterations per second, respectively.
+
+#### Size optimization across the frozen typed archive
+
+Link-bound direct jumps reduced indirect branch misses on OptionsPlugin
+while increasing instruction-cache misses. This experiment changes the
+density of the existing native code without adding copies or call sites.
+It rebuilds the 87 C translation units that supply the 3,638 typed entries
+with Clang 21.1.5 `-Os` or `-Oz`. The control keeps the original `-O2`
+objects. All three keep the same version-13 manifest, export set,
+continuation objects, object order, installed entries, and WasmKit
+executable. Synchronous VM fallback is disabled. Each candidate library
+is built once from the archived donors.
+
+| Clang option | Rebuilt object text | Linked library text | Catalog library on disk |
+| --- | ---: | ---: | ---: |
+| `-O2` | 10,681,152 B | 88,113,745 B | 141,858,920 B |
+| `-Os` | 10,255,722 B | 87,687,617 B | 141,457,000 B |
+| `-Oz` | 10,050,143 B | 87,482,049 B | 141,288,680 B |
+
+The rebuilt object text shrank by 4.0% and 5.9%. For example,
+`typed_33128` fell from 2,428 bytes and 568 static instructions to
+2,275 bytes and 532 instructions at `-Os`. It still has 46
+conditional branches and eight call instructions. At `-Oz` it is
+2,309 bytes with 539 instructions and one more conditional branch.
+The untouched continuation code accounts for most of the linked text.
+
+The single-CPU replay uses 180 warmups and 61 timed expansions per
+process. The two independent plugins, Foundation, and Stringify use
+four rotating rounds. The remaining holdouts and donors use three.
+All rows are in milliseconds. Percentage changes against `-O2` and
+ratios against JSC are medians of the same-round ratios. The selected
+continuation catalog is a separate reference.
+
+Five holdouts.
+
+| Guest | Selected | `-O2` | `-Os` | `-Oz` | VM | JSC | `-Os` vs `-O2` | `-Os` / JSC | `-Oz` vs `-O2` | `-Oz` / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.112 | 1.171 | 1.200 | 1.202 | 2.572 | 0.261 | +1.9% | 4.59× | +2.0% | 4.62× |
+| Stringify | 1.251 | 1.307 | 1.341 | 1.353 | 2.073 | 0.222 | +2.9% | 6.07× | +2.8% | 6.05× |
+| CaseDetection | 11.848 | 12.807 | 13.182 | 13.202 | 32.505 | 2.168 | +3.4% | 6.04× | +3.2% | 6.09× |
+| AddBlocker | 1.106 | 1.182 | 1.187 | 1.193 | 2.682 | 0.228 | +0.5% | 5.25× | +0.1% | 5.32× |
+| KeyNames | 1.788 | 1.887 | 1.965 | 2.004 | 4.242 | 0.363 | +4.2% | 5.42× | +6.2% | 5.54× |
+
+Independent plugins.
+
+| Guest | Selected | `-O2` | `-Os` | `-Oz` | VM | JSC | `-Os` vs `-O2` | `-Os` / JSC | `-Oz` vs `-O2` | `-Oz` / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 9.570 | 10.323 | 10.394 | 10.565 | 22.665 | 1.591 | +0.9% | 6.53× | +1.8% | 6.64× |
+| AsyncPeerPlugin | 3.412 | 3.676 | 3.756 | 3.806 | 8.071 | 0.666 | +1.8% | 5.66× | +3.1% | 5.68× |
+
+Donor controls.
+
+| Guest | Selected | `-O2` | `-Os` | `-Oz` | VM | JSC | `-Os` vs `-O2` | `-Os` / JSC | `-Oz` vs `-O2` | `-Oz` / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.046 | 2.159 | 2.155 | 2.166 | 5.045 | 0.463 | 0.0% | 4.64× | +0.3% | 4.70× |
+| MMIO | 3.470 | 3.667 | 3.927 | 3.848 | 9.807 | 0.748 | +8.4% | 5.19× | +6.3% | 5.14× |
+
+The nine workloads matched the full expansion replies and all three
+typed variants installed the same number of entries per guest.
+The 22 candidate request traces each recorded only WasmKit with
+executable lookup disabled. Checksums matched before and after all
+four replay groups. Ten alternate requests matched the VM result or
+trap, including both bounds traps and the unreachable trap with
+their guest frames. Both independent plugins matched diagnostics and
+the next expansion within the same instance. The unchanged, rebound,
+and nested call fixtures matched eager and lazy results, prior
+stores, memory growth, trap frames, and recovery at both size settings.
+
+Both size builds were slower than the matched typed control on all
+seven holdouts and independent plugins. The selected continuation
+catalog was faster still on those seven workloads. The size variants
+remain above the under-2× JSC gate, and the selected catalog stays
+in use.
