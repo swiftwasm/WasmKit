@@ -1661,3 +1661,38 @@ to its destination range. An optimized storage probe using the table
 implementation checked that writes preserve unrelated buckets and
 covered collisions, growth, and bulk writes larger than the cache.
 The full suite for the refined write-invalidation build is running.
+
+#### Standalone continuation resumes
+
+Large native continuation functions dispatch through a shared resume
+switch. A resume whose outgoing branches all target labels in its own
+segment can execute a separate copy of that segment. The shared body
+still serves other resumes and their cross-segment branches. The new
+entries recover the same operand base, reload the same incoming stack
+slots, and use the existing tail-dispatch ABI.
+
+An offline relink tested this layout with the write-invalidation engine
+at `c37171c1`. In each donor group and catalog variant, it selected
+the first 16 bodies with at least eight eligible resumes in the donor
+manifest order. This replaced 30,222 entries across 410 bodies. The
+catalog index was byte-identical and the library grew from 112.7 MiB to
+118.8 MiB. All five held-out plugins produced matching full replies
+with the frozen artifact and an unusable compiler path. Each trace
+recorded only the WasmKit executable.
+
+| Held-out guest | Shared resume bodies | Standalone resumes | Standalone time / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.500 ms | 1.482 ms | 5.07× |
+| Stringify | 1.676 ms | 1.646 ms | 6.54× |
+| AddBlocker | 1.533 ms | 1.485 ms | 5.81× |
+| CaseDetection | 18.456 ms | 17.608 ms | 7.29× |
+| KeyNames | 2.592 ms | 2.475 ms | 6.25× |
+
+The first two columns are from six alternating process pairs with 300
+warmup and 101 measured expansions per process on CPU 8. Both modes
+installed the same number of native functions. The JSC gate ran
+separately. In two CaseDetection counter pairs on CPU 0, the standalone
+layout reduced user branch misses by 12.6%, user cycles by 6.2%, and
+retired user instructions by 0.9%. These counters include warmup.
+Disassembly of the replacement for `wk_bound_2_45_resume_2` shows the
+resume entering its own stack and memory operations directly.
