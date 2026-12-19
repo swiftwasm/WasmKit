@@ -160,6 +160,9 @@ package struct CEmitter {
             #endif
 
             """)
+        if emitter.continuationCalls.contains(where: { $0.frameOperandSlots != 0 }) {
+            try write(CContinuationCall.cFrameDispatchSupport)
+        }
         let typedTargets = emitter.continuationCalls.compactMap { site -> FunctionIndex? in
             guard case .direct(let call) = site, call.isTyped else { return nil }
             return call.callee

@@ -77,55 +77,76 @@ struct CContinuationCall {
         """
     }
 
+    private static var cTargetStackPointer: String {
+        let frameOffset = MemoryLayout<(VReg, LVReg)>.offset(of: \.1)!
+        return """
+            int32_t addend;
+            __builtin_memcpy(&addend, (const char *)(operands + \(Operand.argumentAndFrameOffsets.rawValue)) + \(frameOffset), sizeof(addend));
+            Sp new_sp = (Sp)((char *)sp + addend);
+            """
+    }
+
+    private static var cEnterCallee: String {
+        """
+        new_sp[-3] = operands[\(Operand.rawCallee.rawValue)];
+        new_sp[-2] = (uintptr_t)(operands + \(Operand.resumeHead.rawValue));
+        new_sp[-1] = (uintptr_t)sp;
+        uint64_t *entry = (uint64_t *)(uintptr_t)operands[\(Operand.calleePC.rawValue)];
+        WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)*entry)(
+            new_sp, entry + 1, md, ms, ireg, freg, state);
+
+        """
+    }
+
+    /// Only a nonempty, small image reaches this helper. The caller checks
+    /// the stack bound before dispatching. Weak, hidden linkage lets the
+    /// catalog share one copy across generated translation units.
+    static var cFrameDispatchSupport: String {
+        """
+        #ifndef WK_INITIALIZE_FRAME_AND_DISPATCH
+        #define WK_INITIALIZE_FRAME_AND_DISPATCH
+        WASMKIT_TC_CC __attribute__((weak, visibility("hidden"), noinline))
+        void wk_initialize_frame_and_dispatch(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg,
+                                              WASMKIT_TC_CONTEXT void *state) {
+            uint64_t *operands = pc;
+            \(cTargetStackPointer)
+            size_t bytes = operands[-1];
+            const char *src = (const char *)(uintptr_t)operands[-2];
+            char *dst = (char *)(new_sp - \(StackLayout.numberOfSavingSlots)) - bytes;
+            if (bytes >= 64) {
+                __builtin_memcpy_inline(dst, src, 64);
+                __builtin_memcpy_inline(dst + bytes - 64, src + bytes - 64, 64);
+            } else if (bytes >= 32) {
+                __builtin_memcpy_inline(dst, src, 32);
+                __builtin_memcpy_inline(dst + bytes - 32, src + bytes - 32, 32);
+            } else if (bytes >= 16) {
+                __builtin_memcpy_inline(dst, src, 16);
+                __builtin_memcpy_inline(dst + bytes - 16, src + bytes - 16, 16);
+            } else {
+                __builtin_memcpy_inline(dst, src, 8);
+            }
+            \(cEnterCallee)
+        }
+        #endif
+
+        """
+    }
+
     var cDispatch: String {
-        let newSP: String
-        if usesTargetFrameOffset {
-            let frameOffset = MemoryLayout<(VReg, LVReg)>.offset(of: \.1)!
-            newSP = """
-                int32_t addend;
-                __builtin_memcpy(&addend, (const char *)(operands + \(Operand.argumentAndFrameOffsets.rawValue)) + \(frameOffset), sizeof(addend));
-                Sp new_sp = (Sp)((char *)sp + addend);
-                """
-        } else {
-            newSP = "Sp new_sp = sp + \(arguments + calleeEntryOffset);"
-        }
-        let frameInit: String
-        if linksFrameImage {
-            // The linker sends larger images through the VM. Overlapping
-            // fixed-size copies cover the small image without calling libc.
-            frameInit = """
-                size_t bytes = operands[-1];
-                if (bytes != 0) {
-                    const char *src = (const char *)(uintptr_t)operands[-2];
-                    char *dst = (char *)(new_sp - \(StackLayout.numberOfSavingSlots)) - bytes;
-                    if (bytes >= 64) {
-                        __builtin_memcpy_inline(dst, src, 64);
-                        __builtin_memcpy_inline(dst + bytes - 64, src + bytes - 64, 64);
-                    } else if (bytes >= 32) {
-                        __builtin_memcpy_inline(dst, src, 32);
-                        __builtin_memcpy_inline(dst + bytes - 32, src + bytes - 32, 32);
-                    } else if (bytes >= 16) {
-                        __builtin_memcpy_inline(dst, src, 16);
-                        __builtin_memcpy_inline(dst + bytes - 16, src + bytes - 16, 16);
-                    } else {
-                        __builtin_memcpy_inline(dst, src, 8);
-                    }
-                }
-                """
-        } else {
-            frameInit = ""
-        }
+        let newSP = usesTargetFrameOffset ? Self.cTargetStackPointer : "Sp new_sp = sp + \(arguments + calleeEntryOffset);"
+        let linkedImageDispatch =
+            linksFrameImage
+            ? """
+            if (operands[-1] != 0) {
+                WASMKIT_TC_MUSTTAIL return wk_initialize_frame_and_dispatch(sp, operands, md, ms, ireg, freg, state);
+            }
+            """
+            : ""
         return """
             WK_COUNT_CALL();
             \(newSP)
-            \(frameInit)
-            new_sp[-3] = operands[\(Operand.rawCallee.rawValue)];
-            new_sp[-2] = (uintptr_t)(operands + \(Operand.resumeHead.rawValue));
-            new_sp[-1] = (uintptr_t)sp;
-            uint64_t *entry = (uint64_t *)(uintptr_t)operands[\(Operand.calleePC.rawValue)];
-            WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)*entry)(
-                new_sp, entry + 1, md, ms, ireg, freg, state);
-
+            \(linkedImageDispatch)
+            \(Self.cEnterCallee)
             """
     }
 
