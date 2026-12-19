@@ -2321,6 +2321,28 @@ the distribution of counter activity overlapped by just 1.98%.
 Median changes ranged from 0.04% to 1.47% higher with PGO. The
 exact-guest speedup did not transfer through this donor profile.
 
+The next relink replaced 62 entries in the full frozen library
+using the archived C for the TestingOpt119 and NodeInventoryRaw60
+donors. The two libraries shared the same linker, index, and region
+pack. The relink reproduced all five VM replies with WasmKit as
+the only executable in each trace. Four alternating process pairs
+on CPU 4 gave these expansion medians.
+
+| Held-out guest | Full relink control | With typed replacements |
+| --- | ---: | ---: |
+| Foundation | 1.298 ms | 1.311 ms |
+| Stringify | 1.356 ms | 1.356 ms |
+| AddBlocker | 1.391 ms | 1.315 ms |
+| CaseDetection | 15.133 ms | 15.421 ms |
+| KeyNames | 2.301 ms | 2.267 ms |
+
+Only one of 3,200 CaseDetection user-cycle samples landed in a
+replacement entry or typed body. For AddBlocker the count was
+zero of 3,775. The AddBlocker improvement did not repeat in ten
+alternating process pairs on CPU 0, where the control took
+1.273 ms and the relink took 1.313 ms.
+The full relink remains experimental.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
