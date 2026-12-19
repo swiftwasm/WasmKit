@@ -28,7 +28,8 @@
                 guard count <= (buffer.count - Self.headerSize) / Self.recordSize else { throw invalidIndex }
                 let payload = Self.headerSize + count * Self.recordSize
                 var buckets: [UInt64: [Range<Int>]] = [:]
-                var sizes: Set<Int> = []
+                var sizeRanges: [ClosedRange<Int>] = []
+                sizeRanges.reserveCapacity(count)
                 for index in 0..<count {
                     let offset = Self.headerSize + index * Self.recordSize
                     let hash = UInt64(littleEndian: buffer.loadUnaligned(fromByteOffset: offset, as: UInt64.self))
@@ -43,8 +44,18 @@
                     guard lo <= hi, lo <= size / 2, hi - lo <= expansion * lo,
                         start <= buffer.count, size > 0, size <= buffer.count - start
                     else { throw invalidIndex }
-                    sizes.formUnion(lo...hi)
+                    sizeRanges.append(lo...hi)
                     buckets[hash, default: []].append(start..<(start + size))
+                }
+                // Bound-literal entries often have overlapping size ranges.
+                // In order of lower bound, only insert the uncovered suffix
+                // of each range, keeping holes in the union intact.
+                sizeRanges.sort { $0.lowerBound < $1.lowerBound }
+                var sizes: Set<Int> = []
+                var coveredThrough = -1
+                for range in sizeRanges where range.upperBound > coveredThrough {
+                    sizes.formUnion(max(range.lowerBound, coveredThrough + 1)...range.upperBound)
+                    coveredThrough = range.upperBound
                 }
                 return (version, sizes, buckets)
             }

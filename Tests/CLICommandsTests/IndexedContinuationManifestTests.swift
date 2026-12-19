@@ -24,5 +24,21 @@
                 try IndexedContinuationManifest(bytes: bytes.dropLast())
             }
         }
+
+        @Test func bodySizeFilterKeepsGapsAcrossUnorderedRanges() throws {
+            let module = try parseWasm(bytes: wat2wasm("(module (func (result i32) i32.const 5))"))
+            let entry = try CEmitter(module: module).emitCatalogCandidate(0, symbolPrefix: "wk_entry") { _ in }
+            let ranges: [ClosedRange<UInt32>] = [5...8, 1...3, 2...4, 10...12, 5...6]
+            var bytes = try IndexedContinuationManifest.encode(
+                version: CEmitter.continuationFormatVersion, entries: Array(repeating: entry, count: ranges.count))
+            for (index, range) in ranges.enumerated() {
+                // Each 24-byte record stores both size bounds after its hash.
+                let offset = 12 + 24 * index + 8
+                let bounds = [range.lowerBound.littleEndian, range.upperBound.littleEndian]
+                bounds.withUnsafeBytes { bytes.replaceSubrange(offset..<(offset + $0.count), with: $0) }
+            }
+            let manifest = try IndexedContinuationManifest(bytes: bytes)
+            #expect(manifest.possibleBodySizes == Set(1...8).union(10...12))
+        }
     }
 #endif
