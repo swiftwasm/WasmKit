@@ -1352,3 +1352,35 @@ held-out replies without invoking a compiler. In six alternating CPU 4
 pairs, Foundation took 1.332 ms with the addition and 1.354 ms without
 it. Stringify took 1.333 ms with the addition and 1.313 ms without it.
 The selected catalog excludes these entries.
+
+#### Prebound native entries
+
+An eager linker experiment bound eligible direct callees to precompiled
+C entry points. Other callees used the existing interpreter call handler
+with a return head that restored the native caller's memory view. The
+fixture exercised a linked native call, VM memory growth, a trap with its
+guest frames intact, guest stack exhaustion, and recursion through the VM
+after the native depth limit.
+
+With two native functions in a scalar loop, the ordinary continuation
+path took 3.60 ns per iteration. Calling the native body through the
+guest slots took 4.20 ns. Passing the scalar argument and result through
+the C ABI took 2.42 ns. These are eight alternating rounds of one million
+iterations and include the caller's loop.
+
+The broader scalar artifact rewrote 4,558 bodies with 23,000 linked call
+sites across the five donor batches. In the existing traces, prospective
+direct calls between linked bodies reached 15.75% of Foundation's edges
+and 15.29% of AddBlocker's, but only 0.99% of Stringify's and 1.48% of
+CaseDetection's. None of the recorded KeyNames edges had both linked
+endpoints. The artifact reproduced all five held-out replies with no
+compiler invocation.
+
+In six alternating CPU 0 pairs under the same eager runtime settings,
+Foundation went from 1.659 to 1.866 ms, Stringify from 1.739 to
+1.818 ms, and AddBlocker from 1.790 to 1.937 ms. A separate Foundation
+counter replay measured 6.98 million
+retired instructions and 75,000 branch misses per expansion with the
+ordinary catalog. The linked variant retired 7.70 million instructions
+and had 82,000 branch misses. The faster native call in isolation did
+not offset the costs of the mixed implementation.
