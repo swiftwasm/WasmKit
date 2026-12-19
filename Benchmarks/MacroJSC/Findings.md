@@ -961,3 +961,28 @@ Median changes were −2.1% on Stringify, −1.1% on Foundation, +0.4% on
 AddBlocker, −0.1% on CaseDetection, and +0.5% on KeyNames. The x86-64
 handler grew from 216 to 596 bytes. The experiment was shelved given the
 small and mixed replay changes.
+
+#### Donor-only Clang instrumentation profile
+
+We rebuilt the 1,538 linker-only entries with Clang 21 IR instrumentation
+and replayed four NodeInventory training requests. Only those donor
+profiles were used to optimize the final library. The final library
+contains ordinary native code. The manifest and the other catalog and
+region objects matched the previous build.
+
+In six alternating fresh-process pairs on CPU 6, AddBlocker's median
+fell from 1.739 to 1.658 ms (4.7%). Every pair favored the profile-guided
+library. Both arms installed 1,425 entries and matched the full reply.
+The final frozen artifact matched all five held-out replies with an empty
+compiler search path, only WasmKit in the process trace, and unchanged
+hashes. A separate release replay on CPU 4 measured 6.36× JSC on
+Stringify, 6.97× on Foundation, 6.28× on AddBlocker, 8.65× on
+CaseDetection, and 6.14× on KeyNames.
+
+For the older vendored guests, optimizing Testing and MMIO offline with
+Binaryen 119 `-Os` produced donor modules with one Wasm global each. An
+opcode-and-operand scan found prospective matches for 43.4% of
+Foundation's VM self time and 40.8% of Stringify's. This scan ignores the
+integer literals and call and global operands. Matching the optimizer
+stage recovered much less code here than the linker-only NodeInventory
+donor recovered for AddBlocker.
