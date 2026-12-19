@@ -565,6 +565,42 @@ theorem relativeHead (resolver entry : Int) :
 
 end DispatchHead
 
+namespace IndirectCache
+
+def key (typeID selector : Nat) : Nat := typeID * 2 ^ 32 + selector
+
+/-- The hash table may alias selectors, but equality of the full cached
+    key implies equality of both the Wasm selector and type ID. -/
+theorem keyMatches
+    {typeID cachedType selector cachedSelector : Nat}
+    (selectorFits : selector < 2 ^ 32) (cachedFits : cachedSelector < 2 ^ 32)
+    (same : key typeID selector = key cachedType cachedSelector) :
+    selector = cachedSelector ∧ typeID = cachedType := by
+  unfold key at same
+  omega
+
+structure Frame where
+  stack : Nat
+  resume : Nat
+  caller : Nat
+  deriving DecidableEq
+
+def cachedFrame (handlerOperands stack arguments frameOffset : Nat) : Frame :=
+  ⟨stack + arguments + frameOffset, handlerOperands + 2, stack⟩
+
+def inlinedFrame (siteOperands stack arguments frameOffset : Nat) : Frame :=
+  ⟨stack + arguments + frameOffset, siteOperands + 3, stack⟩
+
+/-- The inlined call includes the handler head in its operand pointer.
+    It saves the same guest frame and return continuation as the handler. -/
+theorem frameAgrees
+    (siteOperands stack arguments frameOffset : Nat) :
+    inlinedFrame siteOperands stack arguments frameOffset =
+      cachedFrame (siteOperands + 1) stack arguments frameOffset := by
+  rfl
+
+end IndirectCache
+
 namespace TypedLink
 
 structure Entry (Code Slot : Type) where
