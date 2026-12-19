@@ -1648,3 +1648,8 @@ disabled and 632.8 ms enabled. Foundation measured 603.2 ms disabled
 and 616.1 ms enabled. CoreMark validated on both builds, with medians
 of 2,280 iterations per second on the checked-integer base and 2,325
 on the experiment.
+
+Two CaseDetection counter pairs on CPU 2 retired 9.4% fewer user
+instructions and used 3.6% fewer user cycles with the write-invalidation
+variant enabled. User branch misses changed by 0.4%. The counters include
+both the 200 warmup expansions and the 301 measured expansions.
