@@ -740,4 +740,34 @@ theorem resumeAgrees
 
 end StackSlotReturns
 
+namespace CatalogKernels
+
+def firstByteDifference : List UInt8 → List UInt8 → Int
+  | a :: as, b :: bs =>
+    if a = b then firstByteDifference as bs else Int.ofNat a.toNat - Int.ofNat b.toNat
+  | _, _ => 0
+
+/-- Skipping an equal block preserves the exact first byte difference,
+    including its magnitude. -/
+theorem skipEqualByteBlock (block left right : List UInt8) :
+    firstByteDifference (block ++ left) (block ++ right) =
+      firstByteDifference left right := by
+  induction block with
+  | nil => rfl
+  | cons byte rest ih => simpa [firstByteDifference] using ih
+
+def setGlobal (globals : Nat → UInt64) (index : Nat) (value : UInt64) : Nat → UInt64 :=
+  fun i => if i = index then value else globals i
+
+/-- If the two stores refer to the same global, the temporary write can
+    be skipped on a path with no intervening observation. -/
+theorem overwriteTemporary (globals : Nat → UInt64) (index : Nat)
+    (temporary restored : UInt64) :
+    setGlobal (setGlobal globals index temporary) index restored =
+      setGlobal globals index restored := by
+  funext i
+  by_cases same : i = index <;> simp [setGlobal, same]
+
+end CatalogKernels
+
 end MixedTierCalls
