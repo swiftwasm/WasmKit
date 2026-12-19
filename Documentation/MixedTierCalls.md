@@ -69,6 +69,22 @@ WasmKit's VM entry instead uses its existing slot state as the body's input.
 See [Wasmtime's Cranelift compiler](https://github.com/bytecodealliance/wasmtime/blob/main/crates/cranelift/src/compiler.rs)
 and [WAMR's AOT invocation](https://github.com/bytecodealliance/wasm-micro-runtime/blob/main/core/iwasm/aot/aot_runtime.c).
 
+### Returning to the interpreter from typed code
+
+An experimental typed path uses ordinary machine calls within a region
+and keeps a guest frame for each call. The caller installs the guest
+frame header and checks stack capacity before entering a linked target.
+Arguments and results use the C ABI while that call stays native.
+
+At an unsupported edge, the innermost native body restores its values
+and reports the existing handler, PC, and frame. Each suspended caller
+then restores its locals and the values below its outgoing argument
+area. Its callee owns the arguments and the rest of the active frame,
+so the caller's restore excludes those slots. The outer native entry
+dispatches to the reported handler after all machine calls have
+unwound. A checked trap follows the same path and reaches WasmKit's
+existing trap handler with its guest frames intact.
+
 ## Lean verification
 
 [MixedTierCalls.lean](Proofs/MixedTierCalls.lean) checks the single-call
@@ -80,6 +96,12 @@ and traps preserve the modeled effects and trap payload without resuming
 the caller. For VM → native, entry reuses the caller's location map and
 file. The delayed-read lemmas show how to justify that reuse when
 intervening writes exclude the source location.
+
+The `TypedExit` lemmas show that restoring injectively mapped caller
+slots recovers the saved values. They also show that a stack of
+restorations below the callee's parameter area preserves every slot at
+or above that boundary. Generated code must supply the actual frame
+bounds and restore layouts to apply these lemmas.
 
 The linked-frame image lemma checks that fixed-width prefix and suffix
 copies write exactly the bytes of an image up to 128 bytes when its size

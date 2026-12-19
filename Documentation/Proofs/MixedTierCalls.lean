@@ -391,4 +391,50 @@ theorem copies_equal_frame_initialization
 
 end LinkedFrameImage
 
+namespace TypedExit
+
+/-- An open typed call leaves the callee's parameter area at `boundary`.
+    A suspended caller may restore its locals and live value-stack prefix
+    below that address. Callee parameters occupy the outgoing argument area
+    and must not be overwritten when the caller unwinds. -/
+structure CallerSpill (Value : Type) (boundary : Nat) where
+  count : Nat
+  slots : Layout count
+  values : Fin count → Value
+  unique : ∀ i j, slots i = slots j → i = j
+  below : ∀ i, ∃ offset < boundary, slots i = .slot offset
+
+noncomputable def CallerSpill.restore (spill : CallerSpill Value boundary)
+    (file : File Value) : File Value :=
+  write file spill.slots spill.values
+
+theorem restore_caller (spill : CallerSpill Value boundary) (file : File Value) :
+    read (spill.restore file) spill.slots = spill.values :=
+  read_write file spill.slots spill.values spill.unique
+
+theorem restore_preserves_callee (spill : CallerSpill Value boundary)
+    (file : File Value) (offset : Nat) (callee : boundary ≤ offset) :
+    spill.restore file (.slot offset) = file (.slot offset) := by
+  apply write_preserves
+  intro i eq
+  obtain ⟨written, before, slot⟩ := spill.below i
+  have same : written = offset := Location.slot.inj (slot.symm.trans eq)
+  omega
+
+/-- Unwind the native call chain without unwinding the guest frames. Every
+    caller whose spills are below the pending VM frame can materialize them
+    before dispatching to that frame with its frame image intact. -/
+theorem unwind_preserves_callee (spills : List (CallerSpill Value boundary))
+    (file : File Value) (offset : Nat) (callee : boundary ≤ offset) :
+    (spills.foldl (fun state spill => spill.restore state) file) (.slot offset) =
+      file (.slot offset) := by
+  induction spills generalizing file with
+  | nil => rfl
+  | cons spill rest ih =>
+    change (rest.foldl (fun state spill => spill.restore state) (spill.restore file)) (.slot offset) =
+      file (.slot offset)
+    rw [ih (spill.restore file), restore_preserves_callee spill file offset callee]
+
+end TypedExit
+
 end MixedTierCalls
