@@ -435,6 +435,40 @@ theorem unwind_preserves_callee (spills : List (CallerSpill Value boundary))
       file (.slot offset)
     rw [ih (spill.restore file), restore_preserves_callee spill file offset callee]
 
+/-- Applying the same writes to two files preserves agreement at a slot
+    where the files already agree. -/
+private theorem updates_preserve_agreement
+    (changes : List (Location × Value)) (before other : File Value)
+    (location : Location) (agree : before location = other location) :
+    (changes.foldl update before) location = (changes.foldl update other) location := by
+  induction changes generalizing before other with
+  | nil => exact agree
+  | cons change rest ih =>
+    apply ih (update before change) (update other change)
+    simp [update, agree]
+
+/-- Header stores can be deferred until an exit when the typed body writes
+    no header slots. Reads of those slots must also be excluded by the
+    emitter before discarding the eager stores on the successful path. -/
+theorem restore_deferred_header (file : File Value) (header : Layout n)
+    (values : Fin n → Value) (changes : List (Location × Value))
+    (disjoint : ∀ change ∈ changes, ∀ i, header i ≠ change.1) :
+    write (changes.foldl update file) header values =
+      changes.foldl update (write file header values) := by
+  funext location
+  by_cases included : ∃ i, header i = location
+  · obtain ⟨i, hi⟩ := included
+    have untouched : ∀ change ∈ changes, location ≠ change.1 := by
+      intro change member
+      rw [← hi]
+      exact disjoint change member i
+    rw [stable_across_writes (write file header values) changes location untouched]
+    simp [write, dif_pos (show ∃ i, header i = location from ⟨i, hi⟩)]
+  · have agree : file location = write file header values location := by
+      simp [write, dif_neg included]
+    simp only [write, dif_neg included]
+    exact updates_preserve_agreement changes file (write file header values) location agree
+
 end TypedExit
 
 end MixedTierCalls

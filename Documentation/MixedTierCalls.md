@@ -85,6 +85,13 @@ dispatches to the reported handler after all machine calls have
 unwound. A checked trap follows the same path and reaches WasmKit's
 existing trap handler with its guest frames intact.
 
+When a typed body reads no guest frame header slots, it can defer
+their stores until a VM exit. The caller still checks capacity and
+uses the original callee stack pointer. After a typed child reports an
+exit, its caller restores the child's header before propagating the
+exit. Each caller in the native chain repeats that step before the
+outer entry dispatches.
+
 ## Lean verification
 
 [MixedTierCalls.lean](Proofs/MixedTierCalls.lean) checks the single-call
@@ -102,6 +109,9 @@ slots recovers the saved values. They also show that a stack of
 restorations below the callee's parameter area preserves every slot at
 or above that boundary. Generated code must supply the actual frame
 bounds and restore layouts to apply these lemmas.
+The deferred-header lemma checks that moving the header stores after
+the typed body's writes gives the same file when the write locations
+are disjoint. The emitter must also exclude reads of the deferred slots.
 
 The linked-frame image lemma checks that fixed-width prefix and suffix
 copies write exactly the bytes of an image up to 128 bytes when its size
