@@ -2061,8 +2061,32 @@ The first two columns use six alternating process pairs on CPU 6. The
 JSC gate ran separately on CPU 2. No guest reached the 2× threshold.
 Mapping the earlier CaseDetection samples to the installed symbols
 showed that the trial affected only one of six inspected hot native
-bodies. A broader trial applies the same partition to eligible
-functions across the frozen donor catalog.
+bodies.
+
+A broader offline relink outlined 131,416 resume wrappers across 2,486
+donor bodies and reused the same catalog index. It reproduced the
+five full replies with WasmKit as the only executable in each trace.
+
+| Held-out guest | Existing catalog | Broader grouping | Broader grouping / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.476 ms | 1.412 ms | 4.58× |
+| Stringify | 1.548 ms | 1.572 ms | 5.66× |
+| AddBlocker | 1.437 ms | 1.394 ms | 4.39× |
+| CaseDetection | 16.378 ms | 16.617 ms | 6.01× |
+| KeyNames | 2.396 ms | 2.312 ms | 4.84× |
+
+The paired timings use six alternating process pairs on CPU 0 and the
+JSC gate used CPU 2. The library grew by 28.6%, from 127.8 to 164.3
+MB. Six cold process pairs on CPU 6 gave 674.6 to 676.7 ms on
+Foundation and 682.2 to 674.1 ms on CaseDetection. We kept the
+existing library because the larger artifact had mixed warmed results
+and every guest remained above the JSC threshold.
+
+A second donor-only comparison built catalogs from October 2024
+Testing and NodeInventory 6.0 with the same 1,067 indexed entries.
+Both layouts reproduced the five holdouts. In six alternating CPU 8
+pairs, the smaller test catalog's grouped timings were within 2.5%
+of the original layout for every guest.
 
 #### Branch costs with independent resume groups
 
@@ -2092,6 +2116,33 @@ call. It also reproduced the full CaseDetection reply. In eight
 alternating pairs the guest-specific grouped catalog took 11.798 ms
 and the read-cache variant took 11.921 ms on CPU 4. The selected
 catalog excludes the read cache.
+
+Reordering grouped CaseDetection functions using 1,866 sampled native
+branch edges gave 11.501 ms, compared with 10.877 ms in the original
+link order. Both arms linked the same function-section objects with
+LLD, installed 1,041 native functions, and reproduced the same reply.
+The timings use eight alternating process pairs on CPU 4.
+
+#### Native return prediction at different fan-outs
+
+A C microbenchmark compared one shared indirect return jump with
+an ordinary machine call and return to the selected caller. Both
+variants used the same outer indirect dispatch and arithmetic.
+Four alternating runs per mode used ten million iterations on CPU 6
+and produced the same checksum for each fan-out.
+
+| Return targets | Indirect return | Machine call and return |
+| ---: | ---: | ---: |
+| 1 | 2.48 ns | 3.57 ns |
+| 2 | 6.58 ns | 7.41 ns |
+| 8 | 10.27 ns | 10.16 ns |
+| 32 | 14.13 ns | 10.50 ns |
+| 128 | 16.63 ns | 11.02 ns |
+
+The machine return helped when the shared return jump had many
+destinations. A selective CaseDetection probe targets 187 resume
+sites observed in the guest-specific branch profile to measure this
+tradeoff with Wasm frames, stack checks, and real instruction streams.
 
 #### Merging the catalog size filter ranges
 
