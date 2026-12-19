@@ -69,7 +69,32 @@ extension CFunctionEmitter {
             let direction = operation == "Rotl" ? "left" : "right"
             push("__builtin_rotate\(direction)\(width)(\(x), \(y))")
         case "DivS", "DivU", "RemS", "RemU":
-            push("wk_\(operation.lowercased())\(width)(ctx, \(x), \(y))")
+            if continuationLayout != nil {
+                usesContinuationIntegerTraps = true
+                body += """
+                    if (__builtin_expect(\(y) == 0, 0)) {
+                        WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)WK_DIVIDE_BY_ZERO_HEAD)(
+                            sp, pc, md, ms, ireg, freg, state);
+                    }
+
+                    """
+                if operation == "DivS" {
+                    body += """
+                        if (__builtin_expect((\(signed))\(x) == INT\(width)_MIN && (\(signed))\(y) == -1, 0)) {
+                            WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)(uintptr_t)WK_INTEGER_OVERFLOW_HEAD)(
+                                sp, pc, md, ms, ireg, freg, state);
+                        }
+
+                        """
+                }
+                let cast = signedOp ? signed : unsigned
+                let op = core == "Div" ? "/" : "%"
+                let result = "(\(unsigned))((\(cast))\(x) \(op) (\(cast))\(y))"
+                // C's signed remainder is undefined for MIN % -1. Wasm returns zero.
+                push(operation == "RemS" ? "(\(signed))\(y) == -1 ? 0 : \(result)" : result)
+            } else {
+                push("wk_\(operation.lowercased())\(width)(ctx, \(x), \(y))")
+            }
         case "Extend8S", "Extend16S", "Extend32S":
             let narrowWidth = operation.dropFirst("Extend".count).dropLast()
             push("(\(unsigned))(\(signed))(int\(narrowWidth)_t)\(lhs)")

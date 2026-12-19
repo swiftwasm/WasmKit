@@ -36,6 +36,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     var incomingHeight = 0
     var usesContinuationMemory = false
     var usesContinuationUnreachable = false
+    var usesContinuationIntegerTraps = false
     private var hasBranch = false
     private var continuationGlobalCount = 0
 
@@ -85,11 +86,16 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             }
         }
         let segments = precedingSegments + [(body, incomingHeight)]
-        let usesFixedOperands = bindLiterals || continuationGlobalCount != 0 || usesContinuationUnreachable || (hasBranch && !continuationCalls.isEmpty)
+        let usesFixedOperands = bindLiterals || continuationGlobalCount != 0 || usesContinuationUnreachable || usesContinuationIntegerTraps || (hasBranch && !continuationCalls.isEmpty)
         var resumeOffsets = [0]
         if usesFixedOperands {
             let trapOffset = usesContinuationMemory ? 1 : 0
-            let globalBase = trapOffset + (usesContinuationUnreachable ? 1 : 0)
+            let integerTrapBase = trapOffset + (usesContinuationUnreachable ? 1 : 0)
+            let globalBase = integerTrapBase + (usesContinuationIntegerTraps ? 2 : 0)
+            if usesContinuationIntegerTraps {
+                result += "#define WK_DIVIDE_BY_ZERO_HEAD wk_base[\(integerTrapBase)]\n"
+                result += "#define WK_INTEGER_OVERFLOW_HEAD wk_base[\(integerTrapBase + 1)]\n"
+            }
             var offset = globalBase + continuationGlobalCount
             if bindLiterals {
                 result += "#define WK_PARAMETERS (sp - wk_base[\(offset)])\n"
@@ -176,6 +182,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         result += "#undef WK_CALL_OPERANDS\n#undef WK_RETURN_OPERANDS\n#undef WK_ADVANCE_OPERANDS\n"
         if usesFixedOperands {
             result += "#undef WK_GLOBAL_STORAGE\n#undef WK_UNREACHABLE_HEAD\n"
+            if usesContinuationIntegerTraps { result += "#undef WK_DIVIDE_BY_ZERO_HEAD\n#undef WK_INTEGER_OVERFLOW_HEAD\n" }
             if bindLiterals { result += "#undef WK_PARAMETERS\n#undef WK_LITERAL\n" }
         }
         for index in continuationCalls.indices { result += "#undef WK_CALL_SLOT_\(index)\n" }
@@ -550,6 +557,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             return
         case .binary(let op):
             switch op {
+            case .i32DivS, .i32DivU, .i32RemS, .i32RemU, .i64DivS, .i64DivU, .i64RemS, .i64RemU:
+                if !typedLeaf { return }
             case .i32Add, .i32Sub, .i32Mul, .i64Add, .i64Sub, .i64Mul,
                 .i32And, .i32Or, .i32Xor, .i32Shl, .i32ShrS, .i32ShrU, .i32Rotl, .i32Rotr,
                 .i64And, .i64Or, .i64Xor, .i64Shl, .i64ShrS, .i64ShrU, .i64Rotl, .i64Rotr:

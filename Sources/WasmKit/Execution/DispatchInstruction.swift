@@ -472,6 +472,8 @@ extension Execution {
         case 757: return self.execute_internalCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 758: return self.execute_i64XorShiftReturn(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 759: return self.execute_i64XorShiftMulPair(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 799: return try self.execute_integerDividedByZeroTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 800: return try self.execute_integerOverflowTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -7890,6 +7892,20 @@ sp.pointee[i64: immediate.result] = (first ^ (first &>> UInt64(immediate.shift1)
         (pc.pointee, next) = self.nativeI32MaskedUpdateSlotCall(sp: sp.pointee, pc: pc.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate)
         return next
     }
+    @_silgen_name("wasmkit_execute_integerDividedByZeroTrap") @inline(__always)
+    mutating func execute_integerDividedByZeroTrap(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        try self.integerDividedByZeroTrap(sp: sp.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_integerOverflowTrap") @inline(__always)
+    mutating func execute_integerOverflowTrap(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        try self.integerOverflowTrap(sp: sp.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
 }
 
 extension NativeRegionCatalog {
@@ -8019,6 +8035,32 @@ extension Instruction {
             fatalError("Direct threading is not supported on this platform")
             #else
             return CodeSlot(wasmkit_tc_exec_handlers.730)
+            #endif
+        }
+        /// The direct-threaded head slot of the `integerDividedByZeroTrap` pseudo-instruction.
+        ///
+        /// Reads one element of the handler table directly: going through
+        /// `handler` would copy the whole table into a stack temporary and
+        /// leave the reading handler with a stack-protector prologue.
+        @inline(__always)
+        static var integerDividedByZeroTrapHeadSlot: CodeSlot {
+            #if !(arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32))
+            fatalError("Direct threading is not supported on this platform")
+            #else
+            return CodeSlot(wasmkit_tc_exec_handlers.799)
+            #endif
+        }
+        /// The direct-threaded head slot of the `integerOverflowTrap` pseudo-instruction.
+        ///
+        /// Reads one element of the handler table directly: going through
+        /// `handler` would copy the whole table into a stack temporary and
+        /// leave the reading handler with a stack-protector prologue.
+        @inline(__always)
+        static var integerOverflowTrapHeadSlot: CodeSlot {
+            #if !(arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32))
+            fatalError("Direct threading is not supported on this platform")
+            #else
+            return CodeSlot(wasmkit_tc_exec_handlers.800)
             #endif
         }
 }

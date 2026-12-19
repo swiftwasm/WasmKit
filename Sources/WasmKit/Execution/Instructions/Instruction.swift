@@ -2544,6 +2544,10 @@ enum Instruction {
     case nativeI64SubCall(Instruction.Copy2CallOperand)
     /// Precompiled masked decrement from an existing argument slot
     case nativeI32MaskedUpdateSlotCall(Instruction.NativeI32MaskedUpdateSlotCallOperand)
+    /// Raise an integer arithmetic trap from a native continuation.
+    case integerDividedByZeroTrap(NoOperand)
+    /// Raise an integer arithmetic trap from a native continuation.
+    case integerOverflowTrap(NoOperand)
 }
 
 extension Instruction {
@@ -6547,13 +6551,15 @@ extension Instruction {
         case .nativeLoadEqBranch: return 795
         case .nativeAddLtBranch: return 796
         case .nativeI64SubCall: return 797
-        default: return 798  // .nativeI32MaskedUpdateSlotCall
+        case .nativeI32MaskedUpdateSlotCall: return 798
+        case .integerDividedByZeroTrap: return 799
+        default: return 800  // .integerOverflowTrap
         }
     }
 }
 extension Instruction {
     /// The number of opcodes, trap pseudo-instructions included.
-    static let opcodeCount = 799
+    static let opcodeCount = 801
 
     /// Whether only the direct-threaded dispatcher implements this instruction;
     /// `Execution.doExecute` has no case for it.
@@ -7375,6 +7381,8 @@ extension Instruction {
         case 796: return .nativeAddLtBranch(Instruction.BinaryImmOperand.load(from: &pc))
         case 797: return .nativeI64SubCall(Instruction.Copy2CallOperand.load(from: &pc))
         case 798: return .nativeI32MaskedUpdateSlotCall(Instruction.NativeI32MaskedUpdateSlotCallOperand.load(from: &pc))
+        case 799: return .integerDividedByZeroTrap(NoOperand())
+        case 800: return .integerOverflowTrap(NoOperand())
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -8188,6 +8196,8 @@ extension Instruction {
         case 796: return "nativeAddLtBranch"
         case 797: return "nativeI64SubCall"
         case 798: return "nativeI32MaskedUpdateSlotCall"
+        case 799: return "integerDividedByZeroTrap"
+        case 800: return "integerOverflowTrap"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

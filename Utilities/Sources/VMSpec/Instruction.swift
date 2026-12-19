@@ -2096,6 +2096,11 @@ extension VMGen {
         }
         maskedUpdateSlotCall.isDirectThreadedOnly = true
         instructions.append(maskedUpdateSlotCall)
+        for name in ["integerDividedByZeroTrap", "integerOverflowTrap"] {
+            var trap = Instruction(name: name, documentation: "Raise an integer arithmetic trap from a native continuation.", mayThrow: true)
+            trap.isTrapPseudoInstruction = true
+            instructions.append(trap)
+        }
         return instructions
     }
 

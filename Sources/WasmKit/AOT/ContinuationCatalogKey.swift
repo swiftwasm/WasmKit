@@ -156,6 +156,7 @@ package struct ContinuationCatalogEntry: Codable {
     let usesMemory: Bool?
     let globals: [GlobalDependency]?
     let usesUnreachable: Bool?
+    let usesIntegerTraps: Bool?
     let literalCount: Int?
     let initializesLocals: Bool?
 

@@ -15,6 +15,7 @@
         private let possibleBodySizes: Set<Int>
         private let bindsLiterals: Bool
         private let linksFrameImages: Bool
+        private let linksIntegerTraps: Bool
 
         package static var clangConvention: String {
             wasmkit_tc_calling_convention() == 1 ? "swiftasynccc" : "musttail"
@@ -35,12 +36,16 @@
         }
 
         private init(path: String, formatVersion: Int, possibleBodySizes: Set<Int>, entries: Entries) throws {
-            guard (1...CEmitter.continuationFormatVersion).contains(formatVersion) else {
+            guard
+                (1...CEmitter.linkedFrameContinuationFormatVersion).contains(formatVersion)
+                    || formatVersion == CEmitter.continuationFormatVersion
+            else {
                 library = nil
                 self.entries = .decoded([:])
                 self.possibleBodySizes = []
                 bindsLiterals = false
                 linksFrameImages = false
+                linksIntegerTraps = false
                 return
             }
             guard let library = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
@@ -51,6 +56,7 @@
             self.possibleBodySizes = possibleBodySizes
             bindsLiterals = formatVersion >= CEmitter.literalContinuationFormatVersion
             linksFrameImages = formatVersion >= CEmitter.linkedFrameContinuationFormatVersion
+            linksIntegerTraps = formatVersion == CEmitter.continuationFormatVersion
         }
 
         deinit {
@@ -194,6 +200,11 @@
                 if usesMemory { slots.append(Instruction.memoryOutOfBoundsTrapHeadSlot) }
                 if candidate.usesUnreachable == true {
                     slots.append(Instruction.unreachable(.init()).headSlot(threadingModel: .direct))
+                }
+                if candidate.usesIntegerTraps == true {
+                    guard linksIntegerTraps else { continue candidates }
+                    slots.append(Instruction.integerDividedByZeroTrapHeadSlot)
+                    slots.append(Instruction.integerOverflowTrapHeadSlot)
                 }
                 let globalDependencies = candidate.globals ?? []
                 guard body.globals.count == globalDependencies.count else { continue }

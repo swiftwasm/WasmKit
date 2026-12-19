@@ -84,7 +84,7 @@
             #expect(try outer([.i64(37), .i64(12), .i64(5)]) == [.i64(30)])
 
             var source = ""
-            let (calls, _, _) = try CEmitter(module: module).emitContinuationFunction(
+            let (calls, _, _, _) = try CEmitter(module: module).emitContinuationFunction(
                 nativeIndex, typedCallees: path == .typedNative ? [0] : []
             ) { source += $0 }
             #expect(calls.count == (path == .interpretedToNative ? 0 : 1))
@@ -664,6 +664,47 @@
                 try untouched.withUnsafeBufferPointer(offset: 0, count: 4) {
                     #expect(Array($0) == [0, 0, 0, 0])
                 }
+            }
+        }
+
+        @Test(arguments: ["i32", "i64"], ["div_s", "div_u", "rem_s", "rem_u"])
+        func catalogChecksIntegerDivisionAfterResume(width: String, operation: String) throws {
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                      (func $identity (param \(width)) (result \(width)) local.get 0)
+                      (func (export "arithmetic") (param \(width) \(width)) (result \(width))
+                        local.get 0 local.get 1 call $identity \(width).\(operation)))
+                    """))
+            let emitter = try CEmitter(module: module)
+            var source = ""
+            let entry = try emitter.emitCatalogCandidate(1, symbolPrefix: "wk_continuation") { source += $0 }
+            #expect(entry.usesIntegerTraps == true)
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            let reference = try #require(module.instantiate(store: store).exports[function: "arithmetic"])
+            let inputs: [[Value]] =
+                width == "i32"
+                ? [[.i32(19), .i32(3)], [.i32(.max - 18), .i32(3)], [.i32(1 << 31), .i32(.max)], [.i32(19), .i32(0)]]
+                : [[.i64(19), .i64(3)], [.i64(.max - 18), .i64(3)], [.i64(1 << 63), .i64(.max)], [.i64(19), .i64(0)]]
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(
+                    path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
+                let result = try module.instantiate(store: store, imports: [:], catalog: catalog)
+                #expect(result.nativeFunctionCount == 1)
+                let function = try #require(result.instance.exports[function: "arithmetic"])
+                for input in inputs {
+                    let expected: [Value]
+                    do {
+                        expected = try reference(input)
+                    } catch let trap as Trap {
+                        let actual = try #require(#expect(throws: Trap.self) { try function(input) })
+                        #expect(actual.reason.description == trap.reason.description)
+                        continue
+                    }
+                    #expect(try function(input) == expected)
+                }
+                #expect(try function(inputs[0]) == reference(inputs[0]))
             }
         }
 

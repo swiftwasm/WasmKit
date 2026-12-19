@@ -10,7 +10,7 @@ package struct CEmitter {
 
     package static let literalContinuationFormatVersion = 6
     static let linkedFrameContinuationFormatVersion = 8
-    package static let continuationFormatVersion = linkedFrameContinuationFormatVersion
+    package static let continuationFormatVersion = 11
 
     package init(module: Module) throws {
         try ModuleValidator(module: module).validate()
@@ -132,7 +132,7 @@ package struct CEmitter {
     func emitContinuationFunction(
         _ index: Int, typedCallees: Set<FunctionIndex> = [], symbolPrefix: String = "wk_continuation", bindLiterals: Bool = false,
         to write: (String) throws -> Void
-    ) throws -> (calls: [CContinuationSite], usesMemory: Bool, usesUnreachable: Bool) {
+    ) throws -> (calls: [CContinuationSite], usesMemory: Bool, usesUnreachable: Bool, usesIntegerTraps: Bool) {
         let function = module.functions[index]
         let layout = try StackLayout(
             type: function.type, locals: function.code.locals, codeSize: function.code.expression.count)
@@ -187,7 +187,7 @@ package struct CEmitter {
         try write(emitter.finishContinuation(symbolPrefix: symbolPrefix))
         for target in typedCallees.sorted() { try write("#undef wk_typed_\(target)\n") }
         try write("#undef WK_STACK_END_OFFSET\n#undef WK_COUNT_ENTER\n#undef WK_COUNT_CALL\n")
-        return (emitter.continuationCalls, emitter.usesContinuationMemory, emitter.usesContinuationUnreachable)
+        return (emitter.continuationCalls, emitter.usesContinuationMemory, emitter.usesContinuationUnreachable, emitter.usesContinuationIntegerTraps)
     }
 
     package func emitCatalogCandidate(
@@ -195,7 +195,7 @@ package struct CEmitter {
     ) throws -> ContinuationCatalogEntry {
         let (key, _, globals, literals) = try ContinuationCatalogKey.describe(module.functions[index], bindLiterals: bindLiterals)
         guard !bindLiterals || !literals.isEmpty else { throw AOTError("no integer literals to bind") }
-        let (calls, usesMemory, usesUnreachable) = try emitContinuationFunction(
+        let (calls, usesMemory, usesUnreachable, usesIntegerTraps) = try emitContinuationFunction(
             index, typedCallees: typedCallees, symbolPrefix: symbolPrefix, bindLiterals: bindLiterals, to: write)
         let dependencies = try calls.map { site in
             switch site {
@@ -226,6 +226,7 @@ package struct CEmitter {
         return ContinuationCatalogEntry(
             key: key, calls: dependencies, symbol: symbolPrefix, usesMemory: usesMemory ? true : nil,
             globals: globalDependencies.isEmpty ? nil : globalDependencies, usesUnreachable: usesUnreachable ? true : nil,
+            usesIntegerTraps: usesIntegerTraps ? true : nil,
             literalCount: literals.isEmpty ? nil : literals.count,
             initializesLocals: calls.isEmpty && !key.locals.isEmpty ? true : nil)
     }

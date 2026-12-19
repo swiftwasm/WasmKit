@@ -1,6 +1,14 @@
 /// > Note:
 /// <https://webassembly.github.io/spec/core/syntax/instructions.html#variable-instructions>
 extension Execution {
+    mutating func integerDividedByZeroTrap(sp: Sp) throws {
+        throw Trap(.integerDividedByZero)
+    }
+
+    mutating func integerOverflowTrap(sp: Sp) throws {
+        throw Trap(.integerOverflow)
+    }
+
     mutating func i32GlobalAddSet(sp: Sp, immediate: Instruction.I32GlobalAddSetOperand) {
         InternalGlobal(bitPattern: UInt(immediate.rawGlobal)).unsafelyUnwrapped.withValue {
             let value = UInt32(truncatingIfNeeded: $0.rawStorage.lo) &+ sp[i32: immediate.rhs]
