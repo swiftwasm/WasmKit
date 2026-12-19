@@ -389,6 +389,20 @@ theorem copies_equal_frame_initialization
       (if offset < bytes then image offset else previous offset) := by
   simp only [touched_exactly_image bytes offset small slots]
 
+open Classical in
+/-- An exact-size zero fill refines the ordinary image copy when the linker
+    has checked every source byte of that image. -/
+theorem zero_fill_equal_frame_initialization
+    (image previous : Nat → UInt8) (bytes offset : Nat)
+    (small : bytes ≤ 128) (slots : bytes % 8 = 0)
+    (allZero : ∀ i < bytes, image i = 0) :
+    (if touched bytes offset then image offset else previous offset) =
+      (if offset < bytes then 0 else previous offset) := by
+  rw [copies_equal_frame_initialization image previous bytes offset small slots]
+  by_cases inside : offset < bytes
+  · simp [inside, allZero offset inside]
+  · simp [inside]
+
 end LinkedFrameImage
 
 namespace TypedExit
