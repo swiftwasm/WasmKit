@@ -2258,6 +2258,45 @@ Stringify improved from 2.040 to 1.869 ms in that run. Ten follow-up
 pairs on a separate core measured 2.291 ms for the control and 2.319 ms
 with the gate, so the improvement did not reproduce.
 
+#### Cross-donor register calls and exit materialization
+
+An offline registry let typed callers reach compatible register-call
+entries from another donor. The registry and control used the same
+index. One frozen registry reproduced all five VM replies, and the
+process traces showed only the WasmKit executable. Four alternating
+process pairs on CPU 0 measured the following expansion medians.
+
+| Held-out guest | Donor control | Cross-donor registry |
+| --- | ---: | ---: |
+| Foundation | 2.271 ms | 2.244 ms |
+| Stringify | 2.184 ms | 2.211 ms |
+| AddBlocker | 3.694 ms | 3.900 ms |
+| CaseDetection | 38.653 ms | 40.769 ms |
+| KeyNames | 5.132 ms | 5.391 ms |
+
+Two exact-guest CaseDetection experiments reduced the work required
+to reconstruct guest state on VM exit. Deferring three guest header
+stores until exit moved 2,241 static store sequences. Lean checked
+that restoring a header commutes with writes outside its slot range.
+The native-call path must avoid reading the deferred header. Sparse
+local restoration followed reachable branch and return continuations
+and reduced emitted local stores from 98,162 to 86,324 across 4,002
+call sites. The trap path still restored all current locals. Both
+variants passed nested exits, memory growth, traps and recovery,
+exceptions, recursion, stack exhaustion, and private-table mutation.
+
+| Exact CaseDetection experiment | Paired control | Variant |
+| --- | ---: | ---: |
+| Deferred frame header | 10.561 ms | 10.597 ms |
+| Sparse local restoration | 11.168 ms | 11.083 ms |
+| Clang 21 profile-guided typed bodies | 10.448 ms | 8.511 ms |
+
+Each row is a separate eight-pair run on CPU 4. Build load varied
+during the runs. The two frame changes moved the median by less
+than 1%. The Clang experiment trained on CaseDetection itself
+and measures the gain possible on that exact guest. The selected
+portable catalog was unchanged.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
