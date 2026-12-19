@@ -1449,3 +1449,30 @@ All six CoreMark runs validated their checksums. Baseline and experimental
 medians were 2,381 and 2,336 iterations per second. Individual pairs
 varied in both directions, and the first pair overlapped another process
 on the same physical core.
+
+Two further CoreMark pairs ran without a competing process on the same
+physical core. Their medians were 2,356 iterations per second on the
+baseline and 2,355 on the experiment. All four checksums validated.
+
+#### Renumbered local variables
+
+A static scan across twelve independent donor binaries and optimizer
+variants compared function shapes against four held-out VM profiles.
+Both forms normalize integer literals and the indices of calls and
+globals. The second form also maps non-parameter locals by first use
+and value type, so changing a local's index or adding an unused local
+does not change the match. Parameter indices, function signatures, and
+memory operands stay in the comparison.
+
+| Held-out guest | Profiled VM self time with a matching donor shape | After normalizing locals |
+| --- | ---: | ---: |
+| Foundation | 98.27% | 98.27% |
+| Stringify | 68.25% | 68.69% |
+| AddBlocker | 93.82% | 93.82% |
+| CaseDetection | 99.95% | 99.95% |
+
+These are prospective matches across full donor binaries. Catalog
+selection, code generation, and dependency checks can each lower
+coverage at runtime. Normalizing local indices recovered less than half
+a percentage point on Stringify and changed none of the other three
+profiles, so the catalog matcher does not include this normalization.
