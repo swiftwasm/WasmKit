@@ -1058,3 +1058,16 @@ empty-image case dispatches directly. All five holdouts reproduced their
 full replies with an empty compiler search path. A generated 521-entry
 catalog linked two translation units into one library with one copy of
 the helper.
+
+#### Whole-module Foundation control
+
+The same held-out Foundation request ran at a median of 0.291 ms with
+WasmKit's whole-module C backend and 0.272 ms with JSC (1.07×). The
+portable catalog with donor PGO and specialized resumes took 1.956 ms.
+The VM, portable catalog, whole-module library, and JSC produced the
+same full expansion reply. The comparison used three fresh processes on
+CPU 10 with 300 warmups and 101 measured expansions per process.
+
+This control library was compiled from Foundation and can only serve
+that binary. Its latency separates the performance of WasmKit's
+whole-module backend from the work remaining in the portable catalog.

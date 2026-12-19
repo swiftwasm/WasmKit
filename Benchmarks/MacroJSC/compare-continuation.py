@@ -108,10 +108,11 @@ def main():
         if args.lazy_catalog and mode == "continuation":
             timing.append("--lazy-catalog")
         if args.guest:
+            mode_flag = {"vm": ["--vm"], "continuation": ["--continuation"], "aot": []}[mode]
             return [
                 str(args.wasmkit.resolve()), "aot-macro", str(args.guest.resolve()), str(library),
                 "--handshake", str(args.handshake.resolve()), "--request", str(args.request.resolve()),
-                "--vm" if mode == "vm" else "--continuation", *timing,
+                *mode_flag, *timing,
             ]
         return [
             sys.executable, str(REPLAY), str(args.wasmkit.resolve()), str(library), case,
@@ -150,12 +151,17 @@ def main():
                 measure(wasmkit(case, "continuation", frozen_path, accelerated), module_name, args.cpu)
                 if json.loads(reference.read_bytes()) != json.loads(accelerated.read_bytes()):
                     raise ValueError(f"catalog changed the expansion reply for {case}")
+                if case in aot:
+                    whole = Path(directory) / "whole.json"
+                    measure(wasmkit(case, "aot", aot[case], whole), module_name, args.cpu)
+                    if json.loads(reference.read_bytes()) != json.loads(whole.read_bytes()):
+                        raise ValueError(f"whole-module AOT changed the expansion reply for {case}")
                 if args.jsc:
                     jsc_reply = subprocess.check_output(["taskset", "-c", args.cpu, *jsc_replay(case, reply=True)], cwd=ROOT)
                     if json.loads(reference.read_bytes()) != json.loads(jsc_reply):
                         raise ValueError(f"JSC produced a different expansion reply for {case}")
         variants = [("vm", wasmkit(case, "vm", "/dev/null"), ("", "", ""))]
-        if not args.held_out:
+        if case in aot:
             variants.append(("whole-aot", wasmkit(case, "aot", aot[case]), ("", *binary_sizes(aot[case]))))
         if args.jsc:
             variants.append(("jsc", jsc_replay(case), ("", "", "")))
