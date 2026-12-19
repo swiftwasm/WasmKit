@@ -495,6 +495,30 @@ theorem reuseBound {base laterBase checkedEnd laterEnd bytes laterBytes : Nat}
   subst laterBytes
   exact Nat.le_trans (Nat.add_le_add_left covered base) checked
 
+/-- A wasm32 load whose offset and width fit in the trailing guard has its
+    full byte range inside the reservation, even at the largest index. -/
+theorem loadFitsGuardedReservation
+    (index offset width guardBytes reservedBytes : Nat)
+    (indexFits : index < 2 ^ 32)
+    (offsetAndWidthFit : offset + width ≤ guardBytes)
+    (reservationFits : 2 ^ 32 + guardBytes ≤ reservedBytes) :
+    index + offset + width ≤ reservedBytes := by
+  omega
+
+/-- Inside the reservation, a nonempty load touches a guard byte exactly
+    when the explicit endpoint check would reject it. This models accessible
+    committed bytes followed by inaccessible pages. -/
+theorem guardedLoadFaultIff
+    (address width committed reserved : Nat)
+    (nonempty : 0 < width) (inReservation : address + width ≤ reserved) :
+    (∃ byte, address ≤ byte ∧ byte < address + width ∧ committed ≤ byte ∧ byte < reserved) ↔
+      committed < address + width := by
+  constructor
+  · rintro ⟨byte, _, beforeEnd, inGuard, _⟩
+    omega
+  · intro pastEnd
+    refine ⟨address + width - 1, ?_, ?_, ?_, ?_⟩ <;> omega
+
 end MemoryRanges
 
 namespace DispatchHead
