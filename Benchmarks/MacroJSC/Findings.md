@@ -1936,8 +1936,47 @@ loader change is at `1d245f20`.
 A C fixture exercised 4,096 calls covering both same-instance
 returns and the original-handler fallback. Debug replay reproduced
 all five full replies without invoking a compiler, and sampled
-CaseDetection in the new return-ending regions. The optimized gate
-for this artifact is running.
+CaseDetection in the new return-ending regions. Optimized replay
+also matched all five replies and verified the catalog hashes. The
+extra request set produced seven matching replies and three matching
+guest trap kinds.
+
+| Held-out guest | Existing regions | With return fusion | With return fusion / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.490 ms | 1.486 ms | 4.70× |
+| Stringify | 1.583 ms | 1.581 ms | 6.15× |
+| AddBlocker | 1.438 ms | 1.432 ms | 4.56× |
+| CaseDetection | 16.034 ms | 16.055 ms | 6.25× |
+| KeyNames | 2.264 ms | 2.291 ms | 5.01× |
+
+The pair comparison used the same optimized runner on CPU 8 and six
+alternating process pairs per guest. The JSC ratios came from a separate
+gate on CPU 2. CoreMark validated its checksums in all four runs. The
+existing and return-fusion runners averaged 2,167 and 2,188 iterations
+per second, respectively. The small, mixed changes in the paired macro
+measurements leave the existing region pack as the candidate.
+
+#### Call edges covered by installed native entries
+
+Intersecting the installed whole-function entry indices with the
+warmed VM call profiles shows where the catalog covers both ends of a
+call. Percentages are weighted by call count and exclude host
+endpoints. This census measures coverage on the VM profile. The
+actual mixed-tier call path still depends on which call sites link.
+
+| Held-out guest | Installed functions | Profiled guest calls | Both installed | Only caller installed | Only callee installed | Neither installed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1,064 | 206,503 | 86.52% | 2.17% | 10.34% | 0.97% |
+| Stringify | 1,033 | 173,332 | 35.13% | 13.25% | 34.20% | 17.42% |
+| AddBlocker | 1,464 | 272,955 | 89.73% | 4.60% | 4.85% | 0.82% |
+| CaseDetection | 1,170 | 3,146,260 | 87.23% | 1.55% | 7.29% | 3.93% |
+| KeyNames | 1,125 | 411,640 | 81.95% | 3.91% | 11.00% | 3.15% |
+
+For four guests, over 80% of the profiled calls already have entries
+at both ends. Measuring the calling path between those entries can
+explain more about the remaining gap than entry counts alone.
+Stringify has more calls through functions with missing entries, so
+coverage remains a larger factor there.
 
 #### Merging the catalog size filter ranges
 
