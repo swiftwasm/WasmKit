@@ -595,4 +595,38 @@ theorem appendedLiteralsPreserveLink (links literals : List Slot) (index : Nat)
 
 end TypedLink
 
+namespace PreboundTypedOperands
+
+/-- A typed body sees the PC after the entry head. Its negative
+    operand displacement selects the corresponding prefix word. -/
+theorem wordFromBodyPC (words ordinal : Nat) (valid : ordinal < words) :
+    (words + 1) - (ordinal + 2) = words - (ordinal + 1) := by omega
+
+/-- The prefix occupies distinct words from the continuation stream. -/
+theorem wordBeforeStream (words ordinal index : Nat) (valid : ordinal < words) :
+    words - (ordinal + 1) < words + index := by omega
+
+/-- Original operands, including the resume head, retain their indices
+    relative to the entry head. -/
+theorem streamUnchanged (padding stream : List Slot) (index : Nat) (valid : index < stream.length) :
+    (padding ++ stream)[padding.length + index]'(by simp [valid]) = stream[index] := by
+  have shifted : padding.length + index - padding.length = index := by omega
+  simp [shifted]
+
+/-- Before the guest frame is ready, both implementations take the
+    ordinary handler. Once it is ready, a slot published from the stable
+    linked head supplies the same optional typed callee as the lookup. -/
+theorem preboundTarget (resolve : Head → Signature → Option Body)
+    (linkedHead installedHead : Head) (signature : Signature)
+    (ready : Bool) (slot : Option Body)
+    (published : ready = true → slot = resolve installedHead signature)
+    (stable : ready = true → installedHead = linkedHead) :
+    (if ready then slot else none) =
+      (if ready then resolve linkedHead signature else none) := by
+  cases ready with
+  | false => rfl
+  | true => simp [published rfl, stable rfl]
+
+end PreboundTypedOperands
+
 end MixedTierCalls
