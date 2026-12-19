@@ -1021,6 +1021,12 @@ optimized NodeInventory variants and the linker-only 6.2.3 output. The
 same operand-normalized scan rose from 41.1% to 49.0% of Foundation's VM
 self time and from 48.5% to 51.4% of Stringify's.
 
+Profiling those two optimized donors and merging the selected bodies
+added 2,132 entries. In five alternating process pairs on CPU 2,
+Foundation installed 661 native entries, up from 565, and its median
+fell from 2.023 to 1.910 ms (5.6%). The wider artifact reproduced the
+full replies on all five holdouts with an empty compiler search path.
+
 #### Linked small-frame initialization
 
 The version 8 catalog can link the target callee's frame image and copy
@@ -1042,3 +1048,10 @@ Adding short-resume specialization to the linked-frame catalog lowered
 the median from 2.451 to 2.288 ms in another six-pair CPU 12 replay.
 One candidate process took 3.653 ms. Both catalog variants matched all
 five full replies in compiler-free replays.
+
+Sharing a precompiled copy-and-dispatch helper for nonempty images reduced
+catalog text by 2.59 MB compared with duplicating the copy at each site.
+With the same 1,425 installed entries, AddBlocker took 1.970 ms against
+2.019 ms for the legacy catalog in six alternating CPU 12 pairs. The
+empty-image case still dispatches directly. All five holdouts reproduced
+their full replies with an empty compiler search path.
