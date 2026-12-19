@@ -1128,6 +1128,29 @@ time and 39.8% of Stringify's. In the Foundation call trace, both
 endpoints of 70.9% of guest calls match body keys in the selected donor
 alone. These figures precede the catalog's link checks.
 
+Adding 4,838 entries from this donor lowered Foundation's median from
+1.944 ms to 1.546 ms and Stringify's from 1.595 ms to 1.503 ms in six
+alternating pairs on CPU 4. This build omitted the exact and bound-literal
+entries for one very large donor function. The two generated functions
+totaled 15.2 MB of C and still occupied a Clang worker after the other
+75 batches had finished. The catalog library and index grew from 110.8
+MB combined to 166.3 MB. One fixed catalog reproduced the full VM reply
+for each of the five held-out plugins. The process trace showed only
+WasmKit starting, with an empty compiler search path.
+
+The five-way gate ran three fresh processes per engine on CPU 0 with
+300 warmups and 101 measured expansions per process. Full expansion
+replies matched at the gate. The catalog accelerated every guest over
+the VM, and every guest exceeded the 2× JSC target.
+
+| Held-out guest | VM median | Catalog median | JSC median | Catalog / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Stringify | 2.285 ms | 1.466 ms | 0.235 ms | 6.24× |
+| Foundation | 2.982 ms | 1.589 ms | 0.304 ms | 5.22× |
+| AddBlocker | 3.180 ms | 1.689 ms | 0.290 ms | 5.82× |
+| CaseDetection | 37.448 ms | 20.516 ms | 2.449 ms | 8.38× |
+| KeyNames | 4.789 ms | 2.812 ms | 0.429 ms | 6.56× |
+
 #### Locals across native calls
 
 In an AddBlocker experiment, 382 catalog entries kept selected locals in
@@ -1138,6 +1161,14 @@ previous catalog on CPU 4. The candidate reproduced all five replies
 without invoking a compiler. This experiment does not change the
 checked-in leaf optimization, which keeps its locals in C temporaries
 for the entire function and requires no writeback.
+
+Replacing 366 leaf entries in the catalog with the earlier Testing donor
+gave the new prologue to 210 entries with non-parameter locals. In six CPU
+4 pairs, Foundation took 1.539 ms against 1.563 ms with the original leaf
+entries, and Stringify took 1.502 ms against 1.517 ms. The benchmark kept
+the original leaf symbols local in the test library and exported their
+replacements. All five plugins reproduced their full VM replies without
+invoking a compiler.
 
 Specializing the busiest resume in each of 48 large, shared continuation
 bodies also left AddBlocker within the previous range. Six alternating
