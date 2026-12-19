@@ -3083,6 +3083,84 @@ donor forms passed separately as controls. TestingOpt119 reached
 Both controls had two VM-to-native entries and four native-to-VM
 fallbacks per expansion. The five-holdout release gate remains unmet.
 
+#### Auditing direct entry in the frozen portable catalog
+
+The frozen combined continuation catalog already enters native code
+through the direct-threaded Wasm instruction stream. The linker
+installs the native entry address in the Wasm function's instruction
+sequence, keeps its frame layout, and retains the interpreter body
+when a candidate cannot link. The emitter stores the result in the
+original frame slots and tail-dispatches via the saved continuation.
+The sampled CaseDetection symbol `wk_catalog_2_23419_entry` in the
+frozen library loads the return PC and caller frame and ends its
+same-instance return with an indirect jump. This is a different
+entry ABI from the typed donor library's Swift adapter.
+
+An isolated run reused the scalar leaf and 100,000-iteration Wasm
+loop from the typed adapter experiment. The optimized portable
+engine installed only the leaf. In three alternating runs on CPU 4
+it took 4.51 ns per iteration, versus 6.86 ns VM-only. The
+prebound typed adapter with a fallback cache took 97.42 ns per
+iteration on the same leaf, versus 221.62 ns in the earlier cached
+adapter run. These are whole-iteration costs from different native
+emitters. The measurements establish the cost of the existing
+portable direct path; they do not isolate dispatch latency in a
+same-body three-way comparison.
+
+A direct-entry fixture preserved the result, the unreachable trap,
+the store before the trap, and recovery on the next call. Both VM
+and catalog backtraces showed `inner` then `outer` in this fixture.
+The prior typed grouping experiment still omitted logical frames
+as documented above. Hardware branch-stack sampling failed on the
+benchmark host. The cycle profile ranks hot instructions and
+symbols; it cannot identify the execution frequencies of resolved
+caller–callee edges. A grouped run for the frozen artifact needs
+counts of those edges or equivalent tracing.
+
+Portable and exact-guest whole-module AOT runs reproduced the full
+VM replies for Foundation and Stringify. Each run used 2,000 warmups
+and 3,001 timed expansions on CPU 6 under a user-cycle profile.
+Whole-module AOT is a guest-specific diagnostic.
+
+| Guest | Portable median | Whole-module AOT median | Catalog library cycles | VM call/return handler cycles | Other VM instruction cycles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.144 ms | 0.262 ms | 65.2% | 8.9% | 16.5% |
+| Stringify | 1.383 ms | 0.217 ms | 25.0% | 14.1% | 47.5% |
+
+The shares group flat samples by code location, so the call/return
+column includes calls within the VM and leaves call-related work
+inside native bodies in the catalog column. The Foundation gap
+includes substantial time executing selected native bodies. On
+Stringify nearly half of sampled cycles are in non-call VM
+instructions, including loads, stores, and integer operations.
+Reducing entry cost alone leaves that interpreted work in place.
+
+Three rotating CaseDetection rounds on CPU 4 used the same request,
+150 warmups, and 61 samples. The portable direct catalog took
+13.424 ms, the original typed adapter 15.466 ms, and the prebound
+typed adapter 11.371 ms. JSC took 2.216 ms. All replies matched.
+The two typed-adapter variants shared their donor artifact and
+records. The portable continuation catalog has different installed
+bodies and call edges, so the portable-to-typed difference measures
+the complete configurations.
+
+The unchanged portable baseline ran three fresh processes per
+engine and guest on CPU 2 with 300 warmups and 101 measured
+expansions. All five holdouts and both optimized donor controls
+installed catalog entries. Full replies matched VM-only and JSC.
+A separate replay with an unavailable executable search path
+spawned only WasmKit, and the catalog checksums stayed fixed.
+
+| Guest | Portable median | JSC median | Portable / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.123 ms | 0.243 ms | 4.63× |
+| Stringify | 1.369 ms | 0.203 ms | 6.76× |
+| AddBlocker | 1.105 ms | 0.222 ms | 4.99× |
+| CaseDetection | 13.494 ms | 2.147 ms | 6.29× |
+| KeyNames | 2.011 ms | 0.374 ms | 5.38× |
+| TestingOpt119 (donor) | 2.202 ms | 0.396 ms | 5.56× |
+| MMIOOpt119 (donor) | 3.427 ms | 0.721 ms | 4.76× |
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
