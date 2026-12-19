@@ -3769,6 +3769,87 @@ instance after their diagnostic requests. Library, index,
 and runner checksums were verified for both sweeps. The
 continuation catalog remains selected.
 
+#### Frame headers and the private typed-call register convention
+
+These experiments start from the frozen 3,638-entry typed catalog
+with direct and cached indirect calls. Both keep the linked call
+targets, registry, continuation fallback, exported ABI, and
+manifest fixed. They use the same checksum-verified engine for
+the private-table cache handler.
+
+The first relink defers the three guest frame-header stores on
+15,739 native call sites. Typed bodies use explicit frame and
+operand pointers. The saving slots carry the interpreter frame
+chain. When a body requests a VM exit, each suspended caller
+restores its child's header while the machine stack unwinds.
+The published frame chain is then available to the interpreter
+and trap handler. The frame-capacity check stays before the
+native call.
+
+The second relink uses Clang's x86-64 `preserve_none` calling
+convention on the private typed definitions and their matching
+function-pointer types. The VM-facing entries and registry
+helper keep their existing conventions. For example, the C
+compiler emitted six register pushes in the original
+`typed_33128` prologue and one in the new convention. Other
+callers can spill values across the same call.
+
+Both variants passed fixtures with ordinary typed calls, a
+nested VM exit, memory growth, stores before a trap, trap
+backtraces, and recovery. The private-table fixture exercised
+498 typed hits per variant and preserved table replacement,
+the null-entry trap, and recovery with the cache enabled and
+disabled.
+
+The matched sweeps compare both probes with the original typed
+catalog, the continuation catalog, VM-only, and JSC. The
+holdout and donor-control runs used three rotating rounds on
+CPU 4 with 180 warmups and 61 measured expansions. The
+independent-plugin runs used four rounds on CPU 2 with 200
+warmups and 81 measurements. Paired change compares each
+probe with the typed control within each round.
+
+| Guest | Continuations | Typed control | Deferred headers | Paired change | Private ABI | Paired change | JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stringify | 1.422 ms | 1.528 ms | 1.513 ms | +0.0% | 1.557 ms | +2.1% | 0.272 ms |
+| Foundation | 1.328 ms | 1.517 ms | 1.461 ms | -2.0% | 1.462 ms | -0.4% | 0.365 ms |
+| CaseDetection | 14.024 ms | 14.751 ms | 15.488 ms | +3.3% | 15.861 ms | +0.6% | 2.523 ms |
+| KeyNames | 1.987 ms | 2.093 ms | 2.101 ms | +0.3% | 2.185 ms | +3.7% | 0.416 ms |
+| AddBlocker | 1.197 ms | 1.282 ms | 1.284 ms | +0.3% | 1.269 ms | -1.3% | 0.250 ms |
+
+Donor controls.
+
+| Guest | Continuations | Typed control | Deferred headers | Paired change | Private ABI | Paired change | JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.217 ms | 2.261 ms | 2.246 ms | -1.0% | 2.267 ms | -0.2% | 0.477 ms |
+| MMIO | 3.742 ms | 3.915 ms | 3.834 ms | -1.7% | 3.966 ms | +2.1% | 0.831 ms |
+
+Independent plugin replays.
+
+| Guest | Continuations | Typed control | Deferred headers | Paired change | Private ABI | Paired change | JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.350 ms | 12.165 ms | 12.156 ms | -0.6% | 12.366 ms | +1.8% | 1.912 ms |
+| AsyncPeerPlugin | 3.771 ms | 4.075 ms | 4.046 ms | -0.4% | 4.168 ms | +3.2% | 0.750 ms |
+
+Three hardware-counter pairs subtract a one-sample process
+from a 201-sample process with the same 150 warmups. On
+OptionsPlugin and AsyncPeerPlugin respectively, deferring
+headers cut retired instructions by 0.83% and 0.32% and
+indirect branch misses by 5.76% and 1.24%. The private
+register convention cut instructions by 3.18% and 2.57%.
+Its indirect branch misses increased by 0.92% and 6.97%.
+
+Each variant matched VM-only and JSC replies on all nine
+workloads. The candidate process traces launched only
+WasmKit. Alternate trapping requests matched trap kinds
+and guest backtraces. Both independent plugins matched the
+diagnostic reply and the next valid expansion in the same
+instance. The runner and catalog hashes matched before and
+after both sweeps.
+
+The frozen continuation catalog remains selected. Both
+typed probes remain above the under-2× JSC release gate.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
