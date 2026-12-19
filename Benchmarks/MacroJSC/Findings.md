@@ -1653,3 +1653,11 @@ Two CaseDetection counter pairs on CPU 2 retired 9.4% fewer user
 instructions and used 3.6% fewer user cycles with the write-invalidation
 variant enabled. User branch misses changed by 0.4%. The counters include
 both the 200 warmup expansions and the 301 measured expansions.
+
+The full suite passed all 161 tests for the C dispatcher with the
+private-table scan. The benchmarks for write invalidation used
+`c37171c1`. A subsequent refinement limits `table.copy` invalidation
+to its destination range. An optimized storage probe using the table
+implementation checked that writes preserve unrelated buckets and
+covered collisions, growth, and bulk writes larger than the cache.
+The full suite for the refined write-invalidation build is running.
