@@ -1346,3 +1346,9 @@ also includes the earlier Testing donor and raw NodeInventory output.
 Binaryen 119 and 121 added no further matches to that union. Both older
 optimizer variants reproduced NodeInventory's own reference reply.
 Catalog selection used their NodeInventory profiles.
+
+The frozen addition contained 971 entries and reproduced all five
+held-out replies without invoking a compiler. In six alternating CPU 4
+pairs, Foundation took 1.332 ms with the addition and 1.354 ms without
+it. Stringify took 1.333 ms with the addition and 1.313 ms without it.
+The selected catalog excludes these entries.
