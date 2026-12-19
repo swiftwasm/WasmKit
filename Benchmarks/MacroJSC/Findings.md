@@ -2420,6 +2420,63 @@ eliminating all sampled work in the diverse 256 would save about
 54% to 68% reduction in expansion latency needed to move the
 selected catalog's five earlier medians below twice JSC's.
 
+#### Reusing scalar memory range checks in catalog code
+
+An offline probe reused a successful scalar bounds check when a later
+access in the same straight-line C block used the same Wasm address
+bits and no greater offset plus width. It kept the first check in
+place and discarded its range facts at labels, branches, calls,
+and unrecognized statements. The proof models the matching address
+bits, the unchanged memory bound, and the earlier successful check.
+It also verifies that a scalar wasm32 endpoint fits in the emitted
+uint64_t addition. See `MemoryRanges` in
+`Documentation/Proofs/MixedTierCalls.lean`.
+
+Fixtures compared software and mprotect-backed memory with VM execution.
+They exercised narrower accesses, address reassignment, conditional entry,
+stores before a later trap, memory growth, and large offsets. A separate
+catalog bound different guest literals from the ones in its donor.
+Across both memory modes, 7,200 generated scalar access cases matched
+the VM's values and traps.
+
+The initial relink removed 1,688 of 9,545 emitted checks in 29 of 42
+donor-selected bodies. The broader relink chose from the 256 diversified
+donor ranks, removing 7,680 checks in 171 shared bodies. It kept the
+catalog's preexisting specialized resumes. A follow-up also transformed
+89 of those resume fragments and removed another 5,497 checks. The
+171 shared-body objects contained 51,839 conditional jumps in the
+control and 46,297 after the change. These are static disassembly
+counts. Existing unreachable paths and differences in Clang's control
+flow affect how many of those jumps execute.
+
+All three catalog variants used the original index and dynamic
+export names. Each produced all five held-out VM replies with
+WasmKit as the sole executable in the process traces.
+
+| Held-out guest | 171 bodies control | 171 bodies with reuse | Including resumes control | Including resumes with reuse |
+| --- | ---: | ---: | ---: | ---: |
+| Foundation | 1.205 ms | 1.186 ms | 1.334 ms | 1.363 ms |
+| Stringify | 1.269 ms | 1.267 ms | 1.437 ms | 1.435 ms |
+| AddBlocker | 1.280 ms | 1.289 ms | 1.325 ms | 1.269 ms |
+| CaseDetection | 14.734 ms | 14.934 ms | 15.178 ms | 14.544 ms |
+| KeyNames | 1.997 ms | 2.036 ms | 2.037 ms | 2.035 ms |
+
+Each pair of columns is from its own five-round test. The 171-body
+test used CPU 12, and the test including resumes used CPU 0. Both
+used 190 warmups and 81 measured expansions per process. Separate
+whole-process counters on CPU 4 measured 0.24% fewer retired
+instructions on AddBlocker and 0.23% fewer on CaseDetection for
+the 171-body build. Cycles rose 4.1% and 1.1% respectively.
+The test including resumes was faster on AddBlocker and
+CaseDetection than its relink control, while Foundation slowed.
+
+The combined replay on CPU 2 used three fresh processes per
+guest and engine, 300 warmups, and 101 measured expansions.
+Expansion medians were 41% to 60% lower than VM-only and
+4.35× to 6.11× JSC's. The library was 137.2 MB, up from
+127.8 MB for the selected catalog. The range-reuse libraries
+remain experimental.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
