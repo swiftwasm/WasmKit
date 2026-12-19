@@ -802,6 +802,25 @@ theorem omit_scratch_frame {Value : Type}
   · exact caller i below
   · exact returned i result
 
+variable {Caller : Type}
+
+def selectCaller (generic : Caller) (recipe : Head → Option Caller)
+    (linked : Option Head) : Caller :=
+  (linked.bind recipe).getD generic
+
+/-- Until the callee is linked, the caller keeps its generic entry. -/
+theorem selectBeforeLink (generic : Caller) (recipe : Head → Option Caller) :
+    selectCaller generic recipe none = generic := rfl
+
+/-- Publishing a caller variant with the validated callee's identity
+    preserves the guarded choice while the linked callee stays stable. -/
+theorem selectAfterLink (generic : Caller) (recipe : Head → Option Caller)
+    (installed observed : Head) (stable : observed = installed) :
+    selectCaller generic recipe (some installed) =
+      (recipe observed).getD generic := by
+  subst observed
+  rfl
+
 end FusedCallResume
 
 namespace AccumulatorRegion
