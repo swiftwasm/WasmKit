@@ -1911,6 +1911,7 @@ catalog hashes.
 
 The JSC ratios are from a separate three-process gate on CPU 2. That
 gate measured 38% to 60% lower median expansion time than VM-only.
+The region fallback runner passed all 163 WasmKit tests in 28 suites.
 In six cold process pairs on CPU 4, region activation increased
 Foundation's process median from 721.0 to 802.0 ms and
 CaseDetection's from 752.4 to 841.1 ms. All four CoreMark runs
