@@ -1306,3 +1306,35 @@ The scalar fallback costs about 2.4 ns more per iteration than today's
 continuation. Its purpose is to preserve the typed caller between VM
 calls and make cheaper typed-to-typed calls possible in the rest of the
 graph. The fixture does not measure those savings on macro expansions.
+
+A second fixture bound one typed function pointer before execution to
+either the C callee or the interpreter adapter. Both bindings used the
+same precompiled C code and the same indirect call instruction. In an
+eight-round replay, the indexed C callee took 1.34 ns per iteration and
+the indexed interpreter adapter took 8.52 ns. The direct fixture modes
+in that same replay took 1.35 ns and 7.53 ns, respectively. The added
+cost is on the interpreter path in this fixture.
+
+We separately rewrote 475 catalog bodies at 4,307 direct call sites to
+keep C locals live across synchronous VM calls. The diagnostic interpreter
+used software bounds checking and disabled Wasm exception handling.
+The frozen catalog reproduced all five held-out replies with an empty
+compiler search path and used the same index as the previous catalog.
+
+| Held-out guest | Original catalog | Synchronous calls |
+| --- | ---: | ---: |
+| Foundation | 1.427 ms | 1.513 ms |
+| Stringify | 1.355 ms | 1.361 ms |
+| AddBlocker | 1.445 ms | 1.481 ms |
+
+These were six alternating pairs on CPU 4. The rewritten bodies still
+entered callees through the direct-threaded handler convention, including
+callees that had a catalog entry. This measures synchronous fallback
+and retained locals without typed native-to-native calls in the macro
+replay. The diagnostic is preserved on `experiment/aot-synchronous-calls`.
+
+Allowing ordinary load and store alignment hints and static offsets to
+vary between the October Testing donor and its holdouts barely changed
+the prospective opcode coverage. It remained 60.52% of Stringify's VM
+self time and moved from 97.86% to 97.87% for Foundation. This leaves
+Stringify's limited code coverage as a separate problem from the call ABI.
