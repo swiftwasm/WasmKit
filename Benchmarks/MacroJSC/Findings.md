@@ -1476,3 +1476,11 @@ selection, code generation, and dependency checks can each lower
 coverage at runtime. Normalizing local indices recovered less than half
 a percentage point on Stringify and changed none of the other three
 profiles, so the catalog matcher does not include this normalization.
+
+A separate diagnostic logged which bodies the selected frozen catalog
+actually activated during startup and two expansions. All four replies
+matched the VM reference. Weighting those installed bodies by the
+previous VM-only profiles gives 90.42% for Foundation, 57.66% for
+Stringify, 86.92% for AddBlocker, and 86.83% for CaseDetection. This
+estimates the original VM work covered by the installed bodies. It
+does not measure where the accelerated replay spends its time.
