@@ -130,7 +130,7 @@
             }
         }
 
-        @Test func standaloneResumeKeepsCrossSegmentBranchesInSharedBody() throws {
+        @Test func standaloneResumeCarriesOperandsAcrossCopiedSegments() throws {
             let increments = String(repeating: "call $inc\n", count: 9)
             let module = try parseWasm(
                 bytes: wat2wasm(
@@ -153,7 +153,9 @@
             let wrappers = source.components(separatedBy: "WASMKIT_TC_CC void wk_continuation_resume_").dropFirst()
             let branchBack = try #require(wrappers.first)
             let closed = try #require(wrappers.dropFirst().first)
-            #expect(branchBack.contains("return wk_continuation_body("))
+            #expect(!branchBack.contains("return wk_continuation_body("))
+            #expect(branchBack.contains("goto L1;"))
+            #expect(branchBack.contains("L1:;"))
             #expect(!closed.contains("return wk_continuation_body("))
 
             let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
@@ -165,6 +167,49 @@
                 let outer = try #require(activated.instance.exports[function: "outer"])
                 #expect(try outer([.i32(1)]) == [.i32(22)])
                 #expect(try outer([.i32(3)]) == [.i32(22)])
+            }
+        }
+
+        @Test func standaloneResumeRetainsSharedDispatchForLargeBranchGroups() throws {
+            let increments = String(repeating: "call $inc\n", count: 7)
+            let module = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                        (func $inc (param i32) (result i32) local.get 0 i32.const 1 i32.add)
+                        (func (export "outer") (param i32) (result i32)
+                            block $done
+                                block $third
+                                    block $second
+                                        block $first
+                                            local.get 0 br_table $first $second $third $done
+                                        end
+                                        local.get 0 call $inc local.set 0
+                                    end
+                                    local.get 0 call $inc local.set 0
+                                end
+                                local.get 0 call $inc local.set 0
+                            end
+                            local.get 0 \(increments)))
+                    """))
+            var source = ""
+            let entry = try CEmitter(module: module).emitCatalogCandidate(
+                1, symbolPrefix: "wk_continuation", splitClosedResumes: true
+            ) { source += $0 }
+            let entryBody = try #require(source.components(separatedBy: "WASMKIT_TC_CC void wk_continuation_entry(").last)
+            let wrapper = try #require(entryBody.components(separatedBy: "WASMKIT_TC_CC void wk_continuation_resume_").first)
+            #expect(wrapper.contains("return wk_continuation_body("))
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(
+                    path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])
+                let bound = try module.instantiate(store: store, imports: [:], catalog: catalog)
+                #expect(bound.nativeFunctionCount == 1)
+                let outer = try #require(bound.instance.exports[function: "outer"])
+                for input: UInt32 in 0..<4 {
+                    #expect(try outer([.i32(input)]) == [.i32(10)])
+                }
+                #expect(try outer([.i32(4)]) == [.i32(11)])
             }
         }
 

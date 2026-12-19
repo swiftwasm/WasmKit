@@ -142,6 +142,13 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         // resume can recover the fixed operand base and execute its segment directly.
         let sharedBody = hasBranch && segments.count > 1
         let specializesResumes = sharedBody && segments.count <= 9 && segments.reduce(0) { $0 + $1.body.utf8.count } <= 48 * 1024
+        let splitSharedBody = sharedBody && splitClosedResumes && !specializesResumes
+        var owners: [String: Int] = [:]
+        if splitSharedBody {
+            for (index, segment) in segments.enumerated() {
+                for label in segment.labels { owners[label] = index }
+            }
+        }
         if sharedBody {
             // Use the dead integer accumulator for the resume number. Each
             // public entry reconstructs the operand base before tail-entering
@@ -170,10 +177,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             let symbol = index == 0 ? "\(symbolPrefix)_entry" : "\(symbolPrefix)_resume_\(index)"
             result += continuationDeclaration(symbol)
             if index == 0 { result += "WK_COUNT_ENTER(sp);\n" }
-            // The shared body keeps every segment for branches arriving
-            // from another segment. A resume can also enter a separate copy
-            // when all branches leaving its entry stay inside that copy.
-            let standalone = sharedBody && splitClosedResumes && !specializesResumes && segment.hasLocalTargets
+            let copiedSegments = splitSharedBody ? Self.closedResumeGroup(startingAt: index, segments: segments, owners: owners) : nil
+            let standalone = copiedSegments != nil
             if sharedBody && !standalone {
                 result += """
                     WASMKIT_TC_MUSTTAIL return \(symbolPrefix)_body(
@@ -198,7 +203,12 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 let initialValue = slot < segment.incomingHeight ? " = sp[\(slot)]" : ""
                 result += "uint64_t s\(slot)\(initialValue);\n"
             }
-            result += segment.body + "}\n"
+            result += segment.body
+            // Only the public resume reloads from the frame. A Wasm branch
+            // into another copied segment carries the current C operands.
+            // Every segment ends in a tail dispatch, so there is no fallthrough.
+            for extra in copiedSegments ?? [] { result += segments[extra].body }
+            result += "}\n"
         }
         result += "#undef WK_CALL_OPERANDS\n#undef WK_RETURN_OPERANDS\n#undef WK_ADVANCE_OPERANDS\n"
         if usesFixedOperands {
@@ -211,6 +221,29 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             for index in 0..<localCount { result += "#undef l\(index)\n" }
         }
         return result
+    }
+
+    /// Returns the extra segments needed to keep every branch in the wrapper.
+    /// Keep larger groups in the shared body to bound code duplication.
+    private static func closedResumeGroup(startingAt root: Int, segments: [Segment], owners: [String: Int]) -> [Int]? {
+        if segments[root].hasLocalTargets { return [] }
+        let segmentLimit = 3
+        let byteLimit = 24 * 1024
+        var visited = Set([root])
+        var pending = [root]
+        var bytes = segments[root].body.utf8.count
+        while let next = pending.popLast() {
+            for label in segments[next].targets {
+                guard let target = owners[label] else { return nil }
+                if visited.insert(target).inserted {
+                    bytes += segments[target].body.utf8.count
+                    guard visited.count <= segmentLimit && bytes <= byteLimit else { return nil }
+                    pending.append(target)
+                }
+            }
+        }
+        visited.remove(root)
+        return visited.sorted()
     }
 
     private var currentSegment: Segment {
