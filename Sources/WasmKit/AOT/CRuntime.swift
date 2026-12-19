@@ -2,7 +2,8 @@ import WasmParser
 import WasmTypes
 
 extension CEmitter {
-    static let runtimeHeader = """
+    static let runtimeHeader =
+        """
         #pragma once
         #include <stdint.h>
         #include <stddef.h>
@@ -18,7 +19,8 @@ extension CEmitter {
 
         enum {
             WK_UNREACHABLE = 1, WK_MEMORY, WK_INDIRECT, WK_STACK,
-            WK_DIVIDE, WK_CONVERSION, WK_IMPORT, WK_INVALID_EXPORT
+            WK_DIVIDE, WK_CONVERSION, WK_IMPORT, WK_INVALID_EXPORT,
+            WK_OVERFLOW = WK_DIVIDE
         };
         typedef int (*wk_import)(void *, uint32_t, uint8_t *, uint64_t, const uint64_t *, uint64_t *);
         typedef struct {
@@ -38,45 +40,76 @@ extension CEmitter {
             if (ctx->depth++ >= 512) wk_trap(ctx, WK_STACK);
         }
         static inline void wk_leave(wk_instance *ctx) { --ctx->depth; }
-        static inline uint8_t *wk_address(wk_instance *ctx, uint64_t offset, uint64_t size) {
-            if (size > ctx->memory_size || offset > ctx->memory_size - size) wk_trap(ctx, WK_MEMORY);
-            return ctx->memory + offset;
+        #define WK_GUEST_MEMORY(ctx) (ctx)->memory, (ctx)->memory_size
+
+        """ + memoryHelpers + """
+            static inline uint32_t wk_grow(wk_instance *ctx, uint32_t pages) {
+                uint64_t old = ctx->memory_size;
+                uint64_t size = old + ((uint64_t)pages << 16);
+                if (size > ctx->memory_limit) return UINT32_MAX;
+                if (size != old) {
+                    void *memory = realloc(ctx->memory, size);
+                    if (!memory) return UINT32_MAX;
+                    ctx->memory = memory;
+                    memset(ctx->memory + old, 0, size - old);
+                    ctx->memory_size = size;
+                }
+                return old >> 16;
+            }
+            WK_LOCAL void (*wk_indirect(wk_instance *, uint32_t, int32_t))(void);
+
+            """ + numericHelpers
+
+    /// Checked accesses to guest memory, which `WK_GUEST_MEMORY` gives the base and size of.
+    static let memoryHelpers = """
+        // An access is at most 8 GiB past the base, so the sum cannot wrap.
+        static inline uint8_t *wk_checked(
+            wk_instance *ctx, uint8_t *memory, uint64_t memory_size, uint64_t offset, uint64_t size) {
+            if (__builtin_expect(offset + size > memory_size, 0)) wk_trap(ctx, WK_MEMORY);
+            return memory + offset;
         }
+        #define wk_address(ctx, offset, size) wk_checked(ctx, WK_GUEST_MEMORY(ctx), offset, size)
         #define WK_MEMORY_ACCESS(n) \\
-            static inline uint##n##_t wk_load##n(wk_instance *ctx, uint64_t address) { \\
+            static inline uint##n##_t wk_checked_load##n( \\
+                wk_instance *ctx, uint8_t *memory, uint64_t memory_size, uint64_t address) { \\
                 uint##n##_t value; \\
-                memcpy(&value, wk_address(ctx, address, sizeof(value)), sizeof(value)); \\
+                memcpy(&value, wk_checked(ctx, memory, memory_size, address, sizeof(value)), sizeof(value)); \\
                 return value; \\
             } \\
-            static inline void wk_store##n(wk_instance *ctx, uint64_t address, uint##n##_t value) { \\
-                memcpy(wk_address(ctx, address, sizeof(value)), &value, sizeof(value)); \\
+            static inline void wk_checked_store##n( \\
+                wk_instance *ctx, uint8_t *memory, uint64_t memory_size, uint64_t address, uint##n##_t value) { \\
+                memcpy(wk_checked(ctx, memory, memory_size, address, sizeof(value)), &value, sizeof(value)); \\
             }
         WK_MEMORY_ACCESS(8)
         WK_MEMORY_ACCESS(16)
         WK_MEMORY_ACCESS(32)
         WK_MEMORY_ACCESS(64)
         #undef WK_MEMORY_ACCESS
+        #define wk_load8(ctx, address) wk_checked_load8(ctx, WK_GUEST_MEMORY(ctx), address)
+        #define wk_load16(ctx, address) wk_checked_load16(ctx, WK_GUEST_MEMORY(ctx), address)
+        #define wk_load32(ctx, address) wk_checked_load32(ctx, WK_GUEST_MEMORY(ctx), address)
+        #define wk_load64(ctx, address) wk_checked_load64(ctx, WK_GUEST_MEMORY(ctx), address)
+        #define wk_store8(ctx, address, value) wk_checked_store8(ctx, WK_GUEST_MEMORY(ctx), address, value)
+        #define wk_store16(ctx, address, value) wk_checked_store16(ctx, WK_GUEST_MEMORY(ctx), address, value)
+        #define wk_store32(ctx, address, value) wk_checked_store32(ctx, WK_GUEST_MEMORY(ctx), address, value)
+        #define wk_store64(ctx, address, value) wk_checked_store64(ctx, WK_GUEST_MEMORY(ctx), address, value)
+        #define wk_copy(ctx, dst, src, size) \\
+            wk_checked_copy(ctx, WK_GUEST_MEMORY(ctx), dst, src, size)
+        #define wk_fill(ctx, dst, byte, size) \\
+            wk_checked_fill(ctx, WK_GUEST_MEMORY(ctx), dst, byte, size)
+        static inline void wk_checked_copy(
+            wk_instance *ctx, uint8_t *memory, uint64_t memory_size, uint32_t dst, uint32_t src, uint32_t size) {
+            uint8_t *to = wk_checked(ctx, memory, memory_size, dst, size);
+            memmove(to, wk_checked(ctx, memory, memory_size, src, size), size);
+        }
+        static inline void wk_checked_fill(
+            wk_instance *ctx, uint8_t *memory, uint64_t memory_size, uint32_t dst, uint32_t byte, uint32_t size) {
+            memset(wk_checked(ctx, memory, memory_size, dst, size), (uint8_t)byte, size);
+        }
 
-        static inline uint32_t wk_grow(wk_instance *ctx, uint32_t pages) {
-            uint64_t old = ctx->memory_size;
-            uint64_t size = old + ((uint64_t)pages << 16);
-            if (size > ctx->memory_limit) return UINT32_MAX;
-            if (size != old) {
-                void *memory = realloc(ctx->memory, size);
-                if (!memory) return UINT32_MAX;
-                ctx->memory = memory;
-                memset(ctx->memory + old, 0, size - old);
-                ctx->memory_size = size;
-            }
-            return old >> 16;
-        }
-        static inline void wk_copy(wk_instance *ctx, uint32_t dst, uint32_t src, uint32_t size) {
-            memmove(wk_address(ctx, dst, size), wk_address(ctx, src, size), size);
-        }
-        static inline void wk_fill(wk_instance *ctx, uint32_t dst, uint32_t byte, uint32_t size) {
-            memset(wk_address(ctx, dst, size), (uint8_t)byte, size);
-        }
-        WK_LOCAL void (*wk_indirect(wk_instance *, uint32_t, int32_t))(void);
+        """
+
+    static let numericHelpers = """
         static inline float wk_decode_f32(uint32_t bits) { float value; memcpy(&value, &bits, 4); return value; }
         static inline double wk_decode_f64(uint64_t bits) { double value; memcpy(&value, &bits, 8); return value; }
         static inline uint32_t wk_bits32(float value) { uint32_t bits; memcpy(&bits, &value, 4); return bits; }
@@ -104,19 +137,21 @@ extension CEmitter {
                 if (!b) wk_trap(ctx, WK_DIVIDE); return a % b; \\
             } \\
             static inline uint##n##_t wk_divs##n(wk_instance *ctx, int##n##_t a, int##n##_t b) { \\
-                if (!b || (a == min && b == -1)) wk_trap(ctx, WK_DIVIDE); return a / b; \\
+                if (!b) wk_trap(ctx, WK_DIVIDE); \\
+                if (a == min && b == -1) wk_trap(ctx, WK_OVERFLOW); \\
+                return a / b; \\
             } \\
             static inline uint##n##_t wk_rems##n(wk_instance *ctx, int##n##_t a, int##n##_t b) { \\
                 if (!b) wk_trap(ctx, WK_DIVIDE); return b == -1 ? 0 : a % b; \\
             } \\
             static inline uint##n##_t wk_truncs##n(wk_instance *ctx, double value) { \\
                 value = trunc(value); \\
-                if (!(value >= -bound && value < bound)) wk_trap(ctx, WK_CONVERSION); \\
+                if (!(value >= -bound && value < bound)) wk_trap(ctx, isnan(value) ? WK_CONVERSION : WK_OVERFLOW); \\
                 return (int##n##_t)value; \\
             } \\
             static inline uint##n##_t wk_truncu##n(wk_instance *ctx, double value) { \\
                 value = trunc(value); \\
-                if (!(value >= 0 && value < 2 * bound)) wk_trap(ctx, WK_CONVERSION); \\
+                if (!(value >= 0 && value < 2 * bound)) wk_trap(ctx, isnan(value) ? WK_CONVERSION : WK_OVERFLOW); \\
                 return (uint##n##_t)value; \\
             }
         WK_INT(32, INT32_MIN, 0x1p31)

@@ -142,7 +142,7 @@ extension CFunctionEmitter {
         guard name.hasPrefix("i32Load") || name.hasPrefix("i64Load") || name == "f32Load" || name == "f64Load",
             memarg.memory == 0
         else { throw AOTError("unsupported memory load \(op)") }
-        let addressExpression = "(uint64_t)(uint32_t)\(address) + UINT64_C(\(memarg.offset))"
+        let addressExpression = "(uint64_t)(uint32_t)\(address) + \(offset(memarg))"
         if continuationLayout != nil {
             body += "{\n" + checkedContinuationAddress(addressExpression, width: loadedWidth)
             body += "uint\(loadedWidth)_t value;\n__builtin_memcpy(&value, (const uint8_t *)md + address, sizeof(value));\n"
@@ -166,7 +166,7 @@ extension CFunctionEmitter {
         default: throw AOTError("unsupported memory store \(op)")
         }
         guard memarg.memory == 0 else { throw AOTError("unsupported memory index \(memarg.memory)") }
-        let addressExpression = "(uint64_t)(uint32_t)\(address) + UINT64_C(\(memarg.offset))"
+        let addressExpression = "(uint64_t)(uint32_t)\(address) + \(offset(memarg))"
         if continuationLayout != nil {
             body += "{\n" + checkedContinuationAddress(addressExpression, width: width)
             body += "uint\(width)_t value = (uint\(width)_t)\(value);\n"

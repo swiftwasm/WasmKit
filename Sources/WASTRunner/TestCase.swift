@@ -112,8 +112,11 @@ class WASTRunContext {
     /// Why each named module was skipped.
     var skippedNamedModules: [String: String] = [:]
 
-    init(store: Store, rootPath: String) {
+    private let instantiateModule: (Module, Store, Imports) throws -> Instance
+
+    init(store: Store, rootPath: String, instantiate: @escaping (Module, Store, Imports) throws -> Instance) {
         self.store = store
+        instantiateModule = instantiate
         self.rootPath = rootPath
     }
 
@@ -129,7 +132,8 @@ extension TestCase {
     /// - Parameter skip: Why each directive to skip is skipped, keyed by the line it starts on.
     ///   Skipping a module also skips the directives that use it.
     func run(
-        spectestModule: Module, configuration: EngineConfiguration, skip: [Int: String] = [:],
+        spectestModule: Module, configuration: EngineConfiguration,
+        instantiate: @escaping (Module, Store, Imports) throws -> Instance, skip: [Int: String] = [:],
         handler: @escaping (TestCase, Location, Result) -> Void
     ) throws {
         guard let data = FileManager.default.contents(atPath: path) else {
@@ -147,7 +151,7 @@ extension TestCase {
         let spectestInstance = try spectestModule.instantiate(store: store)
 
         var content = try parseWAST(String(data: data, encoding: .utf8)!, features: features)
-        let context = WASTRunContext(store: store, rootPath: rootPath)
+        let context = WASTRunContext(store: store, rootPath: rootPath, instantiate: instantiate)
         context.importsSpace.define(module: "spectest", spectestInstance.exports)
 
         // Add shared_memory export for threads proposal tests. Skip it where shared memory is
@@ -250,7 +254,7 @@ extension WASTRunContext {
     }
 
     func instantiate(module: Module, name: String? = nil) throws -> Instance {
-        let instance = try module.instantiate(store: store, imports: importsSpace)
+        let instance = try instantiateModule(module, store, importsSpace)
         if let name {
             register(name, instance: instance)
         }

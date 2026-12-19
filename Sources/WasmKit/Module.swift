@@ -184,6 +184,20 @@ public struct Module: Sendable {
         }
     #endif
 
+    #if os(Linux) && (arch(x86_64) || arch(arm64)) && !hasFeature(Embedded)
+        /// Instantiate this module, running the functions that `accelerator` has
+        /// precompiled native code for natively. Everything else is interpreted.
+        ///
+        /// A module or an engine configuration that the accelerator does not
+        /// support runs as if there were no accelerator.
+        public func instantiate(store: Store, imports: Imports = [:], accelerator: Accelerator) throws -> Instance {
+            let handle = try instantiateHandle(store: store, imports: imports) { instance in
+                accelerator.activate(module: self, instance: instance, store: store)
+            }
+            return Instance(handle: handle, store: store)
+        }
+    #endif
+
     /// Returns the type of an exported function, if it exists.
     ///
     /// This is metadata only; it does not instantiate the module.

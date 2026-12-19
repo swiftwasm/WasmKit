@@ -113,6 +113,58 @@ measured expansion verifies that the guest returns an expansion response.
 The current backend is experimental and targets the scalar, single-memory
 wasm32 subset used by these guests.
 
+## One accelerator for unseen plugins
+
+Plugins are mostly the same code: the parser, the syntax tree and the
+standard library. An accelerator is a native library with that code
+compiled ahead of time. One library serves every plugin. Nothing is
+compiled, trained or written per plugin, and no code is generated at run
+time.
+
+A function is matched by a hash of its whole body, in which only
+linker-assigned addresses and indices are left open. A function that is
+not in the library runs in the interpreter, and both kinds call each other
+freely. So the library only changes speed, and how much depends on the
+share of the plugin it covers. The library runs in this process: load only
+one you trust. The plugin does not have to be trusted.
+
+Build donors for each Swift release and swift-syntax version to support,
+then build the library from them:
+
+```sh
+python3 Benchmarks/MacroJSC/build-donors.py donors/6.2.3 \
+    --toolchain ~/.local/share/swiftly/toolchains/6.2.3/usr --sdk swift-6.2.3-RELEASE_wasm \
+    --swift-syntax path/to/swift-syntax-602.0.0 --wasm-opt path/to/wasm-opt
+wasmkit-cli build-accelerator donors/*/*.wasm -o accelerator.so
+wasmkit-cli run --accelerator accelerator.so plugin.wasm
+```
+
+What a donor has to have in common with a plugin:
+
+- The swift-syntax version and the Swift minor release. Patch releases
+  share nearly everything.
+- The optimization level, `-O` or `-Osize`.
+- How often `wasm-opt` ran, and roughly its version. Clang runs the one on
+  `PATH` after every optimized link, so a project that also runs it
+  explicitly has optimized its plugin twice. `build-donors.py` covers no
+  run, one and two.
+
+`build-donors.py` builds two plugins for each combination. `DonorPlugin`
+uses much of the swift-syntax API and `MinimalDonorPlugin` little of it,
+because `wasm-opt` specializes functions for the callers a module has. A
+plugin outside these combinations still runs correctly, but mostly in the
+interpreter. The [measured library](Findings.md#one-accelerator-for-unseen-plugins)
+was built from 92 donor modules in 26 minutes on 15 cores, and is 297 MB.
+
+`accelerator-coverage` reports how much of a plugin a library covers, and
+`compare-accelerator.py` compares replies and speed with the interpreter
+and JavaScriptCore:
+
+```sh
+python3 Benchmarks/MacroJSC/compare-accelerator.py wasmkit-cli jsc accelerator.so --cpu 2 \
+    --case Stringify --guest NAME plugin.wasm handshake.json request.json --max-jsc-ratio 2
+```
+
 ## Replay with a reusable continuation catalog
 
 One catalog directory contains both the precompiled library and the records

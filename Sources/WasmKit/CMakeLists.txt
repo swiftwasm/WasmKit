@@ -3,6 +3,9 @@ add_wasmkit_library(WasmKit
   AOT/CEmitter.swift
   AOT/CFunctionEmitter.swift
   AOT/CNumeric.swift
+  AOT/Accelerator.swift
+  AOT/AcceleratorKey.swift
+  AOT/AcceleratorRuntime.swift
   AOT/ContinuationCatalog.swift
   AOT/ContinuationCatalogKey.swift
   AOT/CRuntime.swift

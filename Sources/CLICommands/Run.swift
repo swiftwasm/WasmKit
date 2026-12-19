@@ -56,6 +56,11 @@ package struct Run: AsyncParsableCommand {
     @Flag(name: .customLong("wasi-threads"), help: "Enable WASI Threads (implies --feature threads)")
     package var wasiThreads = false
 
+    #if os(Linux) && (arch(x86_64) || arch(arm64)) && !hasFeature(Embedded)
+        @Option(help: "Run functions natively where this accelerator library has code for them. Load only a library you trust.")
+        var accelerator: String?
+    #endif
+
     #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
         @Option(help: "Load a trusted precompiled continuation catalog directory for core Wasm modules.")
         var continuationCatalog: String?
@@ -568,6 +573,11 @@ package struct Run: AsyncParsableCommand {
     }
 
     private func instantiateCoreModule(_ module: Module, store: Store, imports: Imports = [:]) throws -> Instance {
+        #if os(Linux) && (arch(x86_64) || arch(arm64)) && !hasFeature(Embedded)
+            if let accelerator {
+                return try module.instantiate(store: store, imports: imports, accelerator: Accelerator(path: accelerator))
+            }
+        #endif
         #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
             if let continuationCatalog {
                 let catalog = try ContinuationManifest.loadCatalog(at: continuationCatalog)

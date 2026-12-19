@@ -6776,3 +6776,83 @@ versus 8.195 ms in the VM and 0.661 ms in JSC. The catalog was
 gate at 7.35× and 6.13× JSC, respectively. The repeat checked
 the same full replies, positive native entry counts, and
 unchanged input and binary digests.
+
+## One accelerator for unseen plugins
+
+One library took all 20 measured plugins below 2× JSC's median expansion
+time, at 1.23× to 1.87×. It is the typed, linked-record design described
+in the README, not the continuation catalog above. Its SHA-256 is
+`65fcdc85397b63c827f4b4fdeacfeecce6107c1dbffbdd5cdd99ebe30c0fd00b`. All its
+code comes from the two donor plugins in `Fixtures/AcceleratorDonor`,
+built with Swift 6.1, 6.2.0 and 6.2.3 and the 2024-07-08 and 2024-09-25
+snapshots, and with swift-syntax 601.0.1 to 604.0.0 and two 2024 commits.
+
+Each median is over three rounds of 400 warmups and 61 expansions, with
+the engine order rotated and the process pinned to one x86-64 core. VM,
+JSC and accelerator gave the same reply for every plugin.
+
+**Built after the library was frozen**
+
+| Plugin | Swift | swift-syntax | Accelerator (ms) | VM (ms) | JSC (ms) | Accelerator / JSC |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| DependencyClient | 6.1 | 601.0.1 | 1.572 | 17.056 | 1.172 | 1.34× |
+| DependencyClient | 6.2.3 | 603.0.2 | 1.580 | 16.914 | 1.245 | 1.27× |
+| Perceptible | 6.2.3 | 604.0.0 | 1.966 | 22.933 | 1.582 | 1.24× |
+| Perceptible | 6.1 | 601.0.1 | 2.445 | 27.444 | 1.889 | 1.29× |
+| NewType | 6.2.0 | 602.0.0 | 0.355 | 3.507 | 0.271 | 1.31× |
+| DictionaryStorage | 6.1 | 601.0.1 | 0.125 | 0.786 | 0.067 | 1.87× |
+| DictionaryStorage | 6.2.3 | 602.0.0 | 0.200 | 1.750 | 0.146 | 1.37× |
+
+`DependencyClient`, `Perceptible` and `CasePathable` are the published
+macros of swift-dependencies, swift-perception and swift-case-paths. The
+rest are swift-syntax examples.
+
+**Seen during development, never used as donors**
+
+| Plugin | Swift | swift-syntax | Accelerator (ms) | VM (ms) | JSC (ms) | Accelerator / JSC |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| MetaEnum | 6.2.3 | 602.0.0 | 1.031 | 10.804 | 0.731 | 1.41× |
+| Observable | 6.2.0 | 602.0.0 | 1.460 | 16.929 | 1.184 | 1.23× |
+| CustomCodable | 6.1 | 601.0.1 | 0.374 | 3.587 | 0.274 | 1.37× |
+| CustomCodable | 6.2.0 | 602.0.0 | 0.325 | 3.095 | 0.245 | 1.33× |
+| CasePathable | 6.2.3 | 602.0.0 | 5.076 | 58.975 | 3.966 | 1.28× |
+| CasePathable | 6.2.3 | 603.0.2 | 5.160 | 59.054 | 4.050 | 1.27× |
+
+| Plugin | Accelerator (ms) | VM (ms) | JSC (ms) | Accelerator / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| Foundation | 0.326 | 2.535 | 0.199 | 1.64× |
+| Stringify | 0.250 | 1.991 | 0.165 | 1.52× |
+| Options | 1.871 | 22.183 | 1.490 | 1.26× |
+| AsyncPeer | 0.749 | 7.910 | 0.580 | 1.29× |
+| CaseDetection | 2.603 | 31.364 | 2.089 | 1.25× |
+| KeyNames | 0.415 | 4.149 | 0.318 | 1.30× |
+| AddBlocker | 0.292 | 2.672 | 0.191 | 1.53× |
+
+Foundation and Stringify steered the choice of donors, and CustomCodable
+exposed the two problems below, so these two tables are weaker evidence
+than the first one.
+
+- A function's address is a table index. Below 256 it looked like any
+  other constant and became part of the function's identity, so library
+  functions such as `BasicFormat.visit` missed. CustomCodable on Swift 6.1
+  was at 2.04×. The library now records where its functions hold addresses,
+  and the engine retries with that.
+- Generated code reloaded the memory's base and size after each store,
+  because `ctx` escapes through calls. Keeping them in variables made
+  a fully covered plugin about 5% faster and the code 14% smaller.
+
+CasePathable on swift-syntax 603.0.2 was at 3.67× before the library had
+donors for that version. Expect a similar loss with other versions that are
+not in the donor set.
+
+The first expansion in a new process took about 42 ms for DependencyClient,
+and 183 to 205 ms in the VM. Loading the 297 MB library added 23 MB to the peak
+resident size.
+
+The WebAssembly specification suite gave the same results through an
+accelerator as in the interpreter, with 2,578 functions running natively.
+arm64 has not been tested.
+
+CustomCodable on Swift 6.1 and CasePathable overflowed the linker's default
+stack, in the VM and in JSC too. They and the seven plugins of the first table were
+linked with `-z stack-size=8388608`. The others use the default.

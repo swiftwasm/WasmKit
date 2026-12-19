@@ -92,6 +92,7 @@ typedef void *WASMKIT_NULLABLE Md;
 typedef uintptr_t Ms;
 
 #include "TrapGuard.h"
+#include "Accelerator.h"
 
 #if WASMKIT_USE_DIRECT_THREADED_CODE
 /// The function type for executing a single instruction and transitioning to

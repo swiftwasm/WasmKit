@@ -1,6 +1,8 @@
 add_wasmkit_library(CLICommands
     AOT.swift
     AOTMacro.swift
+  AcceleratorBuilder.swift
+  BuildAccelerator.swift
     Explore.swift
     IndexedContinuationManifest.swift
     Platform.swift

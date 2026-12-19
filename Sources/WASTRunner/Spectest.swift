@@ -169,6 +169,8 @@ package struct NullSpectestProgressReporter: SpectestProgressReporter {
 package struct SpectestRunner {
     let hostModule: Module
     let configuration: EngineConfiguration
+    /// Instantiates the modules under test. Replace it to observe them, or to run them in another way.
+    package var instantiate: (Module, Store, Imports) throws -> Instance = { try $0.instantiate(store: $1, imports: $2) }
 
     package init(configuration: EngineConfiguration) throws {
         self.configuration = configuration
@@ -225,7 +227,7 @@ package struct SpectestRunner {
     /// - Parameter skip: Why each directive to skip is skipped, keyed by the line it starts on.
     package func evaluate(test: TestCase, reporter: SpectestProgressReporter, skip: [Int: String] = [:]) throws -> Outcome {
         var outcome = Outcome()
-        try test.run(spectestModule: hostModule, configuration: configuration, skip: skip) { test, location, result in
+        try test.run(spectestModule: hostModule, configuration: configuration, instantiate: instantiate, skip: skip) { test, location, result in
             switch result {
             case .failed(let reason):
                 reporter.log("\(result.banner) \(reason)", path: test.path, location: location, verbose: false)

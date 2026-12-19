@@ -7,6 +7,10 @@
     import WasmKitWASI
     import WasmTypes
 
+    private struct StandardError: TextOutputStream {
+        mutating func write(_ string: String) { FileHandle.standardError.write(Data(string.utf8)) }
+    }
+
     package struct AOTMacro: ParsableCommand {
         package static let configuration = CommandConfiguration(
             commandName: "aot-macro", abstract: "Replay macro requests using a trusted WasmKit AOT library")
@@ -36,6 +40,9 @@
             @Flag(help: "Enable precompiled VM regions for functions that run in the interpreter.")
             var nativeRegions = false
 
+            @Flag(help: "Treat the library argument as an accelerator from build-accelerator.")
+            var accelerator = false
+
             @Flag(help: "Replay through the interpreter. The positional library is ignored.")
             var vm = false
 
@@ -61,6 +68,7 @@
             let module = try parseWasm(filePath: input)
             let invokePump: () throws -> Void
             var nativeCount: Int?
+            var acceleratedInstance: Instance?
             var catalogFallbackCount = 0
             #if arch(x86_64)
                 var diagnosticCatalog: ContinuationCatalog?
@@ -70,7 +78,18 @@
                 guard !(vm && continuation) else { throw ValidationError("choose VM or continuation replay") }
                 guard !lazyCatalog || continuation else { throw ValidationError("--lazy-catalog requires --continuation") }
                 guard !nativeRegions || vm || continuation else { throw ValidationError("--native-regions requires --vm or --continuation") }
-                if vm || continuation {
+                if accelerator {
+                    let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+                    var imports = Imports()
+                    wasi.link(to: &imports, store: store)
+                    let instance = try module.instantiate(store: store, imports: imports, accelerator: Accelerator(path: library))
+                    acceleratedInstance = instance
+                    guard let start = instance.exports[function: "_start"],
+                        let pump = instance.exports[function: "swift_wasm_macro_v1_pump"]
+                    else { throw ValidationError("missing macro entry point") }
+                    _ = try start([])
+                    invokePump = { _ = try pump([]) }
+                } else if vm || continuation {
                     var configuration = EngineConfiguration(threadingModel: .direct)
                     configuration.nativeRegions = nativeRegions
                     let store = Store(engine: Engine(configuration: configuration, interceptor: vmProfile))
@@ -144,6 +163,7 @@
                 let startCounts = diagnosticCatalog?.crossingCounts()
                 vmProfile?.active = true
             #endif
+            let before = acceleratedInstance.flatMap(Accelerator.statistics)
             let clock = ContinuousClock()
             var timings: [Double] = []
             var lastReply: Data?
@@ -184,6 +204,14 @@
                     catalogFallbackCount = activation.rejected
                 }
             #endif
+            var errors = StandardError()
+            if let before, let after = acceleratedInstance.flatMap(Accelerator.statistics) {
+                print(
+                    "accelerator: \(after.nativeFunctions) native functions, \(after.interpretedFunctions) interpreted, "
+                        + "per expansion \(Double(after.entries - before.entries) / Double(samples)) entries and "
+                        + "\(Double(after.calls - before.calls) / Double(samples)) calls out",
+                    to: &errors)
+            }
             timings.sort()
             let median = (timings[(timings.count - 1) / 2] + timings[timings.count / 2]) / 2
             if let nativeCount {

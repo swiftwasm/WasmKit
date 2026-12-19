@@ -286,6 +286,8 @@ public typealias ModuleInstance = Instance
 struct TableElements: ~Copyable {
     private var base: UnsafeMutablePointer<Int>?
     private(set) var count: Int
+    /// Counts writes, for an accelerator that keeps its own view of the table.
+    private(set) var epoch: UInt64 = 0
 
     init(count: Int) throws(Trap) {
         let (byteCount, overflow) = count.multipliedReportingOverflow(by: MemoryLayout<Int>.stride)
@@ -310,7 +312,10 @@ struct TableElements: ~Copyable {
 
     subscript(index: Int) -> Int {
         get { base.unsafelyUnwrapped.advanced(by: index).pointee }
-        set { base.unsafelyUnwrapped.advanced(by: index).pointee = newValue }
+        set {
+            epoch &+= 1
+            base.unsafelyUnwrapped.advanced(by: index).pointee = newValue
+        }
     }
 
     /// Returns false when the allocator cannot satisfy the larger table.
@@ -319,8 +324,14 @@ struct TableElements: ~Copyable {
         if let base, count > 0 {
             grown.base.unsafelyUnwrapped.update(from: base, count: count)
         }
+        grown.epoch = epoch &+ 1
         swap(&self, &grown)
         return true
+    }
+
+    /// The address of ``epoch``, which is stable for as long as the table's is.
+    mutating func withUnsafeEpoch<R>(_ body: (UnsafeMutablePointer<UInt64>) throws -> R) rethrows -> R {
+        try withUnsafeMutablePointer(to: &epoch, body)
     }
 
     func withUnsafeBufferPointer<R>(_ body: (UnsafeBufferPointer<Int>) throws -> R) rethrows -> R {
@@ -328,7 +339,8 @@ struct TableElements: ~Copyable {
     }
 
     mutating func withUnsafeMutableBufferPointer<R>(_ body: (UnsafeMutableBufferPointer<Int>) throws -> R) rethrows -> R {
-        try body(UnsafeMutableBufferPointer(start: base, count: count))
+        epoch &+= 1
+        return try body(UnsafeMutableBufferPointer(start: base, count: count))
     }
 }
 

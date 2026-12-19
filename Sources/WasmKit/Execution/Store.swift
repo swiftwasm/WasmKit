@@ -98,6 +98,10 @@ public final class Store {
         var pendingCatalogCalls: [UInt: Int] = [:]
     #endif
 
+    #if os(Linux) && (arch(x86_64) || arch(arm64)) && !hasFeature(Embedded)
+        var acceleratorActivations: [InternalInstance: Accelerator.Activation] = [:]
+    #endif
+
     func retainNativeCode(_ owner: AnyObject) {
         nativeCodeOwners.append(owner)
     }

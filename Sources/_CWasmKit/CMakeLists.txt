@@ -1,4 +1,5 @@
 add_library(_CWasmKit
+  Accelerator.c
   _CWasmKit.c
   TrapGuard.c)
 target_include_directories(_CWasmKit PUBLIC

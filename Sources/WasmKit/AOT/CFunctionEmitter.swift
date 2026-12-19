@@ -31,6 +31,11 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     let typedLeaf: Bool
     let typedCallees: Set<FunctionIndex>
     let bindLiterals: Bool
+    /// Set for an accelerator body, which reads what its slots stand for from a link record.
+    let accelerated: AcceleratorBody?
+    private var nextUse = 0
+    private var slot: Int?
+    private var makesCalls = false
     private var literalCount = 0
     var binaryOffset = 0
     var height = 0
@@ -55,7 +60,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     init(
         module: CEmitter, function: GuestFunction, continuationLayout: StackLayout? = nil,
         typedLeaf: Bool = false, typedCallees: Set<FunctionIndex> = [], bindLiterals: Bool = false,
-        splitClosedResumes: Bool = false
+        splitClosedResumes: Bool = false, accelerated: AcceleratorBody? = nil
     ) throws {
         self.module = module
         self.function = function
@@ -64,12 +69,14 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         self.typedCallees = typedCallees
         self.bindLiterals = bindLiterals
         self.splitClosedResumes = splitClosedResumes
+        self.accelerated = accelerated
         for local in function.code.locals { _ = try CEmitter.cType(local) }
         frames = [.init(kind: .function, label: 0, base: 0, parameters: 0, results: function.type.results.count, entered: true)]
     }
 
     func finish() -> String {
-        var result = typedLeaf ? "" : "wk_enter(ctx);\n"
+        var result = typedLeaf || (accelerated != nil && !makesCalls) ? "" : "wk_enter(ctx);\n"
+        if accelerated != nil { result += "WK_MEMORY_VARIABLES\n" }
         for (index, type) in function.type.parameters.enumerated() {
             result += "uint64_t l\(index) = \(CEmitter.encode("p\(index)", as: type));\n"
         }
@@ -390,6 +397,11 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         return "s\(height)"
     }
 
+    /// The constant offset of a memory access.
+    func offset(_ memarg: MemArg) -> String {
+        slot.map { "self[\($0 + 1)].bits" } ?? "UINT64_C(\(memarg.offset))"
+    }
+
     mutating func push(_ expression: String) {
         body += "s\(height) = \(expression);\n"
         height += 1
@@ -434,11 +446,29 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
     mutating func emitCall(_ type: FunctionType, target: String) throws {
         let arguments = type.parameters.reversed().map { CEmitter.decode(pop(), as: $0) }.reversed()
-        let call = "\(target)(\((["ctx"] + arguments).joined(separator: ", ")))"
+        let call: String
+        if accelerated != nil {
+            let result = try type.results.first.map(CEmitter.cType) ?? "void"
+            let parameters = try type.parameters.map(CEmitter.cType)
+            let signature = "\(result) (*)(\((["wk_instance *", "const wk_link *"] + parameters).joined(separator: ", ")))"
+            call = "\(type.results.isEmpty ? "WK_CALL_VOID" : "WK_CALL")(\(target), (\(signature))\(arguments.map { ", " + $0 }.joined()))"
+            makesCalls = true
+        } else {
+            call = "\(target)(\((["ctx"] + arguments).joined(separator: ", ")))"
+        }
         if let result = type.results.first { push(CEmitter.encode(call, as: result)) } else { body += "\(call);\n" }
     }
 
     mutating func visit(_ instruction: WasmParser.Instruction) throws {
+        if let accelerated {
+            // Advance for unreachable instructions too, which the key includes.
+            switch instruction {
+            case .call, .callIndirect, .globalGet, .globalSet, .i32Const, .i64Const, .load, .store:
+                slot = accelerated.uses[nextUse]
+                nextUse += 1
+            default: slot = nil
+            }
+        }
         if bindLiterals {
             switch instruction {
             case .i32Const, .i64Const: literalCount += 1
@@ -498,7 +528,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
 
                         """
                 } else {
-                    if !typedLeaf { body += "wk_leave(ctx);\n" }
+                    if !typedLeaf && accelerated == nil { body += "wk_leave(ctx);\n" }
                     if let result = function.type.results.first {
                         // Unreachable functions still need a C return expression.
                         body += reachable ? "return \(CEmitter.decode("s0", as: result));\n" : "return 0;\n"
@@ -549,6 +579,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
         case .call(let index):
             if continuationLayout != nil {
                 try emitContinuationCall(index)
+            } else if let slot {
+                try emitCall(module.signatures[Int(index)], target: "self[\(slot + 1)].target")
             } else {
                 directCallees.insert(Int(index))
                 try emitCall(module.signatures[Int(index)], target: "wk_f\(index)")
@@ -560,6 +592,12 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             }
             guard table == 0 else { throw AOTError("unsupported table index \(table)") }
             let type = try module.module.types.functionType(at: index)
+            try CEmitter.check(type)
+            if let slot {
+                let selector = pop()
+                try emitCall(type, target: "wk_indirect(ctx, (uint32_t)\(selector), self[\(slot + 1)].bits)")
+                return
+            }
             let result = try type.results.first.map(CEmitter.cType) ?? "void"
             let parameters = try type.parameters.map(CEmitter.cType)
             let signature = (["wk_instance *"] + parameters).joined(separator: ", ")
@@ -580,6 +618,8 @@ struct CFunctionEmitter: AnyInstructionVisitor {
                 body += "{\nuint64_t value;\n__builtin_memcpy(&value, WK_GLOBAL_STORAGE(\(continuationGlobalCount - 1)), sizeof(value));\n"
                 push("value")
                 body += "}\n"
+            } else if let slot {
+                push("*self[\(slot + 1)].global")
             } else {
                 push("ctx->globals[\(index)]")
             }
@@ -588,9 +628,16 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             if continuationLayout != nil {
                 body += "{\nuint64_t value = \(value);\n"
                 body += "__builtin_memcpy(WK_GLOBAL_STORAGE(\(continuationGlobalCount - 1)), &value, sizeof(value));\n}\n"
+            } else if let slot {
+                // A narrow value must not leave the upper half of its slot set,
+                // which is how the VM stores it.
+                let type = module.module.globals[Int(index)].type.valueType
+                let narrow = type == .i32 || type == .f32
+                body += "*self[\(slot + 1)].global = \(narrow ? "(uint32_t)" : "")\(value);\n"
             } else {
                 body += "ctx->globals[\(index)] = \(value);\n"
             }
+        case .i32Const where slot != nil, .i64Const where slot != nil: push("self[\(slot! + 1)].bits")
         case .i32Const(let value): push(bindLiterals ? "WK_LITERAL(\(literalCount - 1))" : "UINT32_C(\(UInt32(bitPattern: value)))")
         case .i64Const(let value): push(bindLiterals ? "WK_LITERAL(\(literalCount - 1))" : "UINT64_C(\(UInt64(bitPattern: value)))")
         case .f32Const(let value): push("UINT32_C(\(value.bitPattern))")
@@ -600,7 +647,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             push("\(operand) == 0")
         case .load(let op, let memarg): try load(op, memarg)
         case .store(let op, let memarg): try store(op, memarg)
-        case .memorySize: push("(uint32_t)(ctx->memory_size >> 16)")
+        case .memorySize: push("(uint32_t)(\(accelerated == nil ? "ctx->memory_size" : "wk_memory_size") >> 16)")
         case .memoryGrow:
             let pages = pop()
             push("wk_grow(ctx, (uint32_t)\(pages))")

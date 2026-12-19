@@ -42,6 +42,7 @@ let cliCommandsTestTarget = Target.testTarget(
         "WasmTypes",
         "WAT",
         "WASI",
+        "WASTRunner",
         "WasmKit",
         "WasmKitWASI",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
