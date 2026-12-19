@@ -5022,3 +5022,129 @@ enabled. The merged ranges reduced median cold process time from
 CaseDetection. These times include startup, binding, and a single
 expansion. The new loader reproduced all five held-out replies
 with WasmKit as the only executable in each trace.
+
+#### Reserving guest stack space for typed calls
+
+The version-12 prebound call path checks the remaining Wasm stack
+space at every typed direct call. This experiment moves the check to
+the VM-facing entry. The loader publishes a typed target only if its
+resolved stack-pointer advance and callee frame together require at
+most 4 KiB. The entry starts an eight-edge typed chain only when the
+remaining budget strictly exceeds 32 KiB. Calls beyond eight edges,
+calls on a tight stack, and unbound targets take the existing
+continuation path with its normal checks. The version-13 loader
+validates the catalog's declared bound before linking. The previous
+loader ran the fixture in the VM with zero native entries.
+
+The matched control uses the same cap and keeps the original per-edge
+check. The reservation variant removes that check. A separate variant
+also defers three guest-frame header stores until a typed callee
+escapes or traps. In the fixture disassembly, reservation removes a
+load, subtraction, comparison, and conditional branch at the typed
+call. The deferral variant moves the frame-header stores behind the
+success test. A build that explicitly skips the reservation at 771
+leaf wrappers produced a byte-identical shared library. Clang already
+removes those unused checks. The Lean model checks that each bounded
+edge satisfies the original strict comparison and preserves the
+reservation for the remaining edges.
+
+The 14,013 call sites, donor bodies, and prebound edges are fixed
+across the three variants, with the cap verified by the linker.
+The archived version-12 prebound catalog and the selected
+continuation catalog are comparison baselines. Each process uses
+180 warmups and 61 timed expansions. Foundation, Stringify, and the
+two independent guests use four rotating rounds. The other guests
+use three. Times are in milliseconds.
+
+Eager and lazy fixtures passed with a relocated callee. With a normal
+stack they reached three and two typed edges, respectively. A 4 KiB
+stack forced the reservation path to fall back, and a separate 8-byte
+edge cap excluded the test edges at link time. Both cases preserved
+results, memory effects, and recovery. The stack-exhaustion fixture
+matched the VM's trap and the full sequence of 62 or 1,022 guest
+frames, depending on the configured stack size.
+
+All nine macro replies matched the VM and JSC. The ten alternate
+requests matched the VM, including trap kinds and frame sequences on
+three trapping requests. Both independent plugins matched the VM on
+a diagnostic request and the following successful expansion in the
+same instance. Each traced candidate replay invoked only WasmKit.
+Checksums matched before and after replay. The three matched arms
+installed the same number of native entries on each guest. On
+AsyncPeerPlugin the version-13 cap changed the lazy installation
+count from 1,291 in the version-12 baseline to 1,290.
+
+The paired columns report the median per-round changes.
+
+Five holdouts.
+
+| Guest | Selected | Prebound v12 | Checked | Reserved | Deferred headers | VM | JSC | Reserved vs checked | Deferred vs checked | Deferred / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.426 | 1.590 | 1.589 | 1.543 | 1.561 | 3.243 | 0.363 | +0.8% | -2.1% | 4.09× |
+| Stringify | 1.730 | 1.846 | 1.731 | 1.825 | 1.814 | 2.712 | 0.323 | -0.9% | +2.9% | 6.07× |
+| CaseDetection | 15.859 | 16.361 | 17.306 | 16.965 | 16.677 | 40.893 | 3.335 | -0.4% | -1.9% | 5.19× |
+| AddBlocker | 1.557 | 1.589 | 1.710 | 1.631 | 1.607 | 3.476 | 0.301 | -4.8% | -2.0% | 5.35× |
+| KeyNames | 2.457 | 2.449 | 2.594 | 2.598 | 2.472 | 5.565 | 0.534 | -0.6% | -5.4% | 4.71× |
+
+Independent plugins.
+
+| Guest | Selected | Prebound v12 | Checked | Reserved | Deferred headers | VM | JSC | Reserved vs checked | Deferred vs checked | Deferred / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 13.043 | 13.401 | 13.414 | 12.651 | 13.064 | 29.044 | 2.184 | -4.9% | -2.7% | 6.07× |
+| AsyncPeerPlugin | 3.790 | 4.335 | 4.446 | 4.463 | 4.427 | 9.457 | 0.751 | +0.6% | +2.4% | 5.53× |
+
+Donor controls.
+
+| Guest | Selected | Prebound v12 | Checked | Reserved | Deferred headers | VM | JSC | Reserved vs checked | Deferred vs checked | Deferred / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.777 | 3.006 | 2.809 | 2.618 | 2.671 | 6.005 | 0.652 | -5.2% | -5.3% | 4.26× |
+| MMIO | 5.129 | 5.342 | 5.422 | 5.203 | 5.448 | 12.920 | 2.482 | -4.0% | +0.5% | 2.20× |
+
+A separate instrumented build counted actual entries and edges
+after excluding the 771 leaf wrappers. The measurement subtracts
+one replay from 51 replays after the same 50 warmups. Counts below
+are rounded per expansion. None of the macro replays exhausted the
+entry reservation. Every counted edge reached the per-edge check in
+the checked control.
+
+| Guest | Reservation entries | Per-edge checks removed | Typed calls |
+| --- | ---: | ---: | ---: |
+| Foundation | 6,297 | 3,053 | 1,396 |
+| Stringify | 9,689 | 4,625 | 1,668 |
+| CaseDetection | 191,046 | 112,007 | 80,473 |
+| AddBlocker | 9,395 | 5,920 | 1,503 |
+| KeyNames | 38,948 | 20,922 | 14,521 |
+| OptionsPlugin | 209,987 | 107,185 | 77,385 |
+| AsyncPeerPlugin | 67,346 | 37,479 | 25,943 |
+| Testing (donor) | 13,024 | 5,006 | 556 |
+| MMIO (donor) | 47,247 | 15,034 | 2,162 |
+
+Every measured guest reached more reservation entries than typed
+edge checks. The native bodies can still be entered from the VM
+when no outgoing typed edge is taken. On OptionsPlugin, reservation
+raised median retired instructions from 63.23 M to 64.03 M per
+expansion. Deferring headers kept instructions above the control
+at 63.80 M, with store dispatches dropping from 16.25 M to
+15.96 M. The exact-guest whole-module diagnostic retired 27.46 M
+instructions. Its build is excluded from the frozen release gate.
+
+The independent plugins and donor controls were repeated serially on
+CPU 4 after the other measurements ended. The paired columns are
+medians of the per-round change against the capped checked control.
+Testing and MMIO are donor controls in both sweeps.
+
+| Guest | Selected | Checked | Reserved | Deferred headers | VM | JSC | Reserved vs checked | Deferred vs checked | Reserved / JSC | Deferred / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.454 | 11.015 | 11.120 | 11.017 | 24.467 | 1.711 | +1.1% | -0.2% | 6.52× | 6.42× |
+| AsyncPeerPlugin | 3.644 | 3.857 | 3.814 | 3.841 | 8.615 | 0.705 | -0.7% | +0.2% | 5.40× | 5.49× |
+| Testing | 2.140 | 2.220 | 2.244 | 2.258 | 5.361 | 0.475 | +1.1% | +0.1% | 4.77× | 4.77× |
+| MMIO | 3.672 | 3.863 | 3.833 | 3.918 | 10.411 | 0.786 | -0.7% | +1.4% | 4.87× | 4.98× |
+
+The quiet repeat puts both independent guests above 5× JSC and the
+donor controls above 4.7× JSC. MMIO's JSC median during the concurrent
+sweep was 2.482 ms, compared with 0.786 ms when replayed alone. That
+difference accounts for the lower apparent ratio in the first sweep.
+Against the checked control, the independent quiet replays moved
+by at most 1.1%. The selected continuation catalog was faster than
+either reservation variant on both independent guests. The
+reservation variants remain experimental.
