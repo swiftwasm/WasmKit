@@ -5148,3 +5148,39 @@ Against the checked control, the independent quiet replays moved
 by at most 1.1%. The selected continuation catalog was faster than
 either reservation variant on both independent guests. The
 reservation variants remain experimental.
+
+#### Static and executed call closure on independent plugins
+
+An audit joined the frozen catalog's installed entries to each
+independent plugin's exact whole-module C call graph. The percentages
+below use user-cycle samples attributed to whole-module Wasm function
+bodies. A direct-only root has no indirect call in its generated
+body. One hop requires every direct target to have a catalog entry.
+Transitive closure also excludes roots that can reach an unbound
+target or an indirect call through any statically reachable path.
+
+| Guest | Sampled body cycles with a catalog entry | Direct-only roots | One-hop coverage | Transitive closure |
+| --- | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 87.4% | 69.7% | 33.0% | 15.8% |
+| AsyncPeerPlugin | 86.8% | 70.8% | 33.6% | 16.8% |
+
+Both highest-sampled bodies on each guest match the same two catalog
+entries. Both fall outside the static closure because they have
+unbound direct targets. A separate exact-guest diagnostic counted
+calls at every site in the twelve highest-sampled bound bodies and
+reproduced the complete expansion reply. It subtracted one expansion
+from a 51-expansion process with the same 50 warmups.
+
+| Guest | Catalog entry | Body entries per expansion | Direct calls to bound targets | Direct calls to unbound targets |
+| --- | --- | ---: | ---: | ---: |
+| OptionsPlugin | `wk_catalog_2_33128` | 53,517 | 2,759 | 0 |
+| OptionsPlugin | `wk_catalog_2_33136` | 44,534 | 0 | 0 |
+| AsyncPeerPlugin | `wk_catalog_2_33128` | 17,574 | 1,398 | 0 |
+| AsyncPeerPlugin | `wk_catalog_2_33136` | 14,187 | 0 | 0 |
+
+Neither body performed an indirect call. The same two bodies account
+for 15.3% and 13.2% of the whole-module body samples respectively.
+The sampled paths mostly finish without calling onward. An offline
+optimization that requires statically closed bodies would exclude
+these paths. A reusable path specialization needs to keep a valid
+continuation for each cold call when another request reaches it.
