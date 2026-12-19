@@ -1138,6 +1138,10 @@ MB combined to 166.3 MB. One fixed catalog reproduced the full VM reply
 for each of the five held-out plugins. The process trace showed only
 WasmKit starting, with an empty compiler search path.
 
+The build including both large entries completed separately. It added
+3.8 MB of library code and installed the same number of entries on each
+of the five one-request replays. Their full replies also matched.
+
 The five-way gate ran three fresh processes per engine on CPU 0 with
 300 warmups and 101 measured expansions per process. Full expansion
 replies matched at the gate. The catalog accelerated every guest over
