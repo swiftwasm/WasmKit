@@ -442,7 +442,7 @@
             }
         }
 
-        @Test func catalogSkipsVMConstantsAndStillInitializesLocals() throws {
+        @Test func catalogLeafInitializesLocalsWithoutCopyingAFrameImage() throws {
             let module = try parseWasm(
                 bytes: wat2wasm(
                     """
@@ -477,7 +477,7 @@
                 #expect(result.activation.installed == 2)
                 #expect(installedLeaf.frameInit.isEmpty)
                 #expect(installedLeaf.entryOffset == leafFrame.entryOffset)
-                #expect(installedLocal.frameInit.count == 1)
+                #expect(installedLocal.frameInit.isEmpty)
             }
         }
 

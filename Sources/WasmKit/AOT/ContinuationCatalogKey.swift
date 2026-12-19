@@ -157,6 +157,7 @@ package struct ContinuationCatalogEntry: Codable {
     let globals: [GlobalDependency]?
     let usesUnreachable: Bool?
     let literalCount: Int?
+    let initializesLocals: Bool?
 
     package var identity: Identity { Identity(key: key, calls: calls, globals: globals ?? []) }
     package var instructionHash: UInt64 { key.instructionHash }

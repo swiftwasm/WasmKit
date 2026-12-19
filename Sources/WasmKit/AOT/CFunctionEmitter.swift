@@ -68,13 +68,20 @@ struct CFunctionEmitter: AnyInstructionVisitor {
     func finishContinuation(symbolPrefix: String) -> String {
         let layout = continuationLayout!
         let localCount = function.type.parameters.count + function.code.locals.count
+        let isLeaf = continuationCalls.isEmpty
         var result = ""
+        var localDeclarations = ""
         for index in 0..<localCount {
-            let slot = layout.localSlotIndex(UInt32(index))
-            if bindLiterals && layout.isParameter(UInt32(index)) {
-                result += "#define l\(index) WK_PARAMETERS[\(slot + layout.entryOffset)]\n"
+            let local = UInt32(index)
+            let slot = layout.localSlotIndex(local)
+            let isParameter = layout.isParameter(local)
+            let storage = bindLiterals && isParameter ? "WK_PARAMETERS[\(slot + layout.entryOffset)]" : "sp[\(slot)]"
+            if isLeaf {
+                // A leaf never resumes from another instruction handler, so
+                // only its parameters need to be read from the guest frame.
+                localDeclarations += "uint64_t l\(index) = \(isParameter ? storage : "0");\n"
             } else {
-                result += "#define l\(index) sp[\(slot)]\n"
+                result += "#define l\(index) \(storage)\n"
             }
         }
         let segments = precedingSegments + [(body, incomingHeight)]
@@ -159,6 +166,7 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             } else if usesContinuationMemory {
                 result += "uintptr_t wk_memory_trap = *(const uint64_t *)pc;\npc = (uint64_t *)pc + 1;\n"
             }
+            result += localDeclarations
             for slot in 0..<maxHeight {
                 let initialValue = slot < segment.incomingHeight ? " = sp[\(slot)]" : ""
                 result += "uint64_t s\(slot)\(initialValue);\n"
@@ -171,7 +179,9 @@ struct CFunctionEmitter: AnyInstructionVisitor {
             if bindLiterals { result += "#undef WK_PARAMETERS\n#undef WK_LITERAL\n" }
         }
         for index in continuationCalls.indices { result += "#undef WK_CALL_SLOT_\(index)\n" }
-        for index in 0..<localCount { result += "#undef l\(index)\n" }
+        if !isLeaf {
+            for index in 0..<localCount { result += "#undef l\(index)\n" }
+        }
         return result
     }
 

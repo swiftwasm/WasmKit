@@ -226,7 +226,8 @@ package struct CEmitter {
         return ContinuationCatalogEntry(
             key: key, calls: dependencies, symbol: symbolPrefix, usesMemory: usesMemory ? true : nil,
             globals: globalDependencies.isEmpty ? nil : globalDependencies, usesUnreachable: usesUnreachable ? true : nil,
-            literalCount: literals.isEmpty ? nil : literals.count)
+            literalCount: literals.isEmpty ? nil : literals.count,
+            initializesLocals: calls.isEmpty && !key.locals.isEmpty ? true : nil)
     }
 
     func declarations(_ indices: some Sequence<Int>, to write: (String) throws -> Void) throws {

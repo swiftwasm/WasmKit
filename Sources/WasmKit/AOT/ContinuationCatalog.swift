@@ -285,9 +285,8 @@
                 // Native code gets constants from its own body or linked
                 // operands. Retain the original image only for Wasm locals.
                 // Catalog keys support scalar locals, each one stack slot.
-                let localsOffset =
-                    -(StackLayout.numberOfSavingSlots + candidate.key.locals.count)
-                    * MemoryLayout<StackSlot>.stride
+                let frameLocalCount = candidate.initializesLocals == true && candidate.calls.isEmpty ? 0 : candidate.key.locals.count
+                let localsOffset = -(StackLayout.numberOfSavingSlots + frameLocalCount) * MemoryLayout<StackSlot>.stride
                 return (
                     InstructionSequence(
                         instructions: stream, maxStackHeight: original.maxStackHeight,
