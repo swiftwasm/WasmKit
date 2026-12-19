@@ -5712,3 +5712,71 @@ memory traps and one unreachable trap with matching guest
 backtraces. Both independent plugins match the diagnostic and
 subsequent valid response in the same instance. The artifact
 checksums match before and after every timed cohort.
+
+**Donor-ranked direct pairs**
+
+The broad dispatch variant lowers the dynamic instruction count,
+but the extra copies increase instruction-cache misses. A second
+relink limits publication to the 24 busiest eligible return pairs
+per donor family, using only archived Testing, MMIO, and Swift
+6.0 and 6.2 NodeInventory return counts. These selections overlap
+and produce 84 distinct pairs. Calls outside the shortlist keep
+the original instructions. This comparison retains the unused
+compiled copies in the selective library to keep the native code
+layout comparable with the broad build.
+
+A separate audit applies the frozen shortlist to the earlier
+return census. The 84 pairs cover 17,506 of OptionsPlugin's
+98,051 counted ARC returns per expansion, 6,566 of
+AsyncPeerPlugin's 31,761, and 17,003 of CaseDetection's 135,419.
+These are eligible returns before checking frame initialization
+and whether a callee leaves via a cold call. The audit does
+not select or alter the shortlist.
+
+Three rotating rounds use identical requests with 180 warmups
+and 61 measured expansions per process. Times are in milliseconds.
+Percentage changes and JSC ratios are medians of the paired ratios.
+
+Holdouts.
+
+| Guest | Generic | Wide pairs | Selective calls | Selective pairs | VM | JSC | Selective pairs vs generic | Selective pairs / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.380 | 1.342 | 1.339 | 1.333 | 2.980 | 0.313 | -2.2% | 4.23× |
+| Stringify | 1.540 | 1.525 | 1.502 | 1.569 | 2.476 | 0.266 | +1.6% | 5.95× |
+| CaseDetection | 14.204 | 14.633 | 13.816 | 14.061 | 37.218 | 2.561 | +1.6% | 5.49× |
+| AddBlocker | 1.244 | 1.247 | 1.266 | 1.263 | 2.971 | 0.258 | +3.2% | 4.90× |
+| KeyNames | 1.997 | 2.016 | 1.929 | 1.943 | 4.671 | 0.395 | -1.5% | 4.97× |
+
+Independent plugins.
+
+| Guest | Generic | Wide pairs | Selective calls | Selective pairs | VM | JSC | Selective pairs vs generic | Selective pairs / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.594 | 11.670 | 11.536 | 11.550 | 26.151 | 1.902 | -0.7% | 6.22× |
+| AsyncPeerPlugin | 3.895 | 4.048 | 3.904 | 3.817 | 8.798 | 0.749 | -1.9% | 5.11× |
+
+Donor controls.
+
+| Guest | Generic | Wide pairs | Selective calls | Selective pairs | VM | JSC | Selective pairs vs generic | Selective pairs / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.668 | 2.564 | 2.505 | 2.458 | 5.893 | 0.610 | -8.1% | 4.50× |
+| MMIO | 4.550 | 4.350 | 4.098 | 4.049 | 11.217 | 1.116 | -11.2% | 3.62× |
+
+The separately repeated OptionsPlugin counter sweep yielded
+3.29 million instruction-cache misses per expansion in the
+generic arm, 3.69 million with the wide pairs, and 3.33 million
+with the shortlist. Indirect branch misses were 410,162,
+371,248, and 378,744, respectively. The shortlist loses
+part of the broad branch reduction and brings instruction-cache
+misses closer to the generic path.
+
+The selective artifact kept all nine full replies and installed
+body counts. The traced replays executed only WasmKit and the
+artifact checksums held. The ten alternate requests again
+matched, including all three trap kinds and observed guest
+backtraces, and both independent instances handled a diagnostic
+and the next valid expansion consistently with the VM.
+
+The largest gains are on the Testing and MMIO donor controls.
+The independent plugins are within 2% of the generic relink and
+the five holdouts vary across both directions. Both variants
+remain benchmark prototypes above the under-2× JSC release gate.
