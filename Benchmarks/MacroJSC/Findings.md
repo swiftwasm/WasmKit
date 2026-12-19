@@ -1222,6 +1222,12 @@ the calls between prospective native bodies. A typed native call path
 that supports transitions back to the VM has substantially more
 opportunity than one confined to closed call graphs.
 
+Across the five Foundation expansions there were 6,725 calls from a
+matched caller to an unmatched target and 26,070 in the other direction.
+AddBlocker had 16,932 and 21,113, respectively. These counts estimate the
+boundary traffic if all prospective matches were linked. They exclude
+calls where both ends use the same tier.
+
 #### Indexed typed calls in the whole-module control
 
 We recompiled 174 Foundation caller bodies in the whole-module control
@@ -1249,3 +1255,12 @@ five full replies without a compiler. In six alternating CPU 4 pairs,
 Foundation took 1.567 ms with these entries and 1.569 ms without them.
 Stringify took 1.562 ms with them and 1.506 ms without them. The selected
 catalog excludes the additional entries.
+
+#### Separate stack and memory alias scopes
+
+We rebuilt the first six catalog batches from the earlier Testing donor
+with C `restrict` on the VM stack and linear-memory parameters, keeping
+the manifest and all other batches unchanged. The five compiler-free
+replays matched the full VM replies. In six alternating CPU 0 pairs,
+Foundation took 1.569 ms instead of 1.597 ms, and Stringify took 1.534 ms
+instead of 1.507 ms. This change was not enabled.
