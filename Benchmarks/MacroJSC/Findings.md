@@ -1384,3 +1384,12 @@ retired instructions and 75,000 branch misses per expansion with the
 ordinary catalog. The linked variant retired 7.70 million instructions
 and had 82,000 branch misses. The faster native call in isolation did
 not offset the costs of the mixed implementation.
+
+A separate profile of the selected catalog attributed 44.43% of
+Stringify's sampled user cycles to WasmKit and 45.91% to the catalog
+library. CaseDetection spent 38.92% in WasmKit and 54.78% in the library.
+Slow direct calls and indirect-call preparation accounted for 8.23% of
+sampled cycles on Stringify and 13.07% on CaseDetection. The three
+hottest catalog functions we inspected had 90, 255, and 2,274 call
+sites. Two included indirect calls. The broad scalar experiment
+excluded those bodies because of its size and direct-call limits.
