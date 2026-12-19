@@ -2877,6 +2877,80 @@ build used for these checks slowed the Foundation VM baseline to
 optimized release measurements. The portable release still uses the
 previous continuation catalog.
 
+#### Scalar frame slots in the optimized runner
+
+Two rotating process rounds on CPU 0 used 120 warmups and 81 timed
+expansions. Both runs used the same precompiled donor library and
+WasmKit build with whole-module optimization. The entry filter installs
+only bodies with at least 64 generated C statements as VM-callable
+entries. Donor bodies of every size remain available to native callers.
+
+| Held-out guest | VM only | All VM-facing entries | VM-facing entry filter | Filtered / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| CaseDetection | 35.914 ms | 21.242 ms | 16.247 ms | 6.52× |
+| Foundation | 2.867 ms | 5.402 ms | 3.922 ms | 13.02× |
+| Stringify | 2.288 ms | 6.122 ms | 3.665 ms | 12.07× |
+
+The VM and JSC baselines in the table come from the filtered round
+set. Filtering cut VM-to-native calls from about 47,781 to 30,439
+per expansion for CaseDetection, 14,436 to 8,150 for Foundation, and
+11,835 to 3,196 for Stringify. Native-to-VM fallbacks also declined,
+from 12,549 to 6,401, 1,665 to 697, and 4,594 to 2,094 respectively.
+Only CaseDetection improved over VM-only with this bridge.
+
+A Foundation profile with the filter spent 4.6% of sampled user
+cycles in Swift retain, 4.2% in release, 3.5% in the slow decrement,
+and 2.5% in weak-reference loads. The interpreter's host-function
+call path accounted for another 2.5%. Those are flat samples from
+the replay process and include runtime work outside the bridge.
+
+#### Cached direct-threaded fallback
+
+The scalar-slot prototype can cache the interpreter entry and frame
+layout after the first successful fallback to a Wasm function. The
+native adapter uses that entry to dispatch directly into WasmKit's
+existing instruction sequence on a reusable execution stack. The
+interpreter returns through a continuation that supplies the updated
+memory base and size. Host imports and uncached callees still use the
+Swift callback. The prototype requires direct threading and software
+bounds checking.
+
+The fixture exercised an indirect call into the cached VM entry,
+memory growth, and re-entry into donor code. A debugger breakpoint
+confirmed dispatch through the cached return continuation. The VM
+and mixed runs agreed on results, memory contents, global writes, and
+trap kinds. A conditional trap in the warmed callee also propagated
+and the next invocation succeeded. Its mixed backtrace omitted the
+callee and donor frames that appeared in the VM-only backtrace.
+
+The cached adapter uses the same donor bodies and binding manifests
+as the callback adapter. CaseDetection, Foundation, and Stringify
+reproduced their full VM and JSC replies after seven warmup
+expansions. The mixed replay traces showed WasmKit as the sole
+executable and the frozen donor library as the only accelerator
+library. The benchmark still prepares trusted matching records
+for each Wasm input before replay.
+
+Three rotating process rounds on CPU 2 used 100 warmups and 61 timed
+expansions. Both adapters used the same optimized WasmKit runner,
+guest bindings, and donor body objects. The debugger also reached the
+cached interpreter continuation in Foundation's optimized replay.
+These medians use the 64-statement VM entry filter.
+
+| Held-out guest | VM only | Swift callback | Cached interpreter entry | JSC | Cached / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CaseDetection | 31.643 ms | 14.879 ms | 14.612 ms | 3.202 ms | 4.56× |
+| Foundation | 2.549 ms | 3.499 ms | 3.859 ms | 0.289 ms | 13.34× |
+| Stringify | 2.040 ms | 3.185 ms | 2.628 ms | 0.233 ms | 11.27× |
+
+Without the filter, the callback and cached medians were 19.109
+and 17.952 ms on CaseDetection, 4.908 and 5.459 ms on Foundation,
+and 5.601 and 4.810 ms on Stringify. The cached adapter sets up a VM
+context on each native ingress and bypasses the callback on a cache
+hit. It improved two of three mixed replays and
+left both Foundation and Stringify slower than VM-only. The
+continuation catalog remains the five-plugin release candidate.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
