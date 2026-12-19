@@ -6327,3 +6327,111 @@ misses by 3.6% in the counter replay. Indirect branch misses
 increased by 6.1%. The resulting 59.12 million instructions
 and 391,720 indirect misses remain well above the whole-module
 diagnostic on the same request.
+
+#### Donor-trained cold placement in the typed catalog
+
+The prior entry-inlining trial reduced retired instructions on
+OptionsPlugin, while the inlined wrappers kept their fallback code
+within the same native functions. This experiment uses the same
+inlined version-13 sources across 87 translation units and changes
+where Clang and the linker place profiled code. The existing inlined
+library is the control. The profile-use build consumes the donor
+counters and groups compiler-marked hot text. The split build uses
+the same profile and linker script, with `-fsplit-machine-functions`.
+The linker puts split fragments in a separate executable section.
+The runner, catalog manifest, export set, and installed entries
+stay fixed, with synchronous fallback disabled.
+
+Clang 21.1.5 instrumentation trained from TestingOpt119, MMIOOpt119,
+and the control, declarations, and expressions requests on
+NodeInventoryLinkOnly62. Each training process used 100 warmups and
+100 measured expansions. Every training reply matched the existing
+inlined library. The merged profile had at least one nonzero block
+counter at 300 of the 3,638 VM-facing wrappers, including 292 of the
+2,860 wrappers with forced inlining. The training DSO is separate
+from the two frozen libraries used for timing.
+
+A focused early-return loop trained the test entry for `run`.
+Its profile-use entry spans 503 bytes. With block splitting, the
+entry's hot fragment spans 96 bytes and its cold fragment spans
+416 bytes in the separate section. The lazy zero-fallback loop
+measured 8.28 ns with the existing inline build, 8.20 ns with
+profile use, and 8.32 ns with splitting. These are medians of
+eight alternating process rounds of 150,000 iterations per sample.
+Each process uses nine samples after three warmups. The lazy
+fixture taking the untrained VM fallback was 10.2% slower with
+profile use and 7.6% slower with splitting, by paired ratios.
+
+Each pinned macro process uses 180 warmups and 61 timed expansions.
+Foundation, Stringify, and the independent guests use four rotating
+rounds. The other guests use three. Times are milliseconds. The
+percentages and ratios are medians of the same-round ratios. The
+selected continuation library is a separate reference.
+
+Five holdouts.
+
+| Guest | Selected | Inlined control | PGO | Cold split | VM | JSC | PGO vs control | PGO / JSC | Split vs control | Split / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.113 | 1.160 | 1.156 | 1.162 | 2.602 | 0.265 | -0.5% | 4.38× | -0.2% | 4.46× |
+| Stringify | 1.256 | 1.297 | 1.291 | 1.297 | 2.060 | 0.223 | -0.5% | 5.85× | -0.8% | 5.85× |
+| CaseDetection | 11.835 | 12.458 | 12.698 | 12.491 | 32.116 | 2.177 | +2.6% | 5.80× | +0.3% | 5.69× |
+| AddBlocker | 1.118 | 1.146 | 1.163 | 1.140 | 2.730 | 0.227 | +1.4% | 5.13× | -0.6% | 5.03× |
+| KeyNames | 1.790 | 1.863 | 1.870 | 1.852 | 4.275 | 0.370 | +0.7% | 5.04× | -0.7% | 4.95× |
+
+Independent plugins.
+
+| Guest | Selected | Inlined control | PGO | Cold split | VM | JSC | PGO vs control | PGO / JSC | Split vs control | Split / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 9.715 | 10.811 | 10.933 | 10.782 | 23.128 | 1.615 | +1.0% | 6.51× | -0.7% | 6.44× |
+| AsyncPeerPlugin | 3.444 | 3.597 | 3.565 | 3.513 | 8.197 | 0.680 | -0.9% | 5.20× | -1.9% | 5.20× |
+
+Donor controls.
+
+| Guest | Selected | Inlined control | PGO | Cold split | VM | JSC | PGO vs control | PGO / JSC | Split vs control | Split / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.029 | 2.122 | 2.060 | 2.095 | 5.055 | 0.444 | -2.8% | 4.71× | -1.3% | 4.69× |
+| MMIO | 3.459 | 3.637 | 3.465 | 3.469 | 9.734 | 0.754 | -4.7% | 4.60× | -4.3% | 4.67× |
+
+
+The split library has 306 cold fragments totaling 138,592 bytes in
+its separate text section. Of those, 286 are from VM-facing wrappers.
+The existing inline library is 144,545,864 bytes, the profile-use
+library is 144,465,496 bytes, and the split library is 144,494,760
+bytes.
+
+A separate diagnostic ran only after both candidate libraries were
+frozen. It compared block counters from a one-expansion process
+and a 51-expansion process, each after 50 warmups. A wrapper counts
+as observed in steady state when at least one of its counters
+increases. Coverage counts observed wrappers for which at least one
+counter was nonzero during donor training. These are wrapper counts,
+not dynamic call counts or fractions of execution time. The
+held-out profiles were written separately and never merged into
+the training profile.
+
+| Guest | Observed wrappers | With donor counts | Coverage |
+| --- | ---: | ---: | ---: |
+| Foundation | 175 | 105 | 60.0% |
+| Stringify | 268 | 129 | 48.1% |
+| CaseDetection | 304 | 79 | 26.0% |
+| AddBlocker | 150 | 119 | 79.3% |
+| KeyNames | 353 | 79 | 22.4% |
+| OptionsPlugin | 366 | 80 | 21.9% |
+| AsyncPeerPlugin | 382 | 89 | 23.3% |
+
+Both candidates reproduced all nine full expansion replies and matched
+the inlined control's installed entries. The 22 traced candidate
+requests each invoked only WasmKit with executable lookup disabled.
+Both artifact hashes and the runner hash held across the timing gate.
+Ten alternate requests matched the VM, including both bounds traps and
+one unreachable trap with guest frames intact. Both independent plugins
+matched the diagnostic reply and the next expansion in the same
+instance. Eager and lazy fixtures reproduced the original and rebound
+calls, nested re-entry, prior stores, memory growth, trap frames, and
+recovery.
+
+Cold splitting changed median latency by at most 1.9% on the seven
+unseen workloads relative to the inlined control. The independent
+guests remained at 6.44× and 5.20× JSC. The selected continuation
+catalog retained the lowest process median among the catalog arms on
+all seven unseen workloads.
