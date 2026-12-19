@@ -471,4 +471,30 @@ theorem restore_deferred_header (file : File Value) (header : Layout n)
 
 end TypedExit
 
+namespace MemoryRanges
+
+/-- Narrowing a copy again preserves the Wasm address bits. -/
+theorem narrowCopy (value : Nat) :
+    (value % (2 ^ 32)) % (2 ^ 32) = value % (2 ^ 32) :=
+  Nat.mod_mod _ _
+
+/-- The C emitter computes a scalar wasm32 endpoint in a uint64_t. -/
+theorem endpointFits (base offset width : Nat)
+    (baseFits : base < 2 ^ 32) (offsetFits : offset < 2 ^ 32) (widthFits : width ≤ 8) :
+    base + offset + width < 2 ^ 64 := by
+  omega
+
+/-- A successful check for the same address bits and memory bound covers a
+    later access whose offset plus width is no greater. The caller supplies
+    the facts that the earlier check ran and the address and bound agree. -/
+theorem reuseBound {base laterBase checkedEnd laterEnd bytes laterBytes : Nat}
+    (sameBase : laterBase = base) (sameBound : laterBytes = bytes)
+    (covered : laterEnd ≤ checkedEnd) (checked : base + checkedEnd ≤ bytes) :
+    laterBase + laterEnd ≤ laterBytes := by
+  subst laterBase
+  subst laterBytes
+  exact Nat.le_trans (Nat.add_le_add_left covered base) checked
+
+end MemoryRanges
+
 end MixedTierCalls
