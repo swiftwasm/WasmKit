@@ -1705,3 +1705,18 @@ the two shared resume bodies that motivated the experiment fell from
 8.7% to 3.1% of sampled user cycles combined. The direct call handlers
 and catalog indirect handler together accounted for 19.7% of sampled
 cycles in the new profile.
+
+The catalog builder exposes this layout through
+`aot --continuation --continuation-split-resumes <path>`. The file maps
+training Wasm filenames to arrays of defined-function indices. The
+emitter tracks labels and branches during lowering and emits a separate
+entry only when all branch targets stay in the segment. In a fixture
+with a backward branch across a call, the branch still used the shared
+body while a later resume entered its segment directly. Default
+generated C matched the baseline byte for byte for that fixture. All
+160 WasmKit tests passed.
+
+A separate build with the new emitter selected functions 45 and 122
+from the NodeInventory donor. CaseDetection activated both entries
+and reproduced its full VM reply with only WasmKit executing. The
+latencies in the table above are from the larger offline relink.
