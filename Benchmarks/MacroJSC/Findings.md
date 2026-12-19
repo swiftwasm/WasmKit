@@ -6197,3 +6197,23 @@ seven holdouts and independent plugins. The selected continuation
 catalog was faster still on those seven workloads. The size variants
 remain above the under-2× JSC gate, and the selected catalog stays
 in use.
+
+Three OptionsPlugin hardware-counter pairs subtract a one-sample
+process from a 201-sample process after 150 identical warmups.
+The table reports the median user-mode counts per additional
+expansion. The exact-guest whole AOT library is a diagnostic.
+All four modes reproduced the same expansion reply.
+
+| Mode | Cycles | Retired instructions | Indirect branch misses | Instruction-cache misses |
+| --- | ---: | ---: | ---: | ---: |
+| `-O2` | 44.85 M | 63.61 M | 380,905 | 3.94 M |
+| `-Os` | 45.42 M | 66.17 M | 378,628 | 3.94 M |
+| `-Oz` | 46.59 M | 66.42 M | 370,531 | 4.08 M |
+| Whole AOT | 8.52 M | 27.46 M | 5,183 | 0.70 M |
+
+The smaller objects increased retired instructions by 4.0% at
+`-Os` and 4.4% at `-Oz`. Instruction-cache misses stayed within
+0.1% of the control at `-Os` and increased by 3.7% at `-Oz`.
+The experiment shows that reducing the static code footprint at
+these compiler settings does not reduce the executed instruction
+or instruction-cache cost on this replay.
