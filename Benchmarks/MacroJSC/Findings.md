@@ -2297,6 +2297,30 @@ than 1%. The Clang experiment trained on CaseDetection itself
 and measures the gain possible on that exact guest. The selected
 portable catalog was unchanged.
 
+The donor-only PGO trial used TestingOpt119 and NodeInventoryRaw60
+expansions to train the four typed-body translation units. The
+Clang 21 control and PGO build shared the catalog index, compiler
+optimization level, and remaining objects. Both reproduced all five
+held-out replies with WasmKit as the only executable in each trace.
+Four alternating process pairs on CPU 12 gave these expansion medians.
+
+| Held-out guest | Clang control | Donor-trained PGO | Counter distribution overlap |
+| --- | ---: | ---: | ---: |
+| Foundation | 2.096 ms | 2.100 ms | 30.11% |
+| Stringify | 2.012 ms | 2.016 ms | 22.00% |
+| AddBlocker | 3.199 ms | 3.246 ms | 1.98% |
+| CaseDetection | 34.812 ms | 34.825 ms | 15.21% |
+| KeyNames | 4.838 ms | 4.878 ms | 12.33% |
+
+The overlap column sums the smaller of the donor and guest shares
+at each counter in the instrumented typed code. Both distributions
+are normalized independently. Held-out counters were collected in
+separate diagnostic replays after the PGO library was frozen.
+AddBlocker reached only functions that had counts in training, but
+the distribution of counter activity overlapped by just 1.98%.
+Median changes ranged from 0.04% to 1.47% higher with PGO. The
+exact-guest speedup did not transfer through this donor profile.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
