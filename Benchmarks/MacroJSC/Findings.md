@@ -1436,3 +1436,16 @@ Foundation, Stringify, CaseDetection, or KeyNames. AddBlocker performed
 312,065 large copies during startup and the first expansion combined.
 Its second expansion added 667 copies. This limits the likely impact
 on warmed expansion time with the current catalog.
+
+The optimized 128-local loop ran one million calls per round with the
+same native library in both modes. Median time across eight alternating
+pairs was 18.01 ns per iteration with the VM slow handler and 19.73 ns
+with the native frame copy. In six paired AddBlocker replays, warmed
+expansion time rose from 1.853 to 1.898 ms. A separate optimized gate
+verified all five complete replies and measured 6.70× to 8.39× JSC for
+the large-frame artifact. The experiment remains on its branch.
+
+All six CoreMark runs validated their checksums. Baseline and experimental
+medians were 2,381 and 2,336 iterations per second. Individual pairs
+varied in both directions, and the first pair overlapped another process
+on the same physical core.
