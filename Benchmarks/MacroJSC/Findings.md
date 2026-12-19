@@ -1745,3 +1745,53 @@ retired effectively the same number of user instructions with either
 library. The changed library used 1.0% more user cycles and had 1.2%
 more user branch misses in those pairs. The selected artifact retains
 the original standalone resume code.
+
+#### Local slots initialized by the guest
+
+The catalog already omits the interpreter constant pool from native
+entry frames. The experiment at `0412b38c` also trims the leading
+locals that the matched guest function never reads or always writes
+in its straight-line entry prefix before reading them. It leaves the
+parameter area, frame size, and slot addresses intact. A focused test
+checks that a conditional write cannot suppress the default value, in
+both eager and lazy catalog binding. All 163 WasmKit tests passed on
+`experiment/aot-trim-initialized-locals`.
+
+The same engine and standalone catalog ran with the optimization
+enabled and disabled. All five held-out plugins reproduced their full
+VM replies, and WasmKit was the sole executable in each trace. Ten
+additional requests yielded seven matching full replies and three
+matching guest trap kinds.
+
+| Held-out guest | Original local image | Trimmed local image | Trimmed time / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.535 ms | 1.504 ms | 5.15× |
+| Stringify | 1.712 ms | 1.719 ms | 6.67× |
+| AddBlocker | 1.518 ms | 1.479 ms | 5.40× |
+| CaseDetection | 18.243 ms | 17.521 ms | 6.99× |
+| KeyNames | 2.506 ms | 2.432 ms | 5.95× |
+
+The first two columns report six alternating process pairs on CPU 8,
+each with 300 warmups and 101 measured expansions. The JSC ratios
+come from the separate release gate. The accelerated engine used
+30% to 54% less time than VM-only in that gate. Two CaseDetection counter pairs
+on CPU 4 retired 2.0% fewer user instructions, used 2.4% fewer user
+cycles, and recorded 4.8% fewer branch misses with trimming enabled.
+
+In six cold pairs, Foundation's process median moved from 596.5 to
+606.1 ms and CaseDetection's from 621.8 to 623.6 ms. All four CoreMark
+controls validated. The two disabled runs averaged 2,428 iterations
+per second and the two enabled runs averaged 2,401.
+
+Of the 11,023 catalog entries with a nonempty local image, the
+straight-line audit identified 8,152 that could trim it, including
+3,994 with an empty result. A separate control-flow audit identified
+10,667 entries that could trim their image and 9,014 with an empty
+result. A single pass over structured Wasm agreed with a worklist
+data-flow analysis across the audited entries. These counts measure
+the catalog statically. They motivate encoding the stronger result
+offline so the loader can avoid parsing the guest body a second time.
+The experimental index contains the stronger counts with the same
+native library. The current loader can read that index and reproduce
+the CaseDetection reply. Application of the recorded counts still
+requires loader support.
