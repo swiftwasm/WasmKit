@@ -1071,3 +1071,42 @@ CPU 10 with 300 warmups and 101 measured expansions per process.
 This control library was compiled from Foundation and can only serve
 that binary. Its latency separates the performance of WasmKit's
 whole-module backend from the work remaining in the portable catalog.
+
+The analogous Stringify control ran at 0.421 ms against JSC's 0.437 ms
+(0.97×), with the portable catalog at 2.408 ms on the same CPU and
+request. Each engine produced the same full expansion reply.
+
+#### Coverage and execution cost of continuations
+
+A Foundation-only diagnostic catalog trained on Foundation's own VM
+profile installed 1,025 native entries. It took 2.796 ms against 0.606 ms
+for whole-module AOT and 0.545 ms for JSC in a separate three-process
+comparison. All replies matched. A separate warmed profile with this
+catalog attributed 73.7% of sampled user cycles to the catalog library
+and 16.1% to the WasmKit executable. The portable catalog had previously
+attributed 42.7% to the catalog and 52.1% to the executable. The higher
+native coverage leaves substantial execution time inside the
+continuations themselves.
+
+In five profiled expansions, both endpoints of 85.2% of AddBlocker's
+guest calls and 26.7% of Foundation's had an exact or bound-literal body
+key in the artifact with the Binaryen 119 donors. The measurement uses
+body keys before checking the remaining link requirements. About 4.5%
+of the Foundation-only profile was spent preparing indirect calls.
+
+#### Earlier Testing donor built with `-Osize`
+
+The October 25, 2024 Testing build at `db37b51` uses the same compiler
+revision and size-optimization setting as Foundation. Its complete
+binary has prospective opcode-and-operand matches for 97.9% of
+Foundation's VM self time and 60.5% of Stringify's. Normalizing immutable
+globals and folding constants across the previous donors raised
+Foundation's prospective coverage only from 49.0% to 49.2%. The earlier
+Testing binary therefore provided a separate source of coverage.
+
+The older Testing binary traps in its startup under the current replay
+driver. We ranked its bodies using only its own static call counts. The
+selected catalog entries match keys for 83.3% of Foundation's VM self
+time and 39.8% of Stringify's. In the Foundation call trace, both
+endpoints of 70.9% of guest calls match body keys in the selected donor
+alone. These figures precede the catalog's link checks.
