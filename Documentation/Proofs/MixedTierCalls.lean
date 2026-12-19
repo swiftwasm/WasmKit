@@ -863,4 +863,24 @@ theorem omitDeadWriteback (slot : Value) (pending : Option Value) (path : List (
 
 end PrivateLocalWriteback
 
+namespace TypedStackReservation
+
+/-- Remaining space is measured to the exclusive stack limit. A typed edge
+    advances the stack by at most its checked frame requirement. -/
+def Reserved (remaining fuel edgeCap : Nat) : Prop :=
+  fuel * edgeCap < remaining
+
+/-- The reservation discharges the ordinary per-edge bounds check and leaves
+    a reservation for the remaining typed calls. At zero fuel the caller uses
+    the VM path, which performs its normal bounds check. -/
+theorem enter (remaining fuel edgeCap advance required : Nat)
+    (reserve : Reserved remaining (fuel + 1) edgeCap)
+    (fitsFrame : advance ≤ required) (fitsEdge : required ≤ edgeCap) :
+    required < remaining ∧ Reserved (remaining - advance) fuel edgeCap := by
+  unfold Reserved at *
+  rw [Nat.add_mul, Nat.one_mul] at reserve
+  omega
+
+end TypedStackReservation
+
 end MixedTierCalls
