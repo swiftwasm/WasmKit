@@ -1539,6 +1539,12 @@ sanitizers enabled. CoreMark checksums validated in both modes, with
 medians of 2,280 iterations per second on the base build and 2,248 on
 the experiment across two pairs.
 
+Alternating CoreMark controls gave a 1.6% lower median on CPU 0 and a
+0.7% higher median on CPU 10. The control builds retired about 168.25
+billion user instructions per process, with the largest count difference
+below 0.00004%. CoreMark runs entirely in the interpreter in this
+comparison.
+
 #### Layout of function tables in the holdouts
 
 All five held-out modules have one local function table. The table is
