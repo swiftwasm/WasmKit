@@ -1978,6 +1978,15 @@ explain more about the remaining gap than entry counts alone.
 Stringify has more calls through functions with missing entries, so
 coverage remains a larger factor there.
 
+In a warmed CaseDetection process using the existing region pack,
+70.04% of user-cycle samples were in the catalog shared library and
+26.59% in the engine executable. The cached indirect handler and four
+direct call handlers together accounted for 13.53% of samples. The
+catalog share includes native entry, body, and resume code. The
+profile puts a limit on the gain from tuning only the engine call
+handlers and motivates comparing the native bodies and their
+continuations against a whole-module reference.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
