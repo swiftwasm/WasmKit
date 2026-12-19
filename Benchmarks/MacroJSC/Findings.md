@@ -4903,6 +4903,109 @@ Omitting dead writebacks left OptionsPlugin and AsyncPeerPlugin at
 5.99× and 5.16× JSC. The two writeback probes remain experimental.
 The selected continuation catalog is the release-gate baseline.
 
+##### Applying the pass across the donor archive
+
+The earlier donor-ranked build reached about 8% of the sampled
+catalog code on the independent plugins. This sweep drops the
+profile ranking and audits the frozen donor archive. Of 15,352
+entries, 11,773 had a unique active entry and C source matching the
+frame-slot criteria. The measured library uses all 11,360 eligible
+fragments at or below 200,000 bytes. It leaves 413 larger fragments
+at their original implementations. In the earlier profiles those
+larger fragments accounted for 672 of 13,722 samples on
+OptionsPlugin and 219 of 5,435 on AsyncPeerPlugin.
+
+The compiler transformed 10,460 fragments, promoting 42,381 local
+slots across 10,655 generated functions and eliding 123,514 potential writebacks. The catalog grew
+from 128.4 MB to 177.7 MB. The wide relink without promotion was
+172.6 MB. The index, dynamic exports, installed entry counts, and
+engine remained fixed.
+
+The wide build found an insertion-point bug in the LLVM prototype:
+the stored insertion point could refer to an address marker erased
+during promotion of an earlier slot. A stable temporary anchor now
+holds that position until the pass finishes. The measured catalog was
+rebuilt with the correction. A differential fixture for the affected
+donor body matched results and both return handlers across 16,384
+cases. A separate fixture varied bound parameter-slot offsets across
+784,896 executions, including traps, observable memory changes,
+and resumed calls. The two libraries also passed 205,079 differential
+cases using eight existing donor entries with aliased global bindings
+and guest memory boundary cases.
+
+All nine macro replies matched VM-only and JSC. The two diagnostic
+replays matched VM-only again on the next valid request in the same
+instance. All three trapping requests matched the trap kind and
+guest frames. The traced candidate processes invoked only WasmKit
+and the frozen artifacts retained their checksums.
+
+The replay rotates the selected catalog, an archive-wide relink
+control, the earlier donor-ranked candidate, the archive-wide
+candidate, VM-only, and JSC. Each process uses 180 warmups and 61
+timed requests. Foundation, Stringify, and the independent guests
+use four rounds. The other guests use three. Times are in
+milliseconds. The paired columns compare the archive-wide candidate
+against the archive-wide relink and JSC within each round.
+
+Five holdouts.
+
+| Guest | Selected | Relink | Donor-ranked | Wide candidate | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.682 | 1.727 | 1.706 | 1.859 | 3.587 | 0.478 | +6.3% | 3.79× |
+| Stringify | 1.967 | 1.896 | 1.874 | 2.018 | 2.972 | 0.473 | +7.6% | 4.35× |
+| CaseDetection | 16.297 | 16.610 | 16.706 | 18.423 | 43.805 | 2.971 | +8.3% | 6.20× |
+| AddBlocker | 1.521 | 1.544 | 1.602 | 1.585 | 3.614 | 0.328 | +5.0% | 4.84× |
+| KeyNames | 2.473 | 2.475 | 2.439 | 2.563 | 5.717 | 0.546 | +3.8% | 4.70× |
+
+Independent plugins.
+
+| Guest | Selected | Relink | Donor-ranked | Wide candidate | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 13.440 | 13.039 | 13.218 | 13.950 | 30.407 | 2.426 | +7.0% | 5.85× |
+| AsyncPeerPlugin | 4.951 | 4.698 | 4.763 | 4.945 | 10.777 | 0.923 | +5.3% | 5.36× |
+
+Donor controls.
+
+| Guest | Selected | Relink | Donor-ranked | Wide candidate | VM-only | JSC | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 3.182 | 3.078 | 3.316 | 3.333 | 7.047 | 0.793 | +8.3% | 4.65× |
+| MMIO | 5.155 | 5.598 | 5.456 | 5.712 | 13.388 | 1.302 | +0.1% | 4.41× |
+
+The two independent replays were repeated with the oversized-fragment
+build stopped and no other benchmark group running. Both regressions
+persisted in the four-round repeat.
+
+| Guest | Relink (ms) | Wide candidate (ms) | Paired change | Candidate / JSC |
+| --- | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 9.949 | 10.323 | +3.8% | 6.21× |
+| AsyncPeerPlugin | 3.456 | 3.524 | +2.1% | 5.21× |
+
+A separate cycle profile attributed 4,290 of 8,262 catalog samples
+on OptionsPlugin and 1,600 of 2,989 on AsyncPeerPlugin to rewritten
+symbols. Compared with the earlier roughly 8% coverage, the tested
+build reached more than half of the catalog execution sampled on
+each independent plugin.
+
+The OptionsPlugin counter replays used the same request. The
+whole-module artifact was compiled separately from that exact
+guest in an earlier experiment and is a diagnostic only. All three
+arms produced the same complete reply. The table reports median
+user-mode events per expansion. Load and store dispatches include
+speculative work.
+
+| OptionsPlugin arm | Cycles | Retired instructions | Load dispatches | Store dispatches |
+| --- | ---: | ---: | ---: | ---: |
+| Relink control | 43.99 M | 53.56 M | 24.84 M | 11.84 M |
+| Wide candidate | 45.91 M | 54.31 M | 25.10 M | 11.66 M |
+| Exact whole-module diagnostic | 8.67 M | 27.46 M | 6.86 M | 4.41 M |
+
+The wide candidate reduced store dispatches by 1.6%. In a separate
+paired counter replay, indirect branch misses rose from 408,618
+to 436,077 per expansion. The tested catalog slowed all nine
+macro workloads against the matched control. The larger fragments
+remain on their original implementations, and the selected
+accelerator remains unchanged.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
