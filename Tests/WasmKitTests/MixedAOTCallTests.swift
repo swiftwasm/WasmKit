@@ -666,7 +666,8 @@
             }
         }
 
-        @Test func catalogUnreachableAfterResumePreservesGuestEffects() throws {
+        @Test(arguments: [false, true])
+        func catalogUnreachableAfterResumePreservesGuestEffects(splitClosedResumes: Bool) throws {
             let module = try parseWasm(
                 bytes: wat2wasm(
                     """
@@ -680,7 +681,9 @@
                         i32.const 0 i32.load8_u))
                     """))
             var source = ""
-            let entry = try CEmitter(module: module).emitCatalogCandidate(1, symbolPrefix: "wk_continuation") { source += $0 }
+            let entry = try CEmitter(module: module).emitCatalogCandidate(
+                1, symbolPrefix: "wk_continuation", splitClosedResumes: splitClosedResumes
+            ) { source += $0 }
             let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
             try withLibrary(source: source, store: store) { path, _ in
                 let catalog = try ContinuationCatalog(path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [entry])

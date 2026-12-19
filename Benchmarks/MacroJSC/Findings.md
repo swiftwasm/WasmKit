@@ -3161,6 +3161,40 @@ spawned only WasmKit, and the catalog checksums stayed fixed.
 | TestingOpt119 (donor) | 2.202 ms | 0.396 ms | 5.56× |
 | MMIOOpt119 (donor) | 3.427 ms | 0.721 ms | 4.76× |
 
+#### Specializing hot Foundation resumes
+
+The lazy linker audit identified `wk_oct25_bound_0_1755` as
+Foundation function 2019, the exact counterpart of `wk_f2019` in
+whole-module AOT. The catalog's shared body accounted for 5.02% of
+sampled process cycles. Its native resumes enter through small
+wrappers and dispatch through a 314-way jump table in the shared
+body. The whole-module implementation keeps the control flow in
+one typed function with native call and return. In the catalog
+body's 310-sample annotation, about 16% of the weight landed on
+two instructions in the shared prologue and dispatch, subject to
+sampling skid. This identified an avoidable step but left a
+limited process-wide margin.
+
+The diagnostic relink specializes 13 wrappers near sampled resume
+blocks. Each enters a closed copy of its original C segment or
+small segment group directly. The manifest is byte-identical and
+the installed set remains at 1,064 functions. Call operands,
+call destinations, Wasm frame slots, and the entry ABI are the
+same. Relinking the original objects without the replacement
+reproduced the control library byte for byte.
+
+Eight rotating rounds on CPU 2 used 300 warmups and 101 timed
+expansions. The control median was 1.173 ms and the split median
+was 1.170 ms. The median paired change was 0.7% slower. VM-only
+took 2.613 ms and JSC 0.255 ms. The split made no measurable
+improvement, so it did not advance to the portable gate.
+
+The default and alternate successful replies matched, and the
+alternate memory trap retained the same 51 guest frames. A
+focused fixture exercised both shared and split resumes and
+confirmed the trap kind, guest memory write, recovery on the
+next invocation, and named frames.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
