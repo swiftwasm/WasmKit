@@ -5780,3 +5780,148 @@ The largest gains are on the Testing and MMIO donor controls.
 The independent plugins are within 2% of the generic relink and
 the five holdouts vary across both directions. Both variants
 remain benchmark prototypes above the under-2× JSC release gate.
+
+#### Matching VM regions across register layouts
+
+The whole-function catalog still installs its original native
+bodies. On a catalog miss, the region matcher can also use a
+sequence of lowered VM opcodes without requiring the donor's
+register-alias pattern. The template reads each operand in the
+guest's original instruction stream and commits each write in
+instruction order. It does not forward a cached register value
+past a potentially aliasing write. On a taken branch or a
+trapping memory access it resumes through the original VM
+target or trap handler.
+
+The frozen library contains the same v11 continuation manifest,
+4,096 exact-binding regions, and 6,011 alias-independent regions
+from the archived Testing, MMIO, and two NodeInventory donor
+profiles. An additional arm extends the generic region set
+with 3,769 two-op combinations of the 64 highest-frequency
+opcodes in those profiles. This step does not require the two
+opcodes to be adjacent in a donor. Every template still requires
+the exact opcode sequence in the loaded guest. Only donor
+profiles rank the opcodes. A sizing audit of Foundation and
+AddBlocker sampled prefixes informed the budget of 64 opcodes.
+The independent plugins replayed after the selection closed.
+
+The v3 descriptor accepts both named bindings and sequences
+with independent operands. The loader prefers exact bindings
+when both templates match at the same length. It keeps the
+existing private memory gate for templates with memory access.
+Every timed mixed arm loads the same library. A load-time
+switch selects no regions, exact bindings, exact plus
+alias-independent regions, or all regions with the extra pairs.
+The pure VM and JSC arms use the same expansion requests.
+
+Archived samples estimate how many prefixes the loader can
+match. They do not account for which regions the loader
+installs on a complete instruction stream or how early a
+branch exits an installed region.
+
+| Archived profile | Starts with a supported first opcode | Exact bindings | Hybrid | With extra pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Testing | 1,176 | 787 | 904 | 994 |
+| MMIO | 622 | 427 | 471 | 515 |
+| Foundation | 4,890 | 2,777 | 3,539 | 4,059 |
+| AddBlocker | 4,691 | 2,511 | 3,267 | 3,748 |
+
+The live counters subtract a one-expansion run from a
+41-expansion run after 80 warmups. The table subtracts each
+region entry from the number of original operations the
+region actually executes, including the trapping operation
+when a memory check exits early.
+
+| Guest | VM dispatches avoided with exact regions | Hybrid | With extra pairs |
+| --- | ---: | ---: | ---: |
+| Foundation | 18,845 | 22,267 | 22,663 |
+| Stringify | 84,123 | 95,547 | 98,818 |
+| OptionsPlugin | 310,059 | 346,028 | 381,995 |
+| AsyncPeerPlugin | 114,089 | 130,090 | 143,109 |
+| CaseDetection | 86,704 | 122,688 | 135,689 |
+| AddBlocker | 44,725 | 54,875 | 53,228 |
+| KeyNames | 57,874 | 64,188 | 69,444 |
+| Testing | 57,422 | 67,583 | 69,514 |
+| MMIO | 75,399 | 120,884 | 126,261 |
+
+The PMU comparisons subtract a one-sample run from a
+201-sample run after 150 warmups and use the median of three
+user-mode counter pairs. Whole AOT uses the existing exact-guest
+diagnostic library.
+
+| Guest | Mode | Cycles | Retired instructions | Indirect branch misses |
+| --- | --- | ---: | ---: | ---: |
+| Stringify | No regions | 5.75 M | 6.11 M | 85,114 |
+| Stringify | Exact bindings | 5.86 M | 5.59 M | 51,623 |
+| Stringify | Hybrid | 5.95 M | 5.56 M | 45,106 |
+| Stringify | With extra pairs | 5.49 M | 5.54 M | 42,328 |
+| Stringify | Whole AOT | 0.97 M | 2.29 M | 1,126 |
+| OptionsPlugin | No regions | 43.68 M | 53.56 M | 410,272 |
+| OptionsPlugin | Exact bindings | 43.01 M | 51.52 M | 320,866 |
+| OptionsPlugin | Hybrid | 43.25 M | 51.36 M | 298,239 |
+| OptionsPlugin | With extra pairs | 43.34 M | 51.13 M | 285,563 |
+| OptionsPlugin | Whole AOT | 8.63 M | 27.47 M | 5,257 |
+
+Each timing round uses 180 warmups and 61 measurements per process
+on one pinned CPU. Foundation, Stringify, and the independent
+plugins use four rotating rounds. The other workloads use three.
+Timings are in milliseconds. The paired change and relative-to-JSC
+columns are medians of the individual round ratios.
+
+Five holdouts.
+
+| Guest | Selected | No regions | Exact bindings | Hybrid regions | With extra pairs | VM | JSC | Exact vs no regions | Hybrid vs no regions | Hybrid vs exact | With extra pairs vs hybrid | With extra pairs / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.549 | 1.527 | 1.590 | 1.628 | 1.637 | 3.384 | 0.389 | +1.6% | +8.3% | +6.1% | -1.6% | 4.32× |
+| Stringify | 1.667 | 1.672 | 1.555 | 1.656 | 1.695 | 2.706 | 0.305 | -6.3% | -1.0% | +5.7% | +4.9% | 5.62× |
+| CaseDetection | 16.078 | 16.282 | 16.150 | 16.086 | 16.387 | 40.760 | 2.742 | -0.8% | -1.9% | +1.7% | +0.8% | 5.94× |
+| AddBlocker | 1.424 | 1.411 | 1.381 | 1.376 | 1.407 | 3.335 | 0.294 | -1.7% | -1.7% | -1.3% | +2.8% | 4.73× |
+| KeyNames | 2.193 | 2.217 | 2.144 | 2.171 | 2.169 | 5.183 | 0.442 | -3.3% | -2.1% | +1.3% | -0.3% | 4.78× |
+
+Independent plugins.
+
+| Guest | Selected | No regions | Exact bindings | Hybrid regions | With extra pairs | VM | JSC | Exact vs no regions | Hybrid vs no regions | Hybrid vs exact | With extra pairs vs hybrid | With extra pairs / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 12.885 | 12.666 | 12.511 | 12.413 | 12.612 | 28.786 | 2.196 | -2.0% | -3.0% | -0.9% | +1.0% | 5.75× |
+| AsyncPeerPlugin | 4.182 | 4.219 | 4.117 | 4.133 | 4.223 | 9.745 | 0.822 | -1.7% | -1.3% | +0.1% | +0.4% | 5.15× |
+
+Donor controls.
+
+| Guest | Selected | No regions | Exact bindings | Hybrid regions | With extra pairs | VM | JSC | Exact vs no regions | Hybrid vs no regions | Hybrid vs exact | With extra pairs vs hybrid | With extra pairs / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 3.315 | 2.948 | 2.959 | 2.956 | 2.792 | 6.630 | 0.608 | -5.0% | -1.0% | +2.7% | -5.6% | 4.48× |
+| MMIO | 4.794 | 4.784 | 4.774 | 4.570 | 4.854 | 12.838 | 1.173 | -0.4% | -3.3% | -4.7% | +5.1% | 4.17× |
+
+Independent plugins with the other benchmark jobs stopped.
+
+| Guest | Selected | No regions | Exact bindings | Hybrid regions | With extra pairs | VM | JSC | Exact vs no regions | Hybrid vs no regions | Hybrid vs exact | With extra pairs vs hybrid | With extra pairs / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.229 | 11.356 | 11.102 | 11.016 | 11.027 | 26.096 | 1.843 | -1.6% | -2.8% | -1.2% | +0.1% | 5.99× |
+| AsyncPeerPlugin | 3.922 | 3.966 | 3.869 | 3.847 | 3.862 | 9.097 | 0.764 | -1.9% | -2.5% | -0.6% | +0.3% | 5.08× |
+
+The loader fixture accepts arbitrary guest aliases for an independent
+template, prefers an exact binding when it also matches, and rejects
+mixed wildcard and named operands. The C differential run covered
+222,016 cases, including 86,661 traps. Its independent reference
+checked registers, memory, globals, exit cursors, and accumulator
+state. The Lean model proves that resolving operands at each
+operation preserves sequential writes with arbitrary slot aliasing.
+
+The frozen checksum gate covered all nine full replies and installed
+body counts. The timed mixed arms shared the same manifest and
+native library. The process traces showed only WasmKit. The ten
+alternate holdout requests matched VM-only, including the backtraces
+of the two bounds traps and one unreachable trap. The independent
+diagnostics and the following valid responses also matched in the
+same instances.
+
+The extended pack retired 4.5% fewer instructions and incurred 30%
+fewer indirect branch misses on OptionsPlugin than the no-region
+arm in the counter sweep. It avoided about 72,000 more VM dispatches
+per expansion than the exact-binding pack. The extra pairs made
+little difference to the independent plugins' serial medians relative
+to the hybrid pack. Exact bindings were fastest among the region
+variants on Stringify. The most extensive pack reached 4.32–5.94×
+JSC on the five holdouts and 5.99× and 5.08× on the serial
+independent replays. It remains a benchmark prototype above the
+under-2× release gate.
