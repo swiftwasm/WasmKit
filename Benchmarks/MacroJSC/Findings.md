@@ -1088,6 +1088,12 @@ attributed 42.7% to the catalog and 52.1% to the executable. The higher
 native coverage leaves substantial execution time inside the
 continuations themselves.
 
+An AddBlocker-only diagnostic catalog installed 1,553 native entries.
+On CPU 4 it reached 1.570 ms against 3.479 ms for the VM and 0.319 ms
+for JSC in three fresh processes with 260 warmups and 101 measured
+expansions each. All three full replies matched. The catalog was compiled
+from AddBlocker for this diagnostic. Its median still reached 4.93× JSC.
+
 In five profiled expansions, both endpoints of 85.2% of AddBlocker's
 guest calls and 26.7% of Foundation's had an exact or bound-literal body
 key in the artifact with the Binaryen 119 donors. The measurement uses
@@ -1110,3 +1116,22 @@ selected catalog entries match keys for 83.3% of Foundation's VM self
 time and 39.8% of Stringify's. In the Foundation call trace, both
 endpoints of 70.9% of guest calls match body keys in the selected donor
 alone. These figures precede the catalog's link checks.
+
+#### Locals across native calls
+
+In an AddBlocker experiment, 382 catalog entries kept selected locals in
+C temporaries between calls. The experiment applied only to straight-line
+entries and wrote back modified locals if the next segment read them.
+Six alternating pairs took 1.980 ms with the change and 1.963 ms with the
+previous catalog on CPU 4. The candidate reproduced all five replies
+without invoking a compiler. This experiment does not change the
+checked-in leaf optimization, which keeps its locals in C temporaries
+for the entire function and requires no writeback.
+
+Specializing the busiest resume in each of 48 large, shared continuation
+bodies also left AddBlocker within the previous range. Six alternating
+pairs on CPU 12 took 2.412 ms with specialization and 2.407 ms with the
+previous catalog. Resume selection used the NodeInventory profile.
+Clang reused that profile for unchanged functions and discarded the
+stale counts for rewritten wrappers. The specialized library reproduced
+all five full replies without invoking a compiler.
