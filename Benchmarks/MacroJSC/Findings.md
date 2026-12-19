@@ -6061,3 +6061,60 @@ on replies and all three observed guest backtraces. Both independent
 diagnostic replies and subsequent expansions matched within the
 same instances. The runner and catalog checksums held across the
 timing sweeps.
+Independent plugins with the other benchmark jobs stopped.
+
+| Guest | Selected | V13 unwind | V12 typed | Sync fast frame | Sync all frames | VM | JSC | V12 vs V13 unwind | Sync vs V13 unwind | Sync vs V12 | All vs fast frames | Sync / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.317 | 12.096 | 11.932 | 12.218 | 12.312 | 25.823 | 1.825 | -1.3% | +0.3% | +2.4% | +0.1% | 6.68× |
+| AsyncPeerPlugin | 3.959 | 4.210 | 4.106 | 4.295 | 4.256 | 9.207 | 0.758 | -2.4% | +2.0% | +3.5% | -0.4% | 5.61× |
+
+**Limiting nested synchronous calls to two levels**
+
+The second relink keeps the native body objects and V13 manifest
+and changes the helper's thread-local Boolean to a bounded depth.
+Its constructor selects a limit of one or two. The internal
+typed-call limit and the guest stack checks still apply. All
+three mixed timing arms share this relink, including the pure
+unwind arm. Three rotating rounds used 180 warmups and 61 timed
+expansions. The two-level setting was tested after the first
+independent replay revealed that the bridge usually declined.
+
+The nested fixture returned through two live VM boundaries and
+declined a further attempt, then reproduced the VM's trap frames
+and successful recovery. The standard requests, alternate traps,
+and subsequent valid expansions after diagnostics matched with
+the two-level setting. The frozen checksums held and trace
+checks recorded only WasmKit for the candidate.
+
+Holdouts.
+
+| Guest | Unwind | Cap 1 | Cap 2 | VM | JSC | Cap 2 vs unwind | Cap 2 vs cap 1 | Cap 2 / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.597 | 1.577 | 1.679 | 3.389 | 0.351 | +5.8% | +7.1% | 4.77× |
+| Stringify | 1.738 | 1.729 | 1.804 | 2.723 | 0.321 | -0.2% | +5.5% | 5.61× |
+| CaseDetection | 16.152 | 16.843 | 17.051 | 39.731 | 2.667 | +4.1% | +1.2% | 6.39× |
+| AddBlocker | 1.413 | 1.463 | 1.457 | 3.129 | 0.280 | +3.0% | +0.9% | 5.20× |
+| KeyNames | 2.241 | 2.299 | 2.366 | 4.940 | 0.426 | +5.6% | +2.9% | 5.59× |
+
+Independent plugins.
+
+| Guest | Unwind | Cap 1 | Cap 2 | VM | JSC | Cap 2 vs unwind | Cap 2 vs cap 1 | Cap 2 / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 13.007 | 13.783 | 13.427 | 27.845 | 2.002 | +3.5% | +2.2% | 6.70× |
+| AsyncPeerPlugin | 4.445 | 4.383 | 4.419 | 9.431 | 0.787 | +0.5% | +0.6% | 5.63× |
+
+Donor controls.
+
+| Guest | Unwind | Cap 1 | Cap 2 | VM | JSC | Cap 2 vs unwind | Cap 2 vs cap 1 | Cap 2 / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 3.059 | 3.130 | 2.946 | 6.587 | 0.673 | -5.1% | -1.7% | 4.38× |
+| MMIO | 4.737 | 4.779 | 4.742 | 12.121 | 1.130 | +0.1% | -0.8% | 4.22× |
+
+The bound of two returned 2,993 and 1,708 times per expansion on
+OptionsPlugin and AsyncPeerPlugin, up from approximately 84 per
+guest at the first cap. CaseDetection rose from 566 to 3,243
+in-place returns. The relative-to-unwind changes for the two
+independent guests were 3.5% and 0.5% slower. Testing improved
+5.1% and MMIO moved by 0.1%. The serial independent comparisons
+also left the bridge above the V13 unwind baseline and the
+under-2× JSC release gate.
