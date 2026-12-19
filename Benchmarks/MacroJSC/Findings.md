@@ -3850,6 +3850,92 @@ after both sweeps.
 The frozen continuation catalog remains selected. Both
 typed probes remain above the under-2× JSC release gate.
 
+#### Link-time binding for typed direct calls
+
+The typed direct catalog normally reads the installed callee head
+and checks its scalar signature in the native registry on each
+call. In this probe the loader resolves the typed head after it
+has linked the actual guest target. Version-12 instruction
+streams allocate one preceding metadata word per call ordinal.
+The typed body indexes that prefix while the handler
+and resume stream keeps its original layout. Stack and depth
+checks stay on the call path.
+
+Eager linking fills the slot after all native heads are known.
+Lazy linking leaves the slot empty until the existing compiling
+call resolves and publishes the compatible callee. Calls with a
+frame mismatch, unavailable head, or signature mismatch use
+the original handler. Indirect calls retain the base behavior.
+The new format version requires the typed resolver export.
+The older loader ran the version-12 artifact in VM mode,
+installed zero native entries, and reproduced the full reply.
+
+The relink changes 14,013 direct sites in the same 3,638-entry
+donor catalog. The only new export is the resolver used by the
+loader. The index payload differs only in the format version.
+Lean checks that the prefix leaves the original operands at
+their relative positions and that a slot published from a stable
+callee supplies the same target as runtime lookup. The proof is
+in `PreboundTypedOperands` in
+`Documentation/Proofs/MixedTierCalls.lean`.
+
+The rebinding fixture matched the VM with both eager and lazy
+linking. It reached three prebound calls in eager mode and two
+in lazy mode on the original and rebound guest. It also checked
+memory growth, a store before a trapping VM call, trap backtraces,
+and successful execution after the trap. The version-12 loader
+rejects an artifact missing the resolver export.
+
+The performance sweeps use the same whole-module-optimized
+runner for both libraries. The holdouts and donor controls ran
+three rotating rounds on CPU 4 with 180 warmups and 61 timed
+expansions. The independent guests ran four rounds on CPU 2 with
+200 warmups and 81 measurements. Paired change is the median
+per-round latency change.
+
+| Guest | Typed lookup | Prebound | Paired change | VM-only | JSC | Prebound / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stringify | 1.622 ms | 1.609 ms | -0.5% | 2.580 ms | 0.310 ms | 5.19× |
+| Foundation | 1.415 ms | 1.409 ms | +2.7% | 3.122 ms | 0.348 ms | 4.05× |
+| CaseDetection | 14.882 ms | 14.464 ms | -6.7% | 36.571 ms | 2.395 ms | 6.04× |
+| KeyNames | 2.120 ms | 2.074 ms | -1.8% | 4.864 ms | 0.397 ms | 5.22× |
+| AddBlocker | 1.305 ms | 1.271 ms | -2.6% | 3.015 ms | 0.251 ms | 5.06× |
+
+Donor controls.
+
+| Guest | Typed lookup | Prebound | Paired change | VM-only | JSC | Prebound / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.336 ms | 2.343 ms | +1.7% | 5.712 ms | 0.519 ms | 4.52× |
+| MMIO | 4.030 ms | 3.947 ms | -1.6% | 10.709 ms | 0.884 ms | 4.47× |
+
+Independent plugins.
+
+| Guest | Typed lookup | Prebound | Paired change | VM-only | JSC | Prebound / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 12.287 ms | 11.808 ms | -4.5% | 26.300 ms | 1.821 ms | 6.48× |
+| AsyncPeerPlugin | 4.107 ms | 3.921 ms | -3.9% | 9.164 ms | 0.736 ms | 5.33× |
+
+Three hardware-counter pairs subtract a one-sample replay from
+a 201-sample replay with the same 150 warmups. Prebinding cut
+retired instructions on OptionsPlugin from 66.01 million to
+63.23 million per expansion and on AsyncPeerPlugin from
+23.40 million to 22.54 million. In separate timed replays the
+selected continuation catalog took 11.021 ms on OptionsPlugin
+and 3.875 ms on AsyncPeerPlugin.
+
+The prebound catalog matched VM-only and JSC replies on all
+nine workloads, with WasmKit as the sole executable in each
+candidate trace. The ten alternate requests matched the VM,
+including three trapping requests with matching guest
+backtraces. Both independent plugins reproduced the VM's
+diagnostic reply and the following successful expansion in the
+same instance. The runner and candidate checksums matched before
+and after the gate.
+
+The existing continuation catalog remains selected. The two
+independent plugins exceeded the under-2× JSC target with the
+prebound artifact.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
