@@ -1004,3 +1004,19 @@ replay and full reply comparison on all five holdouts. A separate
 experiment marking the generated frame, code, and memory pointers as
 non-aliasing moved AddBlocker's median from 1.860 to 1.850 ms under the
 same methodology.
+
+Rebuilding the specialized resumes with profiles from the same four
+NodeInventory requests further reduced the paired median relative to the
+first PGO catalog. On CPU 4 over six alternating pairs, AddBlocker went
+from 1.848 ms to 1.794 ms (2.9%). The combined artifact matched the VM
+replies on all five holdouts without running a compiler.
+Its release replay measured 5.98× JSC on Stringify, 5.84× on
+Foundation, 6.02× on AddBlocker, 8.09× on CaseDetection, and 5.76× on
+KeyNames. The paired AddBlocker measurement isolates the effect of
+specializing resumes. The JSC sweep measures the complete artifact.
+
+The Binaryen 119 Testing and MMIO variants added prospective matches
+beyond the wider donor set. That set already included the original and
+optimized NodeInventory variants and the linker-only 6.2.3 output. The
+same operand-normalized scan rose from 41.1% to 49.0% of Foundation's VM
+self time and from 48.5% to 51.4% of Stringify's.
