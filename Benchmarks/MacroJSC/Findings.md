@@ -3936,6 +3936,104 @@ The existing continuation catalog remains selected. The two
 independent plugins exceeded the under-2× JSC target with the
 prebound artifact.
 
+#### Donor-trained guarded inlining at typed call sites
+
+This probe holds the version-12 catalog index, installed bodies,
+call edges, and entry ABI fixed. It compares the prebound typed
+callee address with the original compiled body address. A match
+executes an inlined copy of that body with the original arguments,
+callee operands, and frame header. A different compiled target
+takes the existing indirect call. Empty slots and stack or depth
+failures take the existing VM path. This uses linker-verified
+address identity inside one library. Wasm function names and
+module indices do not select the inline path.
+
+Ten donor replays used Testing and MMIO in two Wasm forms and
+three NodeInventory requests in each of two Swift versions.
+Instrumentation counted the first target seen at each site and
+recorded other targets separately. Sites needed at least 99 hits
+and at least 75% observed agreement on a typed callee with up to
+3,200 bytes of generated C and no calls or resumes. This selected 109 sites and 43 callees,
+covering at least 374,724 of 8,218,472 recorded donor typed calls.
+The frozen catalog grows by 23,272 bytes. The index bytes and
+dynamic symbol names are identical to the control.
+
+| Held-out replay | Typed calls per expansion | Inline matches per expansion | Share of typed calls |
+| --- | ---: | ---: | ---: |
+| Stringify | 1,729 | 6 | 0.35% |
+| Foundation | 1,434 | 10 | 0.70% |
+| CaseDetection | 80,694 | 34,612 | 42.89% |
+| KeyNames | 14,812 | 184 | 1.24% |
+| AddBlocker | 1,509 | 0 | 0.00% |
+| OptionsPlugin | 77,730 | 559 | 0.72% |
+| AsyncPeerPlugin | 26,289 | 224 | 0.85% |
+
+The separate coverage pass divides total calls by 50 replayed
+expansions, including warmup. Every reached guard matched in
+these requests. CaseDetection reached one donor-selected
+byte-scanning callee at 99.4% of its guarded calls. On x86-64
+the caller's machine code grew from 602 to 963 bytes. The
+matching branch executes the checked loads in the caller. The
+other branch still makes an indirect call through the bound
+address.
+
+The five holdouts and two donor controls used three rotating
+rounds on one core with 180 warmups and 61 timed expansions per
+process. The two independent guests used four rounds with 200
+warmups and 81 timed expansions. Paired change is the median of
+the per-round latency changes. Native entry counts match the
+control in each pair.
+
+| Guest | Prebound | Inlined | Paired change | VM-only | JSC | Inlined / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stringify | 1.423 ms | 1.416 ms | -1.3% | 2.283 ms | 0.252 ms | 5.61× |
+| Foundation | 1.249 ms | 1.204 ms | -3.7% | 2.816 ms | 0.269 ms | 4.48× |
+| CaseDetection | 13.409 ms | 13.669 ms | +1.9% | 36.443 ms | 2.399 ms | 5.70× |
+| KeyNames | 2.009 ms | 2.051 ms | +2.1% | 4.755 ms | 0.393 ms | 5.21× |
+| AddBlocker | 1.268 ms | 1.278 ms | +0.8% | 2.934 ms | 0.248 ms | 5.15× |
+
+Donor controls.
+
+| Guest | Prebound | Inlined | Paired change | VM-only | JSC | Inlined / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.297 ms | 2.243 ms | -2.3% | 5.652 ms | 0.580 ms | 3.87× |
+| MMIO | 3.925 ms | 3.908 ms | +0.8% | 10.699 ms | 0.810 ms | 4.82× |
+
+Independent plugins.
+
+| Guest | Prebound | Inlined | Paired change | VM-only | JSC | Inlined / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.985 ms | 10.840 ms | -1.3% | 25.083 ms | 1.718 ms | 6.31× |
+| AsyncPeerPlugin | 3.940 ms | 3.937 ms | -0.1% | 8.914 ms | 0.720 ms | 5.47× |
+
+On the same independent replays the selected continuation-only
+catalog took 10.740 ms on OptionsPlugin and 3.783 ms on
+AsyncPeerPlugin.
+
+Three CaseDetection counter pairs subtract a one-sample replay
+from a 101-sample replay with the same 80 warmups. Median retired
+instructions went from 76.44 to 75.90 million per expansion.
+Median branch misses went from 515,000 to 523,000, and median
+cycles went from 57.01 to 56.25 million. The separate latency
+gate measured a 1.9% paired regression even though the guard
+replaced about 34,600 indirect calls per expansion.
+
+An instrumented fixture confirmed two inline hits with lazy
+linking and three with eager linking. Rebinding to a different
+function of the same signature sent all two or three calls
+through the fallback and changed the result as expected. Both
+link modes preserved memory growth, a store before a trap,
+trap kinds, guest backtrace depth, and recovery. The replay gate
+matched VM-only and JSC expansion replies. Each candidate trace
+recorded WasmKit as the sole executable. Ten alternate requests
+matched, including three traps with the same guest backtraces.
+Both independent plugins matched the diagnostic and subsequent
+successful expansion in the same instance.
+
+Guarded leaf inlining did not justify replacing the selected
+continuation catalog. The latency target of under 2× JSC was
+unmet.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
