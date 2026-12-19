@@ -718,6 +718,25 @@ theorem preboundTarget (resolve : Head → Signature → Option Body)
 
 end PreboundTypedOperands
 
+namespace SynchronousTypedOperands
+
+/-- The capability is immediately before the entry head. Shifting the
+    entry and its operand cursor by one leaves every existing typed link
+    word at its original allocation index. -/
+theorem typedWordUnchanged (count ordinal : Nat) (valid : ordinal < count) :
+    (count + 2) - (ordinal + 3) = (count + 1) - (ordinal + 2) := by
+  omega
+
+theorem capabilityIsOutsideTypedWords (count ordinal : Nat) (valid : ordinal < count) :
+    (count + 2) - (ordinal + 3) < (count + 2) - 2 := by
+  omega
+
+theorem capabilityBeforeEntry (count : Nat) :
+    (count + 2) - 2 < count + 1 := by
+  omega
+
+end SynchronousTypedOperands
+
 namespace StackSlotReturns
 
 variable {Code Cursor World : Type}
