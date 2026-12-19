@@ -2477,6 +2477,73 @@ Expansion medians were 41% to 60% lower than VM-only and
 127.8 MB for the selected catalog. The range-reuse libraries
 remain experimental.
 
+#### Guarded direct dispatch within the continuation ABI
+
+On the same CaseDetection request, whole-module AOT retired 39.63
+million user instructions and incurred about 23,200 branch misses
+per expansion. The guest-specific grouped catalog retired 51.51
+million instructions with about 357,400 misses. These counts subtract
+a replay with the same 150 warmups and one measured expansion from
+a 401-expansion process, both pinned to CPU 8.
+
+The diagnostic gives hot direct calls and returns a named C target
+only when the linked code pointer equals that target. It passes the
+same stack, operand pointer, memory, and execution state as the
+indirect dispatch. The indirect path handles a different linked body
+or resume. Disassembly confirmed direct machine branches. A fixture
+exercised the direct paths and fallback, including rebinding a donor
+caller to a different guest callee.
+
+The CaseDetection-only probe used guest traces to select 96 call
+sites and 64 return targets, representing about 32% and 15% of
+profiled guest call edges respectively. All four libraries reproduced
+the whole-module reply with WasmKit as the sole executable in replay.
+Six rotating CPU 4 rounds used 190 warmups and 81 measured expansions.
+
+| CaseDetection replay | Median expansion |
+| --- | ---: |
+| Recompiled control | 9.188 ms |
+| Guarded calls | 9.166 ms |
+| Guarded returns | 8.764 ms |
+| Both guards | 8.739 ms |
+
+In a separate counter comparison, both guards lowered cycles per
+expansion by 4.4% and branch misses by 2.9%, while retired instructions
+rose by 0.8%. A two-target return probe took 10.449 ms versus 10.726 ms
+for its control in six CPU 0 rounds. A further probe checked both
+the callee and its resume slot before dispatching to a private
+leaf with a direct return. It took 9.457 ms versus 9.484 ms for
+the build with both original guards in six CPU 4 rounds.
+
+The portable relink selected 144 call sites and 96 return targets
+from TestingOpt119, MMIOOpt119, and NodeInventoryRaw60 VM traces.
+It kept the frozen catalog index and the existing specialized resumes.
+The two relinks reproduced all five held-out replies without
+invoking a compiler. After freezing the selection, an audit compared
+each predicted entry and resume symbol with the installed catalog
+symbols in held-out replays. The counts estimate opportunities
+from observed VM edges with matching direct call sites.
+
+| Held-out guest | VM edges with two native entries | Possible direct calls | Possible direct returns |
+| --- | ---: | ---: | ---: |
+| Foundation | 178,658 | 16,825 | 2,495 |
+| Stringify | 60,887 | 8,980 | 1,475 |
+| AddBlocker | 244,925 | 0 | 90 |
+| CaseDetection | 2,744,405 | 6,695 | 0 |
+| KeyNames | 337,325 | 2,730 | 0 |
+
+The CaseDetection trace contained 3,146,260 edges. Two native
+entries were installed for 87% of those edges. A donor call
+guard matched 0.21% of the edges. The return guard count was zero.
+
+In five rotating CPU 12 process rounds, the portable guards raised
+median expansion time by 2.1% to 5.4% on four plugins compared with
+the identically recompiled control. KeyNames improved by 1.5%.
+The strict replay gate used three fresh processes per guest and
+engine on CPU 2, with 300 warmups and 101 measured expansions.
+The portable guard catalog reached 4.68× to 6.32× JSC's medians.
+The selected catalog retains its existing dispatch path.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
