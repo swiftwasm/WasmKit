@@ -1616,3 +1616,35 @@ the C experiment's engine and the same artifact. The separate JSC gate
 measured 5.19× to 7.89×. Two CaseDetection counter pairs on CPU 0 retired
 7.2% fewer user instructions with the C handler enabled. User cycles
 were effectively unchanged and user branch misses increased by 4.0%.
+
+#### Cache invalidation on table writes
+
+The follow-up on `experiment/aot-table-cache-invalidation` registers
+the cache with its private table. A scalar write clears its bucket.
+Bulk writes clear the affected buckets, bounded by the cache size.
+Growth preserves the association between the table and its cache.
+This removes the module scan from catalog activation. Lean checked
+the refinement after invalidation and the bound on bulk invalidation.
+
+An optimized probe exercised table set, init, copy, growth, and fill
+after warming the cache. It matched the expected results with eager
+and lazy linking and with either dispatch handler. All five held-out
+plugins also reproduced their full replies using the unchanged frozen
+catalog and no compiler invocation.
+
+| Held-out guest | Cache disabled | C dispatch with write invalidation | C time / JSC |
+| --- | ---: | ---: | ---: |
+| Foundation | 1.589 ms | 1.569 ms | 5.06× |
+| Stringify | 1.763 ms | 1.752 ms | 6.81× |
+| AddBlocker | 1.653 ms | 1.600 ms | 5.77× |
+| CaseDetection | 20.726 ms | 19.808 ms | 7.78× |
+| KeyNames | 2.852 ms | 2.734 ms | 6.56× |
+
+The first two columns are from six alternating pairs using the same
+engine and catalog. Each process warmed up with 300 expansions and
+measured 101. The JSC ratios are from a separate three-process gate.
+In six cold pairs, CaseDetection's process median was 632.5 ms
+disabled and 632.8 ms enabled. Foundation measured 603.2 ms disabled
+and 616.1 ms enabled. CoreMark validated on both builds, with medians
+of 2,280 iterations per second on the checked-integer base and 2,325
+on the experiment.
