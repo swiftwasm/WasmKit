@@ -519,6 +519,21 @@ theorem guardedLoadFaultIff
   · intro pastEnd
     refine ⟨address + width - 1, ?_, ?_, ?_, ?_⟩ <;> omega
 
+/-- Within an effect-free group of scalar loads sharing an address base,
+    one check at the largest endpoint succeeds exactly when every original
+    check succeeds. The largest offset plus width must occur in the group. -/
+theorem batchBoundsIff
+    (base committed maxEnd : Nat) (ends : List Nat)
+    (containsMax : maxEnd ∈ ends)
+    (isMax : ∀ endpoint ∈ ends, endpoint ≤ maxEnd) :
+    base + maxEnd ≤ committed ↔
+      ∀ endpoint ∈ ends, base + endpoint ≤ committed := by
+  constructor
+  · intro checked endpoint member
+    exact Nat.le_trans (Nat.add_le_add_left (isMax endpoint member) base) checked
+  · intro checked
+    exact checked maxEnd containsMax
+
 end MemoryRanges
 
 namespace DispatchHead
