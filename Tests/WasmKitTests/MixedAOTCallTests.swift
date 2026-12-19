@@ -701,6 +701,48 @@
             }
         }
 
+        @Test func catalogEntryPreservesGuestBacktraceAcrossAnInterpretedCaller() throws {
+            let module = try parseWasm(bytes: wat2wasm("""
+                (module
+                  (memory (export "memory") 1)
+                  (func $inner (param i32) (result i32)
+                    i32.const 0 local.get 0 i32.store
+                    local.get 0 i32.const 2 i32.eq
+                    if unreachable end
+                    local.get 0 i32.const 17 i32.add)
+                  (func $outer (export "run") (param i32) (result i32)
+                    local.get 0 call $inner i32.const 3 i32.mul))
+                """, options: .init(nameSection: true)))
+            let engine = Engine(configuration: EngineConfiguration(threadingModel: .direct))
+            var source = ""
+            let candidate = try CEmitter(module: module).emitCatalogCandidate(0, symbolPrefix: "wk_continuation") {
+                source += $0
+            }
+            let store = Store(engine: engine)
+            try withLibrary(source: source, store: store) { path, _ in
+                let catalog = try ContinuationCatalog(
+                    path: path, formatVersion: CEmitter.continuationFormatVersion, entries: [candidate])
+                let vm = try module.instantiate(store: Store(engine: engine))
+                let mixed = try module.instantiate(store: store, imports: [:], lazyCatalog: catalog)
+                func trapFrames(_ instance: Instance) throws -> [String?] {
+                    let run = try #require(instance.exports[function: "run"])
+                    let memory = try #require(instance.exports[memory: "memory"])
+                    #expect(try run([.i32(1)]) == [.i32(54)])
+                    let trap = try #require(#expect(throws: Trap.self) { try run([.i32(2)]) })
+                    guard case .unreachable = trap.reason else { throw trap }
+                    try memory.withUnsafeBufferPointer(offset: 0, count: 1) {
+                        #expect($0.first == 2)
+                    }
+                    #expect(try run([.i32(3)]) == [.i32(60)])
+                    return try #require(trap.backtrace).symbols.map(\.name)
+                }
+                let expected = try trapFrames(vm)
+                #expect(expected == ["inner", "outer"])
+                #expect(try trapFrames(mixed.instance) == expected)
+                #expect(mixed.activation.installed == 1)
+            }
+        }
+
         @Test func interpretedTrapKeepsEffectsAndSkipsTheCompiledContinuation() throws {
             let module = try parseWasm(
                 bytes: wat2wasm(
