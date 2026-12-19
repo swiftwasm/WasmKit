@@ -5304,3 +5304,157 @@ In the quiet independent replay, zero fill improved paired expansion
 times by 1.0% on OptionsPlugin and 0.7% on AsyncPeerPlugin. The same
 arm took 5.96× and 5.04× JSC respectively. The variants remain
 experimental.
+
+#### Fusing common retain and release returns into catalog callers
+
+This experiment removes the round trip through a separate callee and
+resume on three frequently executed catalog bodies. The selected
+targets are the validated retain and two release shapes already
+exercised by the reference-count fixtures. A caller keeps its
+ordinary guest stack bound check, then checks the actual linked
+native entry. The successful kernel applies the original memory
+and global effects and continues at the caller's existing resume.
+The retain result already occupies its original argument slot.
+Each kernel declines before any effects when a range check fails
+or execution needs the callee's slow path. An unmatched target and
+a declined kernel both use the original call and frame dispatch.
+
+For shared continuation bodies the generated caller jumps to its
+existing resume label. For standalone resumes it checks the linked
+resume slot and tail-calls the exported wrapper. Clang inlined that
+wrapper into one sampled retain caller. The lowered success path
+continues with the caller's own memory operations and eventual
+return. The callee's frame, entry dispatch, and return dispatch are
+absent from that path. Lean checks that omitting the scratch frame
+preserves the locations visible at the resume.
+
+The donor-only selection uses counted return sites from Testing,
+MMIO, and NodeInventory in two Swift versions. A selected direct
+site needs a compatible signature and at least 320 counted returns
+to the corresponding target across the donor replays. The initial
+matcher could specialize 139 of those 360 sites. Adding the
+separately emitted resume fragments reaches all 360 sites at 547
+placements. The matched donor control relinks only the fragments
+selected by donor data. Its index and exports match the selected
+catalog.
+
+A separate diagnostic also selects sites from the independent
+plugins and CaseDetection. It covers 609 sites at 919 placements
+and uses its own matched relink. All C code still comes from the
+frozen donor archive. The holdout site selection is used to
+measure the opportunity and does not enter the donor-only
+artifact or its relink control.
+
+The differential C fixture compared 95,040 cases against the
+original callee entries, including 19,443 successful kernels and
+75,597 effect-free declines. It varies input ranges, counter
+values, and all assignments of the three release globals to
+three storage slots. A separate fixture runs one of the rebuilt
+callers with real linked entries. It matched 9,408 cases,
+including stack exhaustion, memory traps, alternate entries and
+resumes, results, and guest memory effects.
+
+The donor-only relink adds 168,368 bytes to its matched control.
+The wider diagnostic adds 240,224 bytes to its own control. Both
+keep the original frozen catalog index and exported entry names.
+The nine regular donor-only replays matched full VM-only and JSC
+replies. The alternate requests matched all successful replies
+and all three trap kinds and guest frame sequences. Both
+independent plugins reproduced the VM diagnostic and recovered
+on the next valid expansion in the same instance. Traced runs
+invoked only WasmKit. Artifact checksums and the matched installed
+entry counts agreed through the replays.
+
+Timing processes use 180 warmups and 61 timed expansions. The two
+independent plugins, Foundation, and Stringify ran four rotating
+rounds. The remaining guests ran three. Expansion times are in
+milliseconds. The paired columns use medians of within-round
+ratios. The isolated rerun rotates both layouts and their own
+controls on CPU 4.
+
+Five holdouts.
+
+| Guest | Selected | Matched control | Donor fusion | VM | JSC | Donor fusion vs Matched control | Donor fusion / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.410 | 1.464 | 1.487 | 3.221 | 0.354 | +0.9% | 4.16× |
+| Stringify | 1.558 | 1.568 | 1.553 | 2.582 | 0.330 | -1.1% | 4.70× |
+| CaseDetection | 14.462 | 14.798 | 15.087 | 38.215 | 2.565 | +2.5% | 5.72× |
+| AddBlocker | 1.285 | 1.281 | 1.286 | 3.063 | 0.258 | +0.3% | 4.99× |
+| KeyNames | 2.023 | 1.998 | 1.987 | 4.739 | 0.416 | -1.3% | 4.75× |
+
+Independent plugins.
+
+| Guest | Selected | Matched control | Donor fusion | VM | JSC | Donor fusion vs Matched control | Donor fusion / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.677 | 11.530 | 11.673 | 27.260 | 2.015 | -0.2% | 5.81× |
+| AsyncPeerPlugin | 3.947 | 3.835 | 3.886 | 8.973 | 0.752 | +0.2% | 5.14× |
+
+Testing and MMIO donor controls.
+
+| Guest | Selected | Matched control | Donor fusion | VM | JSC | Donor fusion vs Matched control | Donor fusion / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.652 | 2.779 | 2.703 | 6.419 | 0.592 | -2.9% | 4.56× |
+| MMIO | 4.151 | 4.475 | 4.262 | 11.530 | 1.186 | -3.0% | 3.85× |
+
+Wider diagnostic.
+
+| Guest | Matched control | Diagnostic | VM | JSC | Diagnostic vs Matched control | Diagnostic / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 12.215 | 11.866 | 29.024 | 2.039 | -5.0% | 5.75× |
+| AsyncPeerPlugin | 3.738 | 3.748 | 9.100 | 0.759 | -3.5% | 4.94× |
+| CaseDetection | 15.821 | 15.575 | 41.314 | 2.842 | -5.7% | 5.42× |
+
+Independent plugins with the other benchmark jobs stopped.
+
+| Guest | Selected | Matched control | Donor fusion | Diagnostic control | Diagnostic | VM | JSC | Donor fusion vs Matched control | Diagnostic vs Diagnostic control | Donor fusion / JSC | Diagnostic / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.469 | 10.172 | 10.321 | 10.355 | 9.895 | 24.063 | 1.716 | +1.5% | -5.1% | 5.93× | 5.72× |
+| AsyncPeerPlugin | 3.631 | 3.633 | 3.599 | 3.642 | 3.504 | 8.595 | 0.724 | -0.5% | -4.2% | 5.03× | 4.82× |
+
+The instrumentation subtracts a one-expansion process from a
+51-expansion process after the same 50 warmups. The counts below are
+rounded per expansion. A fallback includes both a different linked
+target and a decline inside a matched kernel.
+
+| Guest | Arm | Site executions | Retain fast returns | Release fast returns | Fallbacks |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Foundation | donor | 517 | 517 | 0 | 0 |
+| Stringify | donor | 1,038 | 1,038 | 0 | 0 |
+| CaseDetection | donor | 17,921 | 17,921 | 0 | 0 |
+| AddBlocker | donor | 488 | 0 | 0 | 488 |
+| KeyNames | donor | 4,410 | 2,796 | 1,350 | 264 |
+| Testing | donor | 2,414 | 2,414 | 0 | 0 |
+| MMIO | donor | 16,658 | 16,425 | 0 | 233 |
+| OptionsPlugin | donor | 19,248 | 12,512 | 5,430 | 1,306 |
+| AsyncPeerPlugin | donor | 7,206 | 4,256 | 2,134 | 816 |
+| CaseDetection | diagnostic | 113,855 | 43,774 | 42,053 | 28,028 |
+| OptionsPlugin | diagnostic | 83,364 | 31,720 | 42,405 | 9,239 |
+| AsyncPeerPlugin | diagnostic | 26,505 | 10,059 | 13,076 | 3,370 |
+
+The OptionsPlugin PMU sweep subtracts a one-sample replay from a
+201-sample replay after 150 identical warmups. Each row reports
+three user-mode counter pairs. The whole-module library is an
+exact-guest diagnostic.
+
+| Layout | Arm | Retired instructions | Indirect branch misses |
+| --- | --- | ---: | ---: |
+| Donor-only | control | 53.56 M | 384,715 |
+| Donor-only | donor | 53.03 M | 379,272 |
+| Wider diagnostic | control | 53.54 M | 407,730 |
+| Wider diagnostic | diagnostic | 51.28 M | 339,233 |
+| Wider diagnostic | whole | 27.46 M | 5,385 |
+
+The donor-only arm fused about 18,000 calls per OptionsPlugin
+expansion and 6,400 per AsyncPeerPlugin expansion. Its isolated
+latencies remained at 5.93× and 5.03× JSC. The wider diagnostic
+fused about 74,000 and 23,000 calls, respectively. It ran 5.1%
+and 4.2% faster than its matched control in the quiet sweep,
+with median latencies 5.72× and 4.82× JSC.
+
+Of the 609 wider diagnostic sites, 117 appear only in standalone
+fragments with a single direct call in the emitted C function.
+The earlier return census attributes 39,215 OptionsPlugin returns,
+11,802 AsyncPeerPlugin returns, and 54,221 CaseDetection returns
+per expansion to those sites. This measures sites where the
+linker could choose a precompiled fragment at target resolution.
+The measured prototype still checks the target on each invocation.
