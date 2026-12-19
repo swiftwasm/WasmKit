@@ -4034,6 +4034,142 @@ Guarded leaf inlining did not justify replacing the selected
 continuation catalog. The latency target of under 2× JSC was
 unmet.
 
+#### Guard-page loads and grouped software checks
+
+The guard-page probe keeps the existing checked catalog entry and
+resume symbols. The runner can select alternate symbols when the
+matched function uses one unshared wasm32 memory, direct execution
+uses the fault guard, and the instance actually reserved at least
+4 GiB plus 64 KiB. The alternate code removes scalar load checks
+only for literal offsets where the sum of offset and width fits
+the trailing guard. Loads use packed volatile integer accesses
+and compiler barriers to preserve their order with guest effects.
+Stores, dynamic offsets, and larger offsets keep software checks.
+The existing loader ignores the alternate symbols. Both catalogs
+keep the same index bytes and all original exports.
+
+The first relink adds 5,048 alternate wrappers for 79 donor
+fragments and elides 12,310 checks in the generated source. The
+larger relink uses the same donor material and ranks additional
+bodies in archived samples from the five existing tuning plugins.
+It adds 7,954 wrappers for 346 fragments and elides 17,444 checks.
+OptionsPlugin and AsyncPeerPlugin did not participate in selection.
+The two relinks add 4,585,240 and 6,115,776 bytes respectively to
+the library.
+
+Wasmtime similarly limits guard-based accesses by the reservation
+and the trailing offset guard. WAMR establishes a thread-local
+fault environment for native invocation. The Lean model in
+`Documentation/Proofs/MixedTierCalls.lean` proves that the largest
+wasm32 index plus the allowed offset and width stays in the
+reservation, and that crossing the committed end touches a guard
+byte. The model assumes the actual mapped ranges and does not
+model signal handling or C code generation.
+
+The nested fixture deliberately faults across the committed boundary
+and at the largest wasm32 index. Eager and lazy guarded linking
+both preserved the memory-out-of-bounds trap, a prior store, and
+the next successful call. The fault-based backtrace kept `caller`
+and omitted `faultingLoad`. Checked execution kept both frames.
+
+The most sampled guarded symbol on Foundation was the alternate
+entry for guest function 33717. Its x86-64 entry went from 75 to
+40 unsigned conditional branches in static disassembly. The
+corresponding exact-guest `wk_f33717` uses ordinary machine
+calls within one C function. The load change does not remove
+the surrounding portable call and resume work.
+
+The reservation fixture counted 11 alternate entries with the
+fault guard active. It counted zero with software bounds checks
+and zero when a 3 GiB process address-space limit forced the
+4 GiB reservation to fail. The fallback kept the expected results,
+trap kinds, memory growth behavior, and stores.
+
+The gate used the same library and runner within each
+checked-versus-guarded pair. Both arms used mprotect-backed
+memory. A third arm uses the normal checked entries with
+software memory bounds. Each process used 180 warmups and 61
+timed expansions. The two independent plugins, Foundation, and
+Stringify ran in four rotating rounds. The other groups ran
+in three. Paired change compares the guarded arm to the
+checked arm with mprotect within each round.
+
+**79 donor fragments**
+
+| Guest | Checked (ms) | Guarded (ms) | Software (ms) | VM-only (ms) | JSC (ms) | Paired change | Guarded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.553 | 1.532 | 1.507 | 3.401 | 0.394 | -2.7% | 3.89× |
+| Stringify | 1.582 | 1.568 | 1.517 | 2.515 | 0.347 | -1.8% | 4.52× |
+| CaseDetection | 14.083 | 14.722 | 15.203 | 38.175 | 2.670 | +0.1% | 5.51× |
+| AddBlocker | 1.267 | 1.286 | 1.277 | 2.989 | 0.268 | +2.0% | 4.80× |
+| KeyNames | 1.975 | 1.964 | 1.959 | 4.700 | 0.413 | +0.2% | 4.75× |
+
+Donor controls.
+
+| Guest | Checked (ms) | Guarded (ms) | Software (ms) | VM-only (ms) | JSC (ms) | Paired change | Guarded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.614 | 2.908 | 2.935 | 6.729 | 0.576 | +1.1% | 5.05× |
+| MMIO | 4.539 | 4.389 | 4.536 | 11.669 | 1.284 | -3.1% | 3.42× |
+
+Independent plugins.
+
+| Guest | Checked (ms) | Guarded (ms) | Software (ms) | VM-only (ms) | JSC (ms) | Paired change | Guarded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.544 | 11.864 | 11.766 | 26.958 | 1.977 | +2.6% | 6.00× |
+| AsyncPeerPlugin | 3.914 | 3.866 | 3.790 | 8.952 | 0.757 | -1.9% | 5.10× |
+
+**346 donor fragments**
+
+| Guest | Checked (ms) | Guarded (ms) | Software (ms) | VM-only (ms) | JSC (ms) | Paired change | Guarded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.383 | 1.371 | 1.405 | 3.094 | 0.341 | -1.7% | 4.02× |
+| Stringify | 1.516 | 1.513 | 1.535 | 2.470 | 0.286 | -0.2% | 5.29× |
+| CaseDetection | 13.872 | 13.964 | 14.150 | 37.149 | 2.509 | +0.6% | 5.57× |
+| AddBlocker | 1.295 | 1.274 | 1.335 | 3.149 | 0.261 | -1.5% | 4.87× |
+| KeyNames | 1.945 | 1.981 | 2.006 | 4.762 | 0.399 | +1.0% | 4.97× |
+
+Donor controls.
+
+| Guest | Checked (ms) | Guarded (ms) | Software (ms) | VM-only (ms) | JSC (ms) | Paired change | Guarded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.528 | 2.565 | 2.546 | 6.110 | 0.551 | +1.1% | 4.66× |
+| MMIO | 4.186 | 4.293 | 4.164 | 11.449 | 1.018 | -0.6% | 4.22× |
+
+Independent plugins.
+
+| Guest | Checked (ms) | Guarded (ms) | Software (ms) | VM-only (ms) | JSC (ms) | Paired change | Guarded / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.533 | 11.318 | 11.562 | 26.503 | 1.956 | -0.8% | 5.79× |
+| AsyncPeerPlugin | 3.873 | 3.828 | 3.949 | 9.017 | 0.768 | -1.2% | 4.98× |
+
+The separately compiled whole-guest diagnostics took
+0.304 ms on Foundation and 0.262 ms on Stringify in the wider
+sweep. These artifacts used exact guest code and served as
+diagnostics only.
+
+In the first Foundation probe, 4.47% of sampled user cycles
+landed in guarded symbols. The median paired counter samples
+went from 5.19 to 5.18 million retired instructions and from
+5.57 to 5.44 million cycles per expansion. Counts subtract a
+one-sample run from a 301-sample run after 200 warmups. The wider
+OptionsPlugin probe put 29.1% of sampled user cycles in guarded
+symbols. It reduced retired instructions from 53.57 to 52.37
+million and branches from 7.99 to 7.53 million. Cycles
+changed from 43.65 to 43.51 million and branch misses rose from
+about 450,000 to 457,000.
+
+Both catalog variants reproduced the full VM-only and JSC replies
+across all nine replays. The traces showed only WasmKit, and the
+frozen catalogs and runner retained their checksums. The ten
+alternate requests matched the VM's replies and trap kinds.
+The first catalog matched all three alternate guest backtraces.
+The wider catalog matched all three alternate guest backtraces.
+Both independent diagnostics and the next valid expansion
+matched the VM in the same instance.
+
+The under-2× JSC target remained unmet. The production catalog
+continues to use its existing checked continuations.
+
 #### Batching software checks across read-only loads
 
 The isolated scan runs four adjacent 32-bit loads per iteration.
