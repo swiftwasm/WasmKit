@@ -4034,6 +4034,79 @@ Guarded leaf inlining did not justify replacing the selected
 continuation catalog. The latency target of under 2× JSC was
 unmet.
 
+#### Batching software checks across read-only loads
+
+The isolated scan runs four adjacent 32-bit loads per iteration.
+Clang generated a 16-byte vector load for the checked body.
+Guarded volatile loads kept the four accesses scalar. An
+isolated relink replaced the four software checks with one check
+of the highest endpoint while retaining the vector load. Three
+alternating process pairs with 10 timed scans after a discarded
+first scan gave medians of 9.11 ms for the checked body and
+10.79 ms for the guarded body. A separate three-pair comparison
+gave 9.06 ms for the checked body and 5.42 ms with one grouped
+software check. Each scan ran 10,485,760 iterations.
+
+The catalog probe batches straight-line scalar reads from the
+same frame local, across only temporary assignments with
+nontrapping operations. A store, call, control-flow boundary,
+or unrecognized expression ends the group. It compares the
+largest load endpoint to the memory size before the first load.
+The Lean proof checks that this succeeds exactly when all
+individual checks succeed. The batching rule separately ensures
+that skipping preceding reads on a trap has no guest-visible
+effect.
+
+The relink compiled 205 donor fragments with and without the
+rewrite, merging 1,519 checks. Selection used static check counts,
+donor profiles, and archived samples from the five tuning plugins.
+The two independent plugins did not participate in selection.
+The index, dynamic symbol names, and installed entry counts
+matched the paired control. No guest was compiled to native code
+for this artifact.
+
+The targeted fixture checked a trap on the second read of a
+group, an out-of-bounds first read, recovery, and named guest
+frames. A store between loads prevented their grouping and
+remained visible if the second load trapped. The VM, eager
+catalog, and lazy catalog matched the expected effects.
+
+The gate used 180 warmups and 61 samples in each process. The
+two independent plugins, Foundation, and Stringify used four
+rotating rounds. The other groups used three. Paired change is
+the median of the per-round latency ratios.
+
+| Guest | Checked (ms) | Grouped (ms) | VM-only (ms) | JSC (ms) | Paired change | Grouped / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foundation | 1.288 | 1.293 | 2.903 | 0.312 | -0.6% | 4.14× |
+| Stringify | 1.506 | 1.469 | 2.398 | 0.317 | +0.3% | 4.63× |
+| CaseDetection | 15.151 | 14.323 | 37.565 | 2.999 | -0.3% | 4.78× |
+| AddBlocker | 1.425 | 1.410 | 3.341 | 0.298 | -1.0% | 4.74× |
+| KeyNames | 2.379 | 2.119 | 5.234 | 0.481 | -5.9% | 4.41× |
+
+Donor controls.
+
+| Guest | Checked (ms) | Grouped (ms) | VM-only (ms) | JSC (ms) | Paired change | Grouped / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.759 | 2.672 | 6.191 | 0.673 | -3.2% | 3.97× |
+| MMIO | 4.299 | 4.495 | 11.022 | 0.975 | -1.7% | 4.61× |
+
+Independent plugins.
+
+| Guest | Checked (ms) | Grouped (ms) | VM-only (ms) | JSC (ms) | Paired change | Grouped / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 11.220 | 11.277 | 26.394 | 2.028 | +1.2% | 5.56× |
+| AsyncPeerPlugin | 4.431 | 4.467 | 10.390 | 1.091 | +3.9% | 4.09× |
+
+All full replies matched VM-only and JSC. WasmKit was the sole
+executable in the candidate traces. The ten alternate requests
+agreed, including the three traps with matching guest backtraces.
+Both independent diagnostics and the next valid expansion matched
+in the same instance. The frozen files passed their checksum checks.
+
+The isolated gain did not transfer to either independent plugin.
+The existing continuation catalog remains selected.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
