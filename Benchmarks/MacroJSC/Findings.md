@@ -2154,6 +2154,15 @@ counted 3,314,307 successful returns through the native sentinel
 over the handshake, 20 warmups, and one measured expansion. It
 reproduced the VM reply without invoking a compiler.
 
+Eight alternating process pairs gave 8.863 ms for the grouped
+control and 10.277 ms for the native-return probe, with the same
+1,041 installed functions. Both arms used the same software-bounds
+runner, linker, and regional fallback pack. A separate CPU 2 counter
+comparison measured 15.1% fewer branch misses with the probe, while
+retired instructions increased by 20.7% and cycles by 14.8%.
+Disassembly showed a dynamic TLS lookup on the selected call sites.
+The native-return probe remains experimental.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
