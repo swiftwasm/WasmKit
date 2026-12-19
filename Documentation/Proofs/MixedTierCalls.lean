@@ -571,6 +571,28 @@ theorem pairedEntry (records : Slot → Code) (slot : Slot) (code : Code)
     (Entry.mk code slot : Entry Code Slot) = Entry.mk (records slot) slot := by
   rw [agrees]
 
+/-- A signed record initializer followed by a C unsigned 32-bit conversion
+    preserves the original word's bits. -/
+theorem literalWord (word : BitVec 32) :
+    BitVec.ofInt 32 word.toInt = word :=
+  BitVec.ofInt_toInt
+
+/-- Read the low word first and the high word second. Reassemble them in
+    the order of the C zero extensions, shift, and OR. -/
+theorem literalDoubleWord (literal : BitVec 64) :
+    ((BitVec.ofInt 32 (literal.extractLsb' 32 32).toInt).zeroExtend 64 <<< 32) |||
+        (BitVec.ofInt 32 (literal.extractLsb' 0 32).toInt).zeroExtend 64 = literal := by
+  simp only [literalWord]
+  bv_decide
+
+/-- Adding literal slots after the callee and global slots keeps those
+    original links at their existing indices. -/
+theorem appendedLiteralsPreserveLink (links literals : List Slot) (index : Nat)
+    (inLinks : index < links.length) :
+    (links ++ literals)[index]'(by simpa using Nat.lt_of_lt_of_le inLinks (Nat.le_add_right _ _)) =
+      links[index] :=
+  List.getElem_append_left inLinks
+
 end TypedLink
 
 end MixedTierCalls
