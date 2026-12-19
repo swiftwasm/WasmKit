@@ -2706,6 +2706,100 @@ typed call cost leaves room below twice JSC for both exact-guest
 controls. Realizing that margin with the reusable library requires
 binding guest state and connecting unmatched calls to the VM.
 
+#### Binding typed literal records at load time
+
+The next experiment compiles four donor profiles into exact typed
+bodies and bodies that read bound literal values. TestingOpt119,
+MMIOOpt119, NodeInventoryRaw60, and NodeInventoryRaw62 supply the
+rankings. The guest's validated C body can match a literal template
+when the operations, dependencies, and widths agree. A separate match
+records the original bits of each literal occurrence. This includes
+lowered floating-point bit patterns and load and store displacements.
+
+An initial layout stores 32-bit words after the existing dependency
+slots and reads two words for a 64-bit literal. The second layout keeps
+constants up to 255 in the compiled body. It stores each remaining
+64-bit value in a single slot and uses a fixed-size `memcpy` to read its
+object representation. For the fixture's i64 XOR, Clang emits one
+64-bit memory operand for the literal. The combined library prefers
+exact entries and uses the second layout for the remaining matches.
+
+The loader checks the guest and donor identities, slot bounds, record
+order, and entry resolution before publishing the records. A runtime
+fixture rejected eight malformed binding inputs or mismatched
+libraries. A pair of fixtures reproduced scalar results, float bits,
+memory traps, and indirect-call traps in 562 comparisons. Additional
+load-time comparisons checked both literal layouts. Lean verified the
+word reconstruction and preservation of the original slot positions.
+
+The replays use a single whole-AoT fallback binary per guest across
+the catalog modes. Load-time binding loads the frozen donor DSO and
+writes the checked records from a trusted sidecar file. The benchmark
+builder matches the sidecar against the guest before replay. These
+fallback binaries are diagnostic controls that still contain
+guest-specific native code.
+
+| Held-out guest | Guest-code fallback control | Fully bound literals | Small constants kept | Prefer exact, then bind | JSC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CaseDetection | 3.595 ms | 4.936 ms | 3.595 ms | 3.565 ms | 2.417 ms |
+| Foundation | 0.333 ms | 0.399 ms | 0.346 ms | 0.342 ms | 0.277 ms |
+| Stringify | 0.297 ms | 0.336 ms | 0.296 ms | 0.296 ms | 0.241 ms |
+
+Five rotating replays per mode on CPU 0 used 300 warmups and 101
+measurements. The three bindings reproduced each complete request
+reply against the VM and JSC with WasmKit as the only executable
+in the bound replay traces. The 7.11 MB small-constant library reached
+1.23× to 1.49× JSC across the three controls. The 15.57 MB combined
+library yielded similar latency. In separate warmed profiles,
+combined-library symbols accounted for 1,467 of 1,671 CaseDetection
+samples, 275 of 618 Foundation samples, and 217 of 506 Stringify
+samples in the final half of each run. Nineteen of the same library
+symbols executed in all three.
+
+| Held-out guest | Exact matches, VM self time | All literals bound, VM self time | Small constants kept, VM self time |
+| --- | ---: | ---: | ---: |
+| CaseDetection | 61.19% | 91.22% | 90.48% |
+| Foundation | 35.91% | 45.83% | 45.76% |
+| Stringify | 34.25% | 43.84% | 43.78% |
+
+These coverage estimates intersect frozen entry matches with a
+separate VM self-time profile. The small-constant CaseDetection
+binding has 27,940 literal cells, down from 157,223 with every
+literal bound. Preferring exact entries saves another 2,540 cells.
+That reduction preserves nearly all the measured match coverage
+and recovers the cost observed when binding every literal.
+
+The default requests also reproduced the VM replies after 100
+untimed expansions. For six additional requests, the small-constant
+and combined libraries reproduced three full replies and three trap
+kinds. The whole-AoT driver reports numeric trap codes. These checks
+cover the trap kind and leave guest backtrace parity unmeasured.
+
+A donor-only coverage audit expanded the profiled set of 2,065
+small-constant templates. One hop adds every static callee of a
+profiled donor function. Two hops add their direct callees. The
+all-bodies column includes all four donors.
+
+| Held-out guest | Profiled set | One direct hop | Two direct hops | All donor bodies |
+| --- | ---: | ---: | ---: | ---: |
+| CaseDetection | 90.48% | 92.41% | 92.68% | 99.95% |
+| Foundation | 45.76% | 45.83% | 45.91% | 47.68% |
+| Stringify | 43.78% | 43.89% | 43.91% | 45.43% |
+
+The audit weights body matches by VM self time. Two direct hops use
+3,653 distinct templates. Adding the possible targets of indirect
+calls from the profiled functions raises that separate candidate to
+30,767 templates and reaches 92.79%, 46.10%, and 44.28% respectively.
+A separate census adds all templates from the vendored Testing and
+MMIO modules and the independent NodeInventory60 builds postprocessed
+with Binaryen 109 and 117 to the frozen profiled set. This raises
+Foundation's prospective coverage to 52.74% and Stringify's to
+58.13%. The Binaryen 109 variant contributes 6.45 and 11.15 points
+respectively. Those extra candidates were not in the timed libraries.
+
+The larger sets are coverage estimates. The current portable release
+continues to use the existing catalog with its VM fallback.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
