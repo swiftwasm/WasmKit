@@ -1824,10 +1824,10 @@ expansions per process. CaseDetection retired 0.6% fewer user
 instructions, used 0.8% fewer user cycles, and had 3.4% fewer user
 branch misses in two separate counter pairs on CPU 4.
 
-The opt-in emitter implementation is on
-`experiment/aot-closed-resume-groups` at `4f874694`. Focused tests
-exercise a back edge within a copied group and a branch table whose
-group is too large. A separate build with the emitter selected two
+The opt-in emitter implementation landed at `8d2b0149` after all
+161 WasmKit tests passed. Focused tests exercise a back edge within
+a copied group and a branch table whose group is too large. A
+separate build with the emitter selected two
 NodeInventory donor bodies. CaseDetection activated both and
 reproduced the full VM reply with only WasmKit executing.
 
@@ -1938,3 +1938,20 @@ returns and the original-handler fallback. Debug replay reproduced
 all five full replies without invoking a compiler, and sampled
 CaseDetection in the new return-ending regions. The optimized gate
 for this artifact is running.
+
+#### Merging the catalog size filter ranges
+
+Loading the index for the combined catalog previously tried to insert
+4,901,983 body sizes into a set with 158,331 distinct values. The
+loader now sorts the ranges and visits only the uncovered part of
+each range. The resulting filter, candidate order, and file format
+are identical. Two index tests passed, including an unordered union
+with gaps and a truncated index.
+
+Six alternating process pairs on CPU 4 measured the same frozen
+combined catalog and the same engine core with region activation
+enabled. The merged ranges reduced median cold process time from
+726.1 to 651.1 ms on Foundation and from 752.7 to 675.5 ms on
+CaseDetection. These times include startup, binding, and a single
+expansion. The new loader reproduced all five held-out replies
+with WasmKit as the only executable in each trace.
