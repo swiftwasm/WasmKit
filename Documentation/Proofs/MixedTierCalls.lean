@@ -357,4 +357,38 @@ theorem rebase_parameter_slot (base frameOffset slot : Nat) :
 
 end BoundLiterals
 
+namespace LinkedFrameImage
+
+def copyWidth (bytes : Nat) : Nat :=
+  if 64 ≤ bytes then 64 else if 32 ≤ bytes then 32 else if 16 ≤ bytes then 16 else 8
+
+/-- The C fast path copies a fixed-size prefix and suffix. An eight-byte
+    image uses a single copy because those ranges coincide. -/
+def touched (bytes offset : Nat) : Prop :=
+  bytes ≠ 0 ∧
+    (offset < copyWidth bytes ∨
+      bytes - copyWidth bytes ≤ offset ∧ offset < bytes)
+
+theorem touched_exactly_image (bytes offset : Nat)
+    (small : bytes ≤ 128) (slots : bytes % 8 = 0) :
+    touched bytes offset ↔ offset < bytes := by
+  unfold touched copyWidth
+  split
+  · omega
+  · split
+    · omega
+    · split <;> omega
+
+open Classical in
+/-- Both copies use the same source offset as the destination offset in
+    the image. The VM frame and source image are separate buffers. -/
+theorem copies_equal_frame_initialization
+    (image previous : Nat → Value) (bytes offset : Nat)
+    (small : bytes ≤ 128) (slots : bytes % 8 = 0) :
+    (if touched bytes offset then image offset else previous offset) =
+      (if offset < bytes then image offset else previous offset) := by
+  simp only [touched_exactly_image bytes offset small slots]
+
+end LinkedFrameImage
+
 end MixedTierCalls

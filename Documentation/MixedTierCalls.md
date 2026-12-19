@@ -81,6 +81,11 @@ the caller. For VM → native, entry reuses the caller's location map and
 file. The delayed-read lemmas show how to justify that reuse when
 intervening writes exclude the source location.
 
+The linked-frame image lemma checks that fixed-width prefix and suffix
+copies write exactly the bytes of an image up to 128 bytes when its size
+is a multiple of eight. It assumes separate source and destination
+buffers.
+
 The older single-call model includes the previously considered typed-to-VM
 bridge as an abstract location transfer. The `Continuations` model covers
 the shared-slot protocol used by the mixed design. A successful call reads
