@@ -6310,3 +6310,20 @@ relative to the matched typed control. CaseDetection was 0.9% slower.
 The selected continuation catalog still had a lower process median
 on all seven. The candidate remained at 4.37–6.09× JSC across those
 workloads, leaving the shipping threshold unmet.
+
+Three OptionsPlugin counter pairs subtract a one-expansion process
+from a 201-expansion process after 150 identical warmups. Each
+counter run reproduces the same full reply. Whole AOT uses the
+prebuilt exact-guest diagnostic.
+
+| Mode | Cycles | Retired instructions | Indirect branch misses | Instruction-cache misses |
+| --- | ---: | ---: | ---: | ---: |
+| Typed control | 45.55 M | 63.62 M | 369,297 | 3.88 M |
+| Inlined entry | 42.98 M | 59.12 M | 391,720 | 3.74 M |
+| Whole AOT diagnostic | 8.48 M | 27.47 M | 5,135 | 0.70 M |
+
+Inlining cut retired instructions by 7.1% and instruction-cache
+misses by 3.6% in the counter replay. Indirect branch misses
+increased by 6.1%. The resulting 59.12 million instructions
+and 391,720 indirect misses remain well above the whole-module
+diagnostic on the same request.
