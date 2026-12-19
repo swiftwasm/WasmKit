@@ -1501,8 +1501,8 @@ The version 11 experiment lowers signed and unsigned integer division and
 remainder for both scalar widths. It checks division by zero and signed
 division overflow before using C arithmetic. Signed remainder returns zero
 for the minimum signed value modulo −1. The two exceptional cases tail
-dispatch to VM trap handlers. The arithmetic entries are on
-`experiment/aot-checked-integer`.
+dispatch to VM trap handlers. The checked arithmetic support landed in
+`d298a079`.
 
 The frozen catalog added 190 variants selected by independent
 NodeInventory donor profiles. The optimized runner reproduced all five
@@ -1533,7 +1533,8 @@ and 9.8% fewer user branch misses over the whole process with the new
 entries. Each process in the counter replay ran 501 expansions,
 including warmup. Every guest still exceeds the 2× JSC target.
 
-The 16 mixed-AOT tests passed. The eight new width/operation combinations
+All 159 WasmKit tests passed, including 16 mixed-AOT tests. The eight
+new width/operation combinations
 also passed with Clang's integer divide-by-zero and signed overflow
 sanitizers enabled. CoreMark checksums validated in both modes, with
 medians of 2,280 iterations per second on the base build and 2,248 on
