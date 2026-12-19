@@ -3592,6 +3592,91 @@ audit, they prioritize work on the compiled paths the catalog
 already covers. The frozen catalog still misses the under-2× JSC
 gate on both independent plugins.
 
+#### Direct entry and resume dispatch in donor bodies
+
+These probes start from the Clang 21 O2 relink of 90 donor-ranked
+fragments. Both retain the frozen manifest, installed function counts,
+and visible dynamic symbols. Each replaces only its selected objects
+and links the same remaining objects in the same order.
+
+The resume switch probe trained on TestingOpt119, MMIOOpt119, and
+three NodeInventoryLinkOnly62 requests. It used instrumented counts
+from the exported entry and resume wrappers. Out of the candidate
+bodies with at least six switch cases, it selected 11 whose busiest
+selector had at least 45% of the counted dispatches, with at least
+1,000 dispatches in the five replays. A conditional branch bypasses
+the original switch for that selector. Ten selected selectors were
+initial entries and one was a resume. Disassembly confirmed a
+conditional branch ahead of the jump table in the busiest donor
+body, whose entry accounted for 6.28 million of its 6.79 million
+counted wrapper executions. A later instrumented replay recorded
+zero calls to these selected wrappers on either independent guest.
+
+The second probe uses a static rule on the same donor fragments.
+It specializes only the initial entry in bodies with a single resume
+and at most 12 KiB of C in the shared body. Clang inlines the clone
+with a constant selector into the entry wrapper and retains the
+original body for the resume wrapper. Ten fragments met the rule.
+The rule was motivated by the independent workload audit and uses
+only donor source to build the artifact. On both independent
+guests, five of the ten entries executed in an instrumented replay.
+Across the handshake and 200 expansions, the selected entries had
+11.18 million invocations on OptionsPlugin and 3.66 million on
+AsyncPeerPlugin.
+
+The two experiments ran separate matched sweeps. Holdouts and donor
+controls used three rotating rounds with 180 warmups and 61 timed
+expansions on CPU 4 for the switch probe and CPU 12 for the entry
+clone. OptionsPlugin and AsyncPeerPlugin used four rounds with
+200 warmups and 81 timed expansions on CPUs 2 and 6, respectively
+for the two probes. Paired change is the median per-round change.
+
+| Guest | Switch probe O2 → variant | Paired change | Variant / JSC | Entry clone O2 → variant | Paired change | Variant / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stringify | 1.388 → 1.379 ms | -0.8% | 5.58× | 1.480 → 1.516 ms | +1.8% | 5.15× |
+| Foundation | 1.192 → 1.241 ms | -0.7% | 4.20× | 1.416 → 1.337 ms | -5.6% | 3.88× |
+| CaseDetection | 13.042 → 13.358 ms | +2.6% | 5.69× | 13.640 → 14.203 ms | +2.9% | 5.52× |
+| KeyNames | 2.210 → 1.995 ms | -9.2% | 5.05× | 2.017 → 2.000 ms | +0.7% | 4.92× |
+| AddBlocker | 1.307 → 1.301 ms | -0.5% | 4.57× | 1.254 → 1.239 ms | -0.1% | 4.93× |
+
+Donor controls used the same procedure.
+
+| Guest | Switch probe O2 → variant | Paired change | Variant / JSC | Entry clone O2 → variant | Paired change | Variant / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Testing | 2.732 → 2.705 ms | +1.9% | 4.00× | 2.357 → 2.409 ms | +1.1% | 4.86× |
+| MMIO | 4.228 → 4.253 ms | -2.0% | 4.11× | 3.687 → 3.741 ms | +1.5% | 4.60× |
+
+The two independent plugins were also replayed with each frozen
+artifact.
+
+| Guest | Switch probe O2 → variant | Paired change | Variant / JSC | Entry clone O2 → variant | Paired change | Variant / JSC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OptionsPlugin | 10.654 → 11.114 ms | +4.3% | 6.24× | 11.369 → 11.666 ms | -1.0% | 5.92× |
+| AsyncPeerPlugin | 4.249 → 4.254 ms | +0.0% | 4.86× | 3.894 → 3.824 ms | -0.1% | 4.99× |
+
+A KeyNames instrumented replay reached zero wrappers from the
+switch probe's selected bodies. The six-pair timing repeat on
+CPU 2 measured a 0.7% reduction, compared with 9.2% in the
+initial gate.
+
+In separate hardware-counter pairs, the switch probe recorded
+2.4% fewer indirect branch misses on Testing and 6.2% fewer on
+MMIO. On the independent guests the entry clone reduced retired
+branches by 1.4% and 1.3%, respectively, while cycles rose by
+4.7% and 2.0%. The aggregate counters include all code executed
+during an expansion.
+
+Both libraries matched the full replies across the seven
+holdouts and independent plugins and the two donor controls.
+The candidate traces launched only WasmKit. Ten alternate
+requests reproduced the same replies or traps. All three
+trapping requests preserved guest backtraces. The independent
+plugins matched the VM's diagnostics and subsequent successful
+expansion in the same instance.
+
+The original frozen catalog remains selected. Both probes stayed
+above twice JSC's median expansion time on every guest.
+
 #### Merging the catalog size filter ranges
 
 Loading the index for the combined catalog previously tried to insert
