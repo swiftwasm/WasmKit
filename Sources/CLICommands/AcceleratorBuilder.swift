@@ -24,6 +24,9 @@
         private var sources: [String] = []
         private var batch = ""
 
+        /// The functions to compile. `nil` is all of them.
+        package var selection: AcceleratorSelection?
+
         package var entryCount: Int { entries.count }
         package var sourceCount: Int { sources.count }
 
@@ -44,6 +47,7 @@
                     summary.unsupported += 1
                     continue
                 }
+                if let selection, !selection.contains(key) { continue }
                 guard seen.insert([key.0, key.1]).inserted else { continue }
                 let name = "wk_body_\(entries.count)"
                 guard let body = try emitter.emitAcceleratorBody(index, name: name) else {

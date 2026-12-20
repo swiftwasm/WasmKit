@@ -6856,3 +6856,53 @@ arm64 has not been tested.
 CustomCodable on Swift 6.1 and CasePathable overflowed the linker's default
 stack, in the VM and in JSC too. They and the seven plugins of the first table were
 linked with `-z stack-size=8388608`. The others use the default.
+
+## A 50 MB accelerator
+
+The library above has every function of its donors. One built with
+`--size-limit 50` from the 60 donors that are not 2024 snapshots has 11,760
+functions in 51.6 MB, or 12.5 MB after `zstd -19`, against 297 MB and 74 MB.
+
+| | Full | 50 MB |
+| --- | ---: | ---: |
+| Median of 20 cases, relative to JSC | 1.24× | 1.29× |
+| Worst case | 1.44× | 1.46× |
+| First expansion of DependencyClient on 603.0.2 | 43 ms | 56 ms |
+| Type checking 1,000 uses of swift-mmio's `@RegisterBlock` (JSC 3.18 s) | 3.67 s | 3.63 s |
+
+The cases are the plugins above without Stringify and Foundation, plus two
+requests to swift-mmio. None is a donor. Every request carries
+the compiler's build configuration, and all engines gave the same replies.
+The vendored plugins are from 2024 toolchains, which this library leaves out.
+They run at about the speed of the interpreter: Testing took 5.14 ms, and 5.37 ms
+in the VM.
+The rules below were corrected after looking at some of these plugins, so a new
+set of plugins would be stronger evidence.
+
+| Code | Size | Share of size | Share of native time |
+| --- | ---: | ---: | ---: |
+| SwiftParser | 31.8 MB | 64% | 7% |
+| SwiftSyntax | 5.6 MB | 11% | 26% |
+| Swift runtime and C library | 4.6 MB | 9% | 31% |
+| Plugin messages and JSON | 2.4 MB | 5% | 5% |
+| Standard library | 2.4 MB | 5% | 24% |
+| The rest of swift-syntax | 2.3 MB | 5% | 7% |
+| The donors' own macros | 0.7 MB | 1% | 0% |
+
+These are 3,869 distinct functions, and one copy of each would take 8 MB. The
+rest is the same functions as other toolchains, swift-syntax versions,
+optimization levels and `wasm-opt` runs compile them. Code that only plugins
+optimized twice by `wasm-opt` have takes 15.6 MB.
+
+What runs in training decides how well the library fits. Three mistakes there
+showed up as slow plugins or missing coverage:
+
+- The interpreter translates a function before it first runs, so a first
+  expansion needs code that takes no measurable time later. Lazy initializers
+  and type demangling run once per process. They only show up when each
+  request gets a new instance.
+- Compilers send 5 KB of build configuration with every request. A library
+  trained without it was at 2.71× on swift-mmio.
+- Donors linked with the default 64 KiB stack overflowed it. Some requests
+  trapped and others never finished, in JSC as well. `build-donors.py` now
+  asks for 8 MiB, which leaves the functions' keys unchanged.

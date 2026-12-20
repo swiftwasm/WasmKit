@@ -5,7 +5,7 @@ import CLICommands
 struct CLI: AsyncParsableCommand {
     private static var aotCommands: [any ParsableCommand.Type] {
         #if os(Linux) && !hasFeature(Embedded)
-            [AOT.self, AOTMacro.self, BuildAccelerator.self, AcceleratorCoverage.self]
+            [AOT.self, AOTMacro.self, BuildAccelerator.self, AcceleratorCoverage.self, ProfileAccelerator.self]
         #else
             []
         #endif

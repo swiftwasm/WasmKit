@@ -1,0 +1,50 @@
+alpha beta gamma
+----
+_one, two; three
+----
+struct A { var x = 1 }
+func f() -> Int { 1 }
+----
+let x = 
+func (
+----
+struct { }
+----
+class C { func }
+----
+if x { 
+----
+var a: Int = "unterminated
+----
+enum E { case }
+----
+import Foundation
+@main struct App { static func main() async { print("hi") } }
+----
+func f( { }
+----
+x +
+----
+}}}
+----
+let é = "日本語 👍"
+----
+// only a comment
+/* block */
+----
+
+----
+guard let x else { return }; repeat { } while false; do { try f() } catch let e as Err { } catch { throw error }
+----
+switch a { case .b(let c): break; default: fallthrough }
+----
+@available(iOS 13, *) extension X: Y where Z == W { }
+----
+operator infix +++ ; precedencegroup P { associativity: left }
+----
+#if os(Linux)
+let a = 1
+#elseif DEBUG
+#endif
+----
+label: for x in y { continue label }

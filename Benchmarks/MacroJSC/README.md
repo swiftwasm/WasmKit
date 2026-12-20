@@ -156,6 +156,24 @@ plugin outside these combinations still runs correctly, but mostly in the
 interpreter. The [measured library](Findings.md#one-accelerator-for-unseen-plugins)
 was built from 92 donor modules in 26 minutes on 15 cores, and is 297 MB.
 
+### Limit the size
+
+Most of the code in a donor never runs. `profile-donors.py` runs the donors
+in the interpreter on the snippets in `Fixtures/AcceleratorDonor/Requests`
+and records what each macro role runs. `build-accelerator` then fills the
+limit, first with the functions that take the most time for their size, then
+with the ones that a plugin's first expansion most likely needs:
+
+```sh
+python3 Benchmarks/MacroJSC/profile-donors.py wasmkit-cli profiles donors/*/*.wasm
+wasmkit-cli build-accelerator donors/*/*.wasm -o accelerator.so --size-limit 50 \
+    $(printf -- '--profile %s ' profiles/*.json)
+```
+
+The size is estimated from the size of the Wasm code, and came out 3% over
+at 50 MB. Without `--size-limit`, every function that ran is compiled. The
+[measurements](Findings.md#a-50-mb-accelerator) compare this with the full library.
+
 `accelerator-coverage` reports how much of a plugin a library covers, and
 `compare-accelerator.py` compares replies and speed with the interpreter
 and JavaScriptCore:
@@ -164,6 +182,11 @@ and JavaScriptCore:
 python3 Benchmarks/MacroJSC/compare-accelerator.py wasmkit-cli jsc accelerator.so --cpu 2 \
     --case Stringify --guest NAME plugin.wasm handshake.json request.json --max-jsc-ratio 2
 ```
+
+Current compilers add their build configuration to every request, and
+plugins spend time decoding it. Pass `--build-configuration
+Benchmarks/MacroJSC/Fixtures/AcceleratorDonor/Requests/build-configuration.json`
+to add it to requests that were recorded without it.
 
 ## Replay with a reusable continuation catalog
 

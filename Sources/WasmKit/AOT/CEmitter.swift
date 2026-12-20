@@ -54,6 +54,9 @@ package struct CEmitter {
 
     package var functionCount: Int { module.functions.count }
 
+    /// The size of a function's body in the module, in bytes.
+    package func bodySize(_ index: Int) -> Int { module.functions[index].code.expression.count }
+
     /// Select small integer leaves for inlining. Use the same lowering that
     /// emits the leaf so eligibility and code generation share one check.
     package func inlineableContinuationCallees(

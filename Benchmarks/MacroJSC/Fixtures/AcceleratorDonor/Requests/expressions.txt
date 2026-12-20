@@ -1,0 +1,84 @@
+1
+----
+0xFF
+----
+1_000_000
+----
+-3
+----
+3.14
+----
+"plain"
+----
+"a \(b) c"
+----
+"""
+  multi
+  line
+  """
+----
+#"raw \#(x)"#
+----
+true
+----
+nil
+----
+x
+----
+a + b * c
+----
+a == b && !c || d
+----
+x ? y : z
+----
+f(1, b: 2) { $0 + 1 }
+----
+items.map(\.name).filter { !$0.isEmpty }
+----
+[1, 2, 3]
+----
+["a": 1, "b": 2]
+----
+[:]
+----
+(1, b: "x")
+----
+try await load()
+----
+try? x as? Int
+----
+x as! [String]
+----
+value is String
+----
+\User.name
+----
+{ (a: Int, b) -> Int in a + b }
+----
+{ [weak self] in self?.go() }
+----
+a ?? b
+----
+a[0]?.b!.c
+----
+.init(x: 1)
+----
+if a { 1 } else { 2 }
+----
+switch x { case 1: "a" default: "b" }
+----
+#line
+----
+Foo<Int>.bar
+----
+&x
+----
+a...b
+----
+x = 5
+----
+/ab+c/
+----
+await x.y
+----
+~a & b | c << 2

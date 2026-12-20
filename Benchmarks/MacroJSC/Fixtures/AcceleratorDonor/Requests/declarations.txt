@@ -1,0 +1,45 @@
+struct Invoice { var number: Int; var lines: [String] = []; let owner: String?; static var shared = 0; private(set) lazy var total = lines.count }
+----
+public struct Grid<Cell: Hashable>: Sendable where Cell: Codable { public var cells: [[Cell]]; public var origin: (x: Int, y: Int) = (0, 0)
+  public subscript(row: Int, column: Int) -> Cell { get { cells[row][column] } set { cells[row][column] = newValue } }
+  func map<T>(_ f: (Cell) throws -> T) rethrows -> [T] { try cells.flatMap { try $0.map(f) } }
+}
+----
+final class Session: NSObject, Codable {
+  // one line
+  /// doc comment
+  @Published var user: User? { didSet { print(oldValue as Any) } }
+  weak var delegate: (any SessionDelegate)?
+  var handlers: [String: (Int, String) async throws -> Void] = [:]
+  init(user: User?) { self.user = user; super.init() }
+  required convenience init?(coder: NSCoder) { return nil }
+  deinit { handlers.removeAll() }
+  func send(_ text: String) async throws -> Bool { try await Task.sleep(nanoseconds: 1); return !text.isEmpty }
+}
+----
+actor Counter { var value = 0; nonisolated let id: UUID = .init(); func bump(by n: Int = 1) { value += n } }
+----
+@frozen public enum Shape: Equatable, CustomStringConvertible { case circle(radius: Double), square(Double); case empty; indirect case group([Shape])
+  public var description: String { switch self { case .circle(let r) where r > 1: return "big \(r)"; case let .square(s): return "\(s)"; case .empty, .group: return "" } }
+}
+----
+enum Code: Int, CaseIterable { case a = 1, b, c = 0x10; static let first: Code = .a }
+----
+protocol Store: AnyObject { associatedtype Item: Identifiable = String; var items: [Item] { get async throws }; static func make() -> Self; mutating func add(_ item: consuming Item) }
+----
+extension Array where Element == Int { var sum: Int { reduce(0, +) } }
+----
+struct Empty {}
+----
+class Base {}
+----
+enum Never2 {}
+----
+internal struct Options2 { var a, b: Int; var (c, d) = (1, 2); var closure: @Sendable (borrowing Int) -> some Sequence = { _ in [] }; #if DEBUG
+ var debug = true
+#else
+ var debug = false
+#endif
+}
+----
+package struct Wrapper<each T>: ~Copyable { let values: (repeat each T); typealias Pair = (Int, String); var opt: Int!; var meta: Int.Type; var dict: [String: [Int]]; var set: Set<Optional<Int>> }

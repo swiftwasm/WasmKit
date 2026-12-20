@@ -40,6 +40,9 @@ def main():
     linker = args.toolchain / "bin/wasm-ld"
     has_table_base = "--table-base" in subprocess.run([linker, "--help"], text=True, check=True, stdout=subprocess.PIPE).stdout
     table = ["-Xlinker", "--table-base=1024"] if has_table_base else []
+    # swift-syntax can overflow the default stack of 64 KiB, which corrupts the plugin's data without a trap.
+    # Where the stack ends is not part of any function's body.
+    stack = ["-Xlinker", "-z", "-Xlinker", "stack-size=8388608"]
     versions = []
     for tool in args.wasm_opt:
         text = subprocess.run([tool, "--version"], text=True, check=True, stdout=subprocess.PIPE).stdout
@@ -54,7 +57,7 @@ def main():
             link.symlink_to(args.swift_syntax.resolve(), target_is_directory=True)
         command = [
             "swift", "build", "--package-path", package, "--swift-sdk", args.sdk, "-c", "release",
-            "--jobs", str(args.jobs), *(["-Xswiftc", level] if level != "-O" else []), *table]
+            "--jobs", str(args.jobs), *(["-Xswiftc", level] if level != "-O" else []), *table, *stack]
         if args.sdks_path:
             command += ["--swift-sdks-path", args.sdks_path.resolve()]
         for product in ("DonorPlugin", "MinimalDonorPlugin"):

@@ -30,6 +30,16 @@ def vendored_guest(name, directory):
     return (name, ROOT / f"Vendor/swift-stringify-macro.wasm/Sources/{name}Macros.wasm", *paths)
 
 
+def with_configuration(guest, configuration, directory):
+    name, _, _, request = guest
+    message = json.loads(request.read_text())
+    for fields in message.values():
+        fields["staticBuildConfiguration"] = configuration
+    path = directory / f"{name}.configured.json"
+    path.write_text(json.dumps(message, ensure_ascii=False))
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("wasmkit", type=Path)
@@ -43,6 +53,9 @@ def main():
     parser.add_argument("--warmup", type=int, default=1200)
     parser.add_argument("--samples", type=int, default=101)
     parser.add_argument("--skip-vm", action="store_true", help="time only the accelerator and JavaScriptCore")
+    parser.add_argument(
+        "--build-configuration", type=Path,
+        help="JSON build configuration to add to every request, as current compilers do")
     parser.add_argument("--max-jsc-ratio", type=float, help="fail unless every plugin is strictly below this ratio")
     args = parser.parse_args()
     wasmkit, jsc, accelerator = args.wasmkit.resolve(), args.jsc.resolve(), args.accelerator.resolve()
@@ -69,6 +82,9 @@ def main():
         guests += [(name, *(Path(path).resolve() for path in paths)) for name, *paths in args.guest]
         if not guests:
             parser.error("select a plugin with --case or --guest")
+        if args.build_configuration:
+            configuration = args.build_configuration.read_text().strip()
+            guests = [(*guest[:3], with_configuration(guest, configuration, directory)) for guest in guests]
         for guest in guests:
             name = guest[0]
             replies = {"jsc": json.loads(run(command("jsc", guest, 0, 1, reply=True)).stdout)}

@@ -1,0 +1,43 @@
+var title: String
+----
+var count: Int = 3
+----
+let ratio: Double = 0.5
+----
+private var cache: [String: Int] = [:]
+----
+var flag = true
+----
+static let shared = Thing()
+----
+@State private var text: String? = nil
+----
+var size: CGSize { .init(width: 1, height: 2) }
+----
+var value: Int { get { storage } set { storage = newValue } }
+----
+func run() {}
+----
+func load(id: Int, completion: @escaping (Result<String, Error>) -> Void) { completion(.success("\(id)")) }
+----
+public func fetch(_ url: URL, retries n: Int = 3) async throws -> (Data, Int) { return (Data(), n) }
+----
+func generic<T: Comparable, U>(a: T, b: inout U, _ rest: Int...) -> T where U: Hashable { a }
+----
+@discardableResult @inlinable static func == (lhs: Self, rhs: Self) -> Bool { true }
+----
+init() {}
+----
+subscript(i: Int) -> Int { i }
+----
+typealias X = Int
+----
+case one
+----
+struct Inner { var z = 1 }
+----
+func render(_ view: View) async -> Void {
+  for i in 0..<10 where i % 2 == 0 { print(i) }
+  while true { break }
+  if let x = view.x, x > 1 { defer { done() }; return } else if #available(macOS 14, *) { } else { }
+}

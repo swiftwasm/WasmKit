@@ -30,7 +30,20 @@
         @Option(help: "Path to the engine's Sources/_CWasmKit/include directory.")
         var engineInclude: String?
 
+        @Option(help: "Profile from profile-accelerator. May be repeated. Only functions that ran in one of them are compiled.")
+        var profile: [String] = []
+
+        @Option(help: "Approximate size of the library in megabytes. Keeps the functions the profiles call most worthwhile.")
+        var sizeLimit: Double?
+
         package init() {}
+
+        package func validate() throws {
+            if let sizeLimit {
+                guard sizeLimit > 0, sizeLimit.isFinite else { throw ValidationError("--size-limit must be positive") }
+                guard !profile.isEmpty else { throw ValidationError("--size-limit requires --profile") }
+            }
+        }
 
         package func run() throws {
             guard (1...256).contains(jobs) else { throw ValidationError("--jobs must be between 1 and 256") }
@@ -41,13 +54,18 @@
             defer { if buildDirectory == nil { try? manager.removeItem(at: directory) } }
 
             var builder = try AcceleratorBuilder(directory: directory)
+            if !profile.isEmpty {
+                let profiles = try profile.map { try JSONDecoder().decode(AcceleratorProfile.self, from: Data(contentsOf: URL(filePath: $0))) }
+                builder.selection = AcceleratorSelection(profiles, nativeSizeLimit: sizeLimit.map { Int($0 * 1e6) })
+            }
             for input in inputs {
                 let summary = try builder.add(parseWasm(filePath: input))
                 print("\(input): \(summary.functions) functions, \(summary.added) new, \(summary.unsupported) unsupported")
             }
             print("Compiling \(builder.entryCount) functions")
             try builder.finish(output: output, clang: clang, flags: cFlag, engineInclude: engineInclude, jobs: jobs)
-            print("Wrote \(output)")
+            let size = try manager.attributesOfItem(atPath: output)[.size] as? Int ?? 0
+            print("Wrote \(output) (\(Double(size / 100_000) / 10) MB)")
         }
     }
 
