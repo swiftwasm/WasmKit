@@ -117,7 +117,7 @@
 
             // Custom section: wit-component-encoding with default version 4
             let customs = customSections(from: payloads)
-            #expect(customs.count == 1)
+            try #require(customs.count == 1)
             #expect(customs[0].name == "wit-component-encoding")
             #expect(customs[0].bytes.first == 4)
 
@@ -152,6 +152,7 @@
                 """, worldName: "empty", encodingVersion: 5)
             let v5Payloads = try parseOutput(v5Bytes)
             let v5Customs = customSections(from: v5Payloads)
+            try #require(v5Customs.count == 1)
             #expect(v5Customs[0].name == "wit-component-encoding")
             #expect(v5Customs[0].bytes.first == 5)
         }

@@ -6,36 +6,7 @@
     /// Binary encoder for components. Iterates the definitions in order,
     /// batching consecutive same-type definitions into sections.
     package struct ComponentEncoder: Sendable {
-        private struct Frame {
-            var output = Encoder()
-            var section = Encoder()
-            var kind: ComponentSectionID?
-            var count: UInt32 = 0
-
-            init() {
-                output.writeComponentHeader()
-            }
-
-            mutating func flushSection() {
-                guard let kind else { return }
-                output.section(id: kind.rawValue) { encoder in
-                    encoder.writeUnsignedLEB128(count)
-                    encoder.output.append(contentsOf: section.output)
-                }
-                section.output.removeAll(keepingCapacity: true)
-                self.kind = nil
-                count = 0
-            }
-
-            mutating func writeStandalone(_ kind: ComponentSectionID, bytes: [UInt8]) {
-                flushSection()
-                output.section(id: kind.rawValue) { encoder in
-                    encoder.output.append(contentsOf: bytes)
-                }
-            }
-        }
-
-        private var frames: [Frame] = []
+        private var frames: [ComponentSectionWriter] = []
         private var result: [UInt8] = []
 
         package init(features: WasmFeatureSet = .default) {}
@@ -67,7 +38,7 @@
         mutating func consume(_ event: ComponentParseEvent) throws(WatParserError) {
             switch event {
             case .begin:
-                frames.append(Frame())
+                frames.append(ComponentSectionWriter())
             case .definition(let definition):
                 let kind = definition.sectionKind
                 let frame = frames.count - 1
@@ -75,25 +46,22 @@
                 case .coreModule, .start:
                     var payload = Encoder()
                     try Self.encodeDefinition(definition, encoder: &payload)
-                    frames[frame].writeStandalone(kind, bytes: payload.output)
+                    frames[frame].appendSection(kind, bytes: payload.output)
                 default:
-                    if frames[frame].kind != kind {
-                        frames[frame].flushSection()
-                        frames[frame].kind = kind
+                    try frames[frame].appendEntry(kind) { encoder throws(WatParserError) in
+                        try Self.encodeDefinition(definition, encoder: &encoder)
                     }
-                    try Self.encodeDefinition(definition, encoder: &frames[frame].section)
-                    frames[frame].count += 1
                 }
             case .end(let names):
                 var frame = frames.removeLast()
-                frame.flushSection()
+                var output = frame.finish()
                 if let names {
-                    Self.encodeNameSection(names, encoder: &frame.output)
+                    Self.encodeNameSection(names, encoder: &output)
                 }
                 if frames.isEmpty {
-                    result = frame.output.output
+                    result = output.output
                 } else {
-                    frames[frames.count - 1].writeStandalone(.component, bytes: frame.output.output)
+                    frames[frames.count - 1].appendSection(.component, bytes: output.output)
                 }
             }
         }
@@ -296,11 +264,10 @@
         ) throws(WatParserError) {
             switch typeDef.kind {
             case .function(let funcType):
-                encoder.append(funcType.isAsync ? DefinedTypeOpcode.funcAsync : DefinedTypeOpcode.funcSync)
-                try encodeFuncType(funcType, encoder: &encoder)
+                try encoder.encode(funcType)
 
             case .value(let valueType):
-                try encodeValueType(valueType, encoder: &encoder)
+                try encoder.encode(valueType)
 
             case .instance(let decls):
                 encoder.append(DefinedTypeOpcode.instanceType)
@@ -309,137 +276,6 @@
             case .component(let decls):
                 encoder.append(DefinedTypeOpcode.componentType)
                 try encodeComponentTypeDecls(decls, encoder: &encoder)
-            }
-        }
-
-        private static func encodeFuncType(
-            _ funcType: ComponentFuncType,
-            encoder: inout Encoder
-        ) throws(WatParserError) {
-            // Params
-            encoder.writeUnsignedLEB128(UInt32(funcType.params.count))
-            for param in funcType.params {
-                encoder.encode(param.name)
-                try encodeValueType(param.type, encoder: &encoder)
-            }
-
-            try encodeResultList(funcType.result, encoder: &encoder)
-        }
-
-        private static func encodeResultList(
-            _ result: ComponentDefValType?,
-            encoder: inout Encoder
-        ) throws(WatParserError) {
-            if let result {
-                encoder.append(ResultMarker.hasResult)
-                try encodeValueType(result, encoder: &encoder)
-            } else {
-                encoder.append(ResultMarker.namedResults)
-                encoder.output.append(0x00)  // 0 named results = no result
-            }
-        }
-
-        private static func encodeValueType(
-            _ valueType: ComponentDefValType,
-            encoder: inout Encoder
-        ) throws(WatParserError) {
-            switch valueType {
-            // Inlined types (primitive or indexed)
-            case .inlined(let inlined):
-                try encodeInlinedValueType(inlined, encoder: &encoder)
-            case .own(let typeIndex):
-                encoder.append(CompositeValTypeOpcode.own)
-                encoder.writeUnsignedLEB128(UInt32(typeIndex.rawValue))
-            case .borrow(let typeIndex):
-                encoder.append(CompositeValTypeOpcode.borrow)
-                encoder.writeUnsignedLEB128(UInt32(typeIndex.rawValue))
-            case .list(let elemType):
-                encoder.append(CompositeValTypeOpcode.list)
-                try encodeInlinedValueType(elemType, encoder: &encoder)
-            case .record(let fields):
-                encoder.append(CompositeValTypeOpcode.record)
-                encoder.writeUnsignedLEB128(UInt32(fields.count))
-                for field in fields {
-                    encoder.encode(field.name)
-                    try encodeInlinedValueType(field.type, encoder: &encoder)
-                }
-            case .variant(let cases):
-                encoder.append(CompositeValTypeOpcode.variant)
-                encoder.writeUnsignedLEB128(UInt32(cases.count))
-                for caseField in cases {
-                    encoder.encode(caseField.name)
-                    try encodeOptionalValueType(caseField.type, encoder: &encoder)
-                    encoder.append(OptionalMarker.absent)  // refines: none
-                }
-            case .tuple(let types):
-                encoder.append(CompositeValTypeOpcode.tuple)
-                encoder.writeUnsignedLEB128(UInt32(types.count))
-                for type in types {
-                    try encodeInlinedValueType(type, encoder: &encoder)
-                }
-            case .flags(let names):
-                encoder.append(CompositeValTypeOpcode.flags)
-                encoder.writeUnsignedLEB128(UInt32(names.count))
-                for name in names {
-                    encoder.encode(name)
-                }
-            case .`enum`(let names):
-                encoder.append(CompositeValTypeOpcode.`enum`)
-                encoder.writeUnsignedLEB128(UInt32(names.count))
-                for name in names {
-                    encoder.encode(name)
-                }
-            case .option(let innerType):
-                encoder.append(CompositeValTypeOpcode.option)
-                try encodeInlinedValueType(innerType, encoder: &encoder)
-            case .result(let okType, let errType):
-                encoder.append(CompositeValTypeOpcode.result)
-                try encodeOptionalValueType(okType, encoder: &encoder)
-                try encodeOptionalValueType(errType, encoder: &encoder)
-            case .resource(let destructor):
-                encoder.append(DefinedTypeOpcode.resourceSync)
-                encoder.encode(ValueType.i32)
-                if let dtor = destructor {
-                    encoder.append(OptionalMarker.present)
-                    encoder.writeUnsignedLEB128(UInt32(dtor.rawValue))
-                } else {
-                    encoder.append(OptionalMarker.absent)
-                }
-            case .stream(let element, let end):
-                guard end == nil else {
-                    throw WatParserError("binary `stream` type cannot encode a WIT `end` type", location: nil)
-                }
-                encoder.append(CompositeValTypeOpcode.stream)
-                try encodeOptionalValueType(element, encoder: &encoder)
-            case .future(let element):
-                encoder.append(CompositeValTypeOpcode.future)
-                try encodeOptionalValueType(element, encoder: &encoder)
-            }
-        }
-
-        private static func encodeOptionalValueType(
-            _ valType: ComponentValType?, encoder: inout Encoder
-        ) throws(WatParserError) {
-            if let valType {
-                encoder.append(OptionalMarker.present)
-                try encodeInlinedValueType(valType, encoder: &encoder)
-            } else {
-                encoder.append(OptionalMarker.absent)
-            }
-        }
-
-        private static func encodeInlinedValueType(
-            _ valType: ComponentValType,
-            encoder: inout Encoder
-        ) throws(WatParserError) {
-            switch valType {
-            case .primitive(let prim):
-                encoder.append(prim)
-            case .index(let typeIndex):
-                // Value types use s33 encoding: primitives are negative (0x64-0x7F single bytes),
-                // type indices are non-negative signed LEB128. Signed encoding ensures
-                // indices >= 100 (0x64) don't collide with primitive opcodes.
-                encoder.writeSignedLEB128(Int64(typeIndex.rawValue))
             }
         }
 
@@ -461,11 +297,11 @@
                     try encodeTypeAliasDecl(aliasDecl, encoder: &encoder)
                 case .import(let externDecl):
                     encoder.append(TypeDeclTag.import)
-                    encodeComponentExternName(externDecl.name, encoder: &encoder)
+                    encoder.encodeExternName(externDecl.name.string)
                     try encodeTypeExternDesc(externDecl.descriptor, encoder: &encoder)
                 case .export(let externDecl):
                     encoder.append(TypeDeclTag.export)
-                    encodeComponentExternName(externDecl.name, encoder: &encoder)
+                    encoder.encodeExternName(externDecl.name.string)
                     try encodeTypeExternDesc(externDecl.descriptor, encoder: &encoder)
                 }
             }
@@ -561,8 +397,8 @@
                 encoder.append(InstanceForm.inlineExports)
                 encoder.writeUnsignedLEB128(UInt32(instanceDef.exports.count))
                 for export in instanceDef.exports {
-                    encodeComponentExternName(export.name, encoder: &encoder)
-                    encodeSortIndex(export.sort, export.ref, encoder: &encoder)
+                    encoder.encodeExternName(export.name.string)
+                    encoder.encodeSortIndex(export.sort, export.ref)
                 }
                 return
             }
@@ -574,13 +410,8 @@
             encoder.writeUnsignedLEB128(UInt32(instanceDef.arguments.count))
             for arg in instanceDef.arguments {
                 encoder.encode(arg.name)
-                encodeSortIndex(arg.sort, arg.ref, encoder: &encoder)
+                encoder.encodeSortIndex(arg.sort, arg.ref)
             }
-        }
-
-        private static func encodeSortIndex(_ sort: ComponentDefSort, _ index: UInt32, encoder: inout Encoder) {
-            encoder.encode(sort)
-            encoder.writeUnsignedLEB128(index)
         }
 
         private static func encodeAlias(
@@ -716,7 +547,7 @@
                 encoder.writeUnsignedLEB128(memoryIndex)
 
             case .resultListWithOptions(let result, let options):
-                try encodeResultList(result, encoder: &encoder)
+                try encoder.encodeResultList(result)
                 encodeCanonOptions(options, encoder: &encoder)
 
             case .context(let valueType, let slot):
@@ -744,22 +575,12 @@
             encoder.writeUnsignedLEB128(UInt32(startDef.resultCount))
         }
 
-        private static func encodeComponentExternName(
-            _ name: ComponentWatParser.ComponentExternName,
-            encoder: inout Encoder
-        ) {
-            // `(interface "...")` and a bare string both encode as plain names: the name
-            // string holds the interface path.
-            encoder.append(NameVariant.plain)
-            encoder.encode(name.string)
-        }
-
         private static func encodeImport(
             _ importDef: ComponentWatParser.ImportDef,
             encoder: inout Encoder
         ) throws(WatParserError) {
             // Import name
-            encodeComponentExternName(importDef.importName, encoder: &encoder)
+            encoder.encodeExternName(importDef.importName.string)
 
             // Descriptor
             try encodeExternDesc(importDef.descriptor, encoder: &encoder)
@@ -770,7 +591,7 @@
             encoder: inout Encoder
         ) throws(WatParserError) {
             // Export name
-            encodeComponentExternName(exportDef.exportName, encoder: &encoder)
+            encoder.encodeExternName(exportDef.exportName.string)
 
             func encodeTypeAnnotation() throws(WatParserError) {
                 if let annotation = exportDef.typeAnnotation {
@@ -784,20 +605,20 @@
 
             switch exportDef.descriptor {
             case .module(let index), .coreModule(let index):
-                encodeSortIndex(.core(.module), index, encoder: &encoder)
+                encoder.encodeSortIndex(.core(.module), index)
             case .function(let index):
-                encodeSortIndex(.func, index, encoder: &encoder)
+                encoder.encodeSortIndex(.func, index)
             case .value(let index):
-                encodeSortIndex(.value, index, encoder: &encoder)
+                encoder.encodeSortIndex(.value, index)
             case .valueType(let type):
                 encoder.encode(ComponentDefSort.value)
-                try encodeValueType(type, encoder: &encoder)
+                try encoder.encode(type)
             case .type(let index, _):
-                encodeSortIndex(.type, index, encoder: &encoder)
+                encoder.encodeSortIndex(.type, index)
             case .component(let index):
-                encodeSortIndex(.component, index, encoder: &encoder)
+                encoder.encodeSortIndex(.component, index)
             case .instance(let index):
-                encodeSortIndex(.instance, index, encoder: &encoder)
+                encoder.encodeSortIndex(.instance, index)
             }
             try encodeTypeAnnotation()
         }
@@ -821,7 +642,7 @@
                 encoder.writeUnsignedLEB128(index)
             case .valueType(let type):
                 encoder.append(ExternDescKind.value)
-                try encodeValueType(type, encoder: &encoder)
+                try encoder.encode(type)
             case .type(let index, let bound):
                 encoder.append(ExternDescKind.type)
                 if let bound {
@@ -857,19 +678,6 @@
     }
 
     extension Encoder {
-        fileprivate mutating func encode(_ sort: ComponentDefSort) {
-            switch sort {
-            case .core(let coreSort):
-                append(ComponentSortOpcode.core)
-                append(coreSort)
-            case .func: append(ComponentSortOpcode.function)
-            case .value: append(ComponentSortOpcode.value)
-            case .type: append(ComponentSortOpcode.type)
-            case .component: append(ComponentSortOpcode.component)
-            case .instance: append(ComponentSortOpcode.instance)
-            }
-        }
-
         fileprivate mutating func encodeFlag(_ flag: Bool) {
             output.append(flag ? 0x01 : 0x00)
         }
