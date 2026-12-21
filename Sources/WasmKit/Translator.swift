@@ -2139,13 +2139,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let headSlot = headSlot(of: instruction)
             trace("        [\(index)] = 0x\(String(headSlot, radix: 16))")
             self.instructions[index] = headSlot
-            var slots: [CodeSlot] = []
-            instruction.emitImmediate(to: { slots.append($0) })
-            for (i, slot) in slots.enumerated() {
-                let slotIndex = index + 1 + i
+            var slotIndex = index + 1
+            instruction.emitImmediate(to: { slot in
                 trace("        [\(slotIndex)] = 0x\(String(slot, radix: 16))")
                 self.instructions[slotIndex] = slot
-            }
+                slotIndex += 1
+            })
         }
 
         /// Overwrites the instruction previously emitted at `position`.
@@ -2419,9 +2418,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let position = insertingPC
             trace("emitInstruction: \(instruction)")
             emitSlot(headSlot(of: instruction))
-            var slots: [CodeSlot] = []
-            instruction.emitImmediate(to: { slots.append($0) })
-            for slot in slots { emitSlot(slot) }
+            instruction.emitImmediate(to: { emitSlot($0) })
             if case .i64XorShiftMulImm(let operand) = instruction {
                 lastXorMultiply = (operand, position, insertingPC)
             }
