@@ -507,7 +507,7 @@ internal struct Parser {
 
     /// Parse binary or quote source if present.
     /// Returns nil if the next token is not "binary" or "quote".
-    /// Consumes the keyword and string list, but NOT the closing paren.
+    /// Consumes the keyword, the string list and the closing paren.
     mutating func parseBinaryOrQuote() throws(WatParserError) -> RawSource? {
         guard let keyword = try peekKeyword() else { return nil }
         if keyword == "binary" {
