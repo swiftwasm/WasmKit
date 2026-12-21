@@ -159,9 +159,17 @@ struct ParameterAreaLayout {
         self.type = type
         self.paramSlotOffsets = Self.slotOffsets(of: type.parameters)
         self.resultSlotOffsets = Self.slotOffsets(of: type.results)
-        self.parameterSlotCount = (paramSlotOffsets.last ?? 0) + (type.parameters.last?.stackSlotCount ?? 0)
-        let resultSlotCount = (resultSlotOffsets.last ?? 0) + (type.results.last?.stackSlotCount ?? 0)
-        self.size = max(parameterSlotCount, resultSlotCount)
+        self.parameterSlotCount = Self.slotCount(of: type.parameters)
+        self.size = Self.size(of: type)
+    }
+
+    /// The ``size`` of the area of `type`, for when the offsets in it are not needed.
+    static func size(of type: FunctionType) -> Int {
+        max(slotCount(of: type.parameters), slotCount(of: type.results))
+    }
+
+    private static func slotCount(of types: [WasmTypes.ValueType]) -> Int {
+        types.reduce(0) { $0 + $1.stackSlotCount }
     }
 
     /// The slot index of a parameter from the start of the area.
@@ -322,7 +330,7 @@ struct StackLayout {
 
     /// The ``entryOffset`` of a function, from what a caller knows about it.
     static func entryOffset(type: FunctionType, localSlotCount: Int, codeSize: Int) -> Int {
-        ParameterAreaLayout(type: type).size
+        ParameterAreaLayout.size(of: type)
             + constantSlotSize(localSlotCount: localSlotCount, codeSize: codeSize)
             + localSlotCount + numberOfSavingSlots
     }
@@ -4215,7 +4223,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // The arguments are the start of the callee's parameter area.
         let argumentsSlotIndex = stackLayout.stackRegBaseSlotIndex + valueStack.slotHeight
         self.maxFrameSlotIndex = max(
-            self.maxFrameSlotIndex, argumentsSlotIndex + ParameterAreaLayout(type: calleeType).size)
+            self.maxFrameSlotIndex, argumentsSlotIndex + ParameterAreaLayout.size(of: calleeType))
 
         for result in calleeType.results {
             _ = valueStack.push(result)
