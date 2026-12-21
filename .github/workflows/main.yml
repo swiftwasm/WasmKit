@@ -60,7 +60,7 @@ jobs:
           ]'
           android='[
             {"swift-version": "6.3"},
-            {"swift-version": "6.4.3"},
+            {"swift-version": "6.4.4"},
             {"swift-version": "nightly-main", "ndk-version": "30", "full-test-only": true}
           ]'
           # The flag is dropped so that it does not show up in job names.
@@ -133,9 +133,9 @@ jobs:
             # AddressSanitizer roughly doubles the test time, so the quick test runs it only on this job.
             test-args: "${{ needs.config.outputs.asan-args }} --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
             
-          # Swift 6.4.3
+          # Swift 6.4.4
           - os: xcode-27
-            xcode: Xcode_27.2
+            xcode: Xcode_27.3
             # The xcode-27 runners are the scarcest ones, so only the full test adds AddressSanitizer here.
             test-args: "${{ needs.config.outputs.full-test == 'true' && needs.config.outputs.asan-args || '' }} --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler"
 
@@ -294,8 +294,8 @@ jobs:
       matrix:
         include:
           - swift: 6.4-resolute
-            musl-swift-sdk-download: "https://download.swift.org/swift-6.4.3-release/static-sdk/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz"
-            musl-swift-sdk-checksum: 529e6982974de78793c8348c1459105a772f54b464a51edf074e5b9c4bfe7c73
+            musl-swift-sdk-download: "swift sdk install https://download.swift.org/swift-6.4.4-release/static-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz"
+            musl-swift-sdk-checksum:  3360d7f1266fa76c74dd5ab91faab000486d536b3fcebea7166e36580c398e2c
     steps:
       - uses: actions/checkout@v6
       - name: Configure container
@@ -343,8 +343,8 @@ jobs:
     steps:
       - uses: compnerd/gha-setup-swift@main
         with:
-          swift-version: swift-6.4.3-release
-          swift-build: 6.4.3-RELEASE
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
       - uses: actions/checkout@v6
       - run: python3 ./Vendor/checkout-dependency --category default
       # Run tests with SwiftPM
@@ -414,13 +414,13 @@ jobs:
   build-wasi:
     runs-on: ubuntu-26.04
     container:
-      image: swift:6.4.3-resolute
+      image: swift:6.4.4-resolute
     steps:
       - uses: actions/checkout@v6
       - name: Install jq
         run: apt-get update && apt-get install -y jq
       - name: Install Swift SDK
-        run: swift sdk install https://download.swift.org/swift-6.4.3-release/wasm-sdk/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE_wasm.artifactbundle.tar.gz --checksum 5f24408dc9737ce4cb23b7e3ed4306cabfa02cc02f22ab260b14579b955d4b12
+        run: swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
       - name: Build with the Swift SDK
         run: swift build --swift-sdk "$(swiftc -print-target-info | jq -r '.swiftCompilerTag')_wasm" --traits FileSystem,ComponentModel,Disassembler --explicit-target-dependency-import-check error --product wasmkit-cli
       - name: Build & smoke-test embedded-wat example with Embedded Swift
