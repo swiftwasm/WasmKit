@@ -294,7 +294,7 @@ jobs:
       matrix:
         include:
           - swift: 6.4-resolute
-            musl-swift-sdk-download: "swift sdk install https://download.swift.org/swift-6.4.4-release/static-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz"
+            musl-swift-sdk-download: "https://download.swift.org/swift-6.4.4-release/static-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz"
             musl-swift-sdk-checksum:  3360d7f1266fa76c74dd5ab91faab000486d536b3fcebea7166e36580c398e2c
     steps:
       - uses: actions/checkout@v6
