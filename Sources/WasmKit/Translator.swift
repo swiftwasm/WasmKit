@@ -172,6 +172,16 @@ struct ParameterAreaLayout {
         self.size = max(parameterSlotCount, resultSlotCount)
     }
 
+    /// The number of slots the area of `type` occupies: ``size`` without
+    /// building the offset tables, which translation would otherwise do at every call.
+    static func size(of type: FunctionType) -> Int {
+        var parameterSlotCount = 0
+        for t in type.parameters { parameterSlotCount += t.stackSlotCount }
+        var resultSlotCount = 0
+        for t in type.results { resultSlotCount += t.stackSlotCount }
+        return max(parameterSlotCount, resultSlotCount)
+    }
+
     /// The slot index of a parameter from the start of the area.
     func paramSlotOffset(_ index: Int) -> Int {
         paramSlotOffsets[index]
@@ -330,7 +340,7 @@ struct StackLayout {
 
     /// The ``entryOffset`` of a function, from what a caller knows about it.
     static func entryOffset(type: FunctionType, localSlotCount: Int, codeSize: Int) -> Int {
-        ParameterAreaLayout(type: type).size
+        ParameterAreaLayout.size(of: type)
             + constantSlotSize(localSlotCount: localSlotCount, codeSize: codeSize)
             + localSlotCount + numberOfSavingSlots
     }
@@ -4273,7 +4283,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         // The arguments are the start of the callee's parameter area.
         let argumentsSlotIndex = stackLayout.stackRegBaseSlotIndex + valueStack.slotHeight
         self.maxFrameSlotIndex = max(
-            self.maxFrameSlotIndex, argumentsSlotIndex + ParameterAreaLayout(type: calleeType).size)
+            self.maxFrameSlotIndex, argumentsSlotIndex + ParameterAreaLayout.size(of: calleeType))
 
         for result in calleeType.results {
             _ = valueStack.push(result)
