@@ -1996,9 +1996,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 "LabelUser:\(sourceLine)"
             }
         }
-        enum LabelEntry {
-            case unpinned(users: [LabelUser])
-            case pinned(MetaProgramCounter)
+        struct LabelEntry {
+            /// Where the label points to, or `nil` until it is pinned.
+            var pinnedAt: MetaProgramCounter?
+            /// What to fill in once the label is pinned. Empty from then on.
+            var users: [LabelUser] = []
         }
 
         typealias ResultRelink = (_ result: VReg) -> Instruction
@@ -2119,12 +2121,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         func assertDanglingLabels() throws(WasmKitError) {
             for ref in unpinnedLabels {
-                let label = labels[ref]
-                switch label {
-                case .unpinned(let users):
-                    guard !users.isEmpty else { continue }
+                let users = labels[ref].users
+                guard users.isEmpty else {
                     throw WasmKitError("Internal consistency error: Label (#\(ref)) is used but not pinned at finalization-time: \(users)")
-                case .pinned: break  // unreachable in theory
                 }
             }
         }
@@ -2264,10 +2263,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// The label must not have been pinned yet, and is never pinned
         /// afterwards -- it simply disappears together with its only user.
         fileprivate mutating func discardUnpinnedLabel(_ ref: LabelRef) {
-            guard case .unpinned = self.labels[ref] else {
+            guard self.labels[ref].pinnedAt == nil else {
                 preconditionFailure("Internal consistency error: Label (#\(ref)) is already pinned and cannot be discarded")
             }
-            self.labels[ref] = .unpinned(users: [])
+            self.labels[ref].users = []
             self.unpinnedLabels.remove(ref)
         }
 
@@ -2280,8 +2279,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             assert(highestPinnedLabelOffset <= position.offsetFromHead)
             #if DEBUG
                 for ref in unpinnedLabels {
-                    guard case .unpinned(let users) = labels[ref] else { continue }
-                    for user in users {
+                    for user in labels[ref].users {
                         guard case .emitInstruction(let insertAt, _, _) = user.action else { continue }
                         assert(
                             insertAt.offsetFromHead < position.offsetFromHead,
@@ -2481,44 +2479,39 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         mutating func putLabel() -> LabelRef {
             let ref = labels.count
-            self.labels.append(.pinned(insertingPC))
+            self.labels.append(LabelEntry(pinnedAt: insertingPC))
             self.highestPinnedLabelOffset = max(self.highestPinnedLabelOffset, insertingPC.offsetFromHead)
             return ref
         }
 
         mutating func allocLabel() -> LabelRef {
             let ref = labels.count
-            self.labels.append(.unpinned(users: []))
+            self.labels.append(LabelEntry())
             self.unpinnedLabels.insert(ref)
             return ref
         }
 
         fileprivate func resolveLabel(_ ref: LabelRef) -> MetaProgramCounter? {
-            let entry = self.labels[ref]
-            switch entry {
-            case .pinned(let pc): return pc
-            case .unpinned: return nil
-            }
+            self.labels[ref].pinnedAt
         }
 
         fileprivate mutating func pinLabel(_ ref: LabelRef, pc: MetaProgramCounter) throws(WasmKitError) {
-            switch self.labels[ref] {
-            case .pinned(let oldPC):
+            if let oldPC = self.labels[ref].pinnedAt {
                 throw WasmKitError("Internal consistency error: Label \(ref) is already pinned at \(oldPC), but tried to pin at \(pc) again")
-            case .unpinned(let users):
-                self.labels[ref] = .pinned(pc)
-                self.unpinnedLabels.remove(ref)
-                self.highestPinnedLabelOffset = max(self.highestPinnedLabelOffset, pc.offsetFromHead)
-                for user in users {
-                    switch user.action {
-                    case .emitInstruction(let insertAt, let source, let make):
-                        assign(at: insertAt.offsetFromHead, make(self, source, pc))
-                    case .fillBrTableEntry(let brTable, let index, let make):
-                        brTable[index] = make(self, pc)
-                    case .fillCatchTableEntry(let catchTable, let index, let catchHandlersPC):
-                        // pcOffset is relative to the PC position after the catchHandlers instruction
-                        catchTable[index].pcOffset = Int32(pc.offsetFromHead - catchHandlersPC.offsetFromHead)
-                    }
+            }
+            let users = self.labels[ref].users
+            self.labels[ref] = LabelEntry(pinnedAt: pc)
+            self.unpinnedLabels.remove(ref)
+            self.highestPinnedLabelOffset = max(self.highestPinnedLabelOffset, pc.offsetFromHead)
+            for user in users {
+                switch user.action {
+                case .emitInstruction(let insertAt, let source, let make):
+                    assign(at: insertAt.offsetFromHead, make(self, source, pc))
+                case .fillBrTableEntry(let brTable, let index, let make):
+                    brTable[index] = make(self, pc)
+                case .fillCatchTableEntry(let catchTable, let index, let catchHandlersPC):
+                    // pcOffset is relative to the PC position after the catchHandlers instruction
+                    catchTable[index].pcOffset = Int32(pc.offsetFromHead - catchHandlersPC.offsetFromHead)
                 }
             }
         }
@@ -2598,12 +2591,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             _ ref: LabelRef, insertAt: MetaProgramCounter,
             line: UInt = #line, make: @escaping InstructionFactoryWithLabel
         ) {
-            switch self.labels[ref] {
-            case .pinned(let pc):
+            if let pc = self.labels[ref].pinnedAt {
                 assign(at: insertAt.offsetFromHead, make(self, insertingPC, pc))
-            case .unpinned(var users):
-                users.append(LabelUser(action: .emitInstruction(insertAt: insertAt, source: insertingPC, make), sourceLine: line))
-                self.labels[ref] = .unpinned(users: users)
+            } else {
+                self.labels[ref].users.append(
+                    LabelUser(action: .emitInstruction(insertAt: insertAt, source: insertingPC, make), sourceLine: line))
             }
         }
 
@@ -2619,12 +2611,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             index: Int, line: UInt = #line,
             make: @escaping BrTableEntryFactory
         ) {
-            switch self.labels[ref] {
-            case .pinned(let pc):
+            if let pc = self.labels[ref].pinnedAt {
                 table[index] = make(self, pc)
-            case .unpinned(var users):
-                users.append(LabelUser(action: .fillBrTableEntry(buildingTable: table, index: index, make: make), sourceLine: line))
-                self.labels[ref] = .unpinned(users: users)
+            } else {
+                self.labels[ref].users.append(
+                    LabelUser(action: .fillBrTableEntry(buildingTable: table, index: index, make: make), sourceLine: line))
             }
         }
 
@@ -2636,16 +2627,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             catchHandlersPC: MetaProgramCounter,
             line: UInt = #line
         ) {
-            switch self.labels[ref] {
-            case .pinned(let pc):
+            if let pc = self.labels[ref].pinnedAt {
                 table[index].pcOffset = Int32(pc.offsetFromHead - catchHandlersPC.offsetFromHead)
-            case .unpinned(var users):
-                users.append(
+            } else {
+                self.labels[ref].users.append(
                     LabelUser(
                         action: .fillCatchTableEntry(buildingTable: table, index: index, catchHandlersPC: catchHandlersPC),
                         sourceLine: line
                     ))
-                self.labels[ref] = .unpinned(users: users)
             }
         }
     }
