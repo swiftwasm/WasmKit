@@ -144,12 +144,15 @@
                 return index
             }
 
-            /// Add an unnamed type export entry.
+            /// Add a type export entry, optionally binding a name.
             /// Returns the type index.
             @discardableResult
-            mutating func addExport() -> Int {
+            mutating func addExport(name: Name?) throws(WatParserError) -> Int {
                 let index = entries.count
-                entries.append(.init(kind: .exportedType, name: nil))
+                entries.append(.init(kind: .exportedType, name: name))
+                if let name = name {
+                    try bindName(name, index: index)
+                }
                 return index
             }
 
@@ -238,6 +241,9 @@
             /// Exports written inline on other definitions. The parser moves them to the end of `definitions`
             /// when the component closes, because the index each export creates would shift the later ones.
             var inlineExports: [ExportDef] = []
+
+            /// Maps an outer target, by sort, outer count and target index, to the local index of its implicit alias.
+            var implicitOuterAliasCache: [OuterAliasKey: Int] = [:]
 
             var debugNames: ComponentDebugNames {
                 func names(_ declarations: some Sequence<some NamedFieldDecl>) -> [(Int, String)] {
