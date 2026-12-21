@@ -2619,10 +2619,21 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             switch self.labels[ref] {
             case .pinned(let pc):
                 assign(at: insertAt.offsetFromHead, make(self, insertingPC, pc))
-            case .unpinned(var users):
-                users.append(LabelUser(action: .emitInstruction(insertAt: insertAt, source: insertingPC, make), sourceLine: line))
-                self.labels[ref] = .unpinned(users: users)
+            case .unpinned:
+                appendLabelUser(ref, LabelUser(action: .emitInstruction(insertAt: insertAt, source: insertingPC, make), sourceLine: line))
             }
+        }
+
+        /// Adds a user to an unpinned label.
+        ///
+        /// The users are moved out of ``labels`` before the append, so the array is
+        /// uniquely referenced and grows in place instead of being copied whole on
+        /// every forward branch to the label.
+        private mutating func appendLabelUser(_ ref: LabelRef, _ user: LabelUser) {
+            guard case .unpinned(var users) = self.labels[ref] else { return }
+            self.labels[ref] = .pinned(MetaProgramCounter(offsetFromHead: 0))
+            users.append(user)
+            self.labels[ref] = .unpinned(users: users)
         }
 
         /// Schedule to fill a br_table entry with the resolved label position
@@ -2640,9 +2651,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             switch self.labels[ref] {
             case .pinned(let pc):
                 table[index] = make(self, pc)
-            case .unpinned(var users):
-                users.append(LabelUser(action: .fillBrTableEntry(buildingTable: table, index: index, make: make), sourceLine: line))
-                self.labels[ref] = .unpinned(users: users)
+            case .unpinned:
+                appendLabelUser(ref, LabelUser(action: .fillBrTableEntry(buildingTable: table, index: index, make: make), sourceLine: line))
             }
         }
 
@@ -2657,13 +2667,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             switch self.labels[ref] {
             case .pinned(let pc):
                 table[index].pcOffset = Int32(pc.offsetFromHead - catchHandlersPC.offsetFromHead)
-            case .unpinned(var users):
-                users.append(
+            case .unpinned:
+                appendLabelUser(
+                    ref,
                     LabelUser(
                         action: .fillCatchTableEntry(buildingTable: table, index: index, catchHandlersPC: catchHandlersPC),
                         sourceLine: line
                     ))
-                self.labels[ref] = .unpinned(users: users)
             }
         }
     }
