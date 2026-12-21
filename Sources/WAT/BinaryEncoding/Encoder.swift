@@ -504,7 +504,13 @@ extension Import: WasmEncodable {
     package func encode(to encoder: inout Encoder) {
         encoder.encode(module)
         encoder.encode(name)
-        switch descriptor {
+        encoder.encode(descriptor)
+    }
+}
+
+extension ImportDescriptor: WasmEncodable {
+    package func encode(to encoder: inout Encoder) {
+        switch self {
         case .function(let typeIndex):
             encoder.output.append(0x00)
             encoder.writeUnsignedLEB128(UInt32(typeIndex))

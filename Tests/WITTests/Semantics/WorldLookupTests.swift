@@ -1,0 +1,76 @@
+import Testing
+import WIT
+
+@Suite struct WorldLookupTests {
+    private func context(_ sources: String...) throws -> SemanticsContext {
+        let resolver = PackageResolver()
+        let units = try sources.map { source in
+            try resolver.register(packageSources: [try SourceFileSyntax.parse(source, fileName: "test.wit")])
+        }
+        return SemanticsContext(rootPackage: try #require(units.first), packageResolver: resolver)
+    }
+
+    @Test func bareName() throws {
+        let context = try context("package local:app;\nworld a {}\nworld b {}")
+        let (world, package) = try context.lookupWorld(reference: "b")
+        #expect(world.name.text == "b")
+        #expect(package == context.rootPackage)
+    }
+
+    @Test func keywordName() throws {
+        let context = try context("package local:app;\nworld %enum {}")
+        let (world, _) = try context.lookupWorld(reference: "enum")
+        #expect(world.name.text == "enum")
+    }
+
+    @Test func qualifiedName() throws {
+        let context = try context(
+            "package local:app;\nworld app {}",
+            "package wasi:cli@0.2.0;\nworld imports {}",
+            "package wasi:cli@0.3.0;\nworld command {}\nworld imports {}"
+        )
+        let (world, package) = try context.lookupWorld(reference: "wasi:cli/imports@0.3.0")
+        #expect(world.name.text == "imports")
+        #expect(package.packageName.description == "wasi:cli@0.3.0")
+    }
+
+    @Test func worldInPackage() throws {
+        let context = try context("package local:app;\nworld app {}", "package wasi:cli@0.3.0;\nworld command {}")
+        let (_, package) = try context.lookupWorld(reference: "wasi:cli/command@0.3.0")
+        let (world, sourceFile) = try context.lookupWorld(name: "command", contextPackage: package)
+        #expect(world.name.text == "command")
+        #expect(sourceFile.fileName == "test.wit")
+        let error = #expect(throws: (any Error).self) { try context.lookupWorld(name: "app", contextPackage: package) }
+        #expect(error.map { "\($0)" } == "Cannot find world 'app' in scope")
+    }
+
+    @Test func packageByName() throws {
+        let context = try context(
+            "package local:app;\nworld app {}",
+            "package wasi:cli@0.2.0;\nworld command {}",
+            "package wasi:cli@0.3.0;\nworld command {}"
+        )
+        let (_, package) = try context.lookupWorld(reference: "wasi:cli/command@0.3.0")
+        let found = try #require(context.packageResolver.findPackage(by: package.packageName))
+        #expect(found == package)
+        #expect(found.packageName.description == "wasi:cli@0.3.0")
+    }
+
+    @Test func missingWorld() throws {
+        let context = try context("package local:app;\nworld a {}")
+        let error = #expect(throws: (any Error).self) { try context.lookupWorld(reference: "b") }
+        #expect(error.map { "\($0)" } == "Cannot find world 'b' in scope")
+    }
+
+    @Test func missingPackage() throws {
+        let context = try context("package local:app;\nworld a {}")
+        let error = #expect(throws: (any Error).self) { try context.lookupWorld(reference: "other:pkg/a") }
+        #expect(error.map { "\($0)" } == "No such package 'other:pkg'")
+    }
+
+    @Test func trailingTokens() throws {
+        let context = try context("package local:app;\nworld app {}", "package wasi:cli@0.3.0;\nworld command {}")
+        let error = #expect(throws: (any Error).self) { try context.lookupWorld(reference: "wasi:cli/command@0.3.0 extra") }
+        #expect(error.map { "\($0)" } == "Cannot find world 'wasi:cli/command@0.3.0 extra' in scope")
+    }
+}

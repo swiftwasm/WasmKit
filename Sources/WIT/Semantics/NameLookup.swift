@@ -129,11 +129,7 @@ struct LookupPackageRequest: EvaluationRequest {
 
     func evaluate(evaluator: Evaluator) throws -> PackageUnit {
         guard
-            let pkgUnit = packageResolver.findPackage(
-                namespace: packageName.namespace.text,
-                package: packageName.name.text,
-                version: packageName.version
-            )
+            let pkgUnit = packageResolver.findPackage(by: packageName)
         else {
             throw DiagnosticError(diagnostic: .noSuchPackage(packageName, textRange: packageName.textRange))
         }
@@ -342,5 +338,56 @@ extension SemanticsContext {
                 packageUnit: contextPackage, sourceFile: sourceFile, name: name
             )
         )
+    }
+
+    package func lookupWorld(
+        name: String, contextPackage: PackageUnit
+    ) throws -> (world: SyntaxNode<WorldSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>) {
+        guard let found = world(named: name, in: contextPackage) else {
+            throw DiagnosticError(diagnostic: .cannotFindWorld(of: name, textRange: nil))
+        }
+        return found
+    }
+
+    /// Returns the world `reference` names and the package that declares it.
+    ///
+    /// A reference is a world name in the root package, or `namespace:package/world@version`.
+    package func lookupWorld(
+        reference: String
+    ) throws -> (world: SyntaxNode<WorldSyntax>, package: PackageUnit) {
+        // A keyword-named world such as `%enum` does not lex as a path.
+        if let (world, _) = world(named: reference, in: rootPackage) {
+            return (world, rootPackage)
+        }
+        var lexer = Lexer(cursor: Lexer.Cursor(input: reference))
+        let path = try UsePathSyntax.parse(lexer: &lexer)
+        // The parse stops at the first complete path.
+        guard lexer.isEOF else {
+            throw DiagnosticError(diagnostic: .cannotFindWorld(of: reference, textRange: nil))
+        }
+        let package: PackageUnit
+        let name: Identifier
+        switch path {
+        case .id(let id):
+            (package, name) = (rootPackage, id)
+        case .package(let packageName, let id):
+            guard let found = packageResolver.findPackage(by: packageName) else {
+                throw DiagnosticError(diagnostic: .noSuchPackage(packageName, textRange: nil))
+            }
+            (package, name) = (found, id)
+        }
+        let (world, _) = try lookupWorld(name: name.text, contextPackage: package)
+        return (world, package)
+    }
+
+    private func world(
+        named name: String, in package: PackageUnit
+    ) -> (world: SyntaxNode<WorldSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>)? {
+        for sourceFile in package.sourceFiles {
+            for case .world(let world) in sourceFile.items where world.name.text == name {
+                return (world, sourceFile)
+            }
+        }
+        return nil
     }
 }

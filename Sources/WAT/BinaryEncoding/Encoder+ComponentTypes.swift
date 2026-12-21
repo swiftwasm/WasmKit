@@ -4,7 +4,7 @@
 
     extension Encoder {
         /// Writes a component function type, starting with its sync or async opcode.
-        mutating func encode(_ funcType: ComponentFuncType) throws(WatParserError) {
+        package mutating func encode(_ funcType: ComponentFuncType) throws(WatParserError) {
             append(funcType.isAsync ? DefinedTypeOpcode.funcAsync : DefinedTypeOpcode.funcSync)
             writeUnsignedLEB128(UInt32(funcType.params.count))
             for param in funcType.params {
@@ -14,7 +14,7 @@
             try encodeResultList(funcType.result)
         }
 
-        mutating func encodeResultList(_ result: ComponentDefValType?) throws(WatParserError) {
+        package mutating func encodeResultList(_ result: ComponentDefValType?) throws(WatParserError) {
             if let result {
                 append(ResultMarker.hasResult)
                 try encode(result)
@@ -27,7 +27,7 @@
         /// Writes the binary form of a defined value type.
         ///
         /// - Throws: `WatParserError` for a `stream` with an `end` type. The binary format has no `end` type.
-        mutating func encode(_ valueType: ComponentDefValType) throws(WatParserError) {
+        package mutating func encode(_ valueType: ComponentDefValType) throws(WatParserError) {
             switch valueType {
             case .inlined(let inlined):
                 encode(inlined)
@@ -101,7 +101,7 @@
             }
         }
 
-        mutating func encode(_ valueType: ComponentValType) {
+        package mutating func encode(_ valueType: ComponentValType) {
             switch valueType {
             case .primitive(let prim):
                 append(prim)
@@ -120,7 +120,7 @@
             }
         }
 
-        mutating func encode(_ sort: ComponentDefSort) {
+        package mutating func encode(_ sort: ComponentDefSort) {
             switch sort {
             case .core(let coreSort):
                 append(ComponentSortOpcode.core)
@@ -139,7 +139,7 @@
             encode(name)
         }
 
-        mutating func encodeSortIndex(_ sort: ComponentDefSort, _ index: UInt32) {
+        package mutating func encodeSortIndex(_ sort: ComponentDefSort, _ index: UInt32) {
             encode(sort)
             writeUnsignedLEB128(index)
         }
