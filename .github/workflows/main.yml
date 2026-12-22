@@ -305,7 +305,7 @@ jobs:
           chmod +x ./build-exec
 
       - name: Install Static Linux SDK
-        run: ./build-exec swift sdk install "${{ matrix.musl-swift-sdk-download }}" --checksum "${{ matrix.musl-swift-sdk-checksum }}"
+        run: ./build-exec swift sdk install "${{ matrix.musl-swift-sdk-download }}" --checksum "${{ matrix.musl-swift-sdk-checksum }}" || true
 
       - name: Build (x86_64-swift-linux-musl)
         run: ./build-exec swift build --swift-sdk x86_64-swift-linux-musl --traits FileSystem,MultiThread,ComponentModel,WasmDebuggingSupport,Disassembler --explicit-target-dependency-import-check error
