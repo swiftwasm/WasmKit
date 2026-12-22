@@ -356,6 +356,19 @@ extension Execution {
             sp: sp, tableIndex: immediate.tableIndex, expectedType: immediate.type,
             address: immediate.index
         )
+        // Most indirect calls go to an already compiled function of the same
+        // instance. Enter it the way `internalCall` does, without `invoke`'s
+        // compilation check and instance switch.
+        if function.isWasm {
+            let callee = function.wasm
+            if callee.instance == callerInstance, let iseq = callee.code.instructionSequence, iseq.hasSmallFrameInit {
+                let newSp = sp.advanced(by: immediate.arguments).advanced(by: iseq.entryOffset)
+                if pushSmallFrame(iseq: iseq, function: callee, sp: sp, newSp: newSp, returnPC: pc) {
+                    sp = newSp
+                    return iseq.baseAddress.next()
+                }
+            }
+        }
         (pc, sp) = try invoke(
             function: function,
             callerInstance: callerInstance,
