@@ -4,6 +4,7 @@
     import Testing
     import WAT
     import WasmParser
+    import WasmTools
     import WIT
 
     @Suite
@@ -885,10 +886,292 @@
                     use types.{my-id};
                 }
                 """)
-            let bytes = try ComponentTypeSerializer.encodeComponentType(
-                context: ctx, worldName: "my-world"
-            )
-            #expect(bytes.count > 0)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 my-id",
+                    "import my-id type eq 1",
+                ])
+        }
+
+        @Test func renamedWorldUse() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type my-id = u32;
+                }
+                world my-world {
+                    use types.{my-id as id2};
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 my-id",
+                    "import id2 type eq 1",
+                ])
+        }
+
+        @Test func worldUseInFunction() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type my-id = u32;
+                }
+                world my-world {
+                    import types;
+                    use types.{my-id};
+                    export f: func(x: my-id);
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 my-id",
+                    "import my-id type eq 1",
+                    "type func(x: 2)",
+                    "export f func type 3",
+                ])
+        }
+
+        @Test func worldUseInAlias() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type my-id = u32;
+                }
+                interface other {
+                    g: func();
+                }
+                world my-world {
+                    import other;
+                    use types.{my-id};
+                    type local = list<my-id>;
+                    export f: func() -> local;
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/other instance type 0",
+                    "type instance",
+                    "import test:pkg/types instance type 1",
+                    "alias export 1 my-id",
+                    "import my-id type eq 2",
+                    "type list 3",
+                    "import local type eq 4",
+                    "type func() -> 5",
+                    "export f func type 6",
+                ])
+        }
+
+        @Test func multipleWorldUses() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    resource r;
+                    type a = u8;
+                    type b = u16;
+                }
+                world my-world {
+                    use types.{r, a};
+                    use types.{b};
+                    export f: func(x: borrow<r>, y: a, z: b);
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 r",
+                    "import r type eq 1",
+                    "alias export 0 a",
+                    "import a type eq 3",
+                    "alias export 0 b",
+                    "import b type eq 5",
+                    "type borrow 2",
+                    "type func(x: 7, y: 4, z: 6)",
+                    "export f func type 8",
+                ])
+        }
+
+        @Test func worldUseResource() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    resource r;
+                }
+                world my-world {
+                    use types.{r};
+                    export f: func(x: borrow<r>) -> r;
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 r",
+                    "import r type eq 1",
+                    "type borrow 2",
+                    "type own 2",
+                    "type func(x: 3) -> 4",
+                    "export f func type 5",
+                ])
+        }
+
+        @Test func worldTypeComposites() throws {
+            let source = """
+                package test:pkg;
+                interface types { resource r; }
+                world my-world {
+                    use types.{r};
+                    type x = list<r>;
+                    type y = list<tuple<u8, u8>>;
+                    type z = option<r>;
+                    export f: func(a: x, b: y, c: z);
+                    export g: func(a: list<r>, b: option<r>);
+                }
+                """
+            let lines = try worldDeclarationLines(buildContext(source), world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 r",
+                    "import r type eq 1",
+                    "type own 2",
+                    "type list 3",
+                    "import x type eq 4",
+                    "type tuple u8 u8",
+                    "type list 6",
+                    "import y type eq 7",
+                    "type option 3",
+                    "import z type eq 9",
+                    "type func(a: 5, b: 8, c: 10)",
+                    "export f func type 11",
+                    "type list 3",
+                    "type option 3",
+                    "type func(a: 12, b: 13)",
+                    "export g func type 14",
+                ])
+            let payload = try ComponentTypeSerializer.encodeComponentType(
+                context: buildContext(source), worldName: "my-world", producersVersion: "0.244.0")
+            #expect(payload == (try referencePayload(source)))
+            let result = try runWasmTools(
+                args: ["validate", "--features", "all", "/payload.wasm"],
+                inputFiles: [WasmToolsInputFile(guestPath: "/payload.wasm", content: payload)])
+            #expect(result.exitCode == 0, Comment(rawValue: result.stderrString))
+        }
+
+        @Test func duplicateUseAndType() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type a = u8;
+                }
+                world my-world {
+                    use types.{a};
+                    type a = u16;
+                }
+                """)
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("name 'a' is defined more than once")) {
+                try worldDeclarationLines(ctx, world: "my-world")
+            }
+        }
+
+        @Test func duplicateWorldUse() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type a = u8;
+                }
+                world my-world {
+                    use types.{a};
+                    use types.{a};
+                }
+                """)
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("name 'a' is defined more than once")) {
+                try worldDeclarationLines(ctx, world: "my-world")
+            }
+        }
+
+        @Test func fileAliasWorldUse() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                use x as y;
+                interface x { type t = u8; }
+                world my-world { use y.{t}; export f: func() -> t; }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import foo:bar/x instance type 0",
+                    "alias export 0 t",
+                    "import t type eq 1",
+                    "type func() -> 2",
+                    "export f func type 3",
+                ])
+        }
+
+        @Test func fileAliasWorldImport() throws {
+            let ctx = try buildContext(
+                """
+                package foo:bar;
+                use x as y;
+                interface x { type t = u8; }
+                world my-world { import y; }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(lines == ["type instance", "import foo:bar/x instance type 0"])
+        }
+
+        @Test func sharedWorldUseAlias() throws {
+            let ctx = try buildContext(
+                """
+                package test:pkg;
+                interface types {
+                    type my-id = u32;
+                }
+                interface other {
+                    use types.{my-id};
+                    g: func(x: my-id);
+                }
+                world my-world {
+                    use types.{my-id};
+                    import other;
+                    export f: func(x: my-id);
+                }
+                """)
+            let lines = try worldDeclarationLines(ctx, world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import test:pkg/types instance type 0",
+                    "alias export 0 my-id",
+                    "type instance",
+                    "import test:pkg/other instance type 2",
+                    "import my-id type eq 1",
+                    "type func(x: 3)",
+                    "export f func type 4",
+                ])
         }
 
         @Test func includeInWorld() throws {
@@ -1717,6 +2000,227 @@
                 ])
             #expect(decoded[0].exportNames == ["dep:cli/run"])
         }
+
+        @Test(arguments: memberOrderCases)
+        func instanceMemberOrder(_ testCase: MemberOrderCase) throws {
+            let ctx = try buildContext("package test:pkg;\n\(testCase.interfaces)\nworld my-world { import i; }\n")
+            #expect(try instanceExports(ctx, world: "my-world") == testCase.exports)
+        }
+
+        @Test(arguments: [
+            ("record a { f: b }\nrecord b { g: a }", "b"),
+            ("record a { f: a }", "a"),
+            ("record x { f: y }\nrecord y { f: z }\nrecord z { f: list<z> }", "y"),
+        ])
+        func typeCycle(body: String, name: String) throws {
+            let ctx = try buildContext("package test:pkg;\ninterface i {\n\(body)\n}\nworld my-world { import i; }\n")
+            #expect(throws: ComponentTypeSerializer.Error.invalidWIT("type `\(name)` depends on itself")) {
+                try ComponentTypeSerializer.encodeComponentType(context: ctx, worldName: "my-world")
+            }
+        }
     }
+
+    struct MemberOrderCase: Sendable, CustomTestStringConvertible {
+        let name: String
+        let interfaces: String
+        let exports: [[String]]
+        var testDescription: String { name }
+    }
+
+    let memberOrderCases: [MemberOrderCase] = [
+        MemberOrderCase(
+            name: "a1",
+            interfaces: """
+                interface i {
+                  f1: func();
+                  record r1 { x: u32 }
+                  resource res1;
+                  type t1 = u32;
+                  variant v1 { a, b(u32) }
+                  flags fl1 { a, b }
+                  enum e1 { a, b }
+                  f2: func();
+                  type t2 = string;
+                }
+                """,
+            exports: [["r1", "res1", "t1", "v1", "fl1", "e1", "t2", "f1", "f2"]]),
+        MemberOrderCase(
+            name: "a2",
+            interfaces: """
+                interface i {
+                  enum e1 { a, b }
+                  resource res1;
+                  type t1 = u32;
+                  flags fl1 { a }
+                  f1: func();
+                  record r1 { x: u32 }
+                  variant v1 { a }
+                }
+                """,
+            exports: [["e1", "res1", "t1", "fl1", "r1", "v1", "f1"]]),
+        MemberOrderCase(
+            name: "a3",
+            interfaces: """
+                interface i {
+                  type a = u32;
+                  record r1 { x: later }
+                  type b = u8;
+                  type later = string;
+                }
+                """,
+            exports: [["a", "b", "later", "r1"]]),
+        MemberOrderCase(
+            name: "a4",
+            interfaces: """
+                interface i {
+                  type a = u32;
+                  variant v1 { x(later), y }
+                  type b = u8;
+                  record later { z: later2 }
+                  type c = u16;
+                  enum later2 { p, q }
+                }
+                """,
+            exports: [["a", "b", "c", "later2", "later", "v1"]]),
+        MemberOrderCase(
+            name: "a5",
+            interfaces: """
+                interface i {
+                  type a = u32;
+                  f1: func(x: c);
+                  type b = u8;
+                  f2: func();
+                  type c = string;
+                }
+                """,
+            exports: [["a", "b", "c", "f1", "f2"]]),
+        MemberOrderCase(
+            name: "a6",
+            interfaces: """
+                interface i {
+                  type a = u32;
+                  resource res {
+                    constructor(x: t);
+                    m: func(y: later);
+                    s: static func() -> u32;
+                  }
+                  f0: func();
+                  type later = u32;
+                  type t = u8;
+                }
+                """,
+            exports: [["a", "res", "later", "t", "[constructor]res", "[method]res.m", "[static]res.s", "f0"]]),
+        MemberOrderCase(
+            name: "a7",
+            interfaces: """
+                interface dep { type d1 = u32; type d2 = u8; type d3 = u16; }
+                interface i {
+                  type t1 = u32;
+                  use dep.{d1};
+                  f: func(x: d1, y: d2);
+                  use dep.{d2};
+                  type t2 = u8;
+                  use dep.{d3};
+                }
+                """,
+            exports: [["d1", "d2", "d3"], ["d1", "d2", "d3", "t1", "t2", "f"]]),
+        MemberOrderCase(
+            name: "a8",
+            interfaces: """
+                interface i {
+                  f-before: func();
+                  resource res {
+                    constructor();
+                    m1: func();
+                    s1: static func();
+                    m2: func();
+                  }
+                  f-after: func();
+                  type t = u32;
+                  resource res2 { m3: func(); }
+                  f-last: func();
+                }
+                """,
+            exports: [
+                [
+                    "res", "t", "res2", "[constructor]res", "[method]res.m1", "[static]res.s1", "[method]res.m2",
+                    "[method]res2.m3", "f-before", "f-after", "f-last",
+                ]
+            ]),
+        MemberOrderCase(
+            name: "a9",
+            interfaces: """
+                interface i {
+                  record r { x: res2 }
+                  resource res1 { m: func(a: res2); }
+                  resource res2;
+                  type t = res1;
+                }
+                """,
+            exports: [["res1", "res2", "r", "t", "[method]res1.m"]]),
+        MemberOrderCase(
+            name: "a10",
+            interfaces: """
+                interface i {
+                  type p = u32;
+                  record q { x: p }
+                  record r { y: s }
+                  type s = u8;
+                  type u = u16;
+                  record w { a: r }
+                }
+                """,
+            exports: [["p", "q", "s", "r", "u", "w"]]),
+        MemberOrderCase(
+            name: "a11",
+            interfaces: """
+                interface i {
+                  record x { a: m, b: n }
+                  type k = u8;
+                  type n = u32;
+                  record y { c: x }
+                  type l = u16;
+                  type m = string;
+                  type o = u64;
+                }
+                """,
+            exports: [["k", "n", "l", "m", "x", "y", "o"]]),
+        MemberOrderCase(
+            name: "a12",
+            interfaces: """
+                interface dep1 { type x1 = u32; type z1 = u8; }
+                interface dep2 { type y2 = u16; }
+                interface i {
+                  type t0 = u32;
+                  use dep1.{x1};
+                  use dep2.{y2};
+                  use dep1.{z1};
+                  f: func(a: x1, b: y2, c: z1);
+                }
+                """,
+            exports: [["x1", "z1"], ["y2"], ["x1", "y2", "z1", "t0", "f"]]),
+        MemberOrderCase(
+            name: "a13",
+            interfaces: """
+                interface dep1 { type x1 = u32; }
+                interface dep2 { type y2 = u16; }
+                interface i {
+                  type t0 = u32;
+                  use dep2.{y2};
+                  f: func(a: x1, b: y2);
+                  use dep1.{x1};
+                }
+                """,
+            exports: [["y2"], ["x1"], ["y2", "x1", "t0", "f"]]),
+        MemberOrderCase(
+            name: "q5",
+            interfaces: """
+                interface i {
+                  record a { f: b }
+                  record b { x: u8 }
+                }
+                """,
+            exports: [["b", "a"]]),
+    ]
 
 #endif

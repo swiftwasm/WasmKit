@@ -51,6 +51,88 @@
             #expect(wit.contains("world"))
         }
 
+        @Test func crossPackageWorldUse() throws {
+            let dep = """
+                package dep:lib;
+                interface types { type t = string; }
+                """
+            let root = """
+                package test:pkg;
+                world my-world {
+                    use dep:lib/types.{t};
+                    export f: func() -> t;
+                }
+                """
+            let lines = try worldDeclarationLines(context(root: root, deps: [dep]), world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import dep:lib/types instance type 0",
+                    "alias export 0 t",
+                    "import t type eq 1",
+                    "type func() -> 2",
+                    "export f func type 3",
+                ])
+        }
+
+        @Test func fileUseWorldUse() throws {
+            let dep = """
+                package foo:pkg1;
+                interface y { type t = u32; }
+                """
+            let root = """
+                package foo:root;
+                use foo:pkg1/y;
+                world my-world { use y.{t}; export f: func() -> t; }
+                """
+            let lines = try worldDeclarationLines(context(root: root, deps: [dep]), world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import foo:pkg1/y instance type 0",
+                    "alias export 0 t",
+                    "import t type eq 1",
+                    "type func() -> 2",
+                    "export f func type 3",
+                ])
+        }
+
+        @Test func fileUseWorldImport() throws {
+            let dep = """
+                package foo:pkg1;
+                interface y { type t = u32; }
+                """
+            let root = """
+                package foo:root;
+                use foo:pkg1/y;
+                world my-world { import y; }
+                """
+            let lines = try worldDeclarationLines(context(root: root, deps: [dep]), world: "my-world")
+            #expect(lines == ["type instance", "import foo:pkg1/y instance type 0"])
+        }
+
+        @Test func fileUseSingleImport() throws {
+            let dep = """
+                package foo:pkg1;
+                interface y { type t = u32; }
+                """
+            let root = """
+                package foo:root;
+                use foo:pkg1/y;
+                world my-world { import y; use y.{t}; export f: func() -> t; }
+                """
+            let lines = try worldDeclarationLines(context(root: root, deps: [dep]), world: "my-world")
+            #expect(
+                lines == [
+                    "type instance",
+                    "import foo:pkg1/y instance type 0",
+                    "alias export 0 t",
+                    "import t type eq 1",
+                    "type func() -> 2",
+                    "export f func type 3",
+                ])
+        }
+
         @Test func crossPackageResource() throws {
             let dep = """
                 package a:p;

@@ -150,8 +150,8 @@ import Testing
             """
             world x {
                 include foo;
-                include bar with { baz as qux };
-                include multiple with { n1 as a1, n2 as a2 };
+                include bar with { baz as qux }
+                include multiple with { n1 as a1, n2 as a2 }
             }
             """
         )
@@ -192,6 +192,12 @@ import Testing
             let alias2 = include.names[1]
             #expect(alias2.name.text == "n2")
             #expect(alias2.asName.text == "a2")
+        }
+    }
+
+    @Test func includeWithSemicolon() {
+        #expect(throws: (any Error).self) {
+            try parse("world x { include bar with { baz as qux }; }")
         }
     }
 
