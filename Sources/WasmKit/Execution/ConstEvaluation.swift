@@ -190,32 +190,49 @@ extension ConstExpression {
     /// The type of the value the expression produces, or `nil` if the
     /// expression is not a well-formed constant expression.
     private func staticType(context: ConstExpressionTypeContext) throws(WasmKitError) -> ValueType? {
+        // Most constant expressions, such as the function references of an
+        // element segment, are one instruction, with or without `end`.
+        if count == 1 || (count == 2 && self[1] == .end) {
+            guard case .some(.some(let type)) = try Self.pushedType(of: self[0], context: context) else { return nil }
+            return type
+        }
         var stack: [ValueType] = []
         for instruction in self {
             switch instruction {
             case .end: break
-            case .i32Const: stack.append(.i32)
-            case .i64Const: stack.append(.i64)
-            case .f32Const: stack.append(.f32)
-            case .f64Const: stack.append(.f64)
-            case .v128Const: stack.append(.v128)
-            case .globalGet(let index):
-                guard Int(index) < context.globalTypes.count else { return nil }
-                stack.append(context.globalTypes[Int(index)].valueType)
-            case .refNull(let heapType):
-                stack.append(.ref(ReferenceType(isNullable: true, heapType: try context.canonicalizer.canonicalize(heapType))))
-            case .refFunc(let index):
-                guard Int(index) < context.functions.count else { return nil }
-                let function = context.functions[Int(index)]
-                stack.append(.ref(ReferenceType(isNullable: false, heapType: .concrete(typeIndex: function.type.id))))
             case .binary(.i32Add), .binary(.i32Sub), .binary(.i32Mul), .binary(.i64Add), .binary(.i64Sub), .binary(.i64Mul):
                 // Evaluation checks the operand types.
                 guard let result = stack.popLast(), stack.popLast() != nil else { return nil }
                 stack.append(result)
             default:
-                return nil
+                guard case .some(.some(let type)) = try Self.pushedType(of: instruction, context: context) else { return nil }
+                stack.append(type)
             }
         }
         return stack.count == 1 ? stack[0] : nil
+    }
+
+    /// The type of the value a constant instruction that takes no operands
+    /// pushes, or `nil` if the instruction is not one, or `.some(nil)` if its
+    /// operand refers to something that does not exist.
+    private static func pushedType(of instruction: WasmParser.Instruction, context: ConstExpressionTypeContext) throws(WasmKitError) -> ValueType?? {
+        switch instruction {
+        case .i32Const: return .i32
+        case .i64Const: return .i64
+        case .f32Const: return .f32
+        case .f64Const: return .f64
+        case .v128Const: return .v128
+        case .globalGet(let index):
+            guard Int(index) < context.globalTypes.count else { return .some(nil) }
+            return context.globalTypes[Int(index)].valueType
+        case .refNull(let heapType):
+            return .ref(ReferenceType(isNullable: true, heapType: try context.canonicalizer.canonicalize(heapType)))
+        case .refFunc(let index):
+            guard Int(index) < context.functions.count else { return .some(nil) }
+            let function = context.functions[Int(index)]
+            return .ref(ReferenceType(isNullable: false, heapType: .concrete(typeIndex: function.type.id)))
+        default:
+            return nil
+        }
     }
 }
