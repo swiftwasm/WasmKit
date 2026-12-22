@@ -35,20 +35,91 @@ static void compress(uint32_t h[8], const uint8_t *p) {
     h[0] += a, h[1] += b, h[2] += c, h[3] += d, h[4] += e, h[5] += f, h[6] += g, h[7] += k;
 }
 
+#if defined(__x86_64__) && (defined(__clang__) || defined(__GNUC__)) && defined(__has_include)
+#  if __has_include(<immintrin.h>) && __has_include(<cpuid.h>)
+#    define WASMKIT_SHA_NI 1
+#    include <immintrin.h>
+#    include <cpuid.h>
+#  endif
+#endif
+
+#ifdef WASMKIT_SHA_NI
+// The same compression with the x86 SHA extensions, which take a fraction of
+// the time where the CPU has them. Binding a function to its native code
+// hashes its whole body.
+__attribute__((target("sha,ssse3,sse4.1")))
+static void compressBlocksSHANI(uint32_t h[8], const uint8_t *p, size_t blocks) {
+    const __m128i byteSwap = _mm_set_epi64x(0x0c0d0e0f08090a0bULL, 0x0405060700010203ULL);
+    // The instructions keep the state as ABEF and CDGH.
+    __m128i abcd = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)&h[0]), 0xB1);
+    __m128i efgh = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)&h[4]), 0x1B);
+    __m128i abef = _mm_alignr_epi8(abcd, efgh, 8);
+    __m128i cdgh = _mm_blend_epi16(efgh, abcd, 0xF0);
+    for (; blocks; blocks--, p += 64) {
+        __m128i savedABEF = abef, savedCDGH = cdgh;
+        __m128i w[4];
+        for (int i = 0; i < 16; i++) {
+            __m128i words;
+            if (i < 4) {
+                words = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(p + 16 * i)), byteSwap);
+            } else {
+                words = _mm_sha256msg1_epu32(w[(i - 4) & 3], w[(i - 3) & 3]);
+                words = _mm_add_epi32(words, _mm_alignr_epi8(w[(i - 1) & 3], w[(i - 2) & 3], 4));
+                words = _mm_sha256msg2_epu32(words, w[(i - 1) & 3]);
+            }
+            w[i & 3] = words;
+            __m128i message = _mm_add_epi32(words, _mm_loadu_si128((const __m128i *)&K[4 * i]));
+            cdgh = _mm_sha256rnds2_epu32(cdgh, abef, message);
+            abef = _mm_sha256rnds2_epu32(abef, cdgh, _mm_shuffle_epi32(message, 0x0E));
+        }
+        abef = _mm_add_epi32(abef, savedABEF);
+        cdgh = _mm_add_epi32(cdgh, savedCDGH);
+    }
+    __m128i feba = _mm_shuffle_epi32(abef, 0x1B);
+    __m128i dchg = _mm_shuffle_epi32(cdgh, 0xB1);
+    _mm_storeu_si128((__m128i *)&h[0], _mm_blend_epi16(feba, dchg, 0xF0));
+    _mm_storeu_si128((__m128i *)&h[4], _mm_alignr_epi8(dchg, feba, 8));
+}
+
+static int hasSHANI(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        // CPUID: leaf 1 ECX has SSSE3 (bit 9) and SSE4.1 (bit 19); leaf 7 EBX has SHA (bit 29).
+        unsigned a, b, c, d;
+        int ok = 0;
+        if (__get_cpuid(1, &a, &b, &c, &d) && (c & (1u << 9)) && (c & (1u << 19)) &&
+            __get_cpuid_count(7, 0, &a, &b, &c, &d) && (b & (1u << 29)))
+            ok = 1;
+        cached = ok;
+    }
+    return cached;
+}
+#endif
+
+static void compressBlocks(uint32_t h[8], const uint8_t *p, size_t blocks) {
+#ifdef WASMKIT_SHA_NI
+    if (hasSHANI()) {
+        compressBlocksSHANI(h, p, blocks);
+        return;
+    }
+#endif
+    for (; blocks; blocks--, p += 64) compress(h, p);
+}
+
 void wasmkit_accelerator_key(const uint8_t *bytes, size_t length, uint64_t key[2]) {
     uint32_t h[8] = {
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
     };
-    size_t rest = length;
-    for (; rest >= 64; bytes += 64, rest -= 64) compress(h, bytes);
+    compressBlocks(h, bytes, length / 64);
+    bytes += length / 64 * 64;
+    size_t rest = length % 64;
     uint8_t tail[128] = {0};
     if (rest) __builtin_memcpy(tail, bytes, rest);
     tail[rest] = 0x80;
     size_t end = rest < 56 ? 64 : 128;
     uint64_t bits = (uint64_t)length * 8;
     for (int i = 0; i < 8; i++) tail[end - 1 - i] = (uint8_t)(bits >> (8 * i));
-    compress(h, tail);
-    if (end == 128) compress(h, tail + 64);
+    compressBlocks(h, tail, end / 64);
     key[0] = (uint64_t)h[0] << 32 | h[1];
     key[1] = (uint64_t)h[2] << 32 | h[3];
 }
