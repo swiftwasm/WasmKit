@@ -11,8 +11,8 @@ struct PackageBuilder {
             self.packageName = name
         case (let existingName?, let newName?):
             guard existingName.isSamePackage(as: newName) else {
-                throw DiagnosticError(
-                    diagnostic: .inconsistentPackageName(
+                throw SemanticsError.diagnostic(
+                    .inconsistentPackageName(
                         newName,
                         existingName: existingName,
                         textRange: newName.textRange
@@ -25,7 +25,7 @@ struct PackageBuilder {
 
     func build() throws -> PackageUnit {
         guard let packageName = self.packageName else {
-            throw DiagnosticError(diagnostic: .noPackageHeader())
+            throw SemanticsError.diagnostic(.noPackageHeader())
         }
         return PackageUnit(packageName: packageName, sourceFiles: sourceFiles)
     }

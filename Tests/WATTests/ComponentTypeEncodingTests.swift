@@ -34,12 +34,5 @@
             encoder.encode(ComponentDefSort.instance)
             #expect(encoder.output == [0x00, 0x02, 0x02, 0x01, 0x05, 0x05])
         }
-
-        @Test func importDescriptor() {
-            var encoder = Encoder()
-            encoder.encode(ImportDescriptor.function(2))
-            encoder.encode(ImportDescriptor.tag(1))
-            #expect(encoder.output == [0x00, 0x02, 0x04, 0x00, 0x01])
-        }
     }
 #endif

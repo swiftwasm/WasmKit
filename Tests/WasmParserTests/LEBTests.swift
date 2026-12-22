@@ -24,6 +24,7 @@ import Testing
         #expect(try UInt64(LEB: [0x7f]) == 127)
         #expect(try UInt64(LEB: [0x80, 0x01]) == 128)
         #expect(try UInt64(LEB: [0xe5, 0x8e, 0x26]) == 624485)
+        #expect(try UInt32(LEB: [0x04, 0xFF]) == 4)
         #expect(throws: (any Error).self) { try UInt8(LEB: []) }
         #expect(throws: (any Error).self) { try UInt8(LEB: [0x80]) }
         #expect(throws: (any Error).self) { try UInt8(LEB: [0x80, 0x02]) }
@@ -56,8 +57,7 @@ import Testing
 
 extension FixedWidthInteger where Self: UnsignedInteger {
     fileprivate init(LEB bytes: [UInt8]) throws {
-        var stream = ByteStream(StaticByteStreamSource(bytes: bytes))
-        self = try decodeLEB128(stream: &stream)
+        self = try decodeLEB128(source: StaticByteStreamSource(bytes: bytes))
     }
 }
 
