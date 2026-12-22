@@ -248,7 +248,8 @@ struct AcceleratorBody {
                 default: return nil
                 }
                 let end = expression.startIndex + parser.offset - firstOffset
-                body.bytes += expression[start..<end]
+                // Most instructions are a few bytes, too few for appending a slice to pay off.
+                for position in start..<end { body.bytes.append(expression[position]) }
             }
         }
         return body
