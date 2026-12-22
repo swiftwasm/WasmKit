@@ -52,6 +52,48 @@
             return result
         }
 
+        /// Reads everything from the current offset of `fd` to the end of the file.
+        static func readToEnd(_ fd: CInt) throws(WasmParserError) -> [UInt8] {
+            // Read a regular file in one go into a buffer of its size, plus one
+            // byte to see the end of the file without another call.
+            let capacity = fileSize(fd) + 1
+            var failure: CInt = 0
+            var result = [UInt8](unsafeUninitializedCapacity: capacity) { buffer, count in
+                count = 0
+                while count < capacity {
+                    let readCount = rawRead(fd, into: UnsafeMutableRawBufferPointer(UnsafeMutableBufferPointer(rebasing: buffer[count...])))
+                    if readCount < 0 {
+                        failure = CInt(-readCount)
+                        return
+                    }
+                    if readCount == 0 { return }
+                    count += readCount
+                }
+            }
+            if failure != 0 {
+                throw WasmParserError("I/O error: \(errorMessage(failure))", offset: 0)
+            }
+            // The file was longer than its size said: read the rest in chunks.
+            if result.count == capacity {
+                while true {
+                    let more = try readBytes(fd, upToCount: 1 << 16)
+                    if more.isEmpty { break }
+                    result.append(contentsOf: more)
+                }
+            }
+            return result
+        }
+
+        private static func fileSize(_ fd: CInt) -> Int {
+            #if os(Windows)
+                var info = _stat64()
+                return _fstat64(fd, &info) == 0 ? Int(info.st_size) : 0
+            #else
+                var info = stat()
+                return fstat(fd, &info) == 0 ? Int(info.st_size) : 0
+            #endif
+        }
+
         /// Returns the number of bytes read (>= 0), or a negative errno value
         /// on failure.
         private static func rawRead(_ fd: CInt, into buffer: UnsafeMutableRawBufferPointer) -> Int {

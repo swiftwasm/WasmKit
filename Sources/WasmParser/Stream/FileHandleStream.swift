@@ -30,6 +30,22 @@
         }
     }
 
+    extension Parser where Source == StaticByteStreamSource {
+        /// Initialize a new parser with the contents of the file at the given path
+        ///
+        /// The whole file is read into memory first, so that code bodies and data
+        /// segments are slices of one buffer rather than copies.
+        ///
+        /// - Parameters:
+        ///   - filePath: The file path to the WebAssembly binary file to parse
+        ///   - features: Enabled WebAssembly features for parsing
+        public init(contentsOfFile filePath: String, features: WasmFeatureSet = .default) throws {
+            let fileHandle = try FileIO.openForReading(path: filePath)
+            defer { FileIO.closeFile(fileHandle) }
+            self.init(bytes: try FileIO.readToEnd(fileHandle), features: features)
+        }
+    }
+
     public final class FileHandleStreamSource: ByteStreamSource {
         private let fileHandle: CInt
         /// Whether this source is responsible for closing `fileHandle`.
