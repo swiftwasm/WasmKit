@@ -11,7 +11,8 @@ struct ParseFunctionDeclTests {
         return try ResourceFunctionSyntax.parse(
             lexer: &lexer,
             documents: DocumentsSyntax(comments: []),
-            attributes: []
+            attributes: [],
+            resourceName: "r"
         )
     }
 

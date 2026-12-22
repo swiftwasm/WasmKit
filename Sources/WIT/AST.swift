@@ -318,7 +318,7 @@ public struct UseNameSyntax: Equatable, Hashable, Sendable {
 }
 
 public struct IncludeSyntax: Equatable, Hashable, Sendable {
-    var attributes: [AttributeSyntax]
+    package var attributes: [AttributeSyntax]
     package var from: UsePathSyntax
     package var names: [IncludeNameSyntax]
 }
@@ -354,7 +354,7 @@ public struct SinceAttributeSyntax: Equatable, Hashable, Sendable {
 
 public struct UnstableAttributeSyntax: Equatable, Hashable, Sendable {
     let textRange: TextRange
-    let feature: Identifier
+    package let feature: Identifier
 }
 
 public struct DeprecatedAttributeSyntax: Equatable, Hashable, Sendable {

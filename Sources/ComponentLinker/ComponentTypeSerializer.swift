@@ -10,6 +10,7 @@
 
         package enum Error: Swift.Error, Equatable, CustomStringConvertible {
             case worldNotFound(name: String, reason: SemanticsError)
+            case worldExcluded(name: String, package: String)
             case unsupportedFeature(String)
             case invalidWIT(String)
             case lookupFailed(SemanticsError)
@@ -18,6 +19,7 @@
             package var description: String {
                 switch self {
                 case .worldNotFound(let name, let reason): return "world '\(name)' not found: \(reason)"
+                case .worldExcluded(let name, let package): return "World `\(name)` not found in package `\(package)`"
                 case .unsupportedFeature(let feature): return "unsupported feature: \(feature)"
                 case .invalidWIT(let message): return "invalid WIT: \(message)"
                 case .lookupFailed(let error): return "invalid WIT: \(error)"
@@ -25,6 +27,27 @@
                 }
             }
         }
+
+        /// The `@unstable` features an encoding enables.
+        package enum FeatureSet {
+            case named(Set<String>)
+            case all
+
+            fileprivate func enables(_ attributes: [AttributeSyntax]) -> Bool {
+                guard case .named(let names) = self else { return true }
+                for case .unstable(let unstable) in attributes where !names.contains(unstable.feature.text) {
+                    return false
+                }
+                return true
+            }
+        }
+
+        private static let excludedType = "found a reference to a type which is excluded due to its feature not being activated"
+        private static let excludedInterface =
+            "found a reference to a interface which is excluded due to its feature not being activated"
+        private static let excludedInterfaceOfType =
+            excludedInterface + "; this type is not gated by a feature but its interface is"
+        private static let excludedWorld = "found a reference to a world which is excluded due to its feature not being activated"
 
         /// Encode a WIT world as a component-type custom section payload.
         ///
@@ -34,6 +57,7 @@
         package static func encodeComponentType(
             context: SemanticsContext,
             worldName: String,
+            features: FeatureSet = .named([]),
             encodingVersion: UInt32 = 4,
             producersVersion: String? = nil
         ) throws(Error) -> [UInt8] {
@@ -46,12 +70,16 @@
             } catch {
                 throw .worldNotFound(name: worldName, reason: error)
             }
+            guard features.enables(world.syntax.attributes) else {
+                throw .worldExcluded(name: world.syntax.name.text, package: "\(worldPackage.packageName)")
+            }
 
             let bareWorldName = world.syntax.name.text
             let fqWorldName = worldPackage.packageName.qualifiedName(of: bareWorldName)
 
             let innerDecls = try buildWorldComponentDecls(
-                world: world.syntax, sourceFile: worldSourceFile, context: context, worldPackage: worldPackage)
+                world: world.syntax, sourceFile: worldSourceFile, context: context, worldPackage: worldPackage,
+                features: features)
             let outerComponentType = ComponentTypeDef.component(
                 ComponentTypeDecl(declarations: [
                     .instanceDecl(.type(.component(ComponentTypeDecl(declarations: innerDecls)))),
@@ -102,10 +130,11 @@
             coreModule: [UInt8],
             context: SemanticsContext,
             worldName: String,
+            features: FeatureSet = .named([]),
             producersVersion: String? = nil
         ) throws(Error) -> [UInt8] {
             let payload = try encodeComponentType(
-                context: context, worldName: worldName, producersVersion: producersVersion
+                context: context, worldName: worldName, features: features, producersVersion: producersVersion
             )
 
             var encoder = Encoder()
@@ -124,11 +153,18 @@
             let fullyQualifiedName: String
             let owningPackage: PackageUnit
             let sourceFile: SyntaxNode<SourceFileSyntax>
+            let items: EnabledItems
+        }
+
+        private struct EnabledItems {
+            var items: [InterfaceItemSyntax] = []
+            var resourceFunctions: [String: [ResourceFunctionSyntax]] = [:]
+            var removedNames: Set<String> = []
         }
 
         private struct InlineInterface {
             var name: String
-            let items: [InterfaceItemSyntax]
+            let items: EnabledItems
             let package: PackageUnit
             let sourceFile: SyntaxNode<SourceFileSyntax>
         }
@@ -161,6 +197,14 @@
         private struct ResolvedUse {
             let use: UseSyntax
             let source: ResolvedInterface
+
+            init(use: UseSyntax, source: ResolvedInterface) throws(Error) {
+                for useName in use.names where source.items.removedNames.contains(useName.name.text) {
+                    throw .invalidWIT(excludedType)
+                }
+                self.use = use
+                self.source = source
+            }
 
             var key: String {
                 "\(source.fullyQualifiedName) " + use.names.map { ($0.asName ?? $0.name).text }.joined(separator: ",")
@@ -267,16 +311,18 @@
         /// The resolved `use` items of each interface, keyed by the interface's fully qualified name.
         private struct UseSourceCache {
             let context: SemanticsContext
+            let features: FeatureSet
             private var entries: [String: [ResolvedUse]] = [:]
 
-            init(context: SemanticsContext) {
+            init(context: SemanticsContext, features: FeatureSet) {
                 self.context = context
+                self.features = features
             }
 
             mutating func uses(of interface: ResolvedInterface) throws(Error) -> [ResolvedUse] {
                 if let cached = entries[interface.fullyQualifiedName] { return cached }
                 let uses = try resolveUses(
-                    interface.interface.items, package: interface.owningPackage, sourceFile: interface.sourceFile)
+                    interface.items.items, package: interface.owningPackage, sourceFile: interface.sourceFile)
                 entries[interface.fullyQualifiedName] = uses
                 return uses
             }
@@ -285,7 +331,7 @@
                 switch extern {
                 case .interface(let interface): return try uses(of: interface)
                 case .inlineInterface(let inline):
-                    return try resolveUses(inline.items, package: inline.package, sourceFile: inline.sourceFile)
+                    return try resolveUses(inline.items.items, package: inline.package, sourceFile: inline.sourceFile)
                 case .function: return []
                 }
             }
@@ -296,8 +342,9 @@
                 var uses: [ResolvedUse] = []
                 for case .use(let useNode) in items {
                     let source = try resolveInterfacePath(
-                        useNode.syntax.from, context: context, contextPackage: package, sourceFile: sourceFile)
-                    uses.append(ResolvedUse(use: useNode.syntax, source: source))
+                        useNode.syntax.from, context: context, contextPackage: package, sourceFile: sourceFile,
+                        features: features, usedNames: useNode.syntax.names)
+                    uses.append(try ResolvedUse(use: useNode.syntax, source: source))
                 }
                 return uses
             }
@@ -307,16 +354,18 @@
             world: WorldSyntax,
             sourceFile: SyntaxNode<SourceFileSyntax>,
             context: SemanticsContext,
-            worldPackage: PackageUnit
+            worldPackage: PackageUnit,
+            features: FeatureSet
         ) throws(Error) -> [ComponentOrInstanceDecl] {
             let items = try collectWorldItems(
-                worldItems: world.items, fromPackage: worldPackage, sourceFile: sourceFile, context: context)
+                worldItems: world.items, fromPackage: worldPackage, sourceFile: sourceFile, context: context,
+                features: features)
 
             var exported: [String: WorldExtern] = [:]
             for case .interface(let interface) in items.interfaceExports {
                 exported[interface.fullyQualifiedName] = .interface(interface)
             }
-            var order = WorldInterfaceOrder(useSources: UseSourceCache(context: context), exported: exported)
+            var order = WorldInterfaceOrder(useSources: UseSourceCache(context: context, features: features), exported: exported)
             for seed in items.importSeeds {
                 switch seed {
                 case .interface(let extern): try order.placeImport(extern)
@@ -362,7 +411,7 @@
                 switch extern {
                 case .interface(let interface):
                     try addInterface(
-                        name: interface.fullyQualifiedName, items: interface.interface.items,
+                        name: interface.fullyQualifiedName, items: interface.items,
                         uses: useSources.uses(of: extern), isImport: isImport)
                 case .inlineInterface(let inline):
                     try addInterface(
@@ -373,7 +422,7 @@
             }
 
             private mutating func addInterface(
-                name: String, items: [InterfaceItemSyntax], uses: [ResolvedUse], isImport: Bool
+                name: String, items: EnabledItems, uses: [ResolvedUse], isImport: Bool
             ) throws(Error) {
                 var outerAliases: [String: UInt32] = [:]  // local name to outer type index
                 var usedResourceNames: Set<String> = []
@@ -411,6 +460,13 @@
                 }
                 guard case .alias(let aliasSyntax) = typeDef.body else {
                     throw .unsupportedFeature("world-level non-alias type definitions")
+                }
+                if case .name(let target) = aliasSyntax.typeRepr {
+                    let targetIdx = try types.index(of: target.text)
+                    if resourceNames.contains(target.text) { resourceNames.insert(name) }
+                    declarations.append(.importDecl(ComponentImportDecl(name: name, externDesc: .type(.eq(typeIndex: targetIdx)))))
+                    _ = types.registerType(name: name)
+                    return
                 }
                 let valueType = try convertTypeRepr(aliasSyntax.typeRepr, ctx: &types, resourceNames: resourceNames)
                 appendPendingTypes()
@@ -451,7 +507,7 @@
                 return aliasIdx
             }
 
-            private func isResource(named name: String, in interface: ResolvedInterface) throws(Error) -> Bool {
+            private mutating func isResource(named name: String, in interface: ResolvedInterface) throws(Error) -> Bool {
                 let type: WITType
                 do {
                     type = try context.lookupType(
@@ -460,7 +516,21 @@
                 } catch {
                     throw .lookupFailed(error)
                 }
-                if case .resource = type { return true }
+                switch type {
+                case .resource: return true
+                // Both `type x = r` and `type x = own<r>` resolve to an owning handle.
+                case .handleOwn: break
+                default: return false
+                }
+                for case .typeDef(let typeDefNode) in interface.items.items where typeDefNode.syntax.name.text == name {
+                    guard let target = aliasedName(typeDefNode.syntax.body) else { return false }
+                    return try isResource(named: target, in: interface)
+                }
+                for resolvedUse in try useSources.uses(of: interface) {
+                    for useName in resolvedUse.use.names where (useName.asName ?? useName.name).text == name {
+                        return try isResource(named: useName.name.text, in: resolvedUse.source)
+                    }
+                }
                 return false
             }
 
@@ -494,21 +564,22 @@
         // MARK: - Instance type building
 
         private static func buildInstanceType(
-            items: [InterfaceItemSyntax],
+            items: EnabledItems,
             outerAliases: [String: UInt32],
             usedResourceNames: Set<String> = []
         ) throws(Error) -> ComponentTypeDef {
             var ctx = LocalTypeContext()
+            ctx.removedNames = items.removedNames
             var decls: [InstanceDecl] = []
 
             var resourceNames: Set<String> = usedResourceNames
             var typeDefs: [TypeDefSyntax] = []
-            for case .typeDef(let typeDefNode) in items {
+            for case .typeDef(let typeDefNode) in items.items {
                 typeDefs.append(typeDefNode.syntax)
                 if case .resource = typeDefNode.syntax.body { resourceNames.insert(typeDefNode.syntax.name.text) }
             }
 
-            for case .use(let useNode) in items {
+            for case .use(let useNode) in items.items {
                 for useName in useNode.syntax.names {
                     let localName = (useName.asName ?? useName.name).text
                     if let outerIdx = outerAliases[localName] {
@@ -552,6 +623,9 @@
                 if case .inlined(.index(let refIdx)) = valType {
                     // `type u = t` converts to a bare index. A bare index is not a valid defined value type.
                     assert(ctx.pendingInlineTypesIsEmpty)
+                    if let target = aliasedName(typeDef.body), resourceNames.contains(target) {
+                        resourceNames.insert(typeDef.name.text)
+                    }
                     _ = ctx.registerType(name: typeDef.name.text)
                     decls.append(
                         .exportDecl(ComponentExportDecl(name: typeDef.name.text, externDesc: .type(.eq(typeIndex: UInt32(refIdx.rawValue))))))
@@ -570,9 +644,9 @@
             }
 
             for typeDef in typeDefs {
-                if case .resource(let resource) = typeDef.body {
+                if case .resource = typeDef.body {
                     try buildResourceMethods(
-                        resource: resource,
+                        functions: items.resourceFunctions[typeDef.name.text, default: []],
                         resourceName: typeDef.name.text,
                         ctx: &ctx, decls: &decls,
                         resourceNames: resourceNames
@@ -580,7 +654,7 @@
                 }
             }
 
-            for case .function(let funcNode) in items {
+            for case .function(let funcNode) in items.items {
                 let funcSyntax = funcNode.syntax
                 let funcType = try convertFuncType(funcSyntax.function, ctx: &ctx, resourceNames: resourceNames)
                 let idx = ctx.hoistFunctionType(funcType)
@@ -619,7 +693,7 @@
         // MARK: - Resource methods
 
         private static func buildResourceMethods(
-            resource: ResourceSyntax,
+            functions: [ResourceFunctionSyntax],
             resourceName: String,
             ctx: inout LocalTypeContext,
             decls: inout [InstanceDecl],
@@ -627,7 +701,7 @@
         ) throws(Error) {
             let resourceTypeIdx = ctx.typeBindings[resourceName]!
 
-            for resourceFunc in resource.functions {
+            for resourceFunc in functions {
                 let exportName: String
                 let funcType: ComponentFuncType
 
@@ -664,10 +738,17 @@
         /// equality. Named definitions are registered with `registerType` and never enter either cache.
         private struct LocalTypeContext {
             var typeBindings: [String: UInt32] = [:]
+            var removedNames: Set<String> = []
             var nextTypeIndex: UInt32 = 0
             private var pendingInlineTypes: [ComponentTypeDef] = []
             private var anonymousTypeIndices: [ComponentDefValType: UInt32] = [:]
             private var functionTypeIndices: [ComponentFuncType: UInt32] = [:]
+
+            func index(of name: String) throws(Error) -> UInt32 {
+                if let index = typeBindings[name] { return index }
+                if removedNames.contains(name) { throw .invalidWIT(excludedType) }
+                throw .unsupportedFeature("unknown type reference: \(name)")
+            }
 
             mutating func registerType(name: String?) -> UInt32 {
                 let index = nextTypeIndex
@@ -714,7 +795,6 @@
             case freestanding
             /// Takes `self: borrow<resource>` before the declared parameters.
             case method(resourceIndex: UInt32)
-            /// Returns `own<resource>`.
             case constructor(resourceIndex: UInt32)
         }
 
@@ -736,7 +816,7 @@
             }
             let result: ComponentDefValType?
             switch (role, function.results) {
-            case (.constructor(let resourceIndex), _):
+            case (.constructor(let resourceIndex), .named(let namedResults)) where namedResults.isEmpty:
                 result = .own(ComponentTypeIndex(rawValue: Int(resourceIndex)))
             case (_, .anon(let type)):
                 result = try convertTypeRepr(type, ctx: &ctx, resourceNames: resourceNames)
@@ -772,9 +852,7 @@
             case .string: return .primitive(.string)
 
             case .name(let id):
-                guard let idx = ctx.typeBindings[id.text] else {
-                    throw .unsupportedFeature("unknown type reference: \(id.text)")
-                }
+                let idx = try ctx.index(of: id.text)
                 // Bare resource names become own<T> per WIT spec
                 if resourceNames.contains(id.text) {
                     return .own(ComponentTypeIndex(rawValue: Int(idx)))
@@ -795,9 +873,7 @@
                 return .result(ok: ok, error: err)
 
             case .handle(let handle):
-                guard let resourceIdx = ctx.typeBindings[handle.id.text] else {
-                    throw .unsupportedFeature("unknown resource type: \(handle.id.text)")
-                }
+                let resourceIdx = try ctx.index(of: handle.id.text)
                 switch handle {
                 case .own: return .own(ComponentTypeIndex(rawValue: Int(resourceIdx)))
                 case .borrow: return .borrow(ComponentTypeIndex(rawValue: Int(resourceIdx)))
@@ -829,9 +905,7 @@
         ) throws(Error) -> ComponentValType {
             switch type {
             case .name(let id):
-                guard let idx = ctx.typeBindings[id.text] else {
-                    throw .unsupportedFeature("unknown type reference: \(id.text)")
-                }
+                let idx = try ctx.index(of: id.text)
                 if resourceNames.contains(id.text) {
                     let ownType: ComponentDefValType = .own(ComponentTypeIndex(rawValue: Int(idx)))
                     let extracted = ctx.extractCompositeValueType(ownType)
@@ -884,6 +958,10 @@
                 }
                 return .variant(cases)
             case .alias(let alias):
+                if case .name(let target) = alias.typeRepr {
+                    let targetIdx = try ctx.index(of: target.text)
+                    return .indexed(ComponentTypeIndex(rawValue: Int(targetIdx)))
+                }
                 return try convertTypeRepr(alias.typeRepr, ctx: &ctx, resourceNames: resourceNames)
             case .resource:
                 return .resource(destructor: nil)
@@ -892,13 +970,19 @@
             }
         }
 
+        private static func aliasedName(_ body: TypeDefBodySyntax) -> String? {
+            guard case .alias(let alias) = body, case .name(let target) = alias.typeRepr else { return nil }
+            return target.text
+        }
+
         // MARK: - World item collection
 
         private static func collectWorldItems(
             worldItems: [WorldItemSyntax],
             fromPackage: PackageUnit,
             sourceFile: SyntaxNode<SourceFileSyntax>,
-            context: SemanticsContext
+            context: SemanticsContext,
+            features: FeatureSet
         ) throws(Error) -> WorldItems {
             var items = WorldItems()
             var interfaceImports: [ImportSeed] = []
@@ -908,14 +992,18 @@
             for item in worldItems {
                 switch item {
                 case .import(let imp):
-                    let extern = try resolveExtern(imp.kind, package: fromPackage, sourceFile: sourceFile, context: context)
+                    guard features.enables(imp.attributes) else { continue }
+                    let extern = try resolveExtern(
+                        imp.kind, package: fromPackage, sourceFile: sourceFile, context: context, features: features)
                     if case .function = extern {
                         items.functionImports.append(extern)
                     } else {
                         interfaceImports.append(.interface(extern))
                     }
                 case .export(let exp):
-                    let extern = try resolveExtern(exp.kind, package: fromPackage, sourceFile: sourceFile, context: context)
+                    guard features.enables(exp.attributes) else { continue }
+                    let extern = try resolveExtern(
+                        exp.kind, package: fromPackage, sourceFile: sourceFile, context: context, features: features)
                     if case .function = extern {
                         items.functionExports.append(extern)
                     } else {
@@ -923,11 +1011,14 @@
                         exportDependencies.append(.exportDependencies(extern))
                     }
                 case .type(let td):
+                    guard features.enables(td.syntax.attributes) else { throw .invalidWIT(excludedType) }
                     items.types.append(td.syntax)
                 case .include(let include):
+                    guard features.enables(include.attributes) else { continue }
                     let (targetPkg, targetWorld, targetSourceFile) = try lookupIncludedWorld(
                         include.from, fromPackage: fromPackage, context: context
                     )
+                    guard features.enables(targetWorld.attributes) else { throw .invalidWIT(excludedWorld) }
                     var renames: [String: String] = [:]
                     for name in include.names {
                         renames[name.name.text] = name.asName.text
@@ -935,12 +1026,14 @@
                     included.append(
                         try collectWorldItems(
                             worldItems: targetWorld.items, fromPackage: targetPkg, sourceFile: targetSourceFile,
-                            context: context
+                            context: context, features: features
                         ).renamed(renames))
                 case .use(let use):
+                    guard features.enables(use.syntax.attributes) else { throw .invalidWIT(excludedType) }
                     let source = try resolveInterfacePath(
-                        use.syntax.from, context: context, contextPackage: fromPackage, sourceFile: sourceFile)
-                    items.uses.append(ResolvedUse(use: use.syntax, source: source))
+                        use.syntax.from, context: context, contextPackage: fromPackage, sourceFile: sourceFile,
+                        features: features, usedNames: use.syntax.names)
+                    items.uses.append(try ResolvedUse(use: use.syntax, source: source))
                     useSources.append(.interface(.interface(source)))
                 }
             }
@@ -955,17 +1048,76 @@
             _ kind: ExternKindSyntax,
             package: PackageUnit,
             sourceFile: SyntaxNode<SourceFileSyntax>,
-            context: SemanticsContext
+            context: SemanticsContext,
+            features: FeatureSet
         ) throws(Error) -> WorldExtern {
             switch kind {
             case .path(let path):
                 return .interface(
-                    try resolveInterfacePath(path, context: context, contextPackage: package, sourceFile: sourceFile))
+                    try resolveInterfacePath(
+                        path, context: context, contextPackage: package, sourceFile: sourceFile, features: features,
+                        usedNames: nil))
             case .function(let name, let function):
                 return .function(name: name.text, function)
             case .interface(let name, let items):
-                return .inlineInterface(InlineInterface(name: name.text, items: items, package: package, sourceFile: sourceFile))
+                let enabled = try enabledItems(
+                    items, package: package, sourceFile: sourceFile, context: context, features: features)
+                return .inlineInterface(InlineInterface(name: name.text, items: enabled, package: package, sourceFile: sourceFile))
             }
+        }
+
+        private static func enabledItems(
+            _ items: [InterfaceItemSyntax],
+            package: PackageUnit,
+            sourceFile: SyntaxNode<SourceFileSyntax>,
+            context: SemanticsContext,
+            features: FeatureSet
+        ) throws(Error) -> EnabledItems {
+            var enabled = EnabledItems()
+            for item in items {
+                switch item {
+                case .typeDef(let typeDefNode):
+                    let typeDef = typeDefNode.syntax
+                    var functions: [ResourceFunctionSyntax] = []
+                    if case .resource(let resource) = typeDef.body {
+                        functions = resource.functions.filter { features.enables($0.namedFunction.syntax.attributes) }
+                    }
+                    guard features.enables(typeDef.attributes) else {
+                        guard functions.isEmpty else { throw .invalidWIT(excludedType) }
+                        enabled.removedNames.insert(typeDef.name.text)
+                        continue
+                    }
+                    if case .resource = typeDef.body {
+                        enabled.resourceFunctions[typeDef.name.text] = functions
+                    }
+                case .function(let funcNode):
+                    guard features.enables(funcNode.syntax.attributes) else { continue }
+                case .use(let useNode):
+                    let source = try lookupInterface(
+                        useNode.syntax.from, context: context, contextPackage: package, sourceFile: sourceFile)
+                    guard features.enables(source.interface.attributes) else {
+                        throw .invalidWIT(
+                            removedInterfaceUseMessage(useNode.syntax.names, from: source.interface.syntax, features: features))
+                    }
+                    guard features.enables(useNode.syntax.attributes) else {
+                        enabled.removedNames.formUnion(useNode.syntax.names.map { ($0.asName ?? $0.name).text })
+                        continue
+                    }
+                }
+                enabled.items.append(item)
+            }
+            return enabled
+        }
+
+        private static func removedInterfaceUseMessage(
+            _ names: [UseNameSyntax], from interface: InterfaceSyntax, features: FeatureSet
+        ) -> String {
+            let usedNames = Set(names.map(\.name.text))
+            for case .typeDef(let typeDef) in interface.items
+            where usedNames.contains(typeDef.syntax.name.text) && !features.enables(typeDef.syntax.attributes) {
+                return excludedType
+            }
+            return excludedInterfaceOfType
         }
 
         // MARK: - Interface path resolution
@@ -974,14 +1126,32 @@
             _ path: UsePathSyntax,
             context: SemanticsContext,
             contextPackage: PackageUnit,
-            sourceFile: SyntaxNode<SourceFileSyntax>
+            sourceFile: SyntaxNode<SourceFileSyntax>,
+            features: FeatureSet,
+            usedNames: [UseNameSyntax]?
         ) throws(Error) -> ResolvedInterface {
+            let found = try lookupInterface(path, context: context, contextPackage: contextPackage, sourceFile: sourceFile)
+            guard features.enables(found.interface.attributes) else {
+                guard let usedNames else { throw .invalidWIT(excludedInterface) }
+                throw .invalidWIT(removedInterfaceUseMessage(usedNames, from: found.interface.syntax, features: features))
+            }
+            return ResolvedInterface(
+                interface: found.interface,
+                fullyQualifiedName: found.packageUnit.packageName.qualifiedName(of: found.interface.name.text),
+                owningPackage: found.packageUnit, sourceFile: found.sourceFile,
+                items: try enabledItems(
+                    found.interface.items, package: found.packageUnit, sourceFile: found.sourceFile, context: context,
+                    features: features))
+        }
+
+        private static func lookupInterface(
+            _ path: UsePathSyntax,
+            context: SemanticsContext,
+            contextPackage: PackageUnit,
+            sourceFile: SyntaxNode<SourceFileSyntax>
+        ) throws(Error) -> (interface: SyntaxNode<InterfaceSyntax>, sourceFile: SyntaxNode<SourceFileSyntax>, packageUnit: PackageUnit) {
             do {
-                let found = try context.lookupInterface(usePath: path, contextPackage: contextPackage, sourceFile: sourceFile)
-                return ResolvedInterface(
-                    interface: found.interface,
-                    fullyQualifiedName: found.packageUnit.packageName.qualifiedName(of: found.interface.name.text),
-                    owningPackage: found.packageUnit, sourceFile: found.sourceFile)
+                return try context.lookupInterface(usePath: path, contextPackage: contextPackage, sourceFile: sourceFile)
             } catch {
                 throw .lookupFailed(error)
             }
@@ -999,6 +1169,14 @@
                 return (found.package, found.world, found.sourceFile)
             } catch {
                 throw .lookupFailed(error)
+            }
+        }
+    }
+
+    extension ResourceFunctionSyntax {
+        fileprivate var namedFunction: SyntaxNode<NamedFunctionSyntax> {
+            switch self {
+            case .method(let function), .static(let function), .constructor(let function): return function
             }
         }
     }
