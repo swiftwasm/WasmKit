@@ -494,16 +494,18 @@ extension StoreAllocator {
         // Step 6.
         let elements = try ImmutableArray<InternalElementSegment>(allocator: arrayAllocator, count: module.elements.count) { buffer in
             for (index, element) in module.elements.enumerated() {
-                // TODO: Avoid evaluating element expr twice in `Module.instantiate` and here.
                 let elementType = try canonicalizer.canonicalize(element.type)
                 for item in element.initializer {
                     try item.checkType(.ref(elementType), context: constTypeContext)
                 }
                 var references = try element.evaluateInits(context: constEvalContext, type: elementType)
                 switch element.mode {
-                case .active, .declarative:
-                    // active & declarative segments are unavailable at runtime
+                case .declarative:
+                    // Declarative segments are unavailable at runtime.
                     references = []
+                case .active:
+                    // `Module.instantiate` copies these into their table, then drops the segment.
+                    break
                 case .passive: break
                 }
                 let handle = allocate(elementType: elementType, references: references)

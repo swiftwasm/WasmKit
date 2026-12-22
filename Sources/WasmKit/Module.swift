@@ -288,7 +288,7 @@ public struct Module: Sendable {
     private func initializeActiveElementSegments(
         instance: InternalInstance, constEvalContext: ConstEvaluationContext
     ) throws {
-        for element in elements {
+        for (index, element) in elements.enumerated() {
             guard case .active(let tableIndex, let offset) = element.mode else { continue }
             let table = try instance.tables[validating: Int(tableIndex)]
             let offsetValue = try offset.evaluate(
@@ -322,7 +322,10 @@ public struct Module: Sendable {
                 guard let destination = Int(exactly: offset) else {
                     throw Trap(.tableOutOfBounds(Int(clamping: offset)))
                 }
-                let references = try element.evaluateInits(context: constEvalContext, type: elementType)
+                // Allocation evaluated the items already. An active segment is unavailable at runtime.
+                let segment = instance.elementSegments[index]
+                let references = segment.withValue { $0.references }
+                segment.withValue { $0.drop() }
                 try table.initialize(
                     references, from: 0, to: destination, count: references.count
                 )
