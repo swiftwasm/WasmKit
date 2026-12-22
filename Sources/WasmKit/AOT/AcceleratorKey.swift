@@ -113,14 +113,17 @@ struct AcceleratorBody {
     /// without any `i32.const`. `addressSites` gives the constants that were addresses in those. The form records
     /// which constants are left out, and native code reads those from the link record. A match is therefore
     /// always right, whether or not the constant was an address here.
-    static func find(
-        _ index: Int, in module: Module, isKnown: ((UInt64, UInt64)) -> Bool, addressSites: (_ shape: UInt64) -> [[Int]]
-    ) throws -> AcceleratorBody? {
+    /// Returns the form with what `lookup` found for its key.
+    static func find<Found>(
+        _ index: Int, in module: Module, lookup: ((UInt64, UInt64)) -> Found?, addressSites: (_ shape: UInt64) -> [[Int]]
+    ) throws -> (body: AcceleratorBody, found: Found)? {
         guard let plain = try describe(index, in: module, leavingOut: .byValue) else { return nil }
-        if isKnown(plain.key) { return plain }
+        if let found = lookup(plain.key) { return (plain, found) }
         guard let shape = try shape(index, in: module) else { return nil }
         for sites in addressSites(shape) {
-            if let body = try describe(index, in: module, leavingOut: .at(Set(sites))), isKnown(body.key) { return body }
+            if let body = try describe(index, in: module, leavingOut: .at(Set(sites))), let found = lookup(body.key) {
+                return (body, found)
+            }
         }
         return nil
     }

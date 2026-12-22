@@ -73,8 +73,9 @@
             try body(index, in: module) != nil
         }
 
-        private func body(_ index: Int, in module: Module) throws -> AcceleratorBody? {
-            try AcceleratorBody.find(index, in: module, isKnown: contains, addressSites: addressSites)
+        /// The form of a function the library has native code for, with that code.
+        private func body(_ index: Int, in module: Module) throws -> (body: AcceleratorBody, found: Entry)? {
+            try AcceleratorBody.find(index, in: module, lookup: lookup, addressSites: addressSites)
         }
 
         /// Where addresses are in the library's functions of a shape. See `AcceleratorBody.find`.
@@ -254,9 +255,10 @@
                 // Decide once. A body that fails to parse is left for the interpreter to report.
                 bindings[index] = .interpreted
                 guard index >= importCount,
-                    let body = try? accelerator.body(index - importCount, in: module),
-                    let entry = accelerator.lookup(body.key), Int(entry.extra) == body.slots.count
+                    let found = try? accelerator.body(index - importCount, in: module),
+                    Int(found.found.extra) == found.body.slots.count
                 else { return nil }
+                let (body, entry) = found
                 let record = calloc(body.slots.count + 1, MemoryLayout<wk_link>.stride)
                     .bindMemory(to: wk_link.self, capacity: body.slots.count + 1)
                 var links: [(callee: Int, link: Link)] = []
