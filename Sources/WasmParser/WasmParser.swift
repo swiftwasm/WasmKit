@@ -1069,6 +1069,19 @@ extension Parser: BinaryInstructionDecoder {
 
     @usableFromInline
     mutating func parseConstExpression() throws(WasmParserError) -> ConstExpression {
+        // Most constant expressions, such as the offsets of data segments, are
+        // a single `i32.const` and `end`. Decode those without the general
+        // instruction decoder, and anything else from the start again.
+        let start = stream.currentIndex
+        if try stream.peek() == 0x41 {
+            _ = try stream.consumeAny()
+            let value: Int32 = try stream.parseSigned()
+            if try stream.peek() == 0x0B {
+                _ = try stream.consumeAny()
+                return [.i32Const(value: value), .end]
+            }
+            stream.currentIndex = start
+        }
         var insts: [Instruction] = []
         while true {
             let instruction = try self.parseInstruction()
