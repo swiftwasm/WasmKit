@@ -96,9 +96,15 @@ enum NativeRegionCatalog {
         }
     }
 
-    private static let generatedByFirstOpcode = Dictionary(
-        grouping: generatedPatterns, by: { $0.members[0].opcode }
-    ).mapValues { $0.map(ResolvedPattern.init) }
+    /// The generated patterns by their first opcode. An array rather than a
+    /// dictionary: translation asks about every instruction it emits.
+    private static let generatedByFirstOpcode: [[ResolvedPattern]] = {
+        var table = [[ResolvedPattern]](repeating: [], count: Instruction.opcodeCount)
+        for pattern in generatedPatterns {
+            table[Int(pattern.members[0].opcode)].append(ResolvedPattern(pattern))
+        }
+        return table
+    }()
 
     struct Sites {
         private var starts: [Int] = []
@@ -109,7 +115,7 @@ enum NativeRegionCatalog {
             if case .i32LoadMemory32 = instruction { starts.append(offset) }
             if case .i32StoreMemory32 = instruction { storeStarts.append(offset) }
             let opcode = instruction.opcodeID
-            if NativeRegionCatalog.generatedByFirstOpcode[opcode] != nil {
+            if !NativeRegionCatalog.generatedByFirstOpcode[Int(opcode)].isEmpty {
                 generatedStarts.append((offset, opcode))
             }
         }
@@ -170,7 +176,7 @@ enum NativeRegionCatalog {
                 var nextStart = 0
                 for (start, opcode) in generatedStarts where start >= nextStart {
                     let entry = base + start
-                    for pattern in NativeRegionCatalog.generatedByFirstOpcode[opcode].unsafelyUnwrapped {
+                    for pattern in NativeRegionCatalog.generatedByFirstOpcode[Int(opcode)] {
                         guard pattern.width <= end - entry,
                             zip(pattern.offsets, pattern.members).allSatisfy({ entry[$0.0] == $0.1 })
                         else { continue }
