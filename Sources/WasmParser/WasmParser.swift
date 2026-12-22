@@ -1067,6 +1067,13 @@ extension Parser: BinaryInstructionDecoder {
         return try parseBinaryInstruction(decoder: &self)
     }
 
+    /// The capacity to reserve for a vector of `count` elements. A malformed
+    /// count can be anything, so a vector longer than this grows as it is read.
+    @inlinable
+    static func initialCapacity(forCount count: UInt32) -> Int {
+        Swift.min(Int(count), 1 << 17)
+    }
+
     @inlinable
     mutating func parseConstExpression() throws(WasmParserError) -> ConstExpression {
         // Most constant expressions, such as the offsets of data segments, are
@@ -1313,6 +1320,7 @@ extension Parser {
         let features = self.features
         let count: UInt32 = try parseUnsigned()
         var codes: [Code] = []
+        codes.reserveCapacity(Self.initialCapacity(forCount: count))
         for _ in 0..<count {
             let size = try parseUnsigned() as UInt32
             let bodyStart = stream.currentIndex
@@ -1349,6 +1357,7 @@ extension Parser {
     mutating func parseDataSection() throws(WasmParserError) -> [DataSegment] {
         let count: UInt32 = try parseUnsigned()
         var segments: [DataSegment] = []
+        segments.reserveCapacity(Self.initialCapacity(forCount: count))
         for _ in 0..<count {
             let kind: UInt32 = try parseUnsigned()
             switch kind {
