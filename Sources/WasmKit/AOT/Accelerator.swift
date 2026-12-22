@@ -453,24 +453,31 @@
                 let source = instance.tables[0]
                 let count = source.elementCount
                 free(table)
-                table = calloc(max(count, 1), MemoryLayout<wk_table_entry>.stride).bindMemory(to: wk_table_entry.self, capacity: count)
-                firstElement = Array(repeating: -1, count: bindings.count)
-                nextElement = Array(repeating: -1, count: count)
+                // Built in locals and stored once: each access to a stored property
+                // of the activation is checked for exclusivity, and the table can
+                // have tens of thousands of elements.
+                let table = calloc(max(count, 1), MemoryLayout<wk_table_entry>.stride).bindMemory(to: wk_table_entry.self, capacity: count)
+                var firstElement = [Int32](repeating: -1, count: bindings.count)
+                var nextElement = [Int32](repeating: -1, count: count)
+                let instance = self.instance
                 for element in 0..<count {
                     let raw = source.rawElement(at: element)
-                    table![element].type = .max
+                    table[element].type = .max
                     if raw == 0 { continue }
                     let function = InternalFunction(bitPattern: raw)
                     if function.isWasm, function.wasm.instance == instance {
                         let index = Int(function.wasm.index)
                         guard let record = record(for: index) else { continue }
-                        table![element] = wk_table_entry(record: UnsafePointer(record), type: UInt64(function.type.id))
+                        table[element] = wk_table_entry(record: UnsafePointer(record), type: UInt64(function.type.id))
                         nextElement[element] = firstElement[index]
                         firstElement[index] = Int32(element)
                     } else if let record = foreignRecord(function) {
-                        table![element] = wk_table_entry(record: UnsafePointer(record), type: UInt64(function.type.id))
+                        table[element] = wk_table_entry(record: UnsafePointer(record), type: UInt64(function.type.id))
                     }
                 }
+                self.table = table
+                self.firstElement = firstElement
+                self.nextElement = nextElement
                 context.pointee.table = UnsafePointer(table)
                 context.pointee.table_count = UInt64(count)
                 context.pointee.mirrored_epoch = context.pointee.table_epoch!.pointee
