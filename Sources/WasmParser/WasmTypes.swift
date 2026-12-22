@@ -49,7 +49,7 @@ public struct Code: Sendable {
     /// Local variables in the function
     public let locals: [ValueType]
     /// Expression body of the function
-    public let expression: ArraySlice<UInt8>
+    public let expression: ByteSlice
 
     // Parser state used to parse the expression body lazily
     @usableFromInline
@@ -68,7 +68,7 @@ public struct Code: Sendable {
     #endif
 
     @inlinable
-    init(locals: [ValueType], expression: ArraySlice<UInt8>, offset: Int, bodyOffset: Int, features: WasmFeatureSet) {
+    init(locals: [ValueType], expression: ByteSlice, offset: Int, bodyOffset: Int, features: WasmFeatureSet) {
         self.locals = locals
         self.expression = expression
         self.offset = offset
@@ -192,7 +192,7 @@ public struct BrTable: Equatable, Sendable {
 /// A custom section in a module
 public struct CustomSection: Equatable, Sendable {
     public let name: String
-    public let bytes: ArraySlice<UInt8>
+    public let bytes: ByteSlice
 }
 
 /// > Note:
@@ -423,16 +423,16 @@ public enum DataSegment: Equatable, Sendable {
     public struct Active: Equatable, Sendable {
         public let index: UInt32
         public let offset: ConstExpression
-        public let initializer: ArraySlice<UInt8>
+        public let initializer: ByteSlice
 
-        @inlinable init(index: UInt32, offset: ConstExpression, initializer: ArraySlice<UInt8>) {
+        @inlinable init(index: UInt32, offset: ConstExpression, initializer: ByteSlice) {
             self.index = index
             self.offset = offset
             self.initializer = initializer
         }
     }
 
-    case passive(ArraySlice<UInt8>)
+    case passive(ByteSlice)
     case active(Active)
 }
 

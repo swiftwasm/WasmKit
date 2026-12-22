@@ -1,6 +1,7 @@
 import Synchronization
 import WasmParser
 
+@_exported import struct WasmParser.ByteSlice
 @_exported import struct WasmParser.GlobalType
 @_exported import struct WasmParser.Limits
 @_exported import struct WasmParser.MemoryType
@@ -957,7 +958,7 @@ struct MemoryEntity: ~Copyable {
     /// Takes the segment's bytes rather than its handle: reading one entity
     /// handle from inside another's `withValue` is what made this crash in a
     /// release build. See ``Execution/memoryInit(sp:immediate:)``.
-    mutating func initialize(_ segmentBytes: ArraySlice<UInt8>, from source: UInt32, to destination: UInt64, count: UInt32) throws {
+    mutating func initialize(_ segmentBytes: ByteSlice, from source: UInt32, to destination: UInt64, count: UInt32) throws {
         let (destinationEnd, destinationOverflow) = destination.addingReportingOverflow(UInt64(count))
         let (sourceEnd, sourceOverflow) = source.addingReportingOverflow(count)
 
@@ -978,7 +979,7 @@ struct MemoryEntity: ~Copyable {
         }
     }
 
-    mutating func write(offset: Int, bytes: ArraySlice<UInt8>) throws {
+    mutating func write(offset: Int, bytes: ByteSlice) throws {
         let (endOffset, overflow) = offset.addingReportingOverflow(bytes.count)
         guard !overflow, endOffset <= byteCount else {
             throw Trap(.memoryOutOfBounds)
@@ -1340,10 +1341,10 @@ typealias InternalElementSegment = EntityHandle<ElementSegmentEntity>
 /// <https://webassembly.github.io/spec/core/exec/runtime.html#syntax-datainst>
 struct DataSegmentEntity {
     /// Bytes stored in this data instance.
-    let data: ArraySlice<UInt8>
+    let data: ByteSlice
 
     mutating func drop() {
-        self = DataSegmentEntity(data: [])
+        self = DataSegmentEntity(data: ByteSlice())
     }
 }
 
@@ -1458,7 +1459,7 @@ extension InternalElementSegment {
 }
 
 extension InternalDataSegment {
-    var data: ArraySlice<UInt8> { withValue { $0.data } }
+    var data: ByteSlice { withValue { $0.data } }
 }
 
 extension EntityHandle<TagEntity> {
@@ -1475,7 +1476,7 @@ extension EntityHandle<HostFunctionEntity> {
 
 extension InternalUncompiledCode {
     var locals: [ValueType] { withValue { $0.locals } }
-    var expression: ArraySlice<UInt8> { withValue { $0.expression } }
+    var expression: ByteSlice { withValue { $0.expression } }
     #if WasmDebuggingSupport
         var originalAddress: Int { withValue { $0.originalAddress } }
         var originalBodyAddress: Int { withValue { $0.originalBodyAddress } }

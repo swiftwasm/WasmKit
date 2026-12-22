@@ -673,7 +673,7 @@ extension StoreAllocator {
 
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#data-segments>
-    private func allocate(bytes: ArraySlice<UInt8>) -> InternalDataSegment {
+    private func allocate(bytes: ByteSlice) -> InternalDataSegment {
         let pointer = datas.allocate(initializing: DataSegmentEntity(data: bytes))
         return EntityHandle(unsafe: pointer)
     }

@@ -16,6 +16,17 @@ public func parseWasm(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .defa
     return module
 }
 
+/// Parse the given bytes as a WebAssembly binary format file
+///
+/// The module keeps referring to `bytes` for its function bodies and data
+/// segments. To parse a file without copying it, map it with
+/// ``ByteSlice/init(mappingFileAt:)``.
+/// > Note: <https://webassembly.github.io/spec/core/binary/index.html>
+public func parseWasm(bytes: ByteSlice, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {
+    let parser = Parser(bytes: bytes, features: features)
+    return try parseModule(parser: parser, features: features)
+}
+
 /// > Note:
 /// <https://webassembly.github.io/spec/core/binary/modules.html#binary-module>
 func parseModule<Source: ByteStreamSource>(parser: consuming WasmParser.Parser<Source>, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {

@@ -105,7 +105,7 @@
             return bytes[index]
         }
 
-        public func readBytes(from startOffset: Int, to endOffset: Int) throws(WasmParserError) -> ArraySlice<UInt8>? {
+        public func readBytes(from startOffset: Int, to endOffset: Int) throws(WasmParserError) -> ByteSlice? {
             let bytesToRead = endOffset - bufferEndOffset
 
             if bytesToRead > 0 {
@@ -124,7 +124,7 @@
             // absolute [startOffset, endOffset) range into buffer-local indices.
             let lowerIndex = startOffset - bufferStartOffset
             let upperIndex = endOffset - bufferStartOffset
-            return bytes[lowerIndex..<upperIndex]
+            return ByteSlice(bytes[lowerIndex..<upperIndex])
         }
 
         private func readMoreIfNeeded(offset: Int) throws(WasmParserError) {

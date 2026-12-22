@@ -61,6 +61,16 @@ extension Parser where Source == StaticByteStreamSource {
     public init(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .default) {
         self.init(stream: StaticByteStreamSource(bytes: bytes), features: features)
     }
+
+    /// Initialize a new parser with the given bytes
+    ///
+    /// - Parameters:
+    ///   - bytes: The bytes of the WebAssembly binary file to parse, such as a
+    ///     file mapped with ``ByteSlice/init(mappingFileAt:)``
+    ///   - features: Enabled WebAssembly features for parsing
+    public init(bytes: ByteSlice, features: WasmFeatureSet = .default) {
+        self.init(stream: StaticByteStreamSource(bytes: bytes), features: features)
+    }
 }
 
 @_documentation(visibility: internal)
@@ -629,7 +639,7 @@ extension ByteStream {
         }
     }
 
-    @inlinable mutating func parseVectorBytes() throws(WasmParserError) -> ArraySlice<UInt8> {
+    @inlinable mutating func parseVectorBytes() throws(WasmParserError) -> ByteSlice {
         let count: UInt32 = try parseUnsigned()
         return try consume(count: Int(count))
     }

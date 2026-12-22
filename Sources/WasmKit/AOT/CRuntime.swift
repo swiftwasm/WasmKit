@@ -179,7 +179,7 @@ extension CEmitter {
         }
     }
 
-    package func emitRuntime(to write: (String) throws -> Void, data: (ArraySlice<UInt8>) throws -> Void) throws {
+    package func emitRuntime(to write: (String) throws -> Void, data: (ByteSlice) throws -> Void) throws {
         try write("#include \"module.h\"\n")
         try declarations(signatures.indices, to: write)
         for index in module.imports.indices {

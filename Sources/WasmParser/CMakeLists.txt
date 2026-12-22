@@ -1,5 +1,6 @@
 add_wasmkit_library(WasmParser
   Platform/FileIO.swift
+  Stream/ByteSlice.swift
   Stream/ByteStream.swift
   Stream/FileHandleStream.swift
   BinaryInstructionDecoder.swift

@@ -61,7 +61,7 @@
         case customSection(CustomSection)
 
         /// An embedded core module (section 1)
-        case coreModule(ArraySlice<UInt8>)
+        case coreModule(ByteSlice)
 
         /// Core instance definitions (section 2)
         case coreInstanceSection([CoreInstanceDefinition])
@@ -70,7 +70,7 @@
         case coreTypeSection([CoreTypeDef])
 
         /// A nested component (section 4)
-        case component(ArraySlice<UInt8>)
+        case component(ByteSlice)
 
         /// Component instance definitions (section 5)
         case instanceSection([ComponentInstanceDefinition])

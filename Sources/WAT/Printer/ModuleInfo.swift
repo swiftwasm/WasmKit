@@ -125,7 +125,7 @@ extension ModuleInfo {
 // MARK: - Name section decoding
 
 /// Ignores a malformed name section, as the spec allows for custom sections.
-private func parseNameSection(_ bytes: ArraySlice<UInt8>, into info: inout ModuleInfo) {
+private func parseNameSection(_ bytes: ByteSlice, into info: inout ModuleInfo) {
     var nameParser = NameSectionParser(stream: StaticByteStreamSource(bytes: bytes))
     let parsed: [ParsedNames]
     do {

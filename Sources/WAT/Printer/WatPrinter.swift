@@ -247,7 +247,7 @@ struct WatPrinter {
 
     private mutating func printDataSegment(_ segment: DataSegment, index: UInt32) throws(WasmParserError) {
         var header = "  (data\(info.dataNames.definition(index)) (;\(index);)"
-        let bytes: ArraySlice<UInt8>
+        let bytes: ByteSlice
         switch segment {
         case .active(let active):
             if active.index != 0 {
