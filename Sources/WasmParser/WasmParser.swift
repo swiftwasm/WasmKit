@@ -1334,8 +1334,12 @@ extension Parser {
                 throw makeError(.tooManyLocals(totalLocals, limit: limits.maxFunctionLocals))
             }
 
-            let locals = localTypes.flatMap { (n: UInt32, type: ValueType) in
-                return Array(repeating: type, count: Int(n))
+            var locals: [ValueType] = []
+            if !localTypes.isEmpty {
+                locals.reserveCapacity(Int(totalLocals))
+                for (n, type) in localTypes {
+                    locals.append(contentsOf: repeatElement(type, count: Int(n)))
+                }
             }
             let expressionStart = stream.currentIndex
             let expressionBytes = try stream.consume(
