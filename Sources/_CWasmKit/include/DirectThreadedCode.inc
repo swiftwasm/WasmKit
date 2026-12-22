@@ -5262,6 +5262,15 @@ WASMKIT_TC_CC static inline void wasmkit_tc_internalCopyCall(Sp sp, Pc pc, Md md
     WASMKIT_DEAD_ACCUMULATOR(double, dead_freg);
     WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
 }
+WASMKIT_TC_CC static inline void wasmkit_tc_internalCopyCallSlow(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, WASMKIT_TC_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_internalCopyCallSlow(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_internalCopyCallSlow(&sp, &pc, &md, &ms, state, &error);
+    if (error) return wasmkit_execution_state_set_error(error, sp, pc, state);
+    WASMKIT_DEAD_ACCUMULATOR(uint64_t, dead_ireg);
+    WASMKIT_DEAD_ACCUMULATOR(double, dead_freg);
+    WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+}
 WASMKIT_TC_CC static inline void wasmkit_tc_compilingCopy2Call(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, WASMKIT_TC_CONTEXT void *state) {
     SWIFT_CC(swift) uint64_t wasmkit_execute_compilingCopy2Call(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
@@ -5275,6 +5284,15 @@ WASMKIT_TC_CC static inline void wasmkit_tc_internalCopy2Call(Sp sp, Pc pc, Md m
     SWIFT_CC(swift) uint64_t wasmkit_execute_internalCopy2Call(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
     void * _Nullable error = NULL; uint64_t next;
     INLINE_CALL next = wasmkit_execute_internalCopy2Call(&sp, &pc, &md, &ms, state, &error);
+    WASMKIT_DEAD_ACCUMULATOR(uint64_t, dead_ireg);
+    WASMKIT_DEAD_ACCUMULATOR(double, dead_freg);
+    WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
+}
+WASMKIT_TC_CC static inline void wasmkit_tc_internalCopy2CallSlow(Sp sp, Pc pc, Md md, Ms ms, uint64_t ireg, double freg, WASMKIT_TC_CONTEXT void *state) {
+    SWIFT_CC(swift) uint64_t wasmkit_execute_internalCopy2CallSlow(Sp *sp, Pc *pc, Md *md, Ms *ms, SWIFT_CONTEXT void *state, SWIFT_ERROR_RESULT void **error);
+    void * _Nullable error = NULL; uint64_t next;
+    INLINE_CALL next = wasmkit_execute_internalCopy2CallSlow(&sp, &pc, &md, &ms, state, &error);
+    if (error) return wasmkit_execution_state_set_error(error, sp, pc, state);
     WASMKIT_DEAD_ACCUMULATOR(uint64_t, dead_ireg);
     WASMKIT_DEAD_ACCUMULATOR(double, dead_freg);
     WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)next)(sp, pc, md, ms, dead_ireg, dead_freg, state);
@@ -6384,8 +6402,10 @@ static const uintptr_t wasmkit_tc_exec_handlers[] = {
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_returnCopy2),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_compilingCopyCall),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_internalCopyCall),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_internalCopyCallSlow),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_compilingCopy2Call),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_internalCopy2Call),
+    (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_internalCopy2CallSlow),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_i64XorShiftReturn),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_i64XorShiftMulPair),
     (uintptr_t)((wasmkit_tc_exec)&wasmkit_tc_i32AddImmBrIf),

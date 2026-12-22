@@ -2458,10 +2458,14 @@ enum Instruction {
     case compilingCopyCall(Instruction.CopyCallOperand)
     /// Copy argument slots and call an internal function
     case internalCopyCall(Instruction.CopyCallOperand)
+    /// Copy argument slots and call an internal function with a large frame
+    case internalCopyCallSlow(Instruction.CopyCallOperand)
     /// Copy argument slots and call an internal function
     case compilingCopy2Call(Instruction.Copy2CallOperand)
     /// Copy argument slots and call an internal function
     case internalCopy2Call(Instruction.Copy2CallOperand)
+    /// Copy argument slots and call an internal function with a large frame
+    case internalCopy2CallSlow(Instruction.Copy2CallOperand)
     /// Compute xor-shift, copy its result, and return
     case i64XorShiftReturn(Instruction.I64XorShiftReturnOperand)
     /// Two dependent wrapping xor-shift-multiply operations, retaining both results
@@ -4904,8 +4908,10 @@ extension Instruction {
         case .returnCopy2(let immediate): return immediate
         case .compilingCopyCall(let immediate): return immediate
         case .internalCopyCall(let immediate): return immediate
+        case .internalCopyCallSlow(let immediate): return immediate
         case .compilingCopy2Call(let immediate): return immediate
         case .internalCopy2Call(let immediate): return immediate
+        case .internalCopy2CallSlow(let immediate): return immediate
         case .i64XorShiftReturn(let immediate): return immediate
         case .i64XorShiftMulPair(let immediate): return immediate
         case .i32AddImmBrIf(let immediate): return immediate
@@ -5700,8 +5706,10 @@ extension Instruction {
         case .returnCopy2(let immediate): immediate.emit(to: emit)
         case .compilingCopyCall(let immediate): immediate.emit(to: emit)
         case .internalCopyCall(let immediate): immediate.emit(to: emit)
+        case .internalCopyCallSlow(let immediate): immediate.emit(to: emit)
         case .compilingCopy2Call(let immediate): immediate.emit(to: emit)
         case .internalCopy2Call(let immediate): immediate.emit(to: emit)
+        case .internalCopy2CallSlow(let immediate): immediate.emit(to: emit)
         case .i64XorShiftReturn(let immediate): immediate.emit(to: emit)
         case .i64XorShiftMulPair(let immediate): immediate.emit(to: emit)
         case .i32AddImmBrIf(let immediate): immediate.emit(to: emit)
@@ -6509,63 +6517,65 @@ extension Instruction {
         case .returnCopy2: return 753
         case .compilingCopyCall: return 754
         case .internalCopyCall: return 755
-        case .compilingCopy2Call: return 756
-        case .internalCopy2Call: return 757
-        case .i64XorShiftReturn: return 758
-        case .i64XorShiftMulPair: return 759
-        case .i32AddImmBrIf: return 760
-        case .nativeI32MaskedUpdate: return 761
-        case .nativeI32MaskedUpdateReturn: return 762
-        case .nativeI32MaskedUpdateCall: return 763
-        case .nativeI32LoadPair: return 764
-        case .nativeI32StorePair: return 765
-        case .nativeStoreStoreStoreStore: return 766
-        case .nativeConst4: return 767
-        case .nativeLoadStoreStoreStore: return 768
-        case .nativeLoadCopy2Copy2Copy2: return 769
-        case .nativeStoreStoreStore: return 770
-        case .nativeLoadLoadLoad: return 771
-        case .nativeAddLoadAdd: return 772
-        case .nativeCopy2Copy2Copy2: return 773
-        case .nativeLoadCopy2Copy: return 774
-        case .nativeStoreStoreAdd: return 775
-        case .nativeStoreStoreCopy: return 776
-        case .nativeLoadAddStore: return 777
-        case .nativeLoadAddGtBranch: return 778
-        case .nativeLoadCopy2Copy2: return 779
-        case .nativeStoreStore: return 780
-        case .nativeLoadLoad: return 781
-        case .nativeLoadCopy2: return 782
-        case .nativeCopy2Copy2: return 783
-        case .nativeLoadNullBranch: return 784
-        case .nativeAddGtBranch: return 785
-        case .nativeAddMaskBranch: return 786
-        case .nativeLoadAdd: return 787
-        case .nativeAddAdd: return 788
-        case .nativeConst2: return 789
-        case .nativeAddCopy2: return 790
-        case .nativeStoreAdd: return 791
-        case .nativeStoreCopy: return 792
-        case .nativeLoadAnd: return 793
-        case .nativeCopy2Copy: return 794
-        case .nativeLoadEqBranch: return 795
-        case .nativeAddLtBranch: return 796
-        case .nativeI64SubCall: return 797
-        case .nativeI32MaskedUpdateSlotCall: return 798
-        case .integerDividedByZeroTrap: return 799
-        default: return 800  // .integerOverflowTrap
+        case .internalCopyCallSlow: return 756
+        case .compilingCopy2Call: return 757
+        case .internalCopy2Call: return 758
+        case .internalCopy2CallSlow: return 759
+        case .i64XorShiftReturn: return 760
+        case .i64XorShiftMulPair: return 761
+        case .i32AddImmBrIf: return 762
+        case .nativeI32MaskedUpdate: return 763
+        case .nativeI32MaskedUpdateReturn: return 764
+        case .nativeI32MaskedUpdateCall: return 765
+        case .nativeI32LoadPair: return 766
+        case .nativeI32StorePair: return 767
+        case .nativeStoreStoreStoreStore: return 768
+        case .nativeConst4: return 769
+        case .nativeLoadStoreStoreStore: return 770
+        case .nativeLoadCopy2Copy2Copy2: return 771
+        case .nativeStoreStoreStore: return 772
+        case .nativeLoadLoadLoad: return 773
+        case .nativeAddLoadAdd: return 774
+        case .nativeCopy2Copy2Copy2: return 775
+        case .nativeLoadCopy2Copy: return 776
+        case .nativeStoreStoreAdd: return 777
+        case .nativeStoreStoreCopy: return 778
+        case .nativeLoadAddStore: return 779
+        case .nativeLoadAddGtBranch: return 780
+        case .nativeLoadCopy2Copy2: return 781
+        case .nativeStoreStore: return 782
+        case .nativeLoadLoad: return 783
+        case .nativeLoadCopy2: return 784
+        case .nativeCopy2Copy2: return 785
+        case .nativeLoadNullBranch: return 786
+        case .nativeAddGtBranch: return 787
+        case .nativeAddMaskBranch: return 788
+        case .nativeLoadAdd: return 789
+        case .nativeAddAdd: return 790
+        case .nativeConst2: return 791
+        case .nativeAddCopy2: return 792
+        case .nativeStoreAdd: return 793
+        case .nativeStoreCopy: return 794
+        case .nativeLoadAnd: return 795
+        case .nativeCopy2Copy: return 796
+        case .nativeLoadEqBranch: return 797
+        case .nativeAddLtBranch: return 798
+        case .nativeI64SubCall: return 799
+        case .nativeI32MaskedUpdateSlotCall: return 800
+        case .integerDividedByZeroTrap: return 801
+        default: return 802  // .integerOverflowTrap
         }
     }
 }
 extension Instruction {
     /// The number of opcodes, trap pseudo-instructions included.
-    static let opcodeCount = 801
+    static let opcodeCount = 803
 
     /// Whether only the direct-threaded dispatcher implements this instruction;
     /// `Execution.doExecute` has no case for it.
     var isDirectThreadedOnly: Bool {
         switch opcodeID {
-        case 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542, 543, 544, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568, 569, 570, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580, 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692, 693, 694, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779, 780, 781, 782, 783, 784, 785, 786, 787, 788, 789, 790, 791, 792, 793, 794, 795, 796, 797, 798: return true
+        case 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542, 543, 544, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568, 569, 570, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580, 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692, 693, 694, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 762, 763, 764, 765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779, 780, 781, 782, 783, 784, 785, 786, 787, 788, 789, 790, 791, 792, 793, 794, 795, 796, 797, 798, 799, 800: return true
         default: return false
         }
     }
@@ -7338,51 +7348,53 @@ extension Instruction {
         case 753: return .returnCopy2(Instruction.CopyStack2Operand.load(from: &pc))
         case 754: return .compilingCopyCall(Instruction.CopyCallOperand.load(from: &pc))
         case 755: return .internalCopyCall(Instruction.CopyCallOperand.load(from: &pc))
-        case 756: return .compilingCopy2Call(Instruction.Copy2CallOperand.load(from: &pc))
-        case 757: return .internalCopy2Call(Instruction.Copy2CallOperand.load(from: &pc))
-        case 758: return .i64XorShiftReturn(Instruction.I64XorShiftReturnOperand.load(from: &pc))
-        case 759: return .i64XorShiftMulPair(Instruction.I64XorShiftMulPairOperand.load(from: &pc))
-        case 760: return .i32AddImmBrIf(Instruction.I32AddImmBrIfOperand.load(from: &pc))
-        case 761: return .nativeI32MaskedUpdate(Instruction.NativeI32MaskedUpdateOperand.load(from: &pc))
-        case 762: return .nativeI32MaskedUpdateReturn(Instruction.NativeI32MaskedUpdateReturnOperand.load(from: &pc))
-        case 763: return .nativeI32MaskedUpdateCall(Instruction.CopyCallOperand.load(from: &pc))
-        case 764: return .nativeI32LoadPair(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 765: return .nativeI32StorePair(Instruction.I32StoreMemory32Operand.load(from: &pc))
-        case 766: return .nativeStoreStoreStoreStore(Instruction.I32StoreMemory32Operand.load(from: &pc))
-        case 767: return .nativeConst4(Instruction.Const32Operand.load(from: &pc))
-        case 768: return .nativeLoadStoreStoreStore(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 769: return .nativeLoadCopy2Copy2Copy2(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 770: return .nativeStoreStoreStore(Instruction.I32StoreMemory32Operand.load(from: &pc))
-        case 771: return .nativeLoadLoadLoad(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 772: return .nativeAddLoadAdd(Instruction.BinaryImmOperand.load(from: &pc))
-        case 773: return .nativeCopy2Copy2Copy2(Instruction.CopyStack2Operand.load(from: &pc))
-        case 774: return .nativeLoadCopy2Copy(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 775: return .nativeStoreStoreAdd(Instruction.I32StoreMemory32Operand.load(from: &pc))
-        case 776: return .nativeStoreStoreCopy(Instruction.I32StoreMemory32Operand.load(from: &pc))
-        case 777: return .nativeLoadAddStore(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 778: return .nativeLoadAddGtBranch(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 779: return .nativeLoadCopy2Copy2(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 780: return .nativeStoreStore(Instruction.I32StoreMemory32Operand.load(from: &pc))
-        case 781: return .nativeLoadLoad(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 782: return .nativeLoadCopy2(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 783: return .nativeCopy2Copy2(Instruction.CopyStack2Operand.load(from: &pc))
-        case 784: return .nativeLoadNullBranch(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 785: return .nativeAddGtBranch(Instruction.BinaryImmOperand.load(from: &pc))
-        case 786: return .nativeAddMaskBranch(Instruction.BinaryImmOperand.load(from: &pc))
-        case 787: return .nativeLoadAdd(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 788: return .nativeAddAdd(Instruction.BinaryImmOperand.load(from: &pc))
-        case 789: return .nativeConst2(Instruction.Const32Operand.load(from: &pc))
-        case 790: return .nativeAddCopy2(Instruction.BinaryImmOperand.load(from: &pc))
-        case 791: return .nativeStoreAdd(Instruction.I32StoreMemory32Operand.load(from: &pc))
-        case 792: return .nativeStoreCopy(Instruction.I32StoreMemory32Operand.load(from: &pc))
-        case 793: return .nativeLoadAnd(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 794: return .nativeCopy2Copy(Instruction.CopyStack2Operand.load(from: &pc))
-        case 795: return .nativeLoadEqBranch(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
-        case 796: return .nativeAddLtBranch(Instruction.BinaryImmOperand.load(from: &pc))
-        case 797: return .nativeI64SubCall(Instruction.Copy2CallOperand.load(from: &pc))
-        case 798: return .nativeI32MaskedUpdateSlotCall(Instruction.NativeI32MaskedUpdateSlotCallOperand.load(from: &pc))
-        case 799: return .integerDividedByZeroTrap(NoOperand())
-        case 800: return .integerOverflowTrap(NoOperand())
+        case 756: return .internalCopyCallSlow(Instruction.CopyCallOperand.load(from: &pc))
+        case 757: return .compilingCopy2Call(Instruction.Copy2CallOperand.load(from: &pc))
+        case 758: return .internalCopy2Call(Instruction.Copy2CallOperand.load(from: &pc))
+        case 759: return .internalCopy2CallSlow(Instruction.Copy2CallOperand.load(from: &pc))
+        case 760: return .i64XorShiftReturn(Instruction.I64XorShiftReturnOperand.load(from: &pc))
+        case 761: return .i64XorShiftMulPair(Instruction.I64XorShiftMulPairOperand.load(from: &pc))
+        case 762: return .i32AddImmBrIf(Instruction.I32AddImmBrIfOperand.load(from: &pc))
+        case 763: return .nativeI32MaskedUpdate(Instruction.NativeI32MaskedUpdateOperand.load(from: &pc))
+        case 764: return .nativeI32MaskedUpdateReturn(Instruction.NativeI32MaskedUpdateReturnOperand.load(from: &pc))
+        case 765: return .nativeI32MaskedUpdateCall(Instruction.CopyCallOperand.load(from: &pc))
+        case 766: return .nativeI32LoadPair(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 767: return .nativeI32StorePair(Instruction.I32StoreMemory32Operand.load(from: &pc))
+        case 768: return .nativeStoreStoreStoreStore(Instruction.I32StoreMemory32Operand.load(from: &pc))
+        case 769: return .nativeConst4(Instruction.Const32Operand.load(from: &pc))
+        case 770: return .nativeLoadStoreStoreStore(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 771: return .nativeLoadCopy2Copy2Copy2(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 772: return .nativeStoreStoreStore(Instruction.I32StoreMemory32Operand.load(from: &pc))
+        case 773: return .nativeLoadLoadLoad(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 774: return .nativeAddLoadAdd(Instruction.BinaryImmOperand.load(from: &pc))
+        case 775: return .nativeCopy2Copy2Copy2(Instruction.CopyStack2Operand.load(from: &pc))
+        case 776: return .nativeLoadCopy2Copy(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 777: return .nativeStoreStoreAdd(Instruction.I32StoreMemory32Operand.load(from: &pc))
+        case 778: return .nativeStoreStoreCopy(Instruction.I32StoreMemory32Operand.load(from: &pc))
+        case 779: return .nativeLoadAddStore(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 780: return .nativeLoadAddGtBranch(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 781: return .nativeLoadCopy2Copy2(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 782: return .nativeStoreStore(Instruction.I32StoreMemory32Operand.load(from: &pc))
+        case 783: return .nativeLoadLoad(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 784: return .nativeLoadCopy2(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 785: return .nativeCopy2Copy2(Instruction.CopyStack2Operand.load(from: &pc))
+        case 786: return .nativeLoadNullBranch(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 787: return .nativeAddGtBranch(Instruction.BinaryImmOperand.load(from: &pc))
+        case 788: return .nativeAddMaskBranch(Instruction.BinaryImmOperand.load(from: &pc))
+        case 789: return .nativeLoadAdd(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 790: return .nativeAddAdd(Instruction.BinaryImmOperand.load(from: &pc))
+        case 791: return .nativeConst2(Instruction.Const32Operand.load(from: &pc))
+        case 792: return .nativeAddCopy2(Instruction.BinaryImmOperand.load(from: &pc))
+        case 793: return .nativeStoreAdd(Instruction.I32StoreMemory32Operand.load(from: &pc))
+        case 794: return .nativeStoreCopy(Instruction.I32StoreMemory32Operand.load(from: &pc))
+        case 795: return .nativeLoadAnd(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 796: return .nativeCopy2Copy(Instruction.CopyStack2Operand.load(from: &pc))
+        case 797: return .nativeLoadEqBranch(Instruction.AccMemoryPointerResultOperand.load(from: &pc))
+        case 798: return .nativeAddLtBranch(Instruction.BinaryImmOperand.load(from: &pc))
+        case 799: return .nativeI64SubCall(Instruction.Copy2CallOperand.load(from: &pc))
+        case 800: return .nativeI32MaskedUpdateSlotCall(Instruction.NativeI32MaskedUpdateSlotCallOperand.load(from: &pc))
+        case 801: return .integerDividedByZeroTrap(NoOperand())
+        case 802: return .integerOverflowTrap(NoOperand())
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -8153,51 +8165,53 @@ extension Instruction {
         case 753: return "returnCopy2"
         case 754: return "compilingCopyCall"
         case 755: return "internalCopyCall"
-        case 756: return "compilingCopy2Call"
-        case 757: return "internalCopy2Call"
-        case 758: return "i64XorShiftReturn"
-        case 759: return "i64XorShiftMulPair"
-        case 760: return "i32AddImmBrIf"
-        case 761: return "nativeI32MaskedUpdate"
-        case 762: return "nativeI32MaskedUpdateReturn"
-        case 763: return "nativeI32MaskedUpdateCall"
-        case 764: return "nativeI32LoadPair"
-        case 765: return "nativeI32StorePair"
-        case 766: return "nativeStoreStoreStoreStore"
-        case 767: return "nativeConst4"
-        case 768: return "nativeLoadStoreStoreStore"
-        case 769: return "nativeLoadCopy2Copy2Copy2"
-        case 770: return "nativeStoreStoreStore"
-        case 771: return "nativeLoadLoadLoad"
-        case 772: return "nativeAddLoadAdd"
-        case 773: return "nativeCopy2Copy2Copy2"
-        case 774: return "nativeLoadCopy2Copy"
-        case 775: return "nativeStoreStoreAdd"
-        case 776: return "nativeStoreStoreCopy"
-        case 777: return "nativeLoadAddStore"
-        case 778: return "nativeLoadAddGtBranch"
-        case 779: return "nativeLoadCopy2Copy2"
-        case 780: return "nativeStoreStore"
-        case 781: return "nativeLoadLoad"
-        case 782: return "nativeLoadCopy2"
-        case 783: return "nativeCopy2Copy2"
-        case 784: return "nativeLoadNullBranch"
-        case 785: return "nativeAddGtBranch"
-        case 786: return "nativeAddMaskBranch"
-        case 787: return "nativeLoadAdd"
-        case 788: return "nativeAddAdd"
-        case 789: return "nativeConst2"
-        case 790: return "nativeAddCopy2"
-        case 791: return "nativeStoreAdd"
-        case 792: return "nativeStoreCopy"
-        case 793: return "nativeLoadAnd"
-        case 794: return "nativeCopy2Copy"
-        case 795: return "nativeLoadEqBranch"
-        case 796: return "nativeAddLtBranch"
-        case 797: return "nativeI64SubCall"
-        case 798: return "nativeI32MaskedUpdateSlotCall"
-        case 799: return "integerDividedByZeroTrap"
-        case 800: return "integerOverflowTrap"
+        case 756: return "internalCopyCallSlow"
+        case 757: return "compilingCopy2Call"
+        case 758: return "internalCopy2Call"
+        case 759: return "internalCopy2CallSlow"
+        case 760: return "i64XorShiftReturn"
+        case 761: return "i64XorShiftMulPair"
+        case 762: return "i32AddImmBrIf"
+        case 763: return "nativeI32MaskedUpdate"
+        case 764: return "nativeI32MaskedUpdateReturn"
+        case 765: return "nativeI32MaskedUpdateCall"
+        case 766: return "nativeI32LoadPair"
+        case 767: return "nativeI32StorePair"
+        case 768: return "nativeStoreStoreStoreStore"
+        case 769: return "nativeConst4"
+        case 770: return "nativeLoadStoreStoreStore"
+        case 771: return "nativeLoadCopy2Copy2Copy2"
+        case 772: return "nativeStoreStoreStore"
+        case 773: return "nativeLoadLoadLoad"
+        case 774: return "nativeAddLoadAdd"
+        case 775: return "nativeCopy2Copy2Copy2"
+        case 776: return "nativeLoadCopy2Copy"
+        case 777: return "nativeStoreStoreAdd"
+        case 778: return "nativeStoreStoreCopy"
+        case 779: return "nativeLoadAddStore"
+        case 780: return "nativeLoadAddGtBranch"
+        case 781: return "nativeLoadCopy2Copy2"
+        case 782: return "nativeStoreStore"
+        case 783: return "nativeLoadLoad"
+        case 784: return "nativeLoadCopy2"
+        case 785: return "nativeCopy2Copy2"
+        case 786: return "nativeLoadNullBranch"
+        case 787: return "nativeAddGtBranch"
+        case 788: return "nativeAddMaskBranch"
+        case 789: return "nativeLoadAdd"
+        case 790: return "nativeAddAdd"
+        case 791: return "nativeConst2"
+        case 792: return "nativeAddCopy2"
+        case 793: return "nativeStoreAdd"
+        case 794: return "nativeStoreCopy"
+        case 795: return "nativeLoadAnd"
+        case 796: return "nativeCopy2Copy"
+        case 797: return "nativeLoadEqBranch"
+        case 798: return "nativeAddLtBranch"
+        case 799: return "nativeI64SubCall"
+        case 800: return "nativeI32MaskedUpdateSlotCall"
+        case 801: return "integerDividedByZeroTrap"
+        case 802: return "integerOverflowTrap"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

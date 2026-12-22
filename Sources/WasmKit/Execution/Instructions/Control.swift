@@ -209,8 +209,6 @@ extension Execution {
         let call = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend)
         let iseq = try call.callee.wasm.ensureCompiled(store: store)
         let threadingModel = store.value.engine.configuration.threadingModel
-        // `internalCopyCall` enters through `internalCall`'s fast path, which only
-        // takes a small frame. A large one stays here, on the slow path.
         if threadingModel == .direct, store.value.engine.configuration.nativeRegions,
             immediate.dest == LVReg(immediate.arguments),
             let height = NativeRegionCatalog.maskedUpdateStackHeight(callee: call.callee, iseq: iseq, store: store),
@@ -227,10 +225,20 @@ extension Execution {
                 slot += 1
             }
             head.pointee = Instruction.nativeI32MaskedUpdateCall(specialized).headSlotInline(threadingModel: .direct)
-        } else if iseq.hasSmallFrameInit {
-            pc.advanced(by: -4).pointee = Instruction.internalCopyCall(immediate).headSlotInline(
-                threadingModel: threadingModel)
+        } else {
+            // `internalCopyCall` enters through `internalCall`'s fast path,
+            // which only takes a small frame.
+            let replaced: Instruction =
+                iseq.hasSmallFrameInit ? .internalCopyCall(immediate) : .internalCopyCallSlow(immediate)
+            pc.advanced(by: -4).pointee = replaced.headSlotInline(threadingModel: threadingModel)
         }
+        return try internalCallSlow(sp: &sp, pc: pc, immediate: call)
+    }
+
+    @inline(__always)
+    mutating func internalCopyCallSlow(sp: inout Sp, pc: Pc, immediate: Instruction.CopyCallOperand) throws -> (Pc, CodeSlot) {
+        sp[immediate.dest] = sp[immediate.source]
+        let call = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend)
         return try internalCallSlow(sp: &sp, pc: pc, immediate: call)
     }
 
@@ -282,11 +290,21 @@ extension Execution {
             }
         }
         // `internalCopy2Call` enters through `internalCall`'s fast path, which only
-        // takes a small frame. A large one stays here, on the slow path.
-        if iseq.hasSmallFrameInit {
-            pc.advanced(by: -4).pointee = Instruction.internalCopy2Call(immediate).headSlotInline(
-                threadingModel: store.value.engine.configuration.threadingModel)
-        }
+        // takes a small frame.
+        let replaced: Instruction =
+            iseq.hasSmallFrameInit ? .internalCopy2Call(immediate) : .internalCopy2CallSlow(immediate)
+        pc.advanced(by: -4).pointee = replaced.headSlotInline(
+            threadingModel: store.value.engine.configuration.threadingModel)
+        return try internalCallSlow(sp: &sp, pc: pc, immediate: call)
+    }
+
+    @inline(__always)
+    mutating func internalCopy2CallSlow(sp: inout Sp, pc: Pc, immediate: Instruction.Copy2CallOperand) throws -> (Pc, CodeSlot) {
+        let value0 = sp[immediate.source0]
+        let value1 = sp[immediate.source1]
+        sp[immediate.dest0] = value0
+        sp[immediate.dest1] = value1
+        let call = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend)
         return try internalCallSlow(sp: &sp, pc: pc, immediate: call)
     }
 

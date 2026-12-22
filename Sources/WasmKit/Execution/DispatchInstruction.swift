@@ -468,12 +468,14 @@ extension Execution {
         case 753: return self.execute_returnCopy2(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 754: return try self.execute_compilingCopyCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 755: return self.execute_internalCopyCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 756: return try self.execute_compilingCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 757: return self.execute_internalCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 758: return self.execute_i64XorShiftReturn(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 759: return self.execute_i64XorShiftMulPair(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 799: return try self.execute_integerDividedByZeroTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 800: return try self.execute_integerOverflowTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 756: return try self.execute_internalCopyCallSlow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 757: return try self.execute_compilingCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 758: return self.execute_internalCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 759: return try self.execute_internalCopy2CallSlow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 760: return self.execute_i64XorShiftReturn(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 761: return self.execute_i64XorShiftMulPair(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 801: return try self.execute_integerDividedByZeroTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 802: return try self.execute_integerOverflowTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -7452,6 +7454,13 @@ sp.pointee[i64: immediate.result] = mixed &* sp.pointee[i64: immediate.multiplie
         (pc.pointee, next) = self.internalCopyCall(sp: &sp.pointee, pc: pc.pointee, immediate: immediate)
         return next
     }
+    @_silgen_name("wasmkit_execute_internalCopyCallSlow") @inline(__always)
+    mutating func execute_internalCopyCallSlow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.CopyCallOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = try self.internalCopyCallSlow(sp: &sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
     @_silgen_name("wasmkit_execute_compilingCopy2Call") @inline(__always)
     mutating func execute_compilingCopy2Call(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
         let immediate = Instruction.Copy2CallOperand.load(from: &pc.pointee)
@@ -7464,6 +7473,13 @@ sp.pointee[i64: immediate.result] = mixed &* sp.pointee[i64: immediate.multiplie
         let immediate = Instruction.Copy2CallOperand.load(from: &pc.pointee)
         let next: CodeSlot
         (pc.pointee, next) = self.internalCopy2Call(sp: &sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_internalCopy2CallSlow") @inline(__always)
+    mutating func execute_internalCopy2CallSlow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Copy2CallOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = try self.internalCopy2CallSlow(sp: &sp.pointee, pc: pc.pointee, immediate: immediate)
         return next
     }
     @_silgen_name("wasmkit_execute_i64XorShiftReturn") @inline(__always)
@@ -7910,37 +7926,37 @@ sp.pointee[i64: immediate.result] = (first ^ (first &>> UInt64(immediate.shift1)
 
 extension NativeRegionCatalog {
     static let generatedPatterns: [Pattern] = [
-        .init(opcode: 766, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
-        .init(opcode: 767, members: [.init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1), .init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1), .init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1), .init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1)]),
-        .init(opcode: 768, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
-        .init(opcode: 769, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
-        .init(opcode: 770, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
-        .init(opcode: 771, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1)]),
-        .init(opcode: 772, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
-        .init(opcode: 773, members: [.init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
-        .init(opcode: 774, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 0, width: Instruction.CopyStackOperand.slotCount + 1)]),
-        .init(opcode: 775, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
-        .init(opcode: 776, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 0, width: Instruction.CopyStackOperand.slotCount + 1)]),
-        .init(opcode: 777, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
-        .init(opcode: 778, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 598, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
-        .init(opcode: 779, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
-        .init(opcode: 780, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
-        .init(opcode: 781, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1)]),
-        .init(opcode: 782, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
-        .init(opcode: 783, members: [.init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
-        .init(opcode: 784, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 16, width: Instruction.BrIfOperand.slotCount + 1)]),
-        .init(opcode: 785, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 598, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
-        .init(opcode: 786, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 615, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
-        .init(opcode: 787, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
-        .init(opcode: 788, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
-        .init(opcode: 789, members: [.init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1), .init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1)]),
-        .init(opcode: 790, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
-        .init(opcode: 791, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
-        .init(opcode: 792, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 0, width: Instruction.CopyStackOperand.slotCount + 1)]),
-        .init(opcode: 793, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 556, width: Instruction.BinaryImmOperand.slotCount + 1)]),
-        .init(opcode: 794, members: [.init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 0, width: Instruction.CopyStackOperand.slotCount + 1)]),
-        .init(opcode: 795, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 594, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
-        .init(opcode: 796, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 596, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
+        .init(opcode: 768, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
+        .init(opcode: 769, members: [.init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1), .init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1), .init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1), .init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1)]),
+        .init(opcode: 770, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
+        .init(opcode: 771, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
+        .init(opcode: 772, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
+        .init(opcode: 773, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1)]),
+        .init(opcode: 774, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
+        .init(opcode: 775, members: [.init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
+        .init(opcode: 776, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 0, width: Instruction.CopyStackOperand.slotCount + 1)]),
+        .init(opcode: 777, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
+        .init(opcode: 778, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 0, width: Instruction.CopyStackOperand.slotCount + 1)]),
+        .init(opcode: 779, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
+        .init(opcode: 780, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 598, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
+        .init(opcode: 781, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
+        .init(opcode: 782, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1)]),
+        .init(opcode: 783, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1)]),
+        .init(opcode: 784, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
+        .init(opcode: 785, members: [.init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
+        .init(opcode: 786, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 16, width: Instruction.BrIfOperand.slotCount + 1)]),
+        .init(opcode: 787, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 598, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
+        .init(opcode: 788, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 615, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
+        .init(opcode: 789, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
+        .init(opcode: 790, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
+        .init(opcode: 791, members: [.init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1), .init(opcode: 52, width: Instruction.Const32Operand.slotCount + 1)]),
+        .init(opcode: 792, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1)]),
+        .init(opcode: 793, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1)]),
+        .init(opcode: 794, members: [.init(opcode: 749, width: Instruction.I32StoreMemory32Operand.slotCount + 1), .init(opcode: 0, width: Instruction.CopyStackOperand.slotCount + 1)]),
+        .init(opcode: 795, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 556, width: Instruction.BinaryImmOperand.slotCount + 1)]),
+        .init(opcode: 796, members: [.init(opcode: 696, width: Instruction.CopyStack2Operand.slotCount + 1), .init(opcode: 0, width: Instruction.CopyStackOperand.slotCount + 1)]),
+        .init(opcode: 797, members: [.init(opcode: 748, width: Instruction.AccMemoryPointerResultOperand.slotCount + 1), .init(opcode: 594, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
+        .init(opcode: 798, members: [.init(opcode: 554, width: Instruction.BinaryImmOperand.slotCount + 1), .init(opcode: 596, width: Instruction.BrIfCmpImmOperand.slotCount + 1)]),
     ]
 }
 
@@ -8047,7 +8063,7 @@ extension Instruction {
             #if !(arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32))
             fatalError("Direct threading is not supported on this platform")
             #else
-            return CodeSlot(wasmkit_tc_exec_handlers.799)
+            return CodeSlot(wasmkit_tc_exec_handlers.801)
             #endif
         }
         /// The direct-threaded head slot of the `integerOverflowTrap` pseudo-instruction.
@@ -8060,7 +8076,7 @@ extension Instruction {
             #if !(arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32))
             fatalError("Direct threading is not supported on this platform")
             #else
-            return CodeSlot(wasmkit_tc_exec_handlers.800)
+            return CodeSlot(wasmkit_tc_exec_handlers.802)
             #endif
         }
 }

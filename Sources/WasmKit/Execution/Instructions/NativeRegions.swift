@@ -23,7 +23,7 @@ enum NativeRegionCatalog {
         guard iseq.parameterSlotCount == 1 else { return nil }
         let operand: Instruction.CopyCallOperand
         switch next(&pc, end: end) {
-        case .compilingCopyCall(let call), .internalCopyCall(let call):
+        case .compilingCopyCall(let call), .internalCopyCall(let call), .internalCopyCallSlow(let call):
             guard call.dest == LVReg(call.arguments) else { return nil }
             operand = call
         case .nativeI32MaskedUpdateCall(let call):
