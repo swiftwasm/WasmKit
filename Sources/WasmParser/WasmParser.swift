@@ -1334,22 +1334,21 @@ extension Parser {
         for _ in 0..<count {
             let size = try parseUnsigned() as UInt32
             let bodyStart = stream.currentIndex
-            let localTypes = try stream.parseVector { (s) throws(WasmParserError) -> (n: UInt32, type: ValueType) in
-                let n: UInt32 = try s.parseUnsigned()
-                let t = try s.parseValueType(features: features)
-                return (n, t)
-            }
-            let totalLocals = localTypes.reduce(UInt64(0)) { $0 + UInt64($1.n) }
-            guard totalLocals < limits.maxFunctionLocals else {
-                throw makeError(.tooManyLocals(totalLocals, limit: limits.maxFunctionLocals))
-            }
-
+            // Expand each group of locals as it is read. A body over the limit is still read
+            // to the end of its groups, so that a malformed group is reported first.
+            let groupCount: UInt32 = try stream.parseUnsigned()
+            var totalLocals: UInt64 = 0
             var locals: [ValueType] = []
-            if !localTypes.isEmpty {
-                locals.reserveCapacity(Int(totalLocals))
-                for (n, type) in localTypes {
+            for _ in 0..<groupCount {
+                let n: UInt32 = try stream.parseUnsigned()
+                let type = try stream.parseValueType(features: features)
+                totalLocals += UInt64(n)
+                if totalLocals < limits.maxFunctionLocals {
                     locals.append(contentsOf: repeatElement(type, count: Int(n)))
                 }
+            }
+            guard totalLocals < limits.maxFunctionLocals else {
+                throw makeError(.tooManyLocals(totalLocals, limit: limits.maxFunctionLocals))
             }
             let expressionStart = stream.currentIndex
             let expressionBytes = try stream.consume(
