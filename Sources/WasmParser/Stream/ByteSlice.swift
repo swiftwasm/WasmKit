@@ -111,6 +111,40 @@ extension ByteSlice: RandomAccessCollection {
         return ByteSlice(storage: storage, base: base, startIndex: bounds.lowerBound, endIndex: bounds.upperBound)
     }
 
+    /// Iterates over the bytes of a slice.
+    public struct Iterator: IteratorProtocol {
+        @usableFromInline let slice: ByteSlice
+        @usableFromInline var position: Int
+
+        @inlinable
+        init(slice: ByteSlice, position: Int) {
+            self.slice = slice
+            self.position = position
+        }
+
+        @inlinable
+        public mutating func next() -> UInt8? {
+            guard position < slice.endIndex else { return nil }
+            defer { position += 1 }
+            return slice.base.unsafelyUnwrapped[position]
+        }
+    }
+
+    @inlinable
+    public func makeIterator() -> Iterator {
+        Iterator(slice: self, position: startIndex)
+    }
+
+    /// Copies the bytes at once, for `Array.append(contentsOf:)` and `Array.init(_:)`.
+    @inlinable
+    public func _copyContents(initializing buffer: UnsafeMutableBufferPointer<UInt8>) -> (Iterator, Int) {
+        let copied = Swift.min(count, buffer.count)
+        if copied > 0 {
+            buffer.baseAddress.unsafelyUnwrapped.initialize(from: base.unsafelyUnwrapped + startIndex, count: copied)
+        }
+        return (Iterator(slice: self, position: startIndex + copied), copied)
+    }
+
     @inlinable
     public func withContiguousStorageIfAvailable<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) rethrows -> R? {
         let bytes = UnsafeBufferPointer(start: base.map { $0 + startIndex }, count: count)
