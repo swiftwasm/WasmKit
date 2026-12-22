@@ -119,6 +119,15 @@ public struct ExpressionParser {
             self.offset = offset
         }
 
+        /// The parsed instruction, for a client that inspects it rather than
+        /// dispatching it to a visitor.
+        @inlinable
+        public var parsedInstruction: Instruction { instruction }
+
+        /// The offset of the instruction in the binary.
+        @inlinable
+        public var binaryOffset: Int { offset }
+
         @inlinable
         public func callAsFunction<V: InstructionVisitor & ~Copyable>(
             visitor: inout V

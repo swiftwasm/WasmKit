@@ -106,13 +106,6 @@ struct AcceleratorBody {
         }
     }
 
-    private struct Reader: AnyInstructionVisitor {
-        typealias VisitorError = Never
-        var binaryOffset = 0
-        var instruction: WasmParser.Instruction = .nop
-        mutating func visit(_ instruction: WasmParser.Instruction) { self.instruction = instruction }
-    }
-
     /// Finds the form of a function that an accelerator has native code for.
     ///
     /// The address of a function is a table index, and a small one looks like any other small constant. If
@@ -159,10 +152,10 @@ struct AcceleratorBody {
         var types: [FunctionType: Int] = [:]
         var parser = ExpressionParser(code: function.code)
         let firstOffset = parser.offset
-        var reader = Reader()
         while let visit = try parser.parse() {
-            visit(visitor: &reader)
-            switch reader.instruction {
+            let instruction = visit.parsedInstruction
+            let binaryOffset = visit.binaryOffset
+            switch instruction {
             case .call(let callee):
                 guard let type = try? module.resolveFunctionType(callee) else { return nil }
                 body.bytes.append(0x10)
@@ -187,7 +180,7 @@ struct AcceleratorBody {
                     globals[global] = slot
                     body.slots.append(.global(global))
                 }
-                if case .globalGet = reader.instruction { body.bytes.append(0x23) } else { body.bytes.append(0x24) }
+                if case .globalGet = instruction { body.bytes.append(0x23) } else { body.bytes.append(0x24) }
                 body.bytes.append(type.mutability == .variable ? 1 : 0)
                 guard body.encode(type.valueType) else { return nil }
                 body.encode(UInt64(slot))
@@ -210,14 +203,14 @@ struct AcceleratorBody {
                 body.constant(0x42, bits, relocatable: isRelocatable(bits))
             case .load(_, let memarg), .store(_, let memarg):
                 let alignment: Int
-                switch reader.instruction {
+                switch instruction {
                 case .load(let load, _): alignment = load.naturalAlignment
                 case .store(let store, _): alignment = store.naturalAlignment
                 default: return nil
                 }
                 guard hasMemory, memarg.align <= alignment, memarg.memory == 0, let offset = UInt32(exactly: memarg.offset) else { return nil }
                 // The opcode without its immediates. Alignment is only a hint.
-                let start = expression.startIndex + reader.binaryOffset - firstOffset
+                let start = expression.startIndex + binaryOffset - firstOffset
                 let opcode = expression[start]
                 guard (0x28...0x3e).contains(opcode) else { return nil }
                 body.constant(opcode, UInt64(offset), relocatable: isRelocatable(offset))
@@ -230,14 +223,14 @@ struct AcceleratorBody {
                     guard let resolved = try? module.types.functionType(at: index) else { return nil }
                     signature = resolved
                 }
-                switch reader.instruction {
+                switch instruction {
                 case .block: body.bytes.append(0x02)
                 case .loop: body.bytes.append(0x03)
                 default: body.bytes.append(0x04)
                 }
                 guard body.encode(signature) else { return nil }
             default:
-                let start = expression.startIndex + reader.binaryOffset - firstOffset
+                let start = expression.startIndex + binaryOffset - firstOffset
                 // The rest goes in as it is, so nothing in it may depend on the module. The emitter cannot be
                 // relied on to reject such instructions, as it skips unreachable ones.
                 switch expression[start] {
