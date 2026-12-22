@@ -54,6 +54,16 @@ extension ConstExpression {
         guard self.last == .end else {
             throw WasmKitError(message: .expectedEndAtOffsetExpression)
         }
+        // Most constant expressions, such as the offsets of data segments, are one instruction.
+        if count == 2 {
+            switch self[0] {
+            case .i32Const(let value): return .i32(UInt32(bitPattern: value))
+            case .i64Const(let value): return .i64(UInt64(bitPattern: value))
+            case .globalGet(let globalIndex): return try context.globalValue(globalIndex)
+            case .refFunc(let functionIndex): return .ref(try context.functionRef(functionIndex))
+            default: break
+            }
+        }
         // Evaluate the expression as a small stack machine: a sequence of const-safe instructions
         // terminated by `end`. Extended constant expressions allow more than one instruction; anything
         // not handled below throws.
