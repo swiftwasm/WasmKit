@@ -132,13 +132,13 @@
             func modified(_ url: URL) -> Date? {
                 (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
             }
+            let directory = directory
             let engineHeaders = try FileManager.default.contentsOfDirectory(at: engine, includingPropertiesForKeys: nil)
             let common = (engineHeaders + ["accelerator.h", "flags.txt"].map { directory.appending(path: $0) }).compactMap(modified).max()!
 
             let queue = OperationQueue()
             queue.maxConcurrentOperationCount = jobs
             let failure = FailureBox()
-            let directory = directory
             for file in files {
                 let object = file + ".o"
                 if let built = modified(directory.appending(path: object)), let source = modified(directory.appending(path: file)),
