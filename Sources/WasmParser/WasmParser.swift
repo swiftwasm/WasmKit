@@ -1095,7 +1095,7 @@ extension Parser: BinaryInstructionDecoder {
             let value: Int32 = try stream.parseSigned()
             if try stream.peek() == 0x0B {
                 _ = try stream.consumeAny()
-                return [.i32Const(value: value), .end]
+                return ConstExpression(terminating: .i32Const(value: value))
             }
             stream.currentIndex = start
         }
@@ -1110,7 +1110,7 @@ extension Parser: BinaryInstructionDecoder {
             insts.append(instruction)
             if case .end = instruction { break }
         }
-        return insts
+        return ConstExpression(insts)
     }
 }
 

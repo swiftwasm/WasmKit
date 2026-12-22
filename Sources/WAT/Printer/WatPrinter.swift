@@ -329,7 +329,7 @@ struct WatPrinter {
         return type.mutability == .variable ? "(mut \(valueType))" : valueType
     }
 
-    private func constExprInstructions(_ expression: ConstExpression) -> ArraySlice<Instruction> {
+    private func constExprInstructions(_ expression: ConstExpression) -> Slice<ConstExpression> {
         expression.last == .end ? expression.dropLast() : expression[...]
     }
 

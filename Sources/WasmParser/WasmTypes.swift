@@ -215,7 +215,63 @@ public typealias DataIndex = UInt32
 /// Index type for tags within a module
 public typealias TagIndex = UInt32
 
-public typealias ConstExpression = [Instruction]
+/// The instructions of a constant expression, usually ending with `end`.
+///
+/// Most constant expressions, such as the offsets of data segments, are one
+/// instruction and `end`. Those are kept inline rather than in an array.
+public struct ConstExpression: RandomAccessCollection, Equatable, Sendable, ExpressibleByArrayLiteral,
+    CustomStringConvertible
+{
+    @usableFromInline
+    enum Storage: Equatable, Sendable {
+        /// One instruction followed by `end`.
+        case terminated(Instruction)
+        case instructions([Instruction])
+    }
+
+    @usableFromInline let storage: Storage
+
+    @inlinable
+    public init(_ instructions: [Instruction]) {
+        if instructions.count == 2, instructions[1] == .end {
+            storage = .terminated(instructions[0])
+        } else {
+            storage = .instructions(instructions)
+        }
+    }
+
+    /// An expression of one instruction followed by `end`.
+    @inlinable
+    public init(terminating instruction: Instruction) {
+        storage = .terminated(instruction)
+    }
+
+    @inlinable
+    public init(arrayLiteral elements: Instruction...) {
+        self.init(elements)
+    }
+
+    @inlinable public var startIndex: Int { 0 }
+
+    @inlinable public var endIndex: Int {
+        switch storage {
+        case .terminated: return 2
+        case .instructions(let instructions): return instructions.count
+        }
+    }
+
+    @inlinable
+    public subscript(position: Int) -> Instruction {
+        switch storage {
+        case .terminated(let instruction):
+            precondition(position == 0 || position == 1, "Index out of range")
+            return position == 0 ? instruction : .end
+        case .instructions(let instructions): return instructions[position]
+        }
+    }
+
+    public var description: String { Array(self).description }
+}
 
 /// Table entry in a module
 /// > Note:
