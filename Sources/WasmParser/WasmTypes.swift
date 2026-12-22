@@ -314,14 +314,49 @@ public struct ElementSegment: Equatable, Sendable {
         case passive
     }
 
+    /// How the items are stored. Most segments list functions by index, and
+    /// keeping those as indices saves an array for each item.
+    @usableFromInline
+    enum Items: Equatable, Sendable {
+        case functions([UInt32])
+        case expressions([ConstExpression])
+    }
+
     public let type: ReferenceType
-    public let initializer: [ConstExpression]
+    @usableFromInline let items: Items
     public let mode: Mode
+
+    /// The items, each as a constant expression. An item given by function index is `[.refFunc]`, without `end`.
+    public var initializer: [ConstExpression] {
+        switch items {
+        case .functions(let indices): return indices.map { [.refFunc(functionIndex: $0)] }
+        case .expressions(let expressions): return expressions
+        }
+    }
+
+    /// The function indices of a segment whose items are given by index rather than by expression.
+    public var functionIndices: [UInt32]? {
+        guard case .functions(let indices) = items else { return nil }
+        return indices
+    }
 
     public init(type: ReferenceType, initializer: [ConstExpression], mode: Mode) {
         self.type = type
-        self.initializer = initializer
+        self.items = .expressions(initializer)
         self.mode = mode
+    }
+
+    @usableFromInline
+    init(type: ReferenceType, functionIndices: [UInt32], mode: Mode) {
+        self.type = type
+        self.items = .functions(functionIndices)
+        self.mode = mode
+    }
+
+    public static func == (lhs: ElementSegment, rhs: ElementSegment) -> Bool {
+        guard lhs.type == rhs.type, lhs.mode == rhs.mode else { return false }
+        if lhs.items == rhs.items { return true }
+        return lhs.initializer == rhs.initializer
     }
 }
 

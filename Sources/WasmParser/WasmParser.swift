@@ -1256,7 +1256,7 @@ extension Parser {
             let flag = try ElementSegment.Flag(rawValue: parseUnsigned())
 
             let type: ReferenceType
-            let initializer: [ConstExpression]
+            let segment: ElementSegment
             let mode: ElementSegment.Mode
 
             if flag.contains(.isPassiveOrDeclarative) {
@@ -1307,17 +1307,18 @@ extension Parser {
                 for _ in 0..<initCount {
                     expressions.append(try parseConstExpression())
                 }
-                initializer = expressions
+                segment = ElementSegment(type: type, initializer: expressions, mode: mode)
             } else {
                 let initCount: UInt32 = try parseUnsigned()
-                var expressions: [ConstExpression] = []
+                var indices: [UInt32] = []
+                indices.reserveCapacity(Self.initialCapacity(forCount: initCount))
                 for _ in 0..<initCount {
-                    expressions.append(try [Instruction.refFunc(functionIndex: parseUnsigned() as UInt32)])
+                    indices.append(try parseUnsigned() as UInt32)
                 }
-                initializer = expressions
+                segment = ElementSegment(type: type, functionIndices: indices, mode: mode)
             }
 
-            segments.append(ElementSegment(type: type, initializer: initializer, mode: mode))
+            segments.append(segment)
         }
         return segments
     }

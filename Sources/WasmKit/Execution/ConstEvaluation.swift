@@ -139,6 +139,13 @@ extension WasmParser.ElementSegment {
     /// Evaluates the segment's items, checking each against `type`, the
     /// segment's canonical element type.
     func evaluateInits<C: ConstEvaluationContextProtocol>(context: C, type: ReferenceType) throws -> [Reference] {
+        if let functionIndices {
+            return try functionIndices.map { index -> Reference in
+                let result = try context.functionRef(index)
+                try result.checkType(type)
+                return result
+            }
+        }
         return try self.initializer.map { expression -> Reference in
             let result = try Self._evaluateInits(context: context, expression: expression)
             try result.checkType(type)
@@ -220,6 +227,15 @@ extension ConstExpression {
             }
         }
         return stack.count == 1 ? stack[0] : nil
+    }
+
+    /// Checks that the item of an element segment that names a function by
+    /// index has a subtype of `expectedType`.
+    static func checkType(ofFunction index: FunctionIndex, _ expectedType: ValueType, context: ConstExpressionTypeContext) throws(WasmKitError) {
+        guard case .some(.some(let type)) = try pushedType(of: .refFunc(functionIndex: index), context: context) else { return }
+        guard type.isSubtype(of: expectedType) else {
+            throw WasmKitError(message: .expectTypeButGot(expected: "\(expectedType)", got: "\(type)"))
+        }
     }
 
     /// The type of the value a constant instruction that takes no operands

@@ -495,8 +495,14 @@ extension StoreAllocator {
         let elements = try ImmutableArray<InternalElementSegment>(allocator: arrayAllocator, count: module.elements.count) { buffer in
             for (index, element) in module.elements.enumerated() {
                 let elementType = try canonicalizer.canonicalize(element.type)
-                for item in element.initializer {
-                    try item.checkType(.ref(elementType), context: constTypeContext)
+                if let functionIndices = element.functionIndices {
+                    for index in functionIndices {
+                        try ConstExpression.checkType(ofFunction: index, .ref(elementType), context: constTypeContext)
+                    }
+                } else {
+                    for item in element.initializer {
+                        try item.checkType(.ref(elementType), context: constTypeContext)
+                    }
                 }
                 var references = try element.evaluateInits(context: constEvalContext, type: elementType)
                 switch element.mode {
