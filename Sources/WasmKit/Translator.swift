@@ -124,8 +124,8 @@ extension InternalInstance {
         return instance == self
     }
     func validateFunctionIndex(_ index: FunctionIndex) throws(WasmKitError) {
-        let function = try self.functions[validating: Int(index)]
-        guard self.functionRefs.contains(function) else {
+        _ = try self.functions[validating: Int(index)]
+        guard self.functionRefs.contains(index) else {
             throw WasmKitError(message: .functionIndexNotDeclared(index: index))
         }
     }

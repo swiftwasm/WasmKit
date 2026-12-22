@@ -423,15 +423,15 @@ extension StoreAllocator {
             }
         )
 
-        var functionRefs: Set<InternalFunction> = []
+        var functionRefs = FunctionIndexSet()
         // Table initializers can only read imported globals, a global initializer can also read
         // the globals defined before it, and element segments can read every global. Both
         // contexts gain each global as it is allocated.
         var constEvalContext = ConstEvaluationContext(
             functions: functions,
             globals: importedGlobals,
-            onFunctionReferenced: { function in
-                functionRefs.insert(function)
+            onFunctionReferenced: { index in
+                functionRefs.insert(index)
             }
         )
         var constTypeContext = ConstExpressionTypeContext(
@@ -704,7 +704,7 @@ extension StoreAllocator {
                 elementSegments: ImmutableArray(),
                 dataSegments: ImmutableArray(),
                 exports: exports,
-                functionRefs: [],
+                functionRefs: FunctionIndexSet(),
                 features: .default,
                 dataCount: nil,
                 isDebuggable: false,
