@@ -429,6 +429,8 @@ struct TypeSection: Sendable {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/syntax/modules.html#functions>
 struct GuestFunction: Sendable {
+    /// The index of ``type`` in the module's type section.
+    let typeIndex: TypeIndex
     let type: FunctionType
     let code: Code
 }

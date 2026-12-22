@@ -416,7 +416,9 @@ extension StoreAllocator {
             imports: importedFunctions,
             internals: module.functions,
             allocateHandle: { f, index in
-                let type = engine.internType(try canonicalizer.canonicalize(f.type))
+                // The canonicalizer has interned every type of the type section
+                // already, so look the function's up rather than hash its signature.
+                let type = try canonicalizer.canonicalID(of: f.typeIndex)
                 return allocate(function: f, type: type, index: FunctionIndex(index), instance: instanceHandle)
             }
         )
