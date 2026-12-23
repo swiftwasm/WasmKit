@@ -148,7 +148,7 @@ package func runWasmTools(
     )
 
     let exitCode = try wasi.runAndClose { wasi in
-        let engine = Engine()
+        let engine = try Engine()
         let store = Store(engine: engine)
         var imports = Imports()
         wasi.link(to: &imports, store: store)

@@ -24,7 +24,7 @@ struct ExecutionTests {
                 """
             )
         )
-        let engine = Engine()
+        let engine = try Engine()
         let store = Store(engine: engine)
         let instance = try module.instantiate(store: store)
         let _start = try #require(instance.exports[function: "_start"])
@@ -48,7 +48,7 @@ struct ExecutionTests {
                 """
             )
         )
-        let engine = Engine()
+        let engine = try Engine()
         let store = Store(engine: engine)
         let instance = try module.instantiate(store: store)
         let _start = try #require(instance.exports[function: "_start"])
@@ -75,7 +75,7 @@ struct ExecutionTests {
                 """
             )
         )
-        let engine = Engine()
+        let engine = try Engine()
         let store = Store(engine: engine)
         var imports = Imports()
         imports.define(
@@ -93,7 +93,7 @@ struct ExecutionTests {
             bytes: wat2wasm(wat, options: EncodeOptions(nameSection: true))
         )
 
-        let engine = Engine()
+        let engine = try Engine()
         let store = Store(engine: engine)
         var imports = Imports()
         for importEntry in module.imports {
@@ -191,7 +191,7 @@ struct ExecutionTests {
             0x0A, 0x06, 0x01, 0x04, 0x00, 0x0B, 0x01, 0x0B,
         ]
         let module = try parseWasm(bytes: bytes)
-        let engine = Engine(configuration: EngineConfiguration(compilationMode: .eager))
+        let engine = try Engine(configuration: EngineConfiguration(compilationMode: .eager))
         let store = Store(engine: engine)
         let error = #expect(throws: WasmKitError.self) {
             try module.instantiate(store: store)
@@ -214,7 +214,7 @@ struct ExecutionTests {
             0x0A, 0x0B, 0x01, 0x09, 0x00, 0x41, 0x00, 0x04, 0x40, 0x05, 0x05, 0x0B, 0x0B,
         ]
         let module = try parseWasm(bytes: bytes)
-        let engine = Engine(configuration: EngineConfiguration(compilationMode: .eager))
+        let engine = try Engine(configuration: EngineConfiguration(compilationMode: .eager))
         let store = Store(engine: engine)
         let error = #expect(throws: WasmKitError.self) {
             try module.instantiate(store: store)

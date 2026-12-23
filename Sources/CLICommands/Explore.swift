@@ -25,7 +25,7 @@ package struct Explore: ParsableCommand {
 
     package func run() throws {
         let module = try parseWasm(filePath: path)
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
 
         var imports: Imports = [:]
         for importEntry in module.imports {

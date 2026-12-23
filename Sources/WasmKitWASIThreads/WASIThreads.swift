@@ -143,8 +143,8 @@ public final class WASIThreads: @unchecked Sendable {
                 guard engine.configuration.threadingModel == .direct else {
                     throw WASIThreadsError.incompatibleEngine("the direct threading model")
                 }
-                guard engine.configuration.memoryBoundsChecking == .mprotect else {
-                    throw WASIThreadsError.incompatibleEngine("mprotect memory bounds checking")
+                guard engine.configuration.memoryBoundsChecking.usesGuardPages else {
+                    throw WASIThreadsError.incompatibleEngine("guard-page memory bounds checking")
                 }
                 guard !engine.hasInterceptor else {
                     throw WASIThreadsError.incompatibleEngine("an engine without an interceptor")

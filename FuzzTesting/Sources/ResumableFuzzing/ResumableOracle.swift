@@ -202,13 +202,13 @@ final class InstanceBox {
 
 let features: WasmFeatureSet = [.referenceTypes, .exceptionHandling, .tailCall]
 
-func makeEngine(_ rng: inout ByteRng, epochInterruption: Bool) -> Engine {
+func makeEngine(_ rng: inout ByteRng, epochInterruption: Bool) throws -> Engine {
     let threadingModel: EngineConfiguration.ThreadingModel = rng.chance(50) ? .direct : .token
     let compilationMode: EngineConfiguration.CompilationMode = rng.chance(50) ? .eager : .lazy
     if ResumableOracle.trace {
         print("engine \(threadingModel) \(compilationMode) epochInterruption \(epochInterruption)")
     }
-    return Engine(
+    return try Engine(
         configuration: EngineConfiguration(
             threadingModel: threadingModel, compilationMode: compilationMode, features: features,
             fuelMetering: true, epochInterruption: epochInterruption))
@@ -266,7 +266,7 @@ public enum ResumableOracle {
         let instanceCount = rng.chance(30) ? 2 : 1
 
         // Reference: plain calls, one instance after the other.
-        let referenceStore = Store(engine: makeEngine(&rng, epochInterruption: rng.chance(50)))
+        let referenceStore = Store(engine: try makeEngine(&rng, epochInterruption: rng.chance(50)))
         let referenceHost = Host(store: referenceStore, racing: false)
         var reference: [[ReferenceStep]] = []
         for _ in 0..<instanceCount {
@@ -296,7 +296,7 @@ public enum ResumableOracle {
         }
 
         // Subject: resumable calls, sliced, interleaved across instances.
-        let store = Store(engine: makeEngine(&rng, epochInterruption: true))
+        let store = Store(engine: try makeEngine(&rng, epochInterruption: true))
         let host = Host(store: store, racing: racing)
         let stopRacer = startRacer?(store.engine.epochTicker)
         defer { stopRacer?() }

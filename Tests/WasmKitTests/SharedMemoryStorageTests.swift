@@ -20,8 +20,9 @@ import WAT
         }
     }
 
+    // The default `.automatic` fault handling never throws.
     private let sharedMemorySupported = SharedMemoryStorage.isSupported(
-        engineConfiguration: Engine(configuration: .init(features: [.threads])).configuration,
+        engineConfiguration: try! Engine(configuration: .init(features: [.threads])).configuration,
         isMemory64: false
     )
 
@@ -48,7 +49,7 @@ import WAT
         // MARK: - Unit tests (SharedMemoryStorage directly)
 
         @Test func initSharedMemory_correctInitialState() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let memType = MemoryType(min: 2, max: 10, shared: true)
             let storage = try SharedMemoryStorage(
                 memoryType: memType, engineConfiguration: engine.configuration)
@@ -65,7 +66,7 @@ import WAT
         }
 
         @Test func growSharedMemory_basePointerStable() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 1, max: 4, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -82,7 +83,7 @@ import WAT
         }
 
         @Test func growSharedMemory_returnsPreviousPageCount() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 1, max: 4, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -96,7 +97,7 @@ import WAT
         }
 
         @Test func growSharedMemory_exceedsMax_returnsNegative() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 1, max: 2, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -111,7 +112,7 @@ import WAT
         }
 
         @Test func growSharedMemory_zeroFillsNewPages() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 1, max: 3, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -139,7 +140,7 @@ import WAT
         // MARK: - WAT-based integration tests
 
         @Test func sharedMemory_growAndAccess() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -184,7 +185,7 @@ import WAT
         }
 
         @Test func sharedMemory_sizeReflectsHostGrow() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -221,7 +222,7 @@ import WAT
         // MARK: - Bounds checking and signal handler tests
 
         @Test func growSharedMemory_byZero_returnsCurrentPageCount() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 2, max: 4, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -234,7 +235,7 @@ import WAT
         }
 
         @Test func growSharedMemory_toExactMax_succeeds() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 1, max: 3, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -253,7 +254,7 @@ import WAT
         }
 
         @Test func growSharedMemory_overflowChecked() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 1, max: 10, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -267,7 +268,7 @@ import WAT
         }
 
         @Test func sharedMemory_oobBoundary() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -296,7 +297,7 @@ import WAT
         }
 
         @Test func sharedMemory_bulkOps() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -336,7 +337,7 @@ import WAT
         }
 
         @Test func sharedMemory_growViaWasm_failAtMax() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -371,7 +372,7 @@ import WAT
         }
 
         @Test func sharedMemory_accessAfterGrowInNewRegion() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -407,7 +408,7 @@ import WAT
         }
 
         @Test func sharedMemory_uncheckedOobTraps() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 1, max: 2, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -442,7 +443,7 @@ import WAT
         // MARK: - Step 1: Large OOB address must trap, not crash
 
         @Test func sharedMemory_largeOobTraps() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 1, max: 2, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -470,10 +471,10 @@ import WAT
 
         // MARK: - Access to grown region + unsupported-mode guard
 
-        @Test func sharedMemory_requiresMprotect_softwareModeThrows() {
+        @Test func sharedMemory_requiresMprotect_softwareModeThrows() throws {
             // Shared memory relies on the mprotect guard-page reservation for OOB detection,
             // so creating it under software bounds checking is unsupported and traps.
-            let engine = Engine(
+            let engine = try Engine(
                 configuration: .init(
                     features: [.threads],
                     memoryBoundsChecking: .software
@@ -489,7 +490,7 @@ import WAT
             // load from the newly committed page must succeed: `ms` is the constant guard-page
             // reservation, so the software check passes and the freshly committed pages are
             // accessible.
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
 
             let sharedType = MemoryType(min: 1, max: 4, shared: true)
@@ -536,7 +537,7 @@ import WAT
         // MARK: - Step 7: Additional coverage tests
 
         @Test func sharedMemory_boundaryAfterGrow() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -570,7 +571,7 @@ import WAT
         }
 
         @Test func sharedMemory_dataIntegrityAcrossGrow() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -608,7 +609,7 @@ import WAT
         }
 
         @Test func sharedMemory_minZero() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 0, max: 2, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -624,7 +625,7 @@ import WAT
         }
 
         @Test func sharedMemory_minEqualsMax() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let memType = MemoryType(min: 2, max: 2, shared: true)
             let memory = try Memory(store: store, type: memType)
@@ -649,7 +650,7 @@ import WAT
         // the value matches. The original implementation incorrectly treated
         // `timeout == 0` as "wait indefinitely".
         @Test func atomicWait32_zeroTimeoutReturnsImmediately() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -681,7 +682,7 @@ import WAT
         // Use a value-mismatch path so the wait returns immediately with code 1
         // and we don't actually have to wait forever to prove there's no crash.
         @Test func atomicWait32_negativeTimeoutDoesNotCrash() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -711,7 +712,7 @@ import WAT
 
         // Regression: same fix verified for the i64 variant.
         @Test func atomicWait64_zeroTimeoutReturnsImmediately() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let store = Store(engine: engine)
             let module = try parseWasm(
                 bytes: try wat2wasm(
@@ -743,14 +744,14 @@ import WAT
             // translates, never executes, so for the shared case we create the backing under an
             // mprotect engine and *import* it into the token-threaded dump instance.
             func dumpLoadStore(shared: Bool) throws -> String {
-                let dumpEngine = Engine(configuration: .init(threadingModel: .token, features: shared ? [.threads] : []))
+                let dumpEngine = try Engine(configuration: .init(threadingModel: .token, features: shared ? [.threads] : []))
                 let dumpStore = Store(engine: dumpEngine)
 
                 let memoryDecl: String
                 let imports: Imports
                 if shared {
                     memoryDecl = #"(import "env" "mem" (memory 1 1 shared))"#
-                    let ownerEngine = Engine(configuration: .init(features: [.threads]))
+                    let ownerEngine = try Engine(configuration: .init(features: [.threads]))
                     let sharedType = MemoryType(min: 1, max: 1, shared: true)
                     let storage = try SharedMemoryStorage(memoryType: sharedType, engineConfiguration: ownerEngine.configuration)
                     imports = ["env": ["mem": Memory(store: dumpStore, type: sharedType, sharedStorage: storage)]]
@@ -794,7 +795,7 @@ import WAT
         // concurrent grow, consistent with scalar loads. After a host grow, the v128.load
         // into the freshly-grown page must succeed (zero-filled), not trap.
         @Test func sharedMemory_accessGrownRegion_simd() throws {
-            let engine = Engine(configuration: .init(features: [.threads, .simd]))
+            let engine = try Engine(configuration: .init(features: [.threads, .simd]))
             let store = Store(engine: engine)
             let sharedType = MemoryType(min: 1, max: 4, shared: true)
             let sharedStorage = try SharedMemoryStorage(

@@ -21,7 +21,7 @@ import WAT
                     local.get 0 local.get 1 i64.shr_u local.get 2 i64.xor local.tee 4
                     local.get 3 i64.mul local.get 4))
                 """))
-        let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel, compilationMode: .eager)))
+        let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel, compilationMode: .eager)))
         let instance = try module.instantiate(store: store)
         let mix = try #require(instance.exports[function: "mix"])
         let reverse = try #require(instance.exports[function: "reverse"])
@@ -43,7 +43,7 @@ import WAT
         }
         #if Disassembler
             var listing = ""
-            let dumpStore = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+            let dumpStore = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
             let dumpInstance = try module.instantiate(store: dumpStore)
             try dumpInstance.dumpFunctions(to: &listing, module: module)
             if threadingModel == .direct { #expect(listing.contains("i64XorShiftMulImm")) }
@@ -59,7 +59,7 @@ import WAT
                         local.get 0 i64.const \(shift) i64.shr_u local.get 0 i64.xor
                         local.get 1 i64.mul))
                     """))
-            let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
             let instance = try module.instantiate(store: store)
             let f = try #require(instance.exports[function: "f"])
             for x: UInt64 in [0, 1, .max, 0x8000_0000_0000_0000] {
@@ -83,7 +83,7 @@ import WAT
                         i64.const 0x94d049bb133111eb i64.mul local.tee 0
                         i64.const 31 i64.shr_u local.get 0 i64.xor))
                     """))
-            let store = Store(engine: Engine())
+            let store = Store(engine: try Engine())
             let instance = try module.instantiate(store: store)
             var listing = ""
             try instance.dumpFunctions(to: &listing, module: module)

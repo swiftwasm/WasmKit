@@ -713,7 +713,7 @@ extension Execution {
             var md = md
             var ms = ms
             #if !$Embedded
-                let shouldUseMprotectTrapGuards = store.value.engine.configuration.memoryBoundsChecking == .mprotect
+                let usesGuardPages = store.value.engine.configuration.memoryBoundsChecking.usesGuardPages
                 let storeValue = store.value
             #endif
             while true {
@@ -723,7 +723,7 @@ extension Execution {
                     // operating system to take the signal, and bounds checking
                     // there is always the software kind, so this arm is dead.
                     #if !$Embedded
-                        if shouldUseMprotectTrapGuards {
+                        if usesGuardPages {
                             let trapped: Bool = {
                                 let statePtr = UnsafeMutableRawPointer(execution)
                                 var context = WasmKitDirectThreadedTrapGuardContext(
@@ -734,7 +734,13 @@ extension Execution {
                                     ms: ms,
                                     state: statePtr
                                 )
-                                return wasmkit_trap_guard_run(wasmkit_direct_threaded_trap_guard_entry, &context)
+                                let reservationSize =
+                                    sp.currentInstance?.memories.first?.withValue {
+                                        $0.trapGuardReservationSize
+                                    } ?? 0
+                                return wasmkit_trap_guard_run(
+                                    wasmkit_direct_threaded_trap_guard_entry, &context, md, reservationSize
+                                )
                             }()
                             if trapped {
                                 var backtrace = Self.captureBacktrace(sp: sp, store: storeValue)
@@ -1110,6 +1116,9 @@ extension Execution {
     private func invokeHostFunction(
         function: EntityHandle<HostFunctionEntity>, sp: Sp, parameterArea: Sp
     ) throws {
+        let guardToResume = wasmkit_trap_guard_suspend()
+        defer { wasmkit_trap_guard_resume(guardToResume) }
+
         let parameterTypes = function.parameterTypes
         let resultTypes = function.resultTypes
         let layout = function.layout

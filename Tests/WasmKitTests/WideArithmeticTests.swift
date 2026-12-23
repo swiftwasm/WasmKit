@@ -82,7 +82,7 @@ struct WideArithmeticTests {
         let features: WasmFeatureSet = [.wideArithmetic]
         let module = try parseWasm(bytes: wat2wasm(wat, features: features), features: features)
         let configuration = EngineConfiguration(threadingModel: threadingModel, features: features)
-        return try module.instantiate(store: Store(engine: Engine(configuration: configuration)))
+        return try module.instantiate(store: Store(engine: try Engine(configuration: configuration)))
     }
 
     @Test(arguments: testedThreadingModels, ["", "_locals"])
@@ -129,7 +129,7 @@ struct WideArithmeticTests {
                         (i64.add (local.get $low) (local.get $high))))
                     """, features: features), features: features)
             let configuration = EngineConfiguration(threadingModel: threadingModel, features: features)
-            let instance = try module.instantiate(store: Store(engine: Engine(configuration: configuration)))
+            let instance = try module.instantiate(store: Store(engine: try Engine(configuration: configuration)))
             var listing = ""
             try instance.dumpFunctions(to: &listing, module: module)
             let lines = listing.replacing(/\u{1B}\[[^m]*m/, with: "").split(separator: "\n")

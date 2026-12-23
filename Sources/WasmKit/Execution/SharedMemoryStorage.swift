@@ -12,7 +12,7 @@
     /// (`mprotect`). Out-of-bounds accesses fault into the guard region and are converted to a
     /// trap by the mprotect trap guard, so there is no per-access software size check and thus
     /// no staleness problem when another thread grows the memory. For this reason shared memory
-    /// is only supported under the `.mprotect` bounds-checking mode (wasm32, 64-bit host).
+    /// is only supported under `.guardPages` bounds checking (wasm32, 64-bit host).
     ///
     /// The base pointer never moves, so other threads' references stay valid across growth and
     /// the base can be register-pinned.
@@ -54,9 +54,8 @@
         /// 64-bit macOS/iOS/Linux/Android.
         static func isSupported(engineConfiguration: EngineConfiguration, isMemory64: Bool) -> Bool {
             #if arch(x86_64) || arch(arm64)
-                // `.mprotect` here means the engine really uses it (it is downgraded to `.software`
-                // for token threading / ASan / unsupported platforms).
-                return engineConfiguration.memoryBoundsChecking == .mprotect && !isMemory64
+                // The engine reports `.software` when guard pages were requested but are unavailable.
+                return engineConfiguration.memoryBoundsChecking.usesGuardPages && !isMemory64
             #else
                 return false
             #endif

@@ -241,8 +241,8 @@ final class Runner {
 
     // MARK: Engine and module loading
 
-    private func makeStore() -> Store {
-        let engine = Engine(
+    private func makeStore() throws -> Store {
+        let engine = try Engine(
             configuration: EngineConfiguration(
                 threadingModel: options.threadingModel,
                 compilationMode: options.compilationMode,
@@ -280,14 +280,14 @@ final class Runner {
     // MARK: Cases
 
     private func run(_ watCase: WatCase) throws {
-        let store = makeStore()
+        let store = try makeStore()
         let instance = try loadWat(watCase.name).instantiate(store: store)
         let run = instance.exports[function: "run"]!
         try measure(watCase.name) { _ = try run([watCase.input]) }
     }
 
     private func run(_ rustCase: RustCase) throws {
-        let store = makeStore()
+        let store = try makeStore()
         let instance = try loadWasm("res/rust/cases/\(rustCase.name)/out.wasm").instantiate(store: store)
         let setup = instance.exports[function: "setup"]!
 
@@ -311,7 +311,7 @@ final class Runner {
     }
 
     private func run(_ extraCase: ExtraCase) throws {
-        let store = makeStore()
+        let store = try makeStore()
         let instance = try parseWasm(bytes: try wat2wasm(extraCase.wat)).instantiate(store: store)
         let run = instance.exports[function: "run"]!
         try measure(extraCase.name, group: "extra") { _ = try run([extraCase.input]) }
@@ -320,7 +320,7 @@ final class Runner {
 
     /// CoreMark reports its own score, so it is run exactly once instead of being timed.
     private func runCoreMark() throws {
-        let store = makeStore()
+        let store = try makeStore()
         let module = try loadWasm("res/wasm/coremark.wasm")
         let start = Self.now()
         let clockMs = Function(store: store, parameters: [], results: [.i32]) { _, _ in

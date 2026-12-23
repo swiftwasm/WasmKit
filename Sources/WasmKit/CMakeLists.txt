@@ -50,6 +50,7 @@ add_wasmkit_library(WasmKit
   Execution/Instances.swift
   Execution/MprotectLinearMemory.swift
   Execution/MprotectTrapGuard.swift
+  Execution/ProcessSignalRegistration.swift
   Execution/StatsCollector.swift
   Execution/NameRegistry.swift
   Execution/Profiler.swift

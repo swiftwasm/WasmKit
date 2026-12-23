@@ -29,7 +29,7 @@ import Testing
             0x05, 0x0A, 0x01, 0x04, 0xFD, 0xFA, 0xDB, 0x8A, 0xE5, 0x9C, 0xF6, 0x1B,
         ]
         let module = try parseWasm(bytes: bytes, features: .all)
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         #expect(throws: (any Error).self) {
             try module.instantiate(store: store)
         }

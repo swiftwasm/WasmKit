@@ -30,7 +30,7 @@ let module = try parseWasm(
 )
 
 // Create engine and store
-let engine = Engine()
+let engine = try Engine()
 let store = Store(engine: engine)
 
 // Instantiate a parsed module with importing a host function
@@ -72,7 +72,7 @@ let wasi = try WASIBridgeToHost()
 // Start the WASI command-line application and close the bridge.
 let exitCode = try wasi.runAndClose { wasi in
     // Create engine and store
-    let engine = Engine()
+    let engine = try Engine()
     let store = Store(engine: engine)
     // Instantiate a parsed module importing WASI
     var imports = Imports()
@@ -102,6 +102,12 @@ See [examples](https://github.com/swiftwasm/WasmKit/tree/main/Examples) for exec
 - ``Suspension``
 - ``ResumableCallError``
 - ``EpochTicker``
+
+### Memory Bounds Checking
+
+- <doc:GuardPagesAndFaultHandling>
+- ``EngineConfiguration/MemoryBoundsChecking``
+- ``ProcessSignalRegistration``
 
 ### Binary Parser
 

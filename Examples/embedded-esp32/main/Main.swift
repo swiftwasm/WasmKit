@@ -131,7 +131,7 @@ func runWASIGuest() throws {
     // throwing.
     var configuration = EngineConfiguration()
     configuration.stackSize = 16 * 1024
-    let store = Store(engine: Engine(configuration: configuration))
+    let store = Store(engine: try Engine(configuration: configuration))
     let bridge = try WASIBridgeToHost(
         fileSystem: .memory(MemoryFileSystem())
             .withStdio(stdin: ConsoleFile(), stdout: ConsoleFile(), stderr: ConsoleFile()))
@@ -258,7 +258,7 @@ func app_main() {
         // The default 512 KiB VM stack does not fit in on-chip SRAM.
         var configuration = EngineConfiguration()
         configuration.stackSize = 64 * 1024
-        let engine = Engine(configuration: configuration)
+        let engine = try Engine(configuration: configuration)
         let store = Store(engine: engine)
 
         var imports = Imports()

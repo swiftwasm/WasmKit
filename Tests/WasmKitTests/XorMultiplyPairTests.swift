@@ -26,7 +26,7 @@ import WAT
                         i64.const 7 local.set 3
                         local.get 3 local.get 3 i64.const 31 i64.shr_u i64.xor local.get 2 i64.mul))
                     """))
-            let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
             let instance = try module.instantiate(store: store)
             for x: UInt64 in [0, 1, .max, 0x8000_0000_0000_0000, 0x1234_5678_9abc_def0] {
                 for multiplier: UInt64 in [0, 1, .max, 0xbf58_476d_1ce4_e5b9] {
@@ -41,7 +41,7 @@ import WAT
             }
             #if Disassembler
                 if shift == 17 && threadingModel == .direct {
-                    let dumpStore = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+                    let dumpStore = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
                     let dumpInstance = try module.instantiate(store: dumpStore)
                     var listing = ""
                     try dumpInstance.dumpFunctions(to: &listing, module: module)

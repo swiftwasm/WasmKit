@@ -10,7 +10,7 @@
     struct DebuggerGlobalTests {
         @Test(arguments: testedThreadingModels)
         func getGlobalReadsInitializedValue(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let module = try parseWasm(
                 bytes: try wat2wasm(
                     """

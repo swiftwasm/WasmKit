@@ -20,7 +20,7 @@ import WAT
                       i32.const 8
                     end))
                 """))
-        let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+        let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
         let instance = try module.instantiate(store: store)
         let f = try #require(instance.exports[function: "f"])
         let branch = try #require(instance.exports[function: "branch"])
@@ -30,7 +30,7 @@ import WAT
         #expect(try branch([.i32(0)]) == [.i32(8)])
         #expect(try branch([.i32(1)]) == [.i32(7)])
         #if Disassembler
-            let dumpStore = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+            let dumpStore = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
             let dumpInstance = try module.instantiate(store: dumpStore)
             var listing = ""
             try dumpInstance.dumpFunctions(to: &listing, module: module)

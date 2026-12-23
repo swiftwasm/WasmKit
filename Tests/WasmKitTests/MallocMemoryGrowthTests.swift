@@ -36,7 +36,7 @@ struct MallocMemoryGrowthTests {
         let instance: Instance
 
         init() throws {
-            store = Store(engine: Engine(configuration: .init(memoryBoundsChecking: .software)))
+            store = Store(engine: try Engine(configuration: .init(memoryBoundsChecking: .software)))
             instance = try parseWasm(bytes: wat2wasm(MallocMemoryGrowthTests.wat)).instantiate(store: store)
         }
 

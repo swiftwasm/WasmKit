@@ -555,7 +555,7 @@ public struct Table: Equatable {
     /// - Throws: `Trap` if the initial and maximum table size exceeds the resource limit.
     ///
     /// ```swift
-    /// let engine = Engine()
+    /// let engine = try Engine()
     /// let store = Store(engine: engine)
     /// let tableType = TableType(elementType: .funcRef, limits: Limits(min: 1))
     /// let table = try Table(store: store, type: tableType)
@@ -686,7 +686,7 @@ struct MemoryEntity: ~Copyable {
             }
 
             #if (os(macOS) || os(iOS) || os(Linux) || os(Android)) && !$Embedded
-                if !isMemory64, engineConfiguration.memoryBoundsChecking == .mprotect {
+                if !isMemory64, engineConfiguration.memoryBoundsChecking.usesGuardPages {
                     let reservationSize = MprotectLinearMemory.wasm32ReservationSize(offsetGuardSize: engineConfiguration.memoryOffsetGuardSize)
                     do {
                         self = .mprotect(try MprotectLinearMemory(committedSize: initialBytes, reservationSize: reservationSize))
@@ -1046,7 +1046,7 @@ public struct Memory: Equatable {
     /// import WasmKit
     /// import WAT
     ///
-    /// let engine = Engine()
+    /// let engine = try Engine()
     /// let store = Store(engine: engine)
     /// let memoryType = MemoryType(min: 1, max: nil)
     /// let memory = try Memory(store: store, type: memoryType)
@@ -1248,7 +1248,7 @@ public struct Global: Equatable {
     /// import WasmKit
     /// import WAT
     ///
-    /// let engine = Engine()
+    /// let engine = try Engine()
     /// let store = Store(engine: engine)
     /// let globalType = GlobalType(mutability: .constant, valueType: .i32)
     /// let i32Global = try Global(store: store, type: globalType, value: .i32(42))

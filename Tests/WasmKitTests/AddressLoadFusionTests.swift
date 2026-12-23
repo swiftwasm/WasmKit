@@ -21,7 +21,7 @@ import WAT
                     end
                     i32.load offset=4))
                 """))
-        let store = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+        let store = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
         let instance = try module.instantiate(store: store)
         let f = try #require(instance.exports[function: "f"])
         let join = try #require(instance.exports[function: "join"])
@@ -33,7 +33,7 @@ import WAT
             #expect(throws: (any Error).self) { try f([.i32(x)]) }
         }
         #if Disassembler
-            let dumpStore = Store(engine: Engine(configuration: .init(threadingModel: threadingModel)))
+            let dumpStore = Store(engine: try Engine(configuration: .init(threadingModel: threadingModel)))
             let dumpInstance = try module.instantiate(store: dumpStore)
             var listing = ""
             try dumpInstance.dumpFunctions(to: &listing, module: module)
@@ -54,7 +54,7 @@ import WAT
                   (func (export "load") (param i32) (result i32) local.get 0 i32.load)
                   (func (export "offset") (param i32) (result i32) local.get 0 i32.load offset=4294967295))
                 """, features: shared ? [.threads] : []), features: shared ? [.threads] : [])
-        let store = Store(engine: Engine())
+        let store = Store(engine: try Engine())
         let instance = try module.instantiate(store: store)
         let load = try #require(instance.exports[function: "load"])
         let offset = try #require(instance.exports[function: "offset"])

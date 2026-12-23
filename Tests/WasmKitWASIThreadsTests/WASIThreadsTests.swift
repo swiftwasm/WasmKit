@@ -14,7 +14,7 @@
         }
     }
 
-    @Suite(.enabled(if: Engine().configuration.memoryBoundsChecking == .mprotect)) struct WASIThreadsTests {
+    @Suite(.enabled(if: try Engine().configuration.memoryBoundsChecking.usesGuardPages)) struct WASIThreadsTests {
         @Test func configurationDefaults() {
             let configuration = WASIThreadsConfiguration()
             #expect(configuration.maximumThreads == 64)
@@ -22,7 +22,7 @@
         }
 
         @Test func sharedMemoryIsVisibleAcrossStoreLocalWrappers() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let shared = try SharedMemory(
                 engine: engine, type: .init(min: 1, max: 2, shared: true), resourceLimiter: DefaultResourceLimiter()
             )
@@ -40,7 +40,7 @@
         }
 
         @Test func sharedMemoryAtomicWaitAndNotifyCrossStoreBoundaries() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let shared = try SharedMemory(
                 engine: engine, type: .init(min: 1, max: 1, shared: true), resourceLimiter: DefaultResourceLimiter()
             )
@@ -93,7 +93,7 @@
         }
 
         @Test func spawnEntersChildInstanceAndSharesMemory() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let module = try parseWasm(
                 bytes: try wat2wasm(
                     """
@@ -139,7 +139,7 @@
         }
 
         @Test func normalWorkersReleaseTheirLiveSlots() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let module = try parseWasm(
                 bytes: try wat2wasm(
                     """
@@ -191,7 +191,7 @@
         }
 
         @Test func missingOrIncompatibleEntryReturnsNegativeOne() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let module = try parseWasm(
                 bytes: try wat2wasm(
                     """
@@ -217,7 +217,7 @@
         }
 
         @Test func mainThreadConsumesTheOnlyLiveSlot() throws {
-            let engine = Engine(configuration: .init(features: [.threads]))
+            let engine = try Engine(configuration: .init(features: [.threads]))
             let module = try parseWasm(
                 bytes: try wat2wasm(
                     """

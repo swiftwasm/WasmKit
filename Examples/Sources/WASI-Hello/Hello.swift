@@ -15,7 +15,7 @@ struct Example {
         // Start the WASI command-line application and close the bridge.
         let exitCode = try wasi.runAndClose { wasi in
             // Create engine and store
-            let engine = Engine()
+            let engine = try Engine()
             let store = Store(engine: engine)
             // Instantiate a parsed module importing WASI
             var imports = Imports()

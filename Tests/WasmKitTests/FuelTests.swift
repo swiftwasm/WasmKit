@@ -20,7 +20,7 @@ struct FuelTests {
         features: WasmFeatureSet = .default
     ) throws -> (Store, Function) {
         let module = try parseWasm(bytes: wat2wasm(wat, features: features), features: features)
-        let engine = Engine(
+        let engine = try Engine(
             configuration: EngineConfiguration(
                 threadingModel: threadingModel,
                 compilationMode: compilationMode,
@@ -172,7 +172,7 @@ struct FuelTests {
                     (import "env" "burn" (func $burn))
                     (func (export "f") (call $burn) (loop $l (br $l))))
                 """))
-        let engine = Engine(configuration: EngineConfiguration(fuelMetering: true))
+        let engine = try Engine(configuration: EngineConfiguration(fuelMetering: true))
         let store = Store(engine: engine)
         store.fuel = Fuel(remaining: 1_000_000)
         var imports = Imports()

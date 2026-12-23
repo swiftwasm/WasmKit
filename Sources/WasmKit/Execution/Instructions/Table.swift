@@ -35,7 +35,12 @@ extension Execution {
         if !table.withValue({ $0.refusesGrowth(by: growthSize) }) {
             try reserveElementsCopied(growthSize, sp: sp, pc: pc, for: Instruction.TableGrowOperand.self)
         }
-        guard try table.withValue({ try $0.grow(by: growthSize, value: growthValue, resourceLimiter: store.value.resourceLimiter) }) else {
+        let grew = try withSuspendedTrapGuard {
+            try table.withValue {
+                try $0.grow(by: growthSize, value: growthValue, resourceLimiter: store.value.resourceLimiter)
+            }
+        }
+        guard grew else {
             sp[immediate.result] = UntypedValue(.i32(Int32(-1).unsigned))
             return
         }

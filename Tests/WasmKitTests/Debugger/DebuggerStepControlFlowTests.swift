@@ -318,8 +318,8 @@
             return bp.wasmPc
         }
 
-        private func makeStore(_ threadingModel: EngineConfiguration.ThreadingModel) -> Store {
-            Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+        private func makeStore(_ threadingModel: EngineConfiguration.ThreadingModel) throws -> Store {
+            Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
         }
 
         private func hostImports(_ store: Store) -> Imports {
@@ -337,7 +337,7 @@
             imports: (Store) -> Imports = { _ in [:] },
             sourceLocation: SourceLocation = #_sourceLocation
         ) throws -> (landing: Int, module: Module) {
-            let store = makeStore(threadingModel)
+            let store = try makeStore(threadingModel)
             let module = try parseWasm(bytes: try wat2wasm(wat))
             var debugger = try Debugger(module: module, store: store, imports: imports(store))
             let requested = module.functions[function].code.originalAddress + offset
@@ -405,7 +405,7 @@
         /// stops again once it returns.
         @Test(arguments: testedThreadingModels)
         func stepOverCallIntoAnotherInstanceStopsAfterIt(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = makeStore(threadingModel)
+            let store = try makeStore(threadingModel)
             let other = try parseWasm(bytes: try wat2wasm(tripleWAT)).instantiate(store: store)
             var imports = Imports()
             imports.define(module: "other", name: "triple", try #require(other.exports[function: "triple"]))
@@ -437,7 +437,7 @@
         func stepOverACallThatReentersRunsPastTheNestedReturn(
             threadingModel: EngineConfiguration.ThreadingModel
         ) throws {
-            let store = makeStore(threadingModel)
+            let store = try makeStore(threadingModel)
             let other = try parseWasm(bytes: try wat2wasm(callBackWAT)).instantiate(store: store)
             var imports = Imports()
             imports.define(module: "other", name: "g", try #require(other.exports[function: "g"]))
@@ -475,7 +475,7 @@
         func stepOverACallThatThrowsFromAnotherInstanceStopsInTheHandler(
             threadingModel: EngineConfiguration.ThreadingModel
         ) throws {
-            let store = makeStore(threadingModel)
+            let store = try makeStore(threadingModel)
             let library = try parseWasm(bytes: try wat2wasm(throwingLibraryWAT)).instantiate(store: store)
             var imports = Imports()
             for name in ["e", "thrower"] {
@@ -507,7 +507,7 @@
             _ wat: String, function: Int, offset: Int, threadingModel: EngineConfiguration.ThreadingModel
         ) throws {
             let module = try parseWasm(bytes: try wat2wasm(wat))
-            var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
+            var debugger = try Debugger(module: module, store: try makeStore(threadingModel), imports: [:])
             let bp = try debugger.enableBreakpoint(address: module.functions[function].code.originalAddress + offset)
 
             try debugger.run()
@@ -545,7 +545,7 @@
         @Test(arguments: testedThreadingModels)
         func aStepVisitsEveryWasmInstructionOfAFoldedRun(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(foldedRunsWAT))
-            var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
+            var debugger = try Debugger(module: module, store: try makeStore(threadingModel), imports: [:])
             let base = module.functions[0].code.originalAddress
             try debugger.stopAtEntrypoint()
             try debugger.run()
@@ -567,7 +567,7 @@
         @Test(arguments: testedThreadingModels)
         func aStepArrivesAtABreakpointAndTheNextResumeHitsIt(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(foldedRunsWAT))
-            var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
+            var debugger = try Debugger(module: module, store: try makeStore(threadingModel), imports: [:])
             let base = module.functions[0].code.originalAddress
             try debugger.enableBreakpoint(address: base + 4)
             try debugger.stopAtEntrypoint()
@@ -592,7 +592,7 @@
         @Test(arguments: testedThreadingModels)
         func aTrapReportsTheFrameItWasRaisedIn(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(trapInCalleeWAT))
-            var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
+            var debugger = try Debugger(module: module, store: try makeStore(threadingModel), imports: [:])
             let calleeBase = module.functions[0].code.originalAddress
             let startBase = module.functions[1].code.originalAddress
 
@@ -613,7 +613,7 @@
         /// elsewhere: the innermost frame there is the call that led to it.
         @Test(arguments: testedThreadingModels)
         func aTrapInAnotherInstanceIsReportedAtTheCall(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let store = makeStore(threadingModel)
+            let store = try makeStore(threadingModel)
             let library = try parseWasm(bytes: try wat2wasm(trappingLibraryWAT)).instantiate(store: store)
             var imports = Imports()
             imports.define(module: "lib", name: "boom", try #require(library.exports[function: "boom"]))
@@ -636,7 +636,7 @@
         @Test(arguments: testedThreadingModels)
         func breakpointOnACompilingCallSurvivesAStep(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(compilingCallInLoopWAT))
-            var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
+            var debugger = try Debugger(module: module, store: try makeStore(threadingModel), imports: [:])
             let startBase = module.functions[1].code.originalAddress
             let bp = try debugger.enableBreakpoint(address: startBase + 2)
 
@@ -650,8 +650,8 @@
             #expect(try stoppedPc(debugger) == bp, "the second iteration should stop at the call again")
         }
 
-        private func makeMeteredStore(_ threadingModel: EngineConfiguration.ThreadingModel, fuel: UInt64) -> Store {
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel, fuelMetering: true)))
+        private func makeMeteredStore(_ threadingModel: EngineConfiguration.ThreadingModel, fuel: UInt64) throws -> Store {
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel, fuelMetering: true)))
             store.fuel = Fuel(remaining: fuel)
             return store
         }
@@ -679,8 +679,8 @@
         /// fuel metering as without.
         @Test(arguments: testedThreadingModels)
         func fuelChargesDoNotChangeWhereStepsStop(threadingModel: EngineConfiguration.ThreadingModel) throws {
-            let unmetered = try stepThrough(fuelRegionsWAT, store: makeStore(threadingModel))
-            let metered = try stepThrough(fuelRegionsWAT, store: makeMeteredStore(threadingModel, fuel: 1_000_000))
+            let unmetered = try stepThrough(fuelRegionsWAT, store: try makeStore(threadingModel))
+            let metered = try stepThrough(fuelRegionsWAT, store: try makeMeteredStore(threadingModel, fuel: 1_000_000))
             #expect(metered == unmetered)
         }
 
@@ -688,7 +688,7 @@
         @Test(arguments: testedThreadingModels)
         func runningOutOfFuelTraps(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(fuelRegionsWAT))
-            var debugger = try Debugger(module: module, store: makeMeteredStore(threadingModel, fuel: 0), imports: [:])
+            var debugger = try Debugger(module: module, store: try makeMeteredStore(threadingModel, fuel: 0), imports: [:])
             let startBase = module.functions[1].code.originalAddress
 
             try debugger.run()

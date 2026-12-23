@@ -30,7 +30,12 @@ public final class Runtime {
         interceptor: EngineInterceptor? = nil,
         configuration: EngineConfiguration = EngineConfiguration()
     ) {
-        self.engine = Engine(configuration: configuration, interceptor: interceptor)
+        do {
+            self.engine = try Engine(configuration: configuration, interceptor: interceptor)
+        } catch {
+            // Keeps the deprecated initializer non-throwing.
+            preconditionFailure("Invalid guard-page configuration: \(error)")
+        }
         store = Store(engine: engine)
 
         for (moduleName, hostModule) in hostModules {

@@ -54,7 +54,7 @@
         }
 
         private func resolve(module: Module, address: Int) throws -> Int {
-            let store = Store(engine: Engine())
+            let store = Store(engine: try Engine())
             var debugger = try Debugger(module: module, store: store, imports: [:])
             return try debugger.enableBreakpoint(address: address)
         }

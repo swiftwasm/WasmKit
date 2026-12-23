@@ -25,7 +25,7 @@
                     """
                 )
             )
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
             let instance = try module.instantiate(store: store)
 
             var out = ""
@@ -51,7 +51,7 @@
                     """
                 )
             )
-            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: .direct)))
+            let store = Store(engine: try Engine(configuration: EngineConfiguration(threadingModel: .direct)))
             let instance = try module.instantiate(store: store)
 
             var listing = ""
