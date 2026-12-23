@@ -314,8 +314,8 @@ final class Runner {
         let store = makeStore()
         let instance = try parseWasm(bytes: try wat2wasm(extraCase.wat)).instantiate(store: store)
         let run = instance.exports[function: "run"]!
-        try measure(extraCase.name, group: "extra") { _ = try run([extraCase.input]) }
-        expect(try run([extraCase.input]), [extraCase.expected], "\(extraCase.name).run")
+        try measure(extraCase.name, group: "extra") { _ = try run([.i64(extraCase.input)]) }
+        expect(try run([.i64(extraCase.input)]), [.i64(extraCase.expected)], "\(extraCase.name).run")
     }
 
     /// CoreMark reports its own score, so it is run exactly once instead of being timed.

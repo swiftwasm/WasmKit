@@ -90,29 +90,6 @@ extension V128: CustomStringConvertible {
     }
 }
 
-extension Reference: CustomStringConvertible {
-    public var description: String {
-        switch self {
-        case .function(let address): return "funcref(\(addressDescription(address)))"
-        case .extern(let address): return "externref(\(addressDescription(address)))"
-        case .exception(let address): return "exnref(\(addressDescription(address)))"
-        }
-    }
-}
-
-extension Value: CustomStringConvertible {
-    public var description: String {
-        switch self {
-        case .i32(let value): return "i32(\(value))"
-        case .i64(let value): return "i64(\(value))"
-        case .f32(let bitPattern): return "f32(0x\(String(bitPattern, radix: 16)))"
-        case .f64(let bitPattern): return "f64(0x\(String(bitPattern, radix: 16)))"
-        case .v128(let value): return "v128(\(value))"
-        case .ref(let reference): return reference.description
-        }
-    }
-}
-
 extension ValueType {
     /// Returns the descriptions of `types` joined with ", ".
     public static func descriptionList(_ types: [ValueType]) -> String {
@@ -120,16 +97,5 @@ extension ValueType {
     }
 }
 
-extension Value {
-    /// Returns the descriptions of `values` joined with ", ".
-    public static func descriptionList(_ values: [Value]) -> String {
-        values.map { $0.description }.joined(separator: ", ")
-    }
-}
-
 /// ASCII code units of the lowercase hex digits, indexable in O(1).
 private let hexDigits: StaticString = "0123456789abcdef"
-
-private func addressDescription(_ address: Int?) -> String {
-    address.map { "\($0)" } ?? "null"
-}

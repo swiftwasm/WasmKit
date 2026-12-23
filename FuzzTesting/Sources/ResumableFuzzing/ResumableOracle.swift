@@ -61,13 +61,13 @@ struct Snapshot: Equatable {
         g = instance.exports[global: "g"]!.value
         h = instance.exports[global: "h"]!.value
         let tab = instance.exports[table: "tab"]!
-        var numbers: [Reference: Int] = [:]
+        var seen: [Reference] = []
         table = (0..<8).map { index in
             let element = tab[index]
             if case .function(nil) = element { return -1 }
-            if let number = numbers[element] { return number }
-            numbers[element] = numbers.count
-            return numbers.count - 1
+            if let number = seen.firstIndex(of: element) { return number }
+            seen.append(element)
+            return seen.count - 1
         }
     }
 }

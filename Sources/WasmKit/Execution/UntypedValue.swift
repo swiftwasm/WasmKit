@@ -64,7 +64,7 @@ struct UntypedValue: Equatable, Hashable {
     }
 
     /// Creates a new value from the given typed WebAssembly value.
-    init(_ value: Value) {
+    init(_ value: RawValue) {
         func encodeOptionalInt(_ value: Int?) -> UInt64 {
             guard let value = value else { return Self.isNullMaskPattern }
             let unsigned = UInt64(bitPattern: Int64(value))
@@ -116,7 +116,7 @@ struct UntypedValue: Equatable, Hashable {
     }
 
     /// Returns the value as a reference of the given type.
-    func asReference(_ type: ReferenceType) -> Reference {
+    func asReference(_ type: ReferenceType) -> RawReference {
         func decodeOptionalInt() -> Int? {
             guard storage & Self.isNullMaskPattern == 0 else { return nil }
             return Int(storage)
@@ -149,7 +149,7 @@ struct UntypedValue: Equatable, Hashable {
     }
 
     /// Returns the value as a typed WebAssembly value.
-    func cast(to type: ValueType) -> Value {
+    func cast(to type: ValueType) -> RawValue {
         switch type {
         case .i32: return .i32(i32)
         case .i64: return .i64(i64)

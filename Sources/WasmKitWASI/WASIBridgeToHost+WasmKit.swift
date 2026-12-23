@@ -66,7 +66,7 @@ extension WASIBridgeToHost {
             guard case .memory(let memory) = caller.instance?.export("memory") else {
                 throw WASIError(description: "Missing required \"memory\" export")
             }
-            return try function.implementation(memory, values)
+            return try function.implementation(memory, values.map(WASIValue.init)).map(Value.init)
         }
     }
 
@@ -105,5 +105,26 @@ extension WASIBridgeToHost {
     @available(*, deprecated, message: "Use `Engine`-based API instead")
     public func start(_ instance: Instance, runtime: Runtime) throws -> UInt32 {
         return try start(instance)
+    }
+}
+
+extension WASIValue {
+    /// The WASI form of an argument. WasmKit has checked the arguments against
+    /// the function's type, and WASI functions take only integers.
+    fileprivate init(_ value: Value) {
+        switch value {
+        case .i32(let value): self = .i32(value)
+        case .i64(let value): self = .i64(value)
+        case .f32, .f64, .v128, .ref: preconditionFailure("WASI functions take only integers, got \(value)")
+        }
+    }
+}
+
+extension Value {
+    fileprivate init(_ value: WASIValue) {
+        switch value {
+        case .i32(let value): self = .i32(value)
+        case .i64(let value): self = .i64(value)
+        }
     }
 }

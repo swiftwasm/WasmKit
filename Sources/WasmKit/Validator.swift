@@ -183,7 +183,7 @@ struct ModuleValidator {
     }
 }
 
-extension WasmTypes.Reference {
+extension RawReference {
     /// Whether the reference is a value of the given canonical reference type.
     func matches(_ type: WasmTypes.ReferenceType) -> Bool {
         switch (self, type.heapType) {
@@ -207,7 +207,7 @@ extension WasmTypes.Reference {
     }
 }
 
-extension Value {
+extension RawValue {
     /// Whether the value is a value of the given canonical type.
     func matches(_ type: WasmTypes.ValueType) -> Bool {
         switch (self, type) {

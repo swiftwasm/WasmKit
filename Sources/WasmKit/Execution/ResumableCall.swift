@@ -95,7 +95,7 @@ public final class ResumableCall {
     /// the run itself while it is.
     private enum State: ~Copyable {
         /// Not started; holds the arguments.
-        case ready([Value], ExecutionStack)
+        case ready([RawValue], ExecutionStack)
         case running
         case suspended(SuspensionSignal, ExecutionStack)
         /// Holds the stack until ``takeStack()`` takes it.
@@ -162,6 +162,7 @@ public final class ResumableCall {
     /// - Throws: A trap if `arguments` do not match the parameters of `function`.
     public init(function: Function, arguments: [Value] = [], on stack: consuming ExecutionStack) throws {
         let type = function.type
+        let arguments = arguments.raw(in: function.store)
         guard arguments.count == type.parameters.count,
             zip(arguments, type.parameters).allSatisfy({ $0.matches($1) })
         else {
@@ -239,11 +240,11 @@ public final class ResumableCall {
         throw error
     }
 
-    private func start(arguments: [Value], on stack: consuming ExecutionStack) throws -> Status {
+    private func start(arguments: [RawValue], on stack: consuming ExecutionStack) throws -> Status {
         let handle = function.handle
         guard handle.isWasm else {
             // A host function has no guest frames to suspend.
-            let results: [Value]
+            let results: [RawValue]
             do {
                 results = try handle.invokeHost(arguments, store: function.store)
             } catch {
@@ -251,7 +252,7 @@ public final class ResumableCall {
                 throw error
             }
             state = .finished(stack)
-            return .returned(results)
+            return .returned(results.publicValues(in: function.store))
         }
         let type = self.type
         let rootPC = self.rootCode.pc
@@ -280,6 +281,6 @@ public final class ResumableCall {
         }
         let results = Execution.readRootResults(sp: base.advanced(by: StackLayout.numberOfSavingSlots), type: type)
         state = .finished(stack)
-        return .returned(results)
+        return .returned(results.publicValues(in: function.store))
     }
 }

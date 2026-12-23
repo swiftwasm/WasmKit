@@ -276,7 +276,7 @@ extension WasmKitError.Message {
         Self("unexpected element initializer expression: \(expression)")
     }
 
-    static func unexpectedOffsetInitializer(expected: ValueType, got: Value) -> Self {
+    static func unexpectedOffsetInitializer(expected: ValueType, got: RawValue) -> Self {
         Self("expect \(expected) offset but got \(got)")
     }
 

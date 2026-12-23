@@ -1,8 +1,8 @@
 import WasmParser
 
 protocol ConstEvaluationContextProtocol {
-    func functionRef(_ index: FunctionIndex) throws -> Reference
-    func globalValue(_ index: GlobalIndex) throws -> Value
+    func functionRef(_ index: FunctionIndex) throws -> RawReference
+    func globalValue(_ index: GlobalIndex) throws -> RawValue
 }
 
 struct ConstEvaluationContext: ConstEvaluationContextProtocol {
@@ -26,12 +26,12 @@ struct ConstEvaluationContext: ConstEvaluationContextProtocol {
         self.init(functions: instance.functions, globals: Array(instance.globals))
     }
 
-    func functionRef(_ index: FunctionIndex) throws -> Reference {
+    func functionRef(_ index: FunctionIndex) throws -> RawReference {
         let function = try self.functions[validating: Int(index)]
         self.onFunctionReferenced?(function)
         return .function(from: function)
     }
-    func globalValue(_ index: GlobalIndex) throws -> Value {
+    func globalValue(_ index: GlobalIndex) throws -> RawValue {
         guard index < globals.count else {
             throw GlobalEntity.createOutOfBoundsError(index: Int(index), count: globals.count)
         }
@@ -44,20 +44,20 @@ struct ConstEvaluationContext: ConstEvaluationContextProtocol {
 }
 
 extension ConstExpression {
-    func evaluate<C: ConstEvaluationContextProtocol>(context: C, expectedType: WasmTypes.ValueType) throws -> Value {
+    func evaluate<C: ConstEvaluationContextProtocol>(context: C, expectedType: WasmTypes.ValueType) throws -> RawValue {
         let result = try self._evaluate(context: context)
         try result.checkType(expectedType)
         return result
     }
 
-    private func _evaluate<C: ConstEvaluationContextProtocol>(context: C) throws -> Value {
+    private func _evaluate<C: ConstEvaluationContextProtocol>(context: C) throws -> RawValue {
         guard self.last == .end else {
             throw WasmKitError(message: .expectedEndAtOffsetExpression)
         }
         // Evaluate the expression as a small stack machine: a sequence of const-safe instructions
         // terminated by `end`. Extended constant expressions allow more than one instruction; anything
         // not handled below throws.
-        var stack: [Value] = []
+        var stack: [RawValue] = []
         for constInst in self.dropLast() {
             switch constInst {
             case .i32Const(let value): stack.append(.i32(UInt32(bitPattern: value)))
@@ -110,7 +110,7 @@ extension ConstExpression {
 
     /// Pops the two `i32` operands of a binary const-arithmetic instruction (right operand first, so the
     /// result is `lhs op rhs`). Throws on stack underflow or non-`i32` operands.
-    private static func popI32Pair(_ stack: inout [Value], _ op: WasmParser.Instruction.Binary) throws -> (UInt32, UInt32) {
+    private static func popI32Pair(_ stack: inout [RawValue], _ op: WasmParser.Instruction.Binary) throws -> (UInt32, UInt32) {
         guard stack.count >= 2, case .i32(let rhs) = stack.removeLast(), case .i32(let lhs) = stack.removeLast()
         else { throw WasmKitError(message: .illegalConstExpressionInstruction(.binary(op))) }
         return (lhs, rhs)
@@ -118,7 +118,7 @@ extension ConstExpression {
 
     /// Pops the two `i64` operands of a binary const-arithmetic instruction (right operand first, so the
     /// result is `lhs op rhs`). Throws on stack underflow or non-`i64` operands.
-    private static func popI64Pair(_ stack: inout [Value], _ op: WasmParser.Instruction.Binary) throws -> (UInt64, UInt64) {
+    private static func popI64Pair(_ stack: inout [RawValue], _ op: WasmParser.Instruction.Binary) throws -> (UInt64, UInt64) {
         guard stack.count >= 2, case .i64(let rhs) = stack.removeLast(), case .i64(let lhs) = stack.removeLast()
         else { throw WasmKitError(message: .illegalConstExpressionInstruction(.binary(op))) }
         return (lhs, rhs)
@@ -128,8 +128,8 @@ extension ConstExpression {
 extension WasmParser.ElementSegment {
     /// Evaluates the segment's items, checking each against `type`, the
     /// segment's canonical element type.
-    func evaluateInits<C: ConstEvaluationContextProtocol>(context: C, type: ReferenceType) throws -> [Reference] {
-        return try self.initializer.map { expression -> Reference in
+    func evaluateInits<C: ConstEvaluationContextProtocol>(context: C, type: ReferenceType) throws -> [RawReference] {
+        return try self.initializer.map { expression -> RawReference in
             let result = try Self._evaluateInits(context: context, expression: expression)
             try result.checkType(type)
             return result
@@ -137,7 +137,7 @@ extension WasmParser.ElementSegment {
     }
     static func _evaluateInits<C: ConstEvaluationContextProtocol>(
         context: C, expression: ConstExpression
-    ) throws -> Reference {
+    ) throws -> RawReference {
         // Function-index items have no `end`.
         guard expression.count == 1 || (expression.count == 2 && expression[1] == .end) else {
             throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(expression)"))

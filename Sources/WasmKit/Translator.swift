@@ -5431,7 +5431,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// cost per constant; unrelated to the pool size.
     private static var maxReservationReclaimScan: Int { 128 }
 
-    private mutating func visitConst(_ type: ValueType, _ value: Value) {
+    private mutating func visitConst(_ type: ValueType, _ value: RawValue) {
         // A constant is pushed without emitting anything. The consumer decides
         // how it materializes: as an instruction immediate, or, when read as a
         // register, as a constant-pool slot. When the pool cannot take another
