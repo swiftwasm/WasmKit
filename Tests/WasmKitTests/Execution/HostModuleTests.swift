@@ -79,4 +79,54 @@ struct HostModuleTests {
         try foo()
         #expect(isQuxCalled == true)
     }
+
+    @Test
+    func growTableFromHost() throws {
+        let store = Store(engine: Engine())
+        let module = try parseWasm(
+            bytes: wat2wasm(
+                """
+                (module
+                    (table (export "table") 1 funcref)
+                    (func (export "size") (result i32) (table.size 0))
+                )
+                """))
+        let instance = try module.instantiate(store: store)
+        let table = try #require(instance.exports[table: "table"])
+        #expect(try table.grow(by: 2, value: .function(nil), store: store))
+        #expect(table.count == 3)
+        #expect(try instance.exports[function: "size"]?.invoke() == [.i32(3)])
+    }
+
+    @Test
+    func callFunctionPlacedInTableFromHost() throws {
+        let store = Store(engine: Engine())
+        let module = try parseWasm(
+            bytes: wat2wasm(
+                """
+                (module
+                    (table (export "table") 1 funcref)
+                    (type $ret (func (result i32)))
+                    (func (export "forty_two") (result i32) (i32.const 42))
+                    (func (export "call") (param i32) (result i32) (call_indirect (type $ret) (local.get 0)))
+                )
+                """))
+        let instance = try module.instantiate(store: store)
+        let table = try #require(instance.exports[table: "table"])
+        let fortyTwo = try #require(instance.exports[function: "forty_two"])
+        let call = try #require(instance.exports[function: "call"])
+        table[0] = fortyTwo.reference
+        #expect(try call([.i32(0)]) == [.i32(42)])
+        #expect(try table.grow(by: 1, value: fortyTwo.reference, store: store))
+        #expect(try call([.i32(1)]) == [.i32(42)])
+    }
+
+    @Test
+    func refuseTableGrowthPastMaximum() throws {
+        let store = Store(engine: Engine())
+        let module = try parseWasm(bytes: wat2wasm(#"(module (table (export "table") 1 2 funcref))"#))
+        let table = try #require(try module.instantiate(store: store).exports[table: "table"])
+        #expect(try table.grow(by: 2, value: .function(nil), store: store) == false)
+        #expect(table.count == 1)
+    }
 }

@@ -127,6 +127,9 @@ public struct Function: Equatable {
         store.allocator.funcTypeInterner.resolve(handle.type)
     }
 
+    /// A reference to this function, as a table element.
+    package var reference: Reference { .function(from: handle) }
+
     /// Invokes a function of the given address with the given parameters.
     ///
     /// - Parameters:

@@ -150,6 +150,10 @@ extension WasmParserError.Message {
         Self("Section size mismatch for section \(sectionID): expected \(expected) but got \(actual)")
     }
 
+    static func dylinkSubsectionSizeMismatch(type: UInt8, expected: Int, actual: Int) -> Self {
+        Self("dylink.0 subsection \(type) has size \(expected) but its contents take \(actual) bytes")
+    }
+
     @usableFromInline static func unknownCanonOptionTag(_ tag: UInt8) -> Self {
         Self("Unknown canonical option tag: \(tag)")
     }

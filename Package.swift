@@ -55,6 +55,7 @@ let package = Package(
     products: [
         .executable(name: "wasmkit-cli", targets: ["CLI"]),
         .library(name: "WasmKit", targets: ["WasmKit"]),
+        .library(name: "WasmKitDynamicLoader", targets: ["WasmKitDynamicLoader"]),
         .library(name: "WasmKitWASI", targets: ["WasmKitWASI"]),
         .library(name: "WasmKitWASIThreads", targets: ["WasmKitWASIThreads"]),
         .library(name: "WASI", targets: ["WASI"]),
@@ -182,6 +183,17 @@ let package = Package(
             name: "WasmKitWASI",
             dependencies: ["WasmKit", "WASI"],
             exclude: ["CMakeLists.txt"],
+            swiftSettings: swiftSettings
+        ),
+        .target(
+            name: "WasmKitDynamicLoader",
+            dependencies: ["WasmKit", "WasmParser"],
+            exclude: ["CMakeLists.txt"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "WasmKitDynamicLoaderTests",
+            dependencies: ["WasmKitDynamicLoader", "WasmKit", "WAT"],
             swiftSettings: swiftSettings
         ),
         .target(name: "CWasmKitWASIThreads"),

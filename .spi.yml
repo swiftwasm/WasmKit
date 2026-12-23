@@ -3,6 +3,7 @@ builder:
   configs:
     - documentation_targets:
         - WasmKit
+        - WasmKitDynamicLoader
         - WasmKitWASI
         - WasmParser
         - WasmTypes
