@@ -7,7 +7,7 @@ func instantiateWat(
     _ wat: String, in store: Store, imports: Imports = [:],
     features: WasmFeatureSet = .default
 ) throws -> Instance {
-    try parseWasm(bytes: wat2wasm(wat, features: features), features: features)
+    try parseWasm(bytes: wat2wasm(wat, features: features), engine: store.engine, features: features)
         .instantiate(store: store, imports: imports)
 }
 

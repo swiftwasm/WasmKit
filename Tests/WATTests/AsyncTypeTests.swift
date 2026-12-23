@@ -118,9 +118,9 @@
 
         @Test func streamBinaryDecodeRequiresFlag() throws {
             let bytes = try wat2wasm("(component (type (stream u8)))", features: Self.asyncFeatures)
-            _ = try parseComponent(bytes: bytes, features: Self.asyncFeatures)
+            _ = try parseComponent(bytes: bytes, engine: Engine(), features: Self.asyncFeatures)
             let error = #expect(throws: WasmParserError.self) {
-                _ = try parseComponent(bytes: bytes, features: .default)
+                _ = try parseComponent(bytes: bytes, engine: Engine(), features: .default)
             }
             #expect(error?.description.contains("malformed value type: 102") == true)
         }
