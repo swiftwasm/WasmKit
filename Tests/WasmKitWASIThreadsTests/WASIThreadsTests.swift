@@ -1,4 +1,4 @@
-#if os(macOS) || os(iOS) || os(Linux) || os(Android)
+#if os(macOS) || os(iOS) || os(Linux) || os(Android) || os(FreeBSD)
     import Foundation
     import Synchronization
     import Testing

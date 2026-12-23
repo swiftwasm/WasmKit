@@ -39,7 +39,7 @@ struct MprotectBoundsCheckingTests {
         // this is what catches the C and Swift platform conditions drifting apart.
         do {
             let engine = Engine(configuration: .init(memoryBoundsChecking: .mprotect))
-            #if (os(macOS) || os(iOS) || os(Linux) || os(Android)) && (arch(x86_64) || arch(arm64))
+            #if (os(macOS) || os(iOS) || os(Linux) || os(Android) || os(FreeBSD)) && (arch(x86_64) || arch(arm64))
                 if engine.configuration.threadingModel == .direct {
                     #expect(engine.configuration.memoryBoundsChecking == .mprotect)
                 }
