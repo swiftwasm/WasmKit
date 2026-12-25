@@ -285,17 +285,24 @@ enum NativeRegionCatalog {
         }
 
         /// Every instruction in order: a sequence is matched along them.
-        private var sites = GrowableBuffer<Site>(capacity: 64)
+        private var sites: GrowableBuffer<Site>
         /// The indices in ``sites`` of the loads and stores the pair and
         /// masked-update regions can start at.
-        private var memorySites = GrowableBuffer<UInt32>()
+        private var memorySites: GrowableBuffer<UInt32>
         private let loadOpcode = UInt16(NativeRegionCatalog.loadOpcode)
         private let storeOpcode = UInt16(NativeRegionCatalog.storeOpcode)
         /// False for a function whose code gets no regions: nothing is recorded.
         let isEnabled: Bool
 
-        init(isEnabled: Bool) {
+        init(isEnabled: Bool, scratch: TranslationScratch) {
             self.isEnabled = isEnabled
+            self.sites = GrowableBuffer(reusing: &scratch.regionSites, capacity: 64)
+            self.memorySites = GrowableBuffer(reusing: &scratch.memoryRegionSites)
+        }
+
+        consuming func recycle(into scratch: TranslationScratch) {
+            sites.recycle(into: &scratch.regionSites)
+            memorySites.recycle(into: &scratch.memoryRegionSites)
         }
 
         /// - Parameter startsRegion: whether a region or sequence may start at the

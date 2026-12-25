@@ -9,12 +9,49 @@ struct GrowableBuffer<Element>: ~Copyable {
 
     init(capacity: Int = 16) {
         self.capacity = max(capacity, 1)
-        self.base = .allocate(capacity: self.capacity)
+        self.base = Self.allocate(capacity: self.capacity)
+    }
+
+    /// Takes the memory of `spare` when that holds `capacity` elements, and
+    /// allocates otherwise. ``recycle(into:)`` gives it back.
+    init(reusing spare: inout SpareBuffer, capacity: Int = 16) {
+        assert(MemoryLayout<Element>.alignment <= SpareBuffer.alignment)
+        let stride = MemoryLayout<Element>.stride
+        if let memory = spare.memory, spare.byteCount >= max(capacity, 1) * stride {
+            self.capacity = spare.byteCount / stride
+            self.base = memory.bindMemory(to: Element.self, capacity: self.capacity)
+            spare.memory = nil
+            spare.byteCount = 0
+        } else {
+            self.capacity = max(capacity, 1)
+            self.base = Self.allocate(capacity: self.capacity)
+        }
     }
 
     deinit {
         base.deinitialize(count: count)
-        base.deallocate()
+        UnsafeMutableRawPointer(base).deallocate()
+    }
+
+    private static func allocate(capacity: Int) -> UnsafeMutablePointer<Element> {
+        UnsafeMutableRawPointer.allocate(
+            byteCount: capacity * MemoryLayout<Element>.stride, alignment: max(MemoryLayout<Element>.alignment, SpareBuffer.alignment)
+        ).bindMemory(to: Element.self, capacity: capacity)
+    }
+
+    /// Ends the buffer and leaves its memory in `spare` for the next one, unless
+    /// that already holds more or the memory is too much to keep around.
+    consuming func recycle(into spare: inout SpareBuffer) {
+        base.deinitialize(count: count)
+        let byteCount = capacity * MemoryLayout<Element>.stride
+        if byteCount > spare.byteCount && byteCount <= SpareBuffer.maxByteCount {
+            spare.memory?.deallocate()
+            spare.memory = UnsafeMutableRawPointer(base)
+            spare.byteCount = byteCount
+        } else {
+            UnsafeMutableRawPointer(base).deallocate()
+        }
+        discard self
     }
 
     var isEmpty: Bool { count == 0 }
@@ -75,10 +112,28 @@ struct GrowableBuffer<Element>: ~Copyable {
     @inline(never)
     private mutating func grow(toFit minimumCapacity: Int) {
         let newCapacity = max(capacity * 2, minimumCapacity)
-        let newBase = UnsafeMutablePointer<Element>.allocate(capacity: newCapacity)
+        let newBase = Self.allocate(capacity: newCapacity)
         newBase.moveInitialize(from: base, count: count)
-        base.deallocate()
+        UnsafeMutableRawPointer(base).deallocate()
         base = newBase
         capacity = newCapacity
+    }
+}
+
+/// The memory of a ``GrowableBuffer`` that is not in use, kept by whoever makes
+/// one buffer after another for the same purpose, so that each does not
+/// allocate, grow and free its own.
+struct SpareBuffer: ~Copyable {
+    fileprivate var memory: UnsafeMutableRawPointer? = nil
+    fileprivate var byteCount = 0
+
+    fileprivate static var alignment: Int { 16 }
+    /// Larger buffers are freed instead of kept.
+    fileprivate static var maxByteCount: Int { 1 << 20 }
+
+    init() {}
+
+    deinit {
+        memory?.deallocate()
     }
 }

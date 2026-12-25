@@ -1,9 +1,26 @@
 import WasmParser
 import WasmTypes
 
+/// What the translation of one function leaves for the next one of the same
+/// store: the memory of its working buffers. A process translates thousands
+/// of functions one after another, and each would otherwise allocate, grow
+/// and free a dozen buffers of its own.
+final class TranslationScratch {
+    var instructions = SpareBuffer()
+    var labels = SpareBuffer()
+    var labelUsers = SpareBuffer()
+    var regionSites = SpareBuffer()
+    var memoryRegionSites = SpareBuffer()
+    var values = SpareBuffer()
+    var controlFrames = SpareBuffer()
+    var locals = SpareBuffer()
+    fileprivate var constants = InstructionTranslator.ConstSlots.Storage()
+}
+
 class ISeqAllocator {
 
     private var buffers: [UnsafeMutableRawBufferPointer] = []
+    let scratch = TranslationScratch()
 
     func allocateBrTable(capacity: Int) -> UnsafeMutableBufferPointer<Instruction.BrTableOperand.Entry> {
         assert(_isPOD(Instruction.BrTableOperand.Entry.self), "Instruction.BrTableOperand.Entry must be POD")
@@ -202,10 +219,11 @@ struct ParameterAreaLayout {
 
     init(type: FunctionType) {
         self.type = type
-        self.paramSlotOffsets = Self.slotOffsets(of: type.parameters)
-        self.resultSlotOffsets = Self.slotOffsets(of: type.results)
-        self.parameterSlotCount = (paramSlotOffsets.last ?? 0) + (type.parameters.last?.stackSlotCount ?? 0)
-        let resultSlotCount = (resultSlotOffsets.last ?? 0) + (type.results.last?.stackSlotCount ?? 0)
+        let (paramSlotOffsets, parameterSlotCount) = Self.slotOffsets(of: type.parameters)
+        let (resultSlotOffsets, resultSlotCount) = Self.slotOffsets(of: type.results)
+        self.paramSlotOffsets = paramSlotOffsets
+        self.resultSlotOffsets = resultSlotOffsets
+        self.parameterSlotCount = parameterSlotCount
         self.size = max(parameterSlotCount, resultSlotCount)
     }
 
@@ -221,12 +239,12 @@ struct ParameterAreaLayout {
 
     /// The slot index of a parameter from the start of the area.
     func paramSlotOffset(_ index: Int) -> Int {
-        paramSlotOffsets[index]
+        paramSlotOffsets.isEmpty ? index : paramSlotOffsets[index]
     }
 
     /// The slot index of a result from the start of the area.
     func resultSlotOffset(_ index: Int) -> Int {
-        resultSlotOffsets[index]
+        resultSlotOffsets.isEmpty ? index : resultSlotOffsets[index]
     }
 
     /// The register of a parameter from the start of the area.
@@ -239,7 +257,13 @@ struct ParameterAreaLayout {
         VReg(slotIndex: resultSlotOffset(index))
     }
 
-    private static func slotOffsets(of types: [WasmTypes.ValueType]) -> [Int] {
+    /// The slot of each of `types` laid out one after another, and the number
+    /// of slots they take together. The offsets are empty when every type
+    /// takes one slot, which is nearly always: the slot is then the index.
+    static func slotOffsets(of types: [WasmTypes.ValueType]) -> (offsets: [Int], slotCount: Int) {
+        var slotCount = 0
+        for t in types { slotCount += t.stackSlotCount }
+        guard slotCount != types.count else { return ([], slotCount) }
         var offsets: [Int] = []
         offsets.reserveCapacity(types.count)
         var next = 0
@@ -247,7 +271,7 @@ struct ParameterAreaLayout {
             offsets.append(next)
             next += t.stackSlotCount
         }
-        return offsets
+        return (offsets, slotCount)
     }
 
     /// Rejects a parameter area that a ``VReg`` cannot address from its start.
@@ -385,9 +409,7 @@ struct StackLayout {
     init(type: FunctionType, locals: [WasmTypes.ValueType], codeSize: Int) throws(WasmKitError) {
         self.parameterArea = ParameterAreaLayout(type: type)
         self.localTypes = locals
-        self.nonParameterLocalSlotOffsets = Self.slotOffsets(of: locals)
-        self.numberOfNonParameterLocalSlots =
-            (nonParameterLocalSlotOffsets.last ?? 0) + (locals.last?.stackSlotCount ?? 0)
+        (self.nonParameterLocalSlotOffsets, self.numberOfNonParameterLocalSlots) = ParameterAreaLayout.slotOffsets(of: locals)
         self.constantSlotSize = Self.constantSlotSize(localSlotCount: numberOfNonParameterLocalSlots, codeSize: codeSize)
         guard LVReg.canRepresent(slotIndex: -entryOffset) else {
             throw WasmKitError(
@@ -414,7 +436,7 @@ struct StackLayout {
             return parameterArea.paramSlotOffset(Int(index)) - entryOffset
         } else {
             let nonParamIndex = Int(index) - parameterArea.type.parameters.count
-            return localBaseSlotIndex + nonParameterLocalSlotOffsets[nonParamIndex]
+            return localBaseSlotIndex + (nonParameterLocalSlotOffsets.isEmpty ? nonParamIndex : nonParameterLocalSlotOffsets[nonParamIndex])
         }
     }
 
@@ -451,9 +473,9 @@ struct StackLayout {
     /// The slot indices of the non-parameter locals holding references, which
     /// start out null rather than zero, from the start of the locals.
     var nonParameterReferenceLocalSlots: [Int] {
-        zip(localTypes, nonParameterLocalSlotOffsets).compactMap { type, offset in
-            guard case .ref = type else { return nil }
-            return offset
+        localTypes.indices.compactMap { index in
+            guard case .ref = localTypes[index] else { return nil }
+            return nonParameterLocalSlotOffsets.isEmpty ? index : nonParameterLocalSlotOffsets[index]
         }
     }
 
@@ -502,16 +524,6 @@ struct StackLayout {
         }
     #endif  // Disassembler
 
-    private static func slotOffsets(of types: [WasmTypes.ValueType]) -> [Int] {
-        var offsets: [Int] = []
-        offsets.reserveCapacity(types.count)
-        var next = 0
-        for t in types {
-            offsets.append(next)
-            next += t.stackSlotCount
-        }
-        return offsets
-    }
 }
 
 struct InstructionTranslator: ~Copyable, InstructionVisitor {
@@ -650,9 +662,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
-        private var frames = GrowableBuffer<ControlFrame>()
+        private var frames: GrowableBuffer<ControlFrame>
         /// The number of ``frames`` that are `try_table` blocks.
         private var tryTableCount = 0
+
+        init(scratch: TranslationScratch) {
+            frames = GrowableBuffer(reusing: &scratch.controlFrames)
+        }
+
+        consuming func recycle(into scratch: TranslationScratch) {
+            frames.recycle(into: &scratch.controlFrames)
+        }
 
         var numberOfFrames: Int { frames.count }
 
@@ -788,7 +808,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// The first physical slot of the value.
             let startSlotOffset: Int32
         }
-        private var values = GrowableBuffer<Entry>()
+        private var values: GrowableBuffer<Entry>
         /// How many of ``values`` are references to a local, and how many are
         /// constants. Most operators find none to materialize.
         private var localReferenceCount = 0
@@ -801,8 +821,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         var valueHeight: Int { values.count }
         let stackRegBase: VReg
 
-        init(stackLayout: borrowing StackLayout) {
+        init(stackLayout: borrowing StackLayout, scratch: TranslationScratch) {
             self.stackRegBase = stackLayout.stackRegBase
+            self.values = GrowableBuffer(reusing: &scratch.values)
+        }
+
+        consuming func recycle(into scratch: TranslationScratch) {
+            values.recycle(into: &scratch.values)
         }
 
         mutating func push(_ value: ValueType) -> VReg {
@@ -1054,37 +1079,37 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         /// The fused `select` on this comparison of two slots. Predicates
         /// without an opcode exchange the candidates or the operands.
-        func makeSelect(lhs: VReg, rhs: VReg, onTrue: VReg, onFalse: VReg) -> (VReg) -> Instruction {
+        func makeSelect(result: VReg, lhs: VReg, rhs: VReg, onTrue: VReg, onFalse: VReg) -> Instruction {
             switch self {
-            case .i32Eq: return { .selectI32Eq(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
-            case .i32LtS: return { .selectI32LtS(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
-            case .i32LtU: return { .selectI32LtU(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
-            case .i64Eq: return { .selectI64Eq(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
-            case .i64LtS: return { .selectI64LtS(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
-            case .i64LtU: return { .selectI64LtU(.init(result: $0, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32Eq: return .selectI32Eq(.init(result: result, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse))
+            case .i32LtS: return .selectI32LtS(.init(result: result, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse))
+            case .i32LtU: return .selectI32LtU(.init(result: result, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse))
+            case .i64Eq: return .selectI64Eq(.init(result: result, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse))
+            case .i64LtS: return .selectI64LtS(.init(result: result, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse))
+            case .i64LtU: return .selectI64LtU(.init(result: result, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse))
             case .i32GtS, .i32GtU, .i64GtS, .i64GtU:
-                return swapped.makeSelect(lhs: rhs, rhs: lhs, onTrue: onTrue, onFalse: onFalse)
+                return swapped.makeSelect(result: result, lhs: rhs, rhs: lhs, onTrue: onTrue, onFalse: onFalse)
             case .i32Ne, .i32GeS, .i32GeU, .i32LeS, .i32LeU, .i64Ne, .i64GeS, .i64GeU, .i64LeS, .i64LeU:
-                return complement.makeSelect(lhs: lhs, rhs: rhs, onTrue: onFalse, onFalse: onTrue)
+                return complement.makeSelect(result: result, lhs: lhs, rhs: rhs, onTrue: onFalse, onFalse: onTrue)
             }
         }
 
         /// The fused `select` on this comparison against a constant.
         /// Predicates without an opcode exchange the candidates.
-        func makeSelectImm(lhs: VReg, imm: Int32, onTrue: VReg, onFalse: VReg) -> (VReg) -> Instruction {
+        func makeSelectImm(result: VReg, lhs: VReg, imm: Int32, onTrue: VReg, onFalse: VReg) -> Instruction {
             switch self {
-            case .i32Eq: return { .selectI32EqImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
-            case .i32LtS: return { .selectI32LtSImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
-            case .i32LtU: return { .selectI32LtUImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
-            case .i32GtS: return { .selectI32GtSImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
-            case .i32GtU: return { .selectI32GtUImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
-            case .i64Eq: return { .selectI64EqImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
-            case .i64LtS: return { .selectI64LtSImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
-            case .i64LtU: return { .selectI64LtUImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
-            case .i64GtS: return { .selectI64GtSImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
-            case .i64GtU: return { .selectI64GtUImm(.init(result: $0, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)) }
+            case .i32Eq: return .selectI32EqImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
+            case .i32LtS: return .selectI32LtSImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
+            case .i32LtU: return .selectI32LtUImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
+            case .i32GtS: return .selectI32GtSImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
+            case .i32GtU: return .selectI32GtUImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
+            case .i64Eq: return .selectI64EqImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
+            case .i64LtS: return .selectI64LtSImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
+            case .i64LtU: return .selectI64LtUImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
+            case .i64GtS: return .selectI64GtSImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
+            case .i64GtU: return .selectI64GtUImm(.init(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse))
             case .i32Ne, .i32GeS, .i32GeU, .i32LeS, .i32LeU, .i64Ne, .i64GeS, .i64GeU, .i64LeS, .i64LeU:
-                return complement.makeSelectImm(lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
+                return complement.makeSelectImm(result: result, lhs: lhs, imm: imm, onTrue: onFalse, onFalse: onTrue)
             }
         }
 
@@ -2210,10 +2235,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             var binary: BinaryOperation?
         }
 
-        private var labels = GrowableBuffer<LabelEntry>()
+        private var labels: GrowableBuffer<LabelEntry>
         /// The users of all labels. Those of an unpinned label form a list starting
         /// at its entry in ``labels``.
-        private var labelUsers = GrowableBuffer<LabelUser>()
+        private var labelUsers: GrowableBuffer<LabelUser>
         private var instructions: GrowableBuffer<CodeSlot>
         private var nativeRegionSites: NativeRegionCatalog.Sites
         private var lastEmission: LastEmission?
@@ -2283,12 +2308,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         /// - Parameter codeSize: the size of the function body in bytes, which
         ///   estimates the number of code slots.
-        init(engineConfiguration: EngineConfiguration, isDebuggable: Bool, codeSize: Int) {
+        init(engineConfiguration: EngineConfiguration, isDebuggable: Bool, codeSize: Int, scratch: TranslationScratch) {
             self.engineConfiguration = engineConfiguration
-            self.instructions = GrowableBuffer(capacity: codeSize + 2 * Instruction.maxSlotCount)
+            self.instructions = GrowableBuffer(reusing: &scratch.instructions, capacity: codeSize + 2 * Instruction.maxSlotCount)
+            self.labels = GrowableBuffer(reusing: &scratch.labels)
+            self.labelUsers = GrowableBuffer(reusing: &scratch.labelUsers)
             self.emitsDirectOnlyInstructions = engineConfiguration.threadingModel == .direct && !isDebuggable
             self.handlers = engineConfiguration.threadingModel == .direct ? Instruction.handlers : nil
-            self.nativeRegionSites = .init(isEnabled: engineConfiguration.nativeRegions && self.emitsDirectOnlyInstructions)
+            self.nativeRegionSites = .init(
+                isEnabled: engineConfiguration.nativeRegions && self.emitsDirectOnlyInstructions, scratch: scratch)
         }
 
         /// The handlers by opcode under direct threading, `nil` under token threading.
@@ -2632,6 +2660,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             nativeRegionSites.install(
                 into: buffer, allocator: allocator, stackLayout: stackLayout, constants: constants,
                 hasPrivateMemory: hasPrivateMemory, fusesSequences: fusesSequences)
+            let scratch = allocator.scratch
+            nativeRegionSites.recycle(into: scratch)
+            instructions.recycle(into: &scratch.instructions)
+            labels.recycle(into: &scratch.labels)
+            labelUsers.recycle(into: &scratch.labelUsers)
             return (buffer, image)
         }
 
@@ -2819,9 +2852,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         var count: Int { locals.count }
 
-        init(stackLayout: borrowing StackLayout) {
+        init(stackLayout: borrowing StackLayout, scratch: TranslationScratch) {
             let parameters = stackLayout.parameterArea.type.parameters
-            locals = GrowableBuffer(capacity: parameters.count + stackLayout.localTypes.count)
+            locals = GrowableBuffer(reusing: &scratch.locals, capacity: parameters.count + stackLayout.localTypes.count)
             append(parameters, slotIndex: -stackLayout.entryOffset)
             append(stackLayout.localTypes, slotIndex: stackLayout.localBaseSlotIndex)
         }
@@ -2853,30 +2886,59 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         func register(of localIndex: LocalIndex) -> VReg {
             locals[Int(localIndex)].register
         }
+
+        consuming func recycle(into scratch: TranslationScratch) {
+            locals.recycle(into: &scratch.locals)
+        }
     }
 
     struct ConstSlots {
         /// The allocated constants, by slot.
-        private(set) var values: [UntypedValue] = []
-        private struct Entry {
+        private(set) var values: [UntypedValue]
+        fileprivate struct Entry {
             let value: UntypedValue
             /// The slot of the constant, or -1 until it gets one.
             var slot: Int
             /// The previously added entry of the same hash bucket, or -1.
             let next: Int16
         }
+        /// The arrays of the pool, which the next function uses again.
+        fileprivate struct Storage {
+            var values: [UntypedValue] = []
+            var entries: [Entry] = []
+            var buckets: [Int16] = []
+        }
         /// The reserved constants, no more than the pool has slots.
-        private var entries: [Entry] = []
+        private var entries: [Entry]
         /// The most recently added entry of each hash bucket, as an index into
         /// ``entries``, or -1. ``Entry/next`` links the others.
         private var buckets: [Int16]
         /// The number of ``entries`` without a slot.
         private var pendingCount = 0
         private let capacity: Int
+        private static var bucketCount: Int { 32 }
 
-        init(stackLayout: borrowing StackLayout) {
+        init(stackLayout: borrowing StackLayout, scratch: TranslationScratch) {
             self.capacity = stackLayout.constantSlotSize
-            self.buckets = Array(repeating: -1, count: 32)
+            // Taken out of the scratch one by one, so that each array has one
+            // owner when it is emptied and keeps its memory.
+            self.values = scratch.constants.values
+            scratch.constants.values = []
+            self.values.removeAll(keepingCapacity: true)
+            self.entries = scratch.constants.entries
+            scratch.constants.entries = []
+            self.entries.removeAll(keepingCapacity: true)
+            self.buckets = scratch.constants.buckets
+            scratch.constants.buckets = []
+            if self.buckets.count == Self.bucketCount {
+                for index in 0..<Self.bucketCount { self.buckets[index] = -1 }
+            } else {
+                self.buckets = Array(repeating: -1, count: Self.bucketCount)
+            }
+        }
+
+        consuming func recycle(into scratch: TranslationScratch) {
+            scratch.constants = Storage(values: values, entries: entries, buckets: buckets)
         }
 
         private static func bucket(of value: UntypedValue) -> Int {
@@ -2919,12 +2981,18 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// operation's `rhsConstant` holds a constant, and it reserves again
         /// before allocating.
         mutating func releasePendingReservations(exceptOn stack: borrowing ValueStack, from height: Int) {
-            let old = entries
-            entries.removeAll(keepingCapacity: true)
+            // In place: the entries that stay keep their order and move down.
             for index in buckets.indices { buckets[index] = -1 }
-            for entry in old where entry.slot >= 0 || stack.containsConstant(entry.value, from: height) {
-                insert(entry.value, slot: entry.slot)
+            var kept = 0
+            for index in entries.indices {
+                let entry = entries[index]
+                guard entry.slot >= 0 || stack.containsConstant(entry.value, from: height) else { continue }
+                let bucket = Self.bucket(of: entry.value)
+                entries[kept] = Entry(value: entry.value, slot: entry.slot, next: buckets[bucket])
+                buckets[bucket] = Int16(kept)
+                kept += 1
             }
+            entries.removeLast(entries.count - kept)
             pendingCount = entries.count - values.count
         }
 
@@ -3040,16 +3108,18 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         self.engineConfiguration = engineConfiguration
         self.type = type
         self.module = module
-        self.iseqBuilder = ISeqBuilder(engineConfiguration: engineConfiguration, isDebuggable: module.isDebuggable, codeSize: codeSize)
-        self.controlStack = ControlStack()
+        let scratch = allocator.scratch
+        self.iseqBuilder = ISeqBuilder(
+            engineConfiguration: engineConfiguration, isDebuggable: module.isDebuggable, codeSize: codeSize, scratch: scratch)
+        self.controlStack = ControlStack(scratch: scratch)
         let locals = try module.typeCanonicalizer.canonicalize(locals)
         self.stackLayout = try StackLayout(
             type: type,
             locals: locals,
             codeSize: codeSize
         )
-        self.valueStack = ValueStack(stackLayout: stackLayout)
-        self.locals = Locals(stackLayout: stackLayout)
+        self.valueStack = ValueStack(stackLayout: stackLayout, scratch: scratch)
+        self.locals = Locals(stackLayout: stackLayout, scratch: scratch)
         self.tracksLocalInitialization = self.locals.hasNonDefaultable
         self.isLocalInitialized =
             tracksLocalInitialization
@@ -3064,7 +3134,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         self.functionIndex = functionIndex
         self.isIntercepting = isIntercepting
-        self.constantSlots = ConstSlots(stackLayout: stackLayout)
+        self.constantSlots = ConstSlots(stackLayout: stackLayout, scratch: scratch)
         self.validator = InstructionValidator(context: module)
         self.maxFrameSlotIndex = stackLayout.stackRegBaseSlotIndex
 
@@ -3610,6 +3680,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let maxStackHeight = stackLayout.stackRegBaseSlotIndex + valueStack.maxSlotHeight
         CallHeader(entry: buffer.baseAddress.unsafelyUnwrapped).initialize(
             maxStackHeight: maxStackHeight, frameInitOffset: frameInit.offset)
+        // The working buffers go back for the next function. A translation that
+        // fails frees its own instead.
+        valueStack.recycle(into: allocator.scratch)
+        controlStack.recycle(into: allocator.scratch)
+        locals.recycle(into: allocator.scratch)
+        constantSlots.recycle(into: allocator.scratch)
 
         #if WasmDebuggingSupport
             // What the function runs before its first instruction, such as the fuel charge for its
@@ -4059,30 +4135,30 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// Removes the integer comparison computing `condition` when it is still
     /// the last instruction, returning the fused `select` to emit in its place.
     private mutating func fuseCompareIntoSelect(
-        _ candidate: FusableEmission?, condition: VReg, onTrue: VReg, onFalse: VReg
-    ) -> ((VReg) -> Instruction)? {
+        _ candidate: FusableEmission?, result: VReg, condition: VReg, onTrue: VReg, onFalse: VReg
+    ) -> Instruction? {
         guard iseqBuilder.emitsDirectOnlyInstructions,
             let candidate, candidate.result == condition, candidate.prefix == nil, iseqBuilder.canRewind(to: candidate),
-            let factory = Self.selectCmpFactory(for: candidate.condition, onTrue: onTrue, onFalse: onFalse)
+            let fused = Self.selectCmpInstruction(for: candidate.condition, result: result, onTrue: onTrue, onFalse: onFalse)
         else { return nil }
         iseqBuilder.rewind(to: candidate.position)
         self.rewindInstructionMapping(to: candidate.position)
-        return factory
+        return fused
     }
 
     /// The fused `select` testing `condition`, or `nil` when it is not an
     /// integer comparison. Bit tests reach `selectAcc` instead.
-    private static func selectCmpFactory(
-        for condition: FusableCondition, onTrue: VReg, onFalse: VReg
-    ) -> ((VReg) -> Instruction)? {
+    private static func selectCmpInstruction(
+        for condition: FusableCondition, result: VReg, onTrue: VReg, onFalse: VReg
+    ) -> Instruction? {
         let (onTrue, onFalse) = condition.isNegated ? (onFalse, onTrue) : (onTrue, onFalse)
         switch condition.test {
         case .compare(let kind, let lhs, let rhs):
-            return kind.makeSelect(lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)
+            return kind.makeSelect(result: result, lhs: lhs, rhs: rhs, onTrue: onTrue, onFalse: onFalse)
         case .compareImm(let kind, let lhs, let imm):
-            return kind.makeSelectImm(lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)
+            return kind.makeSelectImm(result: result, lhs: lhs, imm: imm, onTrue: onTrue, onFalse: onFalse)
         case .i32Eqz(let input):
-            return FusedCmpKind.i32Eq.makeSelectImm(lhs: input, imm: 0, onTrue: onTrue, onFalse: onFalse)
+            return FusedCmpKind.i32Eq.makeSelectImm(result: result, lhs: input, imm: 0, onTrue: onTrue, onFalse: onFalse)
         case .floatCompare, .and, .andImm:
             return nil
         }
@@ -4260,8 +4336,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 valueStack.valueHeight - controlStack.currentValueStackHeight
             )
         )
-        let allLabelIndices = targets.labelIndices + [targets.defaultIndex]
-        let tableBuffer = allocator.allocateBrTable(capacity: allLabelIndices.count)
+        let labelCount = targets.labelIndices.count
+        let tableBuffer = allocator.allocateBrTable(capacity: labelCount + 1)
         guard let targetCount = UInt16(exactly: tableBuffer.count) else {
             throw WasmKitError(message: .vectorTooLargeForInterpreter("this `br_table`", count: tableBuffer.count))
         }
@@ -4303,7 +4379,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         //  +--|---> [0x09] (i32.const 36 reg:2)
         //     |     [0x0a] (stack.copy reg:2 -> reg:0)
         //     +---> [0x0b] ...
-        for (entryIndex, labelIndex) in allLabelIndices.enumerated() {
+        for entryIndex in 0...labelCount {
+            // The default target is the last entry.
+            let labelIndex = entryIndex < labelCount ? targets.labelIndices[entryIndex] : targets.defaultIndex
             let frame = try controlStack.branchTarget(relativeDepth: labelIndex)
 
             // Check copyTypes consistency
@@ -4727,8 +4805,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             emit(.select(.init(result: result.nextSlot, condition: condition, onTrue: onTrue.nextSlot, onFalse: onFalse.nextSlot)))
             return
         }
-        if let makeFused = fuseCompareIntoSelect(fusable, condition: condition, onTrue: onTrue, onFalse: onFalse) {
-            emit(makeFused(result), relinksResult: true)
+        if let fused = fuseCompareIntoSelect(fusable, result: result, condition: condition, onTrue: onTrue, onFalse: onFalse) {
+            emit(fused, relinksResult: true)
             return
         }
         if let producer = accConditionProducer(accCandidate, condition: condition), onTrue != condition, onFalse != condition {
