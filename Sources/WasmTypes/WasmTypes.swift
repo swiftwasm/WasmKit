@@ -98,6 +98,17 @@ public enum ValueType: Equatable, Hashable, Sendable {
     case v128
     /// Reference value type.
     case ref(ReferenceType)
+
+    // Written out so that other modules can inline it: validation compares the type
+    // of every operand.
+    @inlinable
+    public static func == (lhs: ValueType, rhs: ValueType) -> Bool {
+        switch (lhs, rhs) {
+        case (.i32, .i32), (.i64, .i64), (.f32, .f32), (.f64, .f64), (.v128, .v128): return true
+        case (.ref(let lhs), .ref(let rhs)): return lhs == rhs
+        default: return false
+        }
+    }
 }
 
 /// A packed integer type, which only a struct field or an array element can have.
