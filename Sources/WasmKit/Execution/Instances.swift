@@ -1326,6 +1326,15 @@ struct FunctionIndexSet {
         words[word] |= 1 << UInt64(index % 64)
     }
 
+    mutating func insert(contentsOf indices: [FunctionIndex]) {
+        guard let highest = indices.max() else { return }
+        let wordCount = Int(highest / 64) + 1
+        if wordCount > words.count { words.append(contentsOf: repeatElement(0, count: wordCount - words.count)) }
+        words.withUnsafeMutableBufferPointer { words in
+            for index in indices { words[Int(index / 64)] |= 1 << UInt64(index % 64) }
+        }
+    }
+
     func contains(_ index: FunctionIndex) -> Bool {
         let word = Int(index / 64)
         return word < words.count && words[word] & (1 << UInt64(index % 64)) != 0

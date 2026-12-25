@@ -504,16 +504,29 @@ extension StoreAllocator {
         let elements = try ImmutableArray<InternalElementSegment>(allocator: arrayAllocator, count: module.elements.count) { buffer in
             for (index, element) in module.elements.enumerated() {
                 let elementType = try canonicalizer.canonicalize(element.type)
-                if let functionIndices = element.functionIndices {
+                var references: [Reference]
+                if let functionIndices = element.functionIndices, elementType.heapType == .abstract(.funcRef) {
+                    // A function of any type is a `funcref`, so the items of such a segment,
+                    // which is what a table of tens of thousands of functions is filled
+                    // from, need no type check of their own.
+                    references = []
+                    references.reserveCapacity(functionIndices.count)
                     for index in functionIndices {
-                        try ConstExpression.checkType(ofFunction: index, .ref(elementType), context: constTypeContext)
+                        references.append(.function(from: try functions[validating: Int(index)]))
                     }
+                    functionRefs.insert(contentsOf: functionIndices)
                 } else {
-                    for item in element.initializer {
-                        try item.checkType(.ref(elementType), context: constTypeContext)
+                    if let functionIndices = element.functionIndices {
+                        for index in functionIndices {
+                            try ConstExpression.checkType(ofFunction: index, .ref(elementType), context: constTypeContext)
+                        }
+                    } else {
+                        for item in element.initializer {
+                            try item.checkType(.ref(elementType), context: constTypeContext)
+                        }
                     }
+                    references = try element.evaluateInits(context: constEvalContext, type: elementType)
                 }
-                var references = try element.evaluateInits(context: constEvalContext, type: elementType)
                 switch element.mode {
                 case .declarative:
                     // Declarative segments are unavailable at runtime.
