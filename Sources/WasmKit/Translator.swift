@@ -78,6 +78,11 @@ extension InternalInstance {
         _ = try elementType(index)
     }
 
+    /// The interned form of the type ``resolveType(_:)`` returned for the same index.
+    func typeID(_ index: TypeIndex) -> InternedFuncType {
+        withValue { $0.typeIDs[Int(index)] }
+    }
+
     func resolveType(_ index: TypeIndex) throws(WasmKitError) -> FunctionType {
         guard Int(index) < self.types.count else {
             throw WasmKitError(message: .indexOutOfBounds("type", index, max: UInt32(self.types.count)))
@@ -627,15 +632,20 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         private var frames = GrowableBuffer<ControlFrame>()
+        /// The number of ``frames`` that are `try_table` blocks.
+        private var tryTableCount = 0
 
         var numberOfFrames: Int { frames.count }
 
         mutating func pushFrame(_ frame: ControlFrame) {
+            if case .tryTable = frame.kind { tryTableCount += 1 }
             self.frames.append(frame)
         }
 
         mutating func popFrame() -> ControlFrame? {
-            self.frames.popLast()
+            guard let frame = self.frames.popLast() else { return nil }
+            if case .tryTable = frame.kind { tryTableCount -= 1 }
+            return frame
         }
 
         mutating func markUnreachable() throws(WasmKitError) {
@@ -671,17 +681,34 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return frame
         }
 
-        func branchTarget(relativeDepth: UInt32) throws(WasmKitError) -> ControlFrame {
+        /// The part of a ``ControlFrame`` a branch to it needs.
+        struct BranchTarget {
+            let valueStackHeight: Int
+            let slotStackHeight: Int
+            let continuation: LabelRef
+            let copyTypes: ValueTypeList
+            let copySlotCount: UInt16
+            /// Whether this is the function body, a branch to which returns.
+            let isRoot: Bool
+        }
+
+        func branchTarget(relativeDepth: UInt32) throws(WasmKitError) -> BranchTarget {
             let index = frames.count - 1 - Int(relativeDepth)
             guard index >= 0 else {
                 throw WasmKitError(message: .relativeDepthOutOfRange(relativeDepth: relativeDepth))
             }
-            return frames[index]
+            let isRoot: Bool
+            if case .block(root: true) = frames[index].kind { isRoot = true } else { isRoot = false }
+            return BranchTarget(
+                valueStackHeight: frames[index].valueStackHeight, slotStackHeight: frames[index].slotStackHeight,
+                continuation: frames[index].continuation, copyTypes: frames[index].copyTypes,
+                copySlotCount: frames[index].copySlotCount, isRoot: isRoot)
         }
 
         /// Count the total number of catch handlers that would be exited when
         /// branching to the given relative depth.
         func catchHandlersToUnwind(relativeDepth: UInt32) -> UInt16 {
+            guard tryTableCount > 0 else { return 0 }
             var count: UInt16 = 0
             let targetIndex = frames.count - 1 - Int(relativeDepth)
             for i in (targetIndex..<frames.count).reversed() {
@@ -3393,7 +3420,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
 
     @discardableResult
-    private mutating func copyOnBranch(targetFrame frame: ControlStack.ControlFrame) throws(WasmKitError) -> Bool {
+    private mutating func copyOnBranch(targetFrame frame: ControlStack.BranchTarget) throws(WasmKitError) -> Bool {
         let depthValues = min(frame.copyTypes.count, valueStack.valueHeight - frame.valueStackHeight)
         preserveOnStack(depth: depthValues)
         let copyCount = Int(frame.copySlotCount)
@@ -3403,7 +3430,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         for i in (0..<copyCount).reversed() {
             let source = sourceBase + VReg(slotIndex: -1 - i)
             let dest: VReg
-            if case .block(root: true) = frame.kind {
+            if frame.isRoot {
                 guard frame.copySlotCount > 0 else { continue }
                 let destSlotIndex = stackLayout.returnSlotIndex(0) + copyCount - 1 - i
                 if StackLayout.isWide(slotIndex: destSlotIndex, slotCount: 1) {
@@ -3838,7 +3865,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     /// Checks that the stack holds the values a branch to `destination` takes.
     private static func checkBranchStackHeight(
-        destination: ControlStack.ControlFrame,
+        destination: ControlStack.BranchTarget,
         isReachable: Bool,
         currentHeight: Int
     ) throws(WasmKitError) {
@@ -4353,7 +4380,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let calleeType = try self.module.resolveType(typeIndex)
         guard let arguments = try visitCallLike(calleeType: calleeType) else { return }
         guard let address = address else { return }
-        let internType = funcTypeInterner.intern(calleeType)
+        let internType = module.typeID(typeIndex)
         let operand = Instruction.CallIndirectOperand(
             tableIndex: tableIndex,
             type: internType,
@@ -4405,7 +4432,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let address = try popOnStackOperand(addressType)  // function address
         guard let address = address else { return }
 
-        let internType = funcTypeInterner.intern(calleeType)
+        let internType = module.typeID(typeIndex)
 
         // Clean up all exception handlers before the tail call
         let handlersToUnwind = controlStack.catchHandlersToUnwind(
@@ -5672,7 +5699,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// `condition` is null (`branchIfNull`) or not null, that copies the label's
     /// values and ends the catch handlers it leaves on the way.
     private mutating func emitBranchOnNullness(
-        relativeDepth: UInt32, frame: ControlStack.ControlFrame, condition: VReg, branchIfNull: Bool
+        relativeDepth: UInt32, frame: ControlStack.BranchTarget, condition: VReg, branchIfNull: Bool
     ) throws(WasmKitError) {
         let handlersToUnwind = controlStack.catchHandlersToUnwind(relativeDepth: relativeDepth)
         if frame.copySlotCount == 0 && handlersToUnwind == 0 {
