@@ -766,7 +766,13 @@ enum VMGen {
         var output = """
             extension Execution {
             """
-        for inst in instructions {
+        let byName = Dictionary(uniqueKeysWithValues: instructions.map { ($0.name, $0) })
+        let directThreadedArchitectures = "arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32)"
+        for (index, inst) in (instructions + fusedInstructions).enumerated() {
+            if index == instructions.count {
+                // Fused sequences only run under direct threading.
+                output += "\n\n    #if \(directThreadedArchitectures)"
+            }
             let args = inst.parameters.map { label, _, isInout in
                 let isExecParam = ExecutionParameter.allCases.contains { $0.label == label }
                 if isExecParam {
@@ -785,11 +791,19 @@ enum VMGen {
             """
             if !inst.regionBody.isEmpty {
                 for (index, name) in inst.regionBody.enumerated() {
-                    let bodyInstruction = instructions.first { $0.name == name }!
-                    let execute = "self.execute_\(name)(sp: sp, pc: pc, md: md, ms: ms)"
+                    let bodyInstruction = byName[name]!
+                    let arguments = wrapperParameters(of: bodyInstruction).map { "\($0.label): \($0.label)" }
+                    let execute = "self.execute_\(name)(\(arguments.joined(separator: ", ")))"
                     if index == inst.regionBody.count - 1 {
                         output += "        return \(execute)\n    }\n"
-                    } else if let implementation = inlineImpls[name], let immediate = bodyInstruction.immediate {
+                    } else if fusionKind(of: bodyInstruction) == .conditional {
+                        // Go on with the next member when the branch is not taken: `pc` is
+                        // then right past the head slot that follows the branch.
+                        let width = bodyInstruction.immediate.map { "\($0.type).slotCount + 1" } ?? "1"
+                        output += "        let fall\(index) = pc.pointee + (\(width))\n"
+                        output += "        let next\(index) = \(execute)\n"
+                        output += "        if pc.pointee != fall\(index) { return next\(index) }\n"
+                    } else if !bodyInstruction.usesAccumulator, let implementation = inlineImpls[name], let immediate = bodyInstruction.immediate {
                         output += "        do {\n"
                         output += "            let \(immediate.label) = \(immediate.type).load(from: &pc.pointee)\n"
                         output += "            pc.pointee += 1\n"
@@ -853,6 +867,9 @@ enum VMGen {
                     return next
                 }
             """
+        }
+        if !fusedInstructions.isEmpty {
+            output += "\n    #endif"
         }
         output += """
 
@@ -964,7 +981,7 @@ enum VMGen {
         let owners = canonicalHandlerOwners(instructions: instructions)
         let emittedHandlers = instructions.filter { owners[$0.name]!.name == $0.name }
 
-        for inst in emittedHandlers {
+        for inst in emittedHandlers + fusedInstructions {
             let params = ExecutionParameter.allCases
             let bodyParams = wrapperParameters(of: inst)
             output += """
@@ -988,6 +1005,7 @@ enum VMGen {
                     output += "    WASMKIT_DEAD_ACCUMULATOR(\(cType), dead_\(label));\n"
                 }
             }
+            output += "    WASMKIT_TC_DISPATCHED(\"\(inst.name)\", \(handlerName(inst)), next);\n"
             output += """
                 WASMKIT_TC_MUSTTAIL return ((wasmkit_tc_exec)next)(sp, pc, md, ms, \(accArgs.joined(separator: ", ")), state);
             }
@@ -1007,6 +1025,23 @@ enum VMGen {
         }
         output += """
         };
+
+        // The handlers of the fused sequences, in the order of
+        // `NativeRegionCatalog.fusedSequenceMembers`. They have no opcode.
+        static const uintptr_t wasmkit_tc_fused_handlers[] = {
+
+        """
+        for inst in fusedInstructions {
+            output += "    (uintptr_t)((wasmkit_tc_exec)&\(handlerName(inst))),\n"
+        }
+        output += """
+            0,
+        };
+
+        // Swift would import the array as a tuple with an element per handler.
+        static inline const uintptr_t * _Nonnull wasmkit_tc_fused_handler_table(void) {
+            return wasmkit_tc_fused_handlers;
+        }
 
         """
 
@@ -1037,6 +1072,46 @@ enum VMGen {
         return output
     }
 
+    /// Emits the fused sequences as the opcodes of their members, for the
+    /// translator to match against what it emitted.
+    static func generateFusedSequences(instructions: [Instruction]) -> String {
+        let ids = Dictionary(uniqueKeysWithValues: instructions.enumerated().map { ($0.element.name, $0.offset) })
+        var output = """
+
+            extension NativeRegionCatalog {
+                /// The number of fused sequences.
+                static let fusedSequenceCount = \(fusedInstructions.count)
+
+                /// The members of each fused sequence as opcodes, after their number.
+                /// The handler of the n-th sequence is the n-th of `wasmkit_tc_fused_handlers`.
+                static let fusedSequenceMembers: [UInt16] = [
+
+            """
+        var members = Set<String>()
+        for inst in fusedInstructions {
+            members.formUnion(inst.regionBody)
+            output += "        \(inst.regionBody.count), \(inst.regionBody.map { String(ids[$0]!) }.joined(separator: ", ")),\n"
+        }
+        output += """
+                ]
+
+                /// The number of slots each instruction that is a member of a fused
+                /// sequence takes, with its head slot.
+                static let fusedMemberWidths: [(opcode: OpcodeID, width: Int)] = [
+
+            """
+        for name in members.sorted(by: { ids[$0]! < ids[$1]! }) {
+            let width = instructions[ids[name]!].immediate.map { "\($0.type).slotCount + 1" } ?? "1"
+            output += "        (\(ids[name]!), \(width)),\n"
+        }
+        output += """
+                ]
+            }
+
+            """
+        return output
+    }
+
     static func main(arguments: [String]) throws {
         let sourceRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
@@ -1047,6 +1122,14 @@ enum VMGen {
                 return
             case "replace":
                 try replaceMethodSignature(instructions: instructions, sourceRoot: sourceRoot)
+            case "fusion-kinds":
+                // For Utilities/fused-sequences.py: the handler of each instruction
+                // and where the instruction can stand in a fused sequence.
+                let owners = canonicalHandlerOwners(instructions: instructions)
+                for inst in instructions where owners[inst.name]!.name == inst.name {
+                    print(inst.name, fusionKind(of: inst).rawValue)
+                }
+                return
             default: break
             }
         }
@@ -1087,6 +1170,7 @@ enum VMGen {
                 """
                 + generateDirectThreadedCode(instructions: instructions, inlineImpls: inlineImpls)
                 + generateRegionPatterns(instructions: instructions)
+                + generateFusedSequences(instructions: instructions)
                 + """
 
                 // The handler table exists only where Clang offers one of Swift's
@@ -1110,6 +1194,20 @@ enum VMGen {
                     }
                     return UnsafePointer(table)
                 }()
+                #endif
+
+                #if arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32)
+                /// The handlers of the fused sequences.
+                ///
+                /// Read here and nowhere else: a handler is a C inline function, which
+                /// is compiled into the object file of each Swift file that refers to
+                /// it, and only in this one are the Swift bodies there to inline.
+                nonisolated(unsafe) private let wasmkitFusedHandlerTable: UnsafePointer<UInt> = wasmkit_tc_fused_handler_table()
+
+                extension NativeRegionCatalog {
+                    /// The handler of each fused sequence, in the order of ``fusedSequenceMembers``.
+                    static var fusedSequenceHandlers: UnsafePointer<UInt> { wasmkitFusedHandlerTable }
+                }
                 #endif
 
                 extension Instruction {

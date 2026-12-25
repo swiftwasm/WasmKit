@@ -202,6 +202,11 @@ public struct EngineConfiguration: Sendable {
     /// The catalog is built into WasmKit and does not generate native code.
     public var nativeRegions: Bool = false
 
+    /// Whether ``nativeRegions`` includes the fused sequences, which take the
+    /// place of a region that starts at the same instruction. Tests of the
+    /// regions turn them off.
+    var fusedSequences: Bool = true
+
     /// FIXME: Make it public once we add mprotect-based bounds checking with JIT.
     /// Extra reserved bytes after the 4 GiB wasm32 address space for future
     /// unchecked constant-offset accesses in JIT code.

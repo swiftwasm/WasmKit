@@ -1,3 +1,5 @@
+import Foundation
+
 /// This file defines the instruction set of the internal VM.
 ///
 /// Most of the instructions are directly mapped from the WebAssembly instruction set.
@@ -2107,4 +2109,95 @@ extension VMGen {
     }
 
     static let instructions: [Instruction] = buildInstructions()
+
+    // MARK: - Fused sequences
+
+    /// Where an instruction can stand in a fused sequence.
+    ///
+    /// A fused handler runs the bodies of its members back to back. It replaces
+    /// the head slot of the first member only: every member still reads its own
+    /// operands where the translator put them, and every other member stays a
+    /// valid entry for a branch into the middle of the sequence. So a member has
+    /// to be an instruction that the next one may follow without a dispatch.
+    enum FusionKind: String {
+        /// Anywhere.
+        case straight = "s"
+        /// Anywhere. A conditional branch: the handler goes on with the next
+        /// member when it is not taken.
+        case conditional = "c"
+        /// At the end only: it leaves the sequence, or it switches the frame or
+        /// the current memory, which the members after it would have to reload.
+        case last = "f"
+        /// Nowhere. It throws or suspends, which leaves `pc` or `sp` in a state
+        /// that was captured for one instruction, or it is a call: linking a
+        /// call replaces the call's head slot, which a fused handler does not
+        /// read. Native regions and trap pseudo-instructions are not emitted by
+        /// the translator at all.
+        case never = "x"
+    }
+
+    static func fusionKind(of instruction: Instruction) -> FusionKind {
+        if instruction.mayThrow || instruction.mayUpdateSp || instruction.receivesPc || instruction.isTrapPseudoInstruction
+            || !instruction.regionBody.isEmpty || instruction.name.hasPrefix("native")
+            || instruction.name.lowercased().contains("call")
+        {
+            return .never
+        }
+        if instruction.isControl && (instruction.name.hasPrefix("brIf") || instruction.name.contains("BrIf"))
+            && !instruction.name.contains("BrTable")
+        {
+            return .conditional
+        }
+        if instruction.isControl || instruction.mayUpdateFrame || instruction.useCurrentMemory == .write {
+            return .last
+        }
+        return .straight
+    }
+
+    /// Why a sequence of ``fusedSequences`` cannot be run by one handler, or
+    /// nil when it can.
+    static func fusedSequenceRejection(_ members: [String], in instructions: [String: Instruction]) -> String? {
+        guard members.count >= 2 else { return "fewer than two members" }
+        for (index, name) in members.enumerated() {
+            guard let member = instructions[name] else { return "no instruction \(name)" }
+            switch fusionKind(of: member) {
+            case .straight, .conditional: break
+            case .last:
+                if index != members.count - 1 { return "\(name) can only be the last member" }
+            case .never:
+                return "\(name) cannot be fused"
+            }
+        }
+        return nil
+    }
+
+    /// The handlers of ``fusedSequences``, in order. They are not instructions:
+    /// they have no opcode, no immediate of their own and no token-threaded
+    /// case. `regionBody` holds the members. Sequences that cannot be fused are
+    /// left out with a note.
+    static let fusedInstructions: [Instruction] = {
+        let byName = Dictionary(uniqueKeysWithValues: instructions.map { ($0.name, $0) })
+        var seen = Set<[String]>()
+        var fused: [Instruction] = []
+        for (index, members) in fusedSequences.enumerated() {
+            if let reason = fusedSequenceRejection(members, in: byName) {
+                FileHandle.standardError.write(Data("note: fused sequence \(index) is left out: \(reason)\n".utf8))
+                continue
+            }
+            guard seen.insert(members).inserted else { continue }
+            var handler = byName[members[0]]!
+            handler.name = "fused\(index)"
+            handler.documentation = nil
+            handler.regionBody = members
+            handler.isControl = true
+            handler.isDirectThreadedOnly = true
+            handler.mayDispatchToTrap = false
+            handler.handlerIdentity = nil
+            let used = members.map { byName[$0]! }
+            handler.useIreg = used.contains { $0.useIreg != .none } ? .read : .none
+            handler.useFreg = used.contains { $0.useFreg != .none } ? .read : .none
+            fused.append(handler)
+        }
+        return fused
+    }()
 }

@@ -318,6 +318,8 @@ extension Memory32LoadTests {
     func generatedStoreRegionPreservesTrapOrder(nativeRegions: Bool) throws {
         var configuration = EngineConfiguration(threadingModel: .direct)
         configuration.nativeRegions = nativeRegions
+        // A fused sequence would run in place of the regions.
+        configuration.fusedSequences = false
         let module = try parseWasm(
             bytes: wat2wasm(
                 """

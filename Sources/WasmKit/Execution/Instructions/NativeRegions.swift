@@ -166,12 +166,177 @@ enum NativeRegionCatalog {
 
     private static let patternTable = PatternTable(generatedByFirstOpcode)
 
+    /// The fused sequences as a trie over the head slots of their members.
+    ///
+    /// A fused sequence is a run of adjacent instructions that one handler
+    /// executes. Unlike the patterns above it is no instruction: it has no
+    /// opcode and no operands of its own. Its handler replaces the head slot of
+    /// the first member, and every member reads its operands where they are, so
+    /// the rest of the run stays as it was emitted and a branch into the middle
+    /// of it lands on an ordinary instruction.
+    ///
+    /// The sequences come from `Utilities/Sources/VMSpec/FusedSequences.swift`.
+    /// There are many more of them than patterns, and several start with the
+    /// same instructions, so the installer walks a trie and takes the longest
+    /// match instead of trying them one by one.
+    private struct FusedSequenceTrie: @unchecked Sendable {
+        struct Node {
+            /// The head slot of the member that leads here.
+            var head: CodeSlot
+            /// The handler of the sequence that ends here, or zero.
+            var handler: CodeSlot = 0
+            /// The number of slots the member that leads here takes.
+            var width: Int32
+            /// The members that can follow, as a range of ``edges`` sorted by head slot.
+            var edgeStart: Int32 = 0
+            var edgeEnd: Int32 = 0
+        }
+        struct Edge {
+            let head: CodeSlot
+            let node: Int32
+        }
+        let nodes: UnsafePointer<Node>
+        let edges: UnsafePointer<Edge>
+        /// The node of a first member by its opcode, or a negative number.
+        let roots: UnsafePointer<Int32>
+        /// The handler of each sequence and the opcode of its first member.
+        let handlers: [(handler: CodeSlot, first: OpcodeID)]
+
+        init() {
+            var widths = [Int32](repeating: 0, count: Instruction.opcodeCount)
+            for (opcode, width) in NativeRegionCatalog.fusedMemberWidths {
+                widths[Int(opcode)] = Int32(width)
+            }
+            var nodes: [Node] = []
+            var children: [[CodeSlot: Int32]] = []
+            var rootsByHead: [CodeSlot: Int32] = [:]
+            var handlers: [(handler: CodeSlot, first: OpcodeID)] = []
+            #if arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32)
+                let handlerTable = NativeRegionCatalog.fusedSequenceHandlers
+                let members = NativeRegionCatalog.fusedSequenceMembers
+                var cursor = 0
+                for sequence in 0..<NativeRegionCatalog.fusedSequenceCount {
+                    let count = Int(members[cursor])
+                    var node: Int32 = -1
+                    for opcode in members[(cursor + 1)...(cursor + count)] {
+                        let head = CodeSlot(Instruction.handler(opcodeID: OpcodeID(opcode)))
+                        let existing = node < 0 ? rootsByHead[head] : children[Int(node)][head]
+                        if let existing {
+                            node = existing
+                            continue
+                        }
+                        let new = Int32(nodes.count)
+                        nodes.append(Node(head: head, width: widths[Int(opcode)]))
+                        children.append([:])
+                        if node < 0 {
+                            rootsByHead[head] = new
+                        } else {
+                            children[Int(node)][head] = new
+                        }
+                        node = new
+                    }
+                    let handler = CodeSlot(handlerTable[sequence])
+                    nodes[Int(node)].handler = handler
+                    handlers.append((handler, OpcodeID(members[cursor + 1])))
+                    cursor += count + 1
+                }
+            #endif
+            var edges: [Edge] = []
+            for index in nodes.indices {
+                nodes[index].edgeStart = Int32(edges.count)
+                edges += children[index].map { Edge(head: $0.key, node: $0.value) }.sorted { $0.head < $1.head }
+                nodes[index].edgeEnd = Int32(edges.count)
+            }
+            // Opcodes that share a handler start the same sequences.
+            let roots = UnsafeMutablePointer<Int32>.allocate(capacity: Instruction.opcodeCount)
+            roots.initialize(repeating: -1, count: Instruction.opcodeCount)
+            if !rootsByHead.isEmpty {
+                for opcode in 0..<Instruction.opcodeCount {
+                    if let root = rootsByHead[CodeSlot(Instruction.handler(opcodeID: OpcodeID(opcode)))] {
+                        roots[opcode] = root
+                    }
+                }
+            }
+            self.roots = UnsafePointer(roots)
+            let nodeStorage = UnsafeMutablePointer<Node>.allocate(capacity: max(nodes.count, 1))
+            nodeStorage.initialize(from: nodes, count: nodes.count)
+            self.nodes = UnsafePointer(nodeStorage)
+            let edgeStorage = UnsafeMutablePointer<Edge>.allocate(capacity: max(edges.count, 1))
+            edgeStorage.initialize(from: edges, count: edges.count)
+            self.edges = UnsafePointer(edgeStorage)
+            self.handlers = handlers
+        }
+
+        /// The handler of the longest sequence that starts at `entry`, whose
+        /// instruction has the opcode `opcode`, and the number of its members;
+        /// a zero handler if there is none. `count` is the number of slots
+        /// from `entry` to the end of the function.
+        @inline(__always)
+        func match(at entry: Pc, opcode: OpcodeID, count: Int) -> (handler: CodeSlot, members: Int) {
+            var index = roots[Int(opcode)]
+            guard index >= 0 else { return (0, 0) }
+            var node = nodes[Int(index)]
+            // Another region may have taken the entry.
+            guard entry.pointee == node.head else { return (0, 0) }
+            var handler: CodeSlot = 0
+            var members = 0
+            var depth = 1
+            var offset = Int(node.width)
+            // Each member is a whole instruction, so only the head slot of the
+            // next one has to be within the function.
+            search: while offset < count {
+                let head = entry[offset]
+                var low = Int(node.edgeStart)
+                var high = Int(node.edgeEnd)
+                while low < high {
+                    let middle = (low &+ high) >> 1
+                    let edge = edges[middle]
+                    if edge.head == head {
+                        index = edge.node
+                        node = nodes[Int(index)]
+                        depth &+= 1
+                        if node.handler != 0 {
+                            handler = node.handler
+                            members = depth
+                        }
+                        offset &+= Int(node.width)
+                        continue search
+                    }
+                    if edge.head < head {
+                        low = middle &+ 1
+                    } else {
+                        high = middle
+                    }
+                }
+                break
+            }
+            return (handler, members)
+        }
+    }
+
+    private static let fusedSequences = FusedSequenceTrie()
+
+    /// The handler of each fused sequence with the opcode of its first member,
+    /// which is the instruction a reader of the code finds at that head slot.
+    static var fusedSequenceHeadSlots: [(handler: CodeSlot, first: OpcodeID)] {
+        fusedSequences.handlers
+    }
+
+    /// The handler the installer puts at `entry`, an instruction with the opcode
+    /// `opcode` that `count` slots follow to the end of the function, or zero.
+    static func fusedSequenceHandler(at entry: Pc, opcode: OpcodeID, count: Int) -> CodeSlot {
+        fusedSequences.match(at: entry, opcode: opcode, count: count).handler
+    }
+
     /// Whether a region can start at an instruction, by its opcode. Asked about every
     /// instruction the translator emits, so it is one byte per opcode at a fixed address.
     nonisolated(unsafe) private static let startsRegion: UnsafePointer<Bool> = {
         let table = UnsafeMutablePointer<Bool>.allocate(capacity: Instruction.opcodeCount)
         table.initialize(repeating: false, count: Instruction.opcodeCount)
         for opcode in generatedByFirstOpcode.indices where !generatedByFirstOpcode[opcode].isEmpty {
+            table[opcode] = true
+        }
+        for opcode in 0..<Instruction.opcodeCount where fusedSequences.roots[opcode] >= 0 {
             table[opcode] = true
         }
         table[Int(loadOpcode)] = true
@@ -201,7 +366,7 @@ enum NativeRegionCatalog {
 
         func install(
             into buffer: UnsafeMutableBufferPointer<CodeSlot>, allocator: ISeqAllocator,
-            stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool
+            stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool, fusesSequences: Bool
         ) {
             guard !candidates.isEmpty else { return }
             let loadOpcode = NativeRegionCatalog.loadOpcode
@@ -259,12 +424,28 @@ enum NativeRegionCatalog {
                 }
             }
             let table = NativeRegionCatalog.patternTable
+            let fused = NativeRegionCatalog.fusedSequences
             var nextStart = 0
-            for (start, opcode) in candidates where start >= nextStart {
+            // In order, so that the instructions after a candidate are still as
+            // they were emitted when it is matched.
+            for (start, opcode) in candidates {
                 let range = table.ranges[Int(opcode)]
                 let entry = base + start
                 let remaining = end - entry
-                patterns: for index in Int(range.start)..<Int(range.end) {
+                // A fused sequence covers its members only by its entry, so the
+                // candidates inside it get their own: a branch into a sequence
+                // then runs fused code as well.
+                // It also takes the place of a pattern that starts here: measured,
+                // the sequences are the faster of the two where both match.
+                if fusesSequences {
+                    let handler = fused.match(at: entry, opcode: opcode, count: remaining).handler
+                    if handler != 0 {
+                        entry.pointee = handler
+                        continue
+                    }
+                }
+                // Patterns do not start inside one another.
+                patterns: for index in Int(range.start)..<Int(range.end) where start >= nextStart {
                     let pattern = table.entries[index]
                     guard Int(pattern.width) <= remaining, entry[Int(pattern.secondOffset)] == pattern.second else { continue }
                     for member in Int(pattern.memberStart)..<Int(pattern.memberEnd)

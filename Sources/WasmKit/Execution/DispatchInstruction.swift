@@ -7922,6 +7922,12429 @@ sp.pointee[i64: immediate.result] = (first ^ (first &>> UInt64(immediate.shift1)
         pc.pointee = pc.pointee.advanced(by: 1)
         return next
     }
+
+    #if arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32)
+    @_silgen_name("wasmkit_execute_fused0") @inline(__always)
+    mutating func execute_fused0(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused1") @inline(__always)
+    mutating func execute_fused1(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused2") @inline(__always)
+    mutating func execute_fused2(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused3") @inline(__always)
+    mutating func execute_fused3(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused4") @inline(__always)
+    mutating func execute_fused4(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64LtS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused5") @inline(__always)
+    mutating func execute_fused5(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltS(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused6") @inline(__always)
+    mutating func execute_fused6(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64GeS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused7") @inline(__always)
+    mutating func execute_fused7(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].geS(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_brIfNotI32And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused8") @inline(__always)
+    mutating func execute_fused8(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltS(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused9") @inline(__always)
+    mutating func execute_fused9(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltS(sp.pointee[i64: immediate.rhs])
+        }
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64GeS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused10") @inline(__always)
+    mutating func execute_fused10(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].geS(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_brIfNotI32And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused11") @inline(__always)
+    mutating func execute_fused11(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused12") @inline(__always)
+    mutating func execute_fused12(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused13") @inline(__always)
+    mutating func execute_fused13(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused14") @inline(__always)
+    mutating func execute_fused14(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused15") @inline(__always)
+    mutating func execute_fused15(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused16") @inline(__always)
+    mutating func execute_fused16(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltS(sp.pointee[i64: immediate.rhs])
+        }
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].geS(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_brIfNotI32And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused17") @inline(__always)
+    mutating func execute_fused17(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused18") @inline(__always)
+    mutating func execute_fused18(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused19") @inline(__always)
+    mutating func execute_fused19(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused20") @inline(__always)
+    mutating func execute_fused20(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused21") @inline(__always)
+    mutating func execute_fused21(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused22") @inline(__always)
+    mutating func execute_fused22(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused23") @inline(__always)
+    mutating func execute_fused23(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused24") @inline(__always)
+    mutating func execute_fused24(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused25") @inline(__always)
+    mutating func execute_fused25(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused26") @inline(__always)
+    mutating func execute_fused26(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused27") @inline(__always)
+    mutating func execute_fused27(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused28") @inline(__always)
+    mutating func execute_fused28(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused29") @inline(__always)
+    mutating func execute_fused29(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64Load(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused30") @inline(__always)
+    mutating func execute_fused30(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused31") @inline(__always)
+    mutating func execute_fused31(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused32") @inline(__always)
+    mutating func execute_fused32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused33") @inline(__always)
+    mutating func execute_fused33(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused34") @inline(__always)
+    mutating func execute_fused34(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused35") @inline(__always)
+    mutating func execute_fused35(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused36") @inline(__always)
+    mutating func execute_fused36(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        return self.execute_i64RotlXor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused37") @inline(__always)
+    mutating func execute_fused37(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused38") @inline(__always)
+    mutating func execute_fused38(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused39") @inline(__always)
+    mutating func execute_fused39(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused40") @inline(__always)
+    mutating func execute_fused40(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused41") @inline(__always)
+    mutating func execute_fused41(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused42") @inline(__always)
+    mutating func execute_fused42(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused43") @inline(__always)
+    mutating func execute_fused43(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused44") @inline(__always)
+    mutating func execute_fused44(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused45") @inline(__always)
+    mutating func execute_fused45(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused46") @inline(__always)
+    mutating func execute_fused46(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused47") @inline(__always)
+    mutating func execute_fused47(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused48") @inline(__always)
+    mutating func execute_fused48(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused49") @inline(__always)
+    mutating func execute_fused49(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused50") @inline(__always)
+    mutating func execute_fused50(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused51") @inline(__always)
+    mutating func execute_fused51(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brTable(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused52") @inline(__always)
+    mutating func execute_fused52(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused53") @inline(__always)
+    mutating func execute_fused53(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused54") @inline(__always)
+    mutating func execute_fused54(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ShlImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused55") @inline(__always)
+    mutating func execute_fused55(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused56") @inline(__always)
+    mutating func execute_fused56(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused57") @inline(__always)
+    mutating func execute_fused57(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused58") @inline(__always)
+    mutating func execute_fused58(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused59") @inline(__always)
+    mutating func execute_fused59(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltU(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused60") @inline(__always)
+    mutating func execute_fused60(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused61") @inline(__always)
+    mutating func execute_fused61(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused62") @inline(__always)
+    mutating func execute_fused62(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused63") @inline(__always)
+    mutating func execute_fused63(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused64") @inline(__always)
+    mutating func execute_fused64(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused65") @inline(__always)
+    mutating func execute_fused65(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AddImmLoad(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused66") @inline(__always)
+    mutating func execute_fused66(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused67") @inline(__always)
+    mutating func execute_fused67(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused68") @inline(__always)
+    mutating func execute_fused68(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused69") @inline(__always)
+    mutating func execute_fused69(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused70") @inline(__always)
+    mutating func execute_fused70(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused71") @inline(__always)
+    mutating func execute_fused71(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused72") @inline(__always)
+    mutating func execute_fused72(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused73") @inline(__always)
+    mutating func execute_fused73(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused74") @inline(__always)
+    mutating func execute_fused74(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ExtendI32S(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused75") @inline(__always)
+    mutating func execute_fused75(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused76") @inline(__always)
+    mutating func execute_fused76(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused77") @inline(__always)
+    mutating func execute_fused77(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused78") @inline(__always)
+    mutating func execute_fused78(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorRotl(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused79") @inline(__always)
+    mutating func execute_fused79(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrSImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused80") @inline(__always)
+    mutating func execute_fused80(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused81") @inline(__always)
+    mutating func execute_fused81(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused82") @inline(__always)
+    mutating func execute_fused82(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused83") @inline(__always)
+    mutating func execute_fused83(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused84") @inline(__always)
+    mutating func execute_fused84(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AddImmLoad(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused85") @inline(__always)
+    mutating func execute_fused85(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI64NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused86") @inline(__always)
+    mutating func execute_fused86(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused87") @inline(__always)
+    mutating func execute_fused87(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_globalGetToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused88") @inline(__always)
+    mutating func execute_fused88(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused89") @inline(__always)
+    mutating func execute_fused89(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load8UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused90") @inline(__always)
+    mutating func execute_fused90(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrSImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ExtendI32S(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused91") @inline(__always)
+    mutating func execute_fused91(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorRotl(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused92") @inline(__always)
+    mutating func execute_fused92(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused93") @inline(__always)
+    mutating func execute_fused93(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused94") @inline(__always)
+    mutating func execute_fused94(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused95") @inline(__always)
+    mutating func execute_fused95(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused96") @inline(__always)
+    mutating func execute_fused96(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32ShrUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused97") @inline(__always)
+    mutating func execute_fused97(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused98") @inline(__always)
+    mutating func execute_fused98(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused99") @inline(__always)
+    mutating func execute_fused99(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused100") @inline(__always)
+    mutating func execute_fused100(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused101") @inline(__always)
+    mutating func execute_fused101(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused102") @inline(__always)
+    mutating func execute_fused102(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused103") @inline(__always)
+    mutating func execute_fused103(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused104") @inline(__always)
+    mutating func execute_fused104(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused105") @inline(__always)
+    mutating func execute_fused105(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI32And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused106") @inline(__always)
+    mutating func execute_fused106(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfNotAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused107") @inline(__always)
+    mutating func execute_fused107(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32LtSAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused108") @inline(__always)
+    mutating func execute_fused108(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused109") @inline(__always)
+    mutating func execute_fused109(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused110") @inline(__always)
+    mutating func execute_fused110(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused111") @inline(__always)
+    mutating func execute_fused111(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32Store8(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused112") @inline(__always)
+    mutating func execute_fused112(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused113") @inline(__always)
+    mutating func execute_fused113(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused114") @inline(__always)
+    mutating func execute_fused114(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused115") @inline(__always)
+    mutating func execute_fused115(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused116") @inline(__always)
+    mutating func execute_fused116(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused117") @inline(__always)
+    mutating func execute_fused117(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused118") @inline(__always)
+    mutating func execute_fused118(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused119") @inline(__always)
+    mutating func execute_fused119(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused120") @inline(__always)
+    mutating func execute_fused120(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused121") @inline(__always)
+    mutating func execute_fused121(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused122") @inline(__always)
+    mutating func execute_fused122(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused123") @inline(__always)
+    mutating func execute_fused123(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused124") @inline(__always)
+    mutating func execute_fused124(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].gtU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused125") @inline(__always)
+    mutating func execute_fused125(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused126") @inline(__always)
+    mutating func execute_fused126(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused127") @inline(__always)
+    mutating func execute_fused127(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused128") @inline(__always)
+    mutating func execute_fused128(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i64Load(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused129") @inline(__always)
+    mutating func execute_fused129(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused130") @inline(__always)
+    mutating func execute_fused130(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused131") @inline(__always)
+    mutating func execute_fused131(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused132") @inline(__always)
+    mutating func execute_fused132(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused133") @inline(__always)
+    mutating func execute_fused133(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load8UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused134") @inline(__always)
+    mutating func execute_fused134(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused135") @inline(__always)
+    mutating func execute_fused135(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused136") @inline(__always)
+    mutating func execute_fused136(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused137") @inline(__always)
+    mutating func execute_fused137(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused138") @inline(__always)
+    mutating func execute_fused138(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused139") @inline(__always)
+    mutating func execute_fused139(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused140") @inline(__always)
+    mutating func execute_fused140(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused141") @inline(__always)
+    mutating func execute_fused141(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused142") @inline(__always)
+    mutating func execute_fused142(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImmLoad(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused143") @inline(__always)
+    mutating func execute_fused143(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused144") @inline(__always)
+    mutating func execute_fused144(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused145") @inline(__always)
+    mutating func execute_fused145(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused146") @inline(__always)
+    mutating func execute_fused146(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused147") @inline(__always)
+    mutating func execute_fused147(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused148") @inline(__always)
+    mutating func execute_fused148(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(immediate.i32)
+        }
+        return self.execute_i32Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused149") @inline(__always)
+    mutating func execute_fused149(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused150") @inline(__always)
+    mutating func execute_fused150(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused151") @inline(__always)
+    mutating func execute_fused151(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused152") @inline(__always)
+    mutating func execute_fused152(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused153") @inline(__always)
+    mutating func execute_fused153(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused154") @inline(__always)
+    mutating func execute_fused154(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused155") @inline(__always)
+    mutating func execute_fused155(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused156") @inline(__always)
+    mutating func execute_fused156(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused157") @inline(__always)
+    mutating func execute_fused157(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused158") @inline(__always)
+    mutating func execute_fused158(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused159") @inline(__always)
+    mutating func execute_fused159(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32MulAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused160") @inline(__always)
+    mutating func execute_fused160(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused161") @inline(__always)
+    mutating func execute_fused161(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_i32Sub(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused162") @inline(__always)
+    mutating func execute_fused162(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next5 = self.execute_i64LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next5 != pc.pointee[-1] { return next5 }
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused163") @inline(__always)
+    mutating func execute_fused163(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused164") @inline(__always)
+    mutating func execute_fused164(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused165") @inline(__always)
+    mutating func execute_fused165(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.or(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused166") @inline(__always)
+    mutating func execute_fused166(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused167") @inline(__always)
+    mutating func execute_fused167(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused168") @inline(__always)
+    mutating func execute_fused168(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_globalSet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused169") @inline(__always)
+    mutating func execute_fused169(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused170") @inline(__always)
+    mutating func execute_fused170(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused171") @inline(__always)
+    mutating func execute_fused171(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused172") @inline(__always)
+    mutating func execute_fused172(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32LoadAddImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(
+                sp: sp.pointee, md: md.pointee, ms: ms.pointee,
+                immediate: .init(pointer: immediate.pointer, result: immediate.result, offset: immediate.offset),
+                transform: { $0 &+ UInt32(bitPattern: immediate.imm) })
+            { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused173") @inline(__always)
+    mutating func execute_fused173(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused174") @inline(__always)
+    mutating func execute_fused174(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Store16(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused175") @inline(__always)
+    mutating func execute_fused175(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused176") @inline(__always)
+    mutating func execute_fused176(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32Load16U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused177") @inline(__always)
+    mutating func execute_fused177(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused178") @inline(__always)
+    mutating func execute_fused178(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AndFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused179") @inline(__always)
+    mutating func execute_fused179(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused180") @inline(__always)
+    mutating func execute_fused180(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused181") @inline(__always)
+    mutating func execute_fused181(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next2 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused182") @inline(__always)
+    mutating func execute_fused182(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused183") @inline(__always)
+    mutating func execute_fused183(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused184") @inline(__always)
+    mutating func execute_fused184(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused185") @inline(__always)
+    mutating func execute_fused185(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused186") @inline(__always)
+    mutating func execute_fused186(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused187") @inline(__always)
+    mutating func execute_fused187(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused188") @inline(__always)
+    mutating func execute_fused188(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused189") @inline(__always)
+    mutating func execute_fused189(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused190") @inline(__always)
+    mutating func execute_fused190(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused191") @inline(__always)
+    mutating func execute_fused191(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused192") @inline(__always)
+    mutating func execute_fused192(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused193") @inline(__always)
+    mutating func execute_fused193(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i64LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused194") @inline(__always)
+    mutating func execute_fused194(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused195") @inline(__always)
+    mutating func execute_fused195(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused196") @inline(__always)
+    mutating func execute_fused196(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_globalSet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused197") @inline(__always)
+    mutating func execute_fused197(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_selectAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused198") @inline(__always)
+    mutating func execute_fused198(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        return self.execute_i64Or(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused199") @inline(__always)
+    mutating func execute_fused199(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused200") @inline(__always)
+    mutating func execute_fused200(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused201") @inline(__always)
+    mutating func execute_fused201(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused202") @inline(__always)
+    mutating func execute_fused202(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrSImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        return self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused203") @inline(__always)
+    mutating func execute_fused203(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused204") @inline(__always)
+    mutating func execute_fused204(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused205") @inline(__always)
+    mutating func execute_fused205(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused206") @inline(__always)
+    mutating func execute_fused206(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32LeUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused207") @inline(__always)
+    mutating func execute_fused207(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused208") @inline(__always)
+    mutating func execute_fused208(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_i64ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused209") @inline(__always)
+    mutating func execute_fused209(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImmBrIf(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused210") @inline(__always)
+    mutating func execute_fused210(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_globalSet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused211") @inline(__always)
+    mutating func execute_fused211(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused212") @inline(__always)
+    mutating func execute_fused212(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused213") @inline(__always)
+    mutating func execute_fused213(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused214") @inline(__always)
+    mutating func execute_fused214(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused215") @inline(__always)
+    mutating func execute_fused215(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused216") @inline(__always)
+    mutating func execute_fused216(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused217") @inline(__always)
+    mutating func execute_fused217(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused218") @inline(__always)
+    mutating func execute_fused218(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load16U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused219") @inline(__always)
+    mutating func execute_fused219(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused220") @inline(__always)
+    mutating func execute_fused220(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused221") @inline(__always)
+    mutating func execute_fused221(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused222") @inline(__always)
+    mutating func execute_fused222(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused223") @inline(__always)
+    mutating func execute_fused223(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64RotlXor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused224") @inline(__always)
+    mutating func execute_fused224(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        _ = self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused225") @inline(__always)
+    mutating func execute_fused225(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused226") @inline(__always)
+    mutating func execute_fused226(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused227") @inline(__always)
+    mutating func execute_fused227(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused228") @inline(__always)
+    mutating func execute_fused228(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfNotI32And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused229") @inline(__always)
+    mutating func execute_fused229(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused230") @inline(__always)
+    mutating func execute_fused230(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused231") @inline(__always)
+    mutating func execute_fused231(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused232") @inline(__always)
+    mutating func execute_fused232(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorShiftImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused233") @inline(__always)
+    mutating func execute_fused233(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused234") @inline(__always)
+    mutating func execute_fused234(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused235") @inline(__always)
+    mutating func execute_fused235(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrSImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        return self.execute_i64Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused236") @inline(__always)
+    mutating func execute_fused236(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(immediate.i32)
+        }
+        let next1 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused237") @inline(__always)
+    mutating func execute_fused237(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused238") @inline(__always)
+    mutating func execute_fused238(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].eqz
+        }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused239") @inline(__always)
+    mutating func execute_fused239(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused240") @inline(__always)
+    mutating func execute_fused240(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused241") @inline(__always)
+    mutating func execute_fused241(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_brIfI32And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused242") @inline(__always)
+    mutating func execute_fused242(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtS(immediate.i32)
+        }
+        return self.execute_i32Sub(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused243") @inline(__always)
+    mutating func execute_fused243(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused244") @inline(__always)
+    mutating func execute_fused244(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused245") @inline(__always)
+    mutating func execute_fused245(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Sub(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused246") @inline(__always)
+    mutating func execute_fused246(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused247") @inline(__always)
+    mutating func execute_fused247(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused248") @inline(__always)
+    mutating func execute_fused248(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused249") @inline(__always)
+    mutating func execute_fused249(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        _ = self.execute_i64ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI64EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused250") @inline(__always)
+    mutating func execute_fused250(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused251") @inline(__always)
+    mutating func execute_fused251(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_i64ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused252") @inline(__always)
+    mutating func execute_fused252(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused253") @inline(__always)
+    mutating func execute_fused253(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32RotlInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused254") @inline(__always)
+    mutating func execute_fused254(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32RotlInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused255") @inline(__always)
+    mutating func execute_fused255(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused256") @inline(__always)
+    mutating func execute_fused256(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused257") @inline(__always)
+    mutating func execute_fused257(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused258") @inline(__always)
+    mutating func execute_fused258(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused259") @inline(__always)
+    mutating func execute_fused259(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused260") @inline(__always)
+    mutating func execute_fused260(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused261") @inline(__always)
+    mutating func execute_fused261(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        let fall1 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused262") @inline(__always)
+    mutating func execute_fused262(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused263") @inline(__always)
+    mutating func execute_fused263(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused264") @inline(__always)
+    mutating func execute_fused264(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused265") @inline(__always)
+    mutating func execute_fused265(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused266") @inline(__always)
+    mutating func execute_fused266(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShrUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused267") @inline(__always)
+    mutating func execute_fused267(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused268") @inline(__always)
+    mutating func execute_fused268(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32GlobalAddSet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused269") @inline(__always)
+    mutating func execute_fused269(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused270") @inline(__always)
+    mutating func execute_fused270(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32RotlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused271") @inline(__always)
+    mutating func execute_fused271(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused272") @inline(__always)
+    mutating func execute_fused272(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.I64XorShiftImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let input = sp.pointee[i64: immediate.input]
+            sp.pointee[i64: immediate.result] = input ^ (input &>> UInt64(immediate.shift))
+        }
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused273") @inline(__always)
+    mutating func execute_fused273(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(immediate.i32)
+        }
+        let next1 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused274") @inline(__always)
+    mutating func execute_fused274(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next2 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        let next3 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused275") @inline(__always)
+    mutating func execute_fused275(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load8UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused276") @inline(__always)
+    mutating func execute_fused276(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next5 = self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next5 != pc.pointee[-1] { return next5 }
+        return self.execute_i32ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused277") @inline(__always)
+    mutating func execute_fused277(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused278") @inline(__always)
+    mutating func execute_fused278(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused279") @inline(__always)
+    mutating func execute_fused279(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused280") @inline(__always)
+    mutating func execute_fused280(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused281") @inline(__always)
+    mutating func execute_fused281(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Store8(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused282") @inline(__always)
+    mutating func execute_fused282(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].rotl(immediate.i32)
+        }
+        _ = self.execute_i32RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused283") @inline(__always)
+    mutating func execute_fused283(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused284") @inline(__always)
+    mutating func execute_fused284(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Store8(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused285") @inline(__always)
+    mutating func execute_fused285(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused286") @inline(__always)
+    mutating func execute_fused286(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32RotlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused287") @inline(__always)
+    mutating func execute_fused287(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused288") @inline(__always)
+    mutating func execute_fused288(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused289") @inline(__always)
+    mutating func execute_fused289(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused290") @inline(__always)
+    mutating func execute_fused290(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        _ = self.execute_i64ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI64EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused291") @inline(__always)
+    mutating func execute_fused291(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused292") @inline(__always)
+    mutating func execute_fused292(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load16UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32Store16FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused293") @inline(__always)
+    mutating func execute_fused293(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32Eq(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused294") @inline(__always)
+    mutating func execute_fused294(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused295") @inline(__always)
+    mutating func execute_fused295(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused296") @inline(__always)
+    mutating func execute_fused296(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused297") @inline(__always)
+    mutating func execute_fused297(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused298") @inline(__always)
+    mutating func execute_fused298(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused299") @inline(__always)
+    mutating func execute_fused299(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32AndInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused300") @inline(__always)
+    mutating func execute_fused300(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64Shl(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused301") @inline(__always)
+    mutating func execute_fused301(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused302") @inline(__always)
+    mutating func execute_fused302(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].xor(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused303") @inline(__always)
+    mutating func execute_fused303(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused304") @inline(__always)
+    mutating func execute_fused304(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused305") @inline(__always)
+    mutating func execute_fused305(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        let fall1 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next1 = self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused306") @inline(__always)
+    mutating func execute_fused306(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_brIfI64EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused307") @inline(__always)
+    mutating func execute_fused307(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused308") @inline(__always)
+    mutating func execute_fused308(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused309") @inline(__always)
+    mutating func execute_fused309(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        return self.execute_i64OrOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused310") @inline(__always)
+    mutating func execute_fused310(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused311") @inline(__always)
+    mutating func execute_fused311(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64ShrUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused312") @inline(__always)
+    mutating func execute_fused312(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused313") @inline(__always)
+    mutating func execute_fused313(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused314") @inline(__always)
+    mutating func execute_fused314(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused315") @inline(__always)
+    mutating func execute_fused315(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused316") @inline(__always)
+    mutating func execute_fused316(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused317") @inline(__always)
+    mutating func execute_fused317(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store16FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused318") @inline(__always)
+    mutating func execute_fused318(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ne(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused319") @inline(__always)
+    mutating func execute_fused319(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_copyStackAccToSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused320") @inline(__always)
+    mutating func execute_fused320(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused321") @inline(__always)
+    mutating func execute_fused321(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused322") @inline(__always)
+    mutating func execute_fused322(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32GeUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused323") @inline(__always)
+    mutating func execute_fused323(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused324") @inline(__always)
+    mutating func execute_fused324(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_globalGetToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused325") @inline(__always)
+    mutating func execute_fused325(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32LoadAddImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(
+                sp: sp.pointee, md: md.pointee, ms: ms.pointee,
+                immediate: .init(pointer: immediate.pointer, result: immediate.result, offset: immediate.offset),
+                transform: { $0 &+ UInt32(bitPattern: immediate.imm) })
+            { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused326") @inline(__always)
+    mutating func execute_fused326(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused327") @inline(__always)
+    mutating func execute_fused327(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32LtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused328") @inline(__always)
+    mutating func execute_fused328(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_i32Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused329") @inline(__always)
+    mutating func execute_fused329(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused330") @inline(__always)
+    mutating func execute_fused330(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused331") @inline(__always)
+    mutating func execute_fused331(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI32GtSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused332") @inline(__always)
+    mutating func execute_fused332(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused333") @inline(__always)
+    mutating func execute_fused333(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused334") @inline(__always)
+    mutating func execute_fused334(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused335") @inline(__always)
+    mutating func execute_fused335(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.I64XorShiftImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let input = sp.pointee[i64: immediate.input]
+            sp.pointee[i64: immediate.result] = input ^ (input &>> UInt64(immediate.shift))
+        }
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused336") @inline(__always)
+    mutating func execute_fused336(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused337") @inline(__always)
+    mutating func execute_fused337(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused338") @inline(__always)
+    mutating func execute_fused338(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store8AddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused339") @inline(__always)
+    mutating func execute_fused339(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32Ne(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused340") @inline(__always)
+    mutating func execute_fused340(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        return self.execute_i64OrOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused341") @inline(__always)
+    mutating func execute_fused341(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused342") @inline(__always)
+    mutating func execute_fused342(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused343") @inline(__always)
+    mutating func execute_fused343(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused344") @inline(__always)
+    mutating func execute_fused344(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        return self.execute_i32Sub(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused345") @inline(__always)
+    mutating func execute_fused345(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused346") @inline(__always)
+    mutating func execute_fused346(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_globalGetToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_selectAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused347") @inline(__always)
+    mutating func execute_fused347(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused348") @inline(__always)
+    mutating func execute_fused348(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].sub(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused349") @inline(__always)
+    mutating func execute_fused349(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused350") @inline(__always)
+    mutating func execute_fused350(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused351") @inline(__always)
+    mutating func execute_fused351(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused352") @inline(__always)
+    mutating func execute_fused352(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused353") @inline(__always)
+    mutating func execute_fused353(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused354") @inline(__always)
+    mutating func execute_fused354(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].or(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Or(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused355") @inline(__always)
+    mutating func execute_fused355(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused356") @inline(__always)
+    mutating func execute_fused356(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32SubFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brTable(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused357") @inline(__always)
+    mutating func execute_fused357(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtS(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused358") @inline(__always)
+    mutating func execute_fused358(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused359") @inline(__always)
+    mutating func execute_fused359(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ne(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused360") @inline(__always)
+    mutating func execute_fused360(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused361") @inline(__always)
+    mutating func execute_fused361(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfI32GtSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused362") @inline(__always)
+    mutating func execute_fused362(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused363") @inline(__always)
+    mutating func execute_fused363(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused364") @inline(__always)
+    mutating func execute_fused364(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32AndInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused365") @inline(__always)
+    mutating func execute_fused365(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].add(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused366") @inline(__always)
+    mutating func execute_fused366(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused367") @inline(__always)
+    mutating func execute_fused367(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused368") @inline(__always)
+    mutating func execute_fused368(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32AddAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused369") @inline(__always)
+    mutating func execute_fused369(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused370") @inline(__always)
+    mutating func execute_fused370(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        return self.execute_i64Or(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused371") @inline(__always)
+    mutating func execute_fused371(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next6 = self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next6 != pc.pointee[-1] { return next6 }
+        return self.execute_i32ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused372") @inline(__always)
+    mutating func execute_fused372(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused373") @inline(__always)
+    mutating func execute_fused373(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused374") @inline(__always)
+    mutating func execute_fused374(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused375") @inline(__always)
+    mutating func execute_fused375(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused376") @inline(__always)
+    mutating func execute_fused376(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused377") @inline(__always)
+    mutating func execute_fused377(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused378") @inline(__always)
+    mutating func execute_fused378(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused379") @inline(__always)
+    mutating func execute_fused379(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].gtU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused380") @inline(__always)
+    mutating func execute_fused380(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].ctz
+        }
+        return self.execute_i32ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused381") @inline(__always)
+    mutating func execute_fused381(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32RotlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AndInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused382") @inline(__always)
+    mutating func execute_fused382(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused383") @inline(__always)
+    mutating func execute_fused383(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused384") @inline(__always)
+    mutating func execute_fused384(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused385") @inline(__always)
+    mutating func execute_fused385(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i64LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        let next3 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next6 = self.execute_i64LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next6 != pc.pointee[-1] { return next6 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused386") @inline(__always)
+    mutating func execute_fused386(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused387") @inline(__always)
+    mutating func execute_fused387(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_brIfI64And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused388") @inline(__always)
+    mutating func execute_fused388(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImmBrIf(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused389") @inline(__always)
+    mutating func execute_fused389(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32AddImmLoad(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused390") @inline(__always)
+    mutating func execute_fused390(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused391") @inline(__always)
+    mutating func execute_fused391(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].or(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Or(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused392") @inline(__always)
+    mutating func execute_fused392(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused393") @inline(__always)
+    mutating func execute_fused393(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused394") @inline(__always)
+    mutating func execute_fused394(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI64GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused395") @inline(__always)
+    mutating func execute_fused395(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64XorToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused396") @inline(__always)
+    mutating func execute_fused396(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32RotlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AndInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused397") @inline(__always)
+    mutating func execute_fused397(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Store8(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused398") @inline(__always)
+    mutating func execute_fused398(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brTable(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused399") @inline(__always)
+    mutating func execute_fused399(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused400") @inline(__always)
+    mutating func execute_fused400(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        _ = self.execute_i64OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused401") @inline(__always)
+    mutating func execute_fused401(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused402") @inline(__always)
+    mutating func execute_fused402(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AddAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused403") @inline(__always)
+    mutating func execute_fused403(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32LtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused404") @inline(__always)
+    mutating func execute_fused404(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        let next2 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next4 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next4 != pc.pointee[-1] { return next4 }
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused405") @inline(__always)
+    mutating func execute_fused405(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32Store16FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused406") @inline(__always)
+    mutating func execute_fused406(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused407") @inline(__always)
+    mutating func execute_fused407(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused408") @inline(__always)
+    mutating func execute_fused408(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AndInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused409") @inline(__always)
+    mutating func execute_fused409(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        let fall3 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next3 = self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall3 { return next3 }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused410") @inline(__always)
+    mutating func execute_fused410(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store8AddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused411") @inline(__always)
+    mutating func execute_fused411(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused412") @inline(__always)
+    mutating func execute_fused412(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI32GeSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused413") @inline(__always)
+    mutating func execute_fused413(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].add(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused414") @inline(__always)
+    mutating func execute_fused414(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].xor(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused415") @inline(__always)
+    mutating func execute_fused415(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused416") @inline(__always)
+    mutating func execute_fused416(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused417") @inline(__always)
+    mutating func execute_fused417(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused418") @inline(__always)
+    mutating func execute_fused418(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_globalGetToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused419") @inline(__always)
+    mutating func execute_fused419(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused420") @inline(__always)
+    mutating func execute_fused420(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused421") @inline(__always)
+    mutating func execute_fused421(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused422") @inline(__always)
+    mutating func execute_fused422(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        let next1 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused423") @inline(__always)
+    mutating func execute_fused423(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused424") @inline(__always)
+    mutating func execute_fused424(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused425") @inline(__always)
+    mutating func execute_fused425(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brTable(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused426") @inline(__always)
+    mutating func execute_fused426(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused427") @inline(__always)
+    mutating func execute_fused427(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused428") @inline(__always)
+    mutating func execute_fused428(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused429") @inline(__always)
+    mutating func execute_fused429(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused430") @inline(__always)
+    mutating func execute_fused430(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].add(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32Store8(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused431") @inline(__always)
+    mutating func execute_fused431(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64SubToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused432") @inline(__always)
+    mutating func execute_fused432(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused433") @inline(__always)
+    mutating func execute_fused433(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32LtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused434") @inline(__always)
+    mutating func execute_fused434(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltU(immediate.i32)
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused435") @inline(__always)
+    mutating func execute_fused435(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused436") @inline(__always)
+    mutating func execute_fused436(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused437") @inline(__always)
+    mutating func execute_fused437(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused438") @inline(__always)
+    mutating func execute_fused438(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32LoadAddImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(
+                sp: sp.pointee, md: md.pointee, ms: ms.pointee,
+                immediate: .init(pointer: immediate.pointer, result: immediate.result, offset: immediate.offset),
+                transform: { $0 &+ UInt32(bitPattern: immediate.imm) })
+            { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused439") @inline(__always)
+    mutating func execute_fused439(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32Load8UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused440") @inline(__always)
+    mutating func execute_fused440(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused441") @inline(__always)
+    mutating func execute_fused441(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32LtSAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused442") @inline(__always)
+    mutating func execute_fused442(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfI32GeSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused443") @inline(__always)
+    mutating func execute_fused443(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused444") @inline(__always)
+    mutating func execute_fused444(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused445") @inline(__always)
+    mutating func execute_fused445(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.or(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused446") @inline(__always)
+    mutating func execute_fused446(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused447") @inline(__always)
+    mutating func execute_fused447(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(sp.pointee[i32: immediate.rhs])
+        }
+        let fall1 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32And(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused448") @inline(__always)
+    mutating func execute_fused448(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltS(immediate.i64)
+        }
+        return self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused449") @inline(__always)
+    mutating func execute_fused449(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        _ = self.execute_i32ShrSImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        return self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused450") @inline(__always)
+    mutating func execute_fused450(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrSImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        _ = self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused451") @inline(__always)
+    mutating func execute_fused451(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused452") @inline(__always)
+    mutating func execute_fused452(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused453") @inline(__always)
+    mutating func execute_fused453(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused454") @inline(__always)
+    mutating func execute_fused454(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64RotlXor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused455") @inline(__always)
+    mutating func execute_fused455(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_brIfI32GeS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused456") @inline(__always)
+    mutating func execute_fused456(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused457") @inline(__always)
+    mutating func execute_fused457(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32LeSAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused458") @inline(__always)
+    mutating func execute_fused458(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused459") @inline(__always)
+    mutating func execute_fused459(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused460") @inline(__always)
+    mutating func execute_fused460(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32Sub(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused461") @inline(__always)
+    mutating func execute_fused461(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused462") @inline(__always)
+    mutating func execute_fused462(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfNotAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused463") @inline(__always)
+    mutating func execute_fused463(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_brIfI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused464") @inline(__always)
+    mutating func execute_fused464(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused465") @inline(__always)
+    mutating func execute_fused465(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused466") @inline(__always)
+    mutating func execute_fused466(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused467") @inline(__always)
+    mutating func execute_fused467(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i32: immediate.lhs].gtU(immediate.i32) != 0 ? onTrue : onFalse
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brTable(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused468") @inline(__always)
+    mutating func execute_fused468(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused469") @inline(__always)
+    mutating func execute_fused469(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused470") @inline(__always)
+    mutating func execute_fused470(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32ShrUFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused471") @inline(__always)
+    mutating func execute_fused471(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i64ShlImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused472") @inline(__always)
+    mutating func execute_fused472(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused473") @inline(__always)
+    mutating func execute_fused473(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].eq(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ne(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused474") @inline(__always)
+    mutating func execute_fused474(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused475") @inline(__always)
+    mutating func execute_fused475(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused476") @inline(__always)
+    mutating func execute_fused476(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused477") @inline(__always)
+    mutating func execute_fused477(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused478") @inline(__always)
+    mutating func execute_fused478(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused479") @inline(__always)
+    mutating func execute_fused479(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused480") @inline(__always)
+    mutating func execute_fused480(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i32Load8UInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused481") @inline(__always)
+    mutating func execute_fused481(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused482") @inline(__always)
+    mutating func execute_fused482(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI64Ne(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused483") @inline(__always)
+    mutating func execute_fused483(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.I64XorShiftImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let input = sp.pointee[i64: immediate.input]
+            sp.pointee[i64: immediate.result] = input ^ (input &>> UInt64(immediate.shift))
+        }
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused484") @inline(__always)
+    mutating func execute_fused484(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused485") @inline(__always)
+    mutating func execute_fused485(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused486") @inline(__always)
+    mutating func execute_fused486(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused487") @inline(__always)
+    mutating func execute_fused487(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused488") @inline(__always)
+    mutating func execute_fused488(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused489") @inline(__always)
+    mutating func execute_fused489(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused490") @inline(__always)
+    mutating func execute_fused490(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        _ = self.execute_i32ShrSImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        _ = self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused491") @inline(__always)
+    mutating func execute_fused491(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused492") @inline(__always)
+    mutating func execute_fused492(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32AndFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused493") @inline(__always)
+    mutating func execute_fused493(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].clz
+        }
+        return self.execute_i32Sub(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused494") @inline(__always)
+    mutating func execute_fused494(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused495") @inline(__always)
+    mutating func execute_fused495(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64ShrUImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused496") @inline(__always)
+    mutating func execute_fused496(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused497") @inline(__always)
+    mutating func execute_fused497(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused498") @inline(__always)
+    mutating func execute_fused498(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused499") @inline(__always)
+    mutating func execute_fused499(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused500") @inline(__always)
+    mutating func execute_fused500(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64Or(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused501") @inline(__always)
+    mutating func execute_fused501(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].eq(immediate.i32)
+        }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused502") @inline(__always)
+    mutating func execute_fused502(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32LeUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused503") @inline(__always)
+    mutating func execute_fused503(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].add(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_selectI32LtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused504") @inline(__always)
+    mutating func execute_fused504(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.or(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused505") @inline(__always)
+    mutating func execute_fused505(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused506") @inline(__always)
+    mutating func execute_fused506(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i64AndInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused507") @inline(__always)
+    mutating func execute_fused507(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused508") @inline(__always)
+    mutating func execute_fused508(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused509") @inline(__always)
+    mutating func execute_fused509(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load16UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused510") @inline(__always)
+    mutating func execute_fused510(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32MulAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused511") @inline(__always)
+    mutating func execute_fused511(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShrUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused512") @inline(__always)
+    mutating func execute_fused512(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused513") @inline(__always)
+    mutating func execute_fused513(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused514") @inline(__always)
+    mutating func execute_fused514(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].xor(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused515") @inline(__always)
+    mutating func execute_fused515(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_brIfI32GeU(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused516") @inline(__always)
+    mutating func execute_fused516(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused517") @inline(__always)
+    mutating func execute_fused517(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        return self.execute_i64RotlXor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused518") @inline(__always)
+    mutating func execute_fused518(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AndFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused519") @inline(__always)
+    mutating func execute_fused519(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32LoadAddImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(
+                sp: sp.pointee, md: md.pointee, ms: ms.pointee,
+                immediate: .init(pointer: immediate.pointer, result: immediate.result, offset: immediate.offset),
+                transform: { $0 &+ UInt32(bitPattern: immediate.imm) })
+            { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused520") @inline(__always)
+    mutating func execute_fused520(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        let next1 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused521") @inline(__always)
+    mutating func execute_fused521(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused522") @inline(__always)
+    mutating func execute_fused522(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32RotlInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused523") @inline(__always)
+    mutating func execute_fused523(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32RotlInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused524") @inline(__always)
+    mutating func execute_fused524(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_i32OrImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused525") @inline(__always)
+    mutating func execute_fused525(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused526") @inline(__always)
+    mutating func execute_fused526(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused527") @inline(__always)
+    mutating func execute_fused527(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused528") @inline(__always)
+    mutating func execute_fused528(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused529") @inline(__always)
+    mutating func execute_fused529(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32Store16FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused530") @inline(__always)
+    mutating func execute_fused530(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        return self.execute_i32ShrU(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused531") @inline(__always)
+    mutating func execute_fused531(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtS(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused532") @inline(__always)
+    mutating func execute_fused532(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32LtSAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused533") @inline(__always)
+    mutating func execute_fused533(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused534") @inline(__always)
+    mutating func execute_fused534(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64Or(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused535") @inline(__always)
+    mutating func execute_fused535(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(sp.pointee[i32: immediate.rhs])
+        }
+        let fall2 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next2 = self.execute_brIfI32And(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall2 { return next2 }
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused536") @inline(__always)
+    mutating func execute_fused536(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused537") @inline(__always)
+    mutating func execute_fused537(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused538") @inline(__always)
+    mutating func execute_fused538(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused539") @inline(__always)
+    mutating func execute_fused539(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        let next1 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused540") @inline(__always)
+    mutating func execute_fused540(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32RotlInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32RotlInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused541") @inline(__always)
+    mutating func execute_fused541(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused542") @inline(__always)
+    mutating func execute_fused542(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(sp.pointee[i32: immediate.rhs])
+        }
+        let fall4 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next4 = self.execute_brIfI32And(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall4 { return next4 }
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused543") @inline(__always)
+    mutating func execute_fused543(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        let next2 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next4 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next4 != pc.pointee[-1] { return next4 }
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused544") @inline(__always)
+    mutating func execute_fused544(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused545") @inline(__always)
+    mutating func execute_fused545(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_brIfI32LeU(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused546") @inline(__always)
+    mutating func execute_fused546(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32Load8UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused547") @inline(__always)
+    mutating func execute_fused547(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ShlAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused548") @inline(__always)
+    mutating func execute_fused548(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].or(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64Shl(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused549") @inline(__always)
+    mutating func execute_fused549(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused550") @inline(__always)
+    mutating func execute_fused550(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused551") @inline(__always)
+    mutating func execute_fused551(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Or(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused552") @inline(__always)
+    mutating func execute_fused552(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused553") @inline(__always)
+    mutating func execute_fused553(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused554") @inline(__always)
+    mutating func execute_fused554(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused555") @inline(__always)
+    mutating func execute_fused555(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32LtSAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused556") @inline(__always)
+    mutating func execute_fused556(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused557") @inline(__always)
+    mutating func execute_fused557(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_copyStackAccToSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused558") @inline(__always)
+    mutating func execute_fused558(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64ShrUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused559") @inline(__always)
+    mutating func execute_fused559(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused560") @inline(__always)
+    mutating func execute_fused560(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused561") @inline(__always)
+    mutating func execute_fused561(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused562") @inline(__always)
+    mutating func execute_fused562(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused563") @inline(__always)
+    mutating func execute_fused563(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused564") @inline(__always)
+    mutating func execute_fused564(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused565") @inline(__always)
+    mutating func execute_fused565(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].add(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i32: immediate.lhs].ltU(immediate.i32) != 0 ? onTrue : onFalse
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        return self.execute_i32ShrU(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused566") @inline(__always)
+    mutating func execute_fused566(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        let next2 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_brIfI32LtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused567") @inline(__always)
+    mutating func execute_fused567(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        let next1 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused568") @inline(__always)
+    mutating func execute_fused568(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltS(immediate.i64)
+        }
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64GeSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused569") @inline(__always)
+    mutating func execute_fused569(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused570") @inline(__always)
+    mutating func execute_fused570(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused571") @inline(__always)
+    mutating func execute_fused571(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused572") @inline(__always)
+    mutating func execute_fused572(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_brIfI64EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused573") @inline(__always)
+    mutating func execute_fused573(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32LoadAddImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(
+                sp: sp.pointee, md: md.pointee, ms: ms.pointee,
+                immediate: .init(pointer: immediate.pointer, result: immediate.result, offset: immediate.offset),
+                transform: { $0 &+ UInt32(bitPattern: immediate.imm) })
+            { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_globalSet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused574") @inline(__always)
+    mutating func execute_fused574(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].add(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_selectI32LtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused575") @inline(__always)
+    mutating func execute_fused575(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused576") @inline(__always)
+    mutating func execute_fused576(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused577") @inline(__always)
+    mutating func execute_fused577(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].gtU(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused578") @inline(__always)
+    mutating func execute_fused578(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32RotlInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32RotlInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused579") @inline(__always)
+    mutating func execute_fused579(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI32And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused580") @inline(__always)
+    mutating func execute_fused580(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused581") @inline(__always)
+    mutating func execute_fused581(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused582") @inline(__always)
+    mutating func execute_fused582(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32LeUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused583") @inline(__always)
+    mutating func execute_fused583(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AndImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused584") @inline(__always)
+    mutating func execute_fused584(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused585") @inline(__always)
+    mutating func execute_fused585(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrSImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        _ = self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64ShlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused586") @inline(__always)
+    mutating func execute_fused586(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused587") @inline(__always)
+    mutating func execute_fused587(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtS(immediate.i32)
+        }
+        _ = self.execute_i32XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused588") @inline(__always)
+    mutating func execute_fused588(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI64GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused589") @inline(__always)
+    mutating func execute_fused589(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].rotl(immediate.i32)
+        }
+        _ = self.execute_i32RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused590") @inline(__always)
+    mutating func execute_fused590(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].or(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused591") @inline(__always)
+    mutating func execute_fused591(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused592") @inline(__always)
+    mutating func execute_fused592(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused593") @inline(__always)
+    mutating func execute_fused593(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused594") @inline(__always)
+    mutating func execute_fused594(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AndImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused595") @inline(__always)
+    mutating func execute_fused595(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].add(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i32: immediate.lhs].ltU(immediate.i32) != 0 ? onTrue : onFalse
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused596") @inline(__always)
+    mutating func execute_fused596(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused597") @inline(__always)
+    mutating func execute_fused597(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused598") @inline(__always)
+    mutating func execute_fused598(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64RotlImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused599") @inline(__always)
+    mutating func execute_fused599(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused600") @inline(__always)
+    mutating func execute_fused600(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        let next3 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused601") @inline(__always)
+    mutating func execute_fused601(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AndImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused602") @inline(__always)
+    mutating func execute_fused602(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused603") @inline(__always)
+    mutating func execute_fused603(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64RotlXor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused604") @inline(__always)
+    mutating func execute_fused604(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let fall1 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next1 = self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        return self.execute_brIfI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused605") @inline(__always)
+    mutating func execute_fused605(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused606") @inline(__always)
+    mutating func execute_fused606(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused607") @inline(__always)
+    mutating func execute_fused607(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused608") @inline(__always)
+    mutating func execute_fused608(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused609") @inline(__always)
+    mutating func execute_fused609(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused610") @inline(__always)
+    mutating func execute_fused610(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused611") @inline(__always)
+    mutating func execute_fused611(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].eq(immediate.i32)
+        }
+        _ = self.execute_globalGetToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_selectAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused612") @inline(__always)
+    mutating func execute_fused612(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused613") @inline(__always)
+    mutating func execute_fused613(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused614") @inline(__always)
+    mutating func execute_fused614(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32SubToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32ShrSInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused615") @inline(__always)
+    mutating func execute_fused615(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused616") @inline(__always)
+    mutating func execute_fused616(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load8UInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused617") @inline(__always)
+    mutating func execute_fused617(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32ShrUFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused618") @inline(__always)
+    mutating func execute_fused618(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused619") @inline(__always)
+    mutating func execute_fused619(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorRotl(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused620") @inline(__always)
+    mutating func execute_fused620(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused621") @inline(__always)
+    mutating func execute_fused621(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused622") @inline(__always)
+    mutating func execute_fused622(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.shl(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32Or(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused623") @inline(__always)
+    mutating func execute_fused623(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GeU(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused624") @inline(__always)
+    mutating func execute_fused624(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused625") @inline(__always)
+    mutating func execute_fused625(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused626") @inline(__always)
+    mutating func execute_fused626(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        let fall1 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next1 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused627") @inline(__always)
+    mutating func execute_fused627(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused628") @inline(__always)
+    mutating func execute_fused628(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32GeUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused629") @inline(__always)
+    mutating func execute_fused629(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32Load8UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused630") @inline(__always)
+    mutating func execute_fused630(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused631") @inline(__always)
+    mutating func execute_fused631(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused632") @inline(__always)
+    mutating func execute_fused632(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused633") @inline(__always)
+    mutating func execute_fused633(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i32ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused634") @inline(__always)
+    mutating func execute_fused634(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused635") @inline(__always)
+    mutating func execute_fused635(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ne(immediate.i32)
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused636") @inline(__always)
+    mutating func execute_fused636(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused637") @inline(__always)
+    mutating func execute_fused637(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32LoadAddImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(
+                sp: sp.pointee, md: md.pointee, ms: ms.pointee,
+                immediate: .init(pointer: immediate.pointer, result: immediate.result, offset: immediate.offset),
+                transform: { $0 &+ UInt32(bitPattern: immediate.imm) })
+            { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused638") @inline(__always)
+    mutating func execute_fused638(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrS(immediate.i32)
+        }
+        return self.execute_i64ExtendI32S(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused639") @inline(__always)
+    mutating func execute_fused639(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused640") @inline(__always)
+    mutating func execute_fused640(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AndImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused641") @inline(__always)
+    mutating func execute_fused641(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GeU(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let fall2 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next2 = self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall2 { return next2 }
+        return self.execute_brIfI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused642") @inline(__always)
+    mutating func execute_fused642(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        let fall1 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next1 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused643") @inline(__always)
+    mutating func execute_fused643(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused644") @inline(__always)
+    mutating func execute_fused644(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(sp.pointee[i32: immediate.rhs])
+        }
+        let fall5 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next5 = self.execute_brIfI32And(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall5 { return next5 }
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused645") @inline(__always)
+    mutating func execute_fused645(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load16UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused646") @inline(__always)
+    mutating func execute_fused646(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32Load16UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let fall2 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next2 = self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall2 { return next2 }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused647") @inline(__always)
+    mutating func execute_fused647(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused648") @inline(__always)
+    mutating func execute_fused648(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GeSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused649") @inline(__always)
+    mutating func execute_fused649(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused650") @inline(__always)
+    mutating func execute_fused650(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i32: immediate.lhs].ltS(immediate.i32) != 0 ? onTrue : onFalse
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused651") @inline(__always)
+    mutating func execute_fused651(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load16UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused652") @inline(__always)
+    mutating func execute_fused652(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        _ = self.execute_i64ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let fall3 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next3 = self.execute_brIfI64EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall3 { return next3 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused653") @inline(__always)
+    mutating func execute_fused653(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused654") @inline(__always)
+    mutating func execute_fused654(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].and(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused655") @inline(__always)
+    mutating func execute_fused655(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI64EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused656") @inline(__always)
+    mutating func execute_fused656(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AndFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused657") @inline(__always)
+    mutating func execute_fused657(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused658") @inline(__always)
+    mutating func execute_fused658(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused659") @inline(__always)
+    mutating func execute_fused659(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused660") @inline(__always)
+    mutating func execute_fused660(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_brIfI32LeS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused661") @inline(__always)
+    mutating func execute_fused661(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused662") @inline(__always)
+    mutating func execute_fused662(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused663") @inline(__always)
+    mutating func execute_fused663(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let fall1 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32LtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Sub(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused664") @inline(__always)
+    mutating func execute_fused664(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused665") @inline(__always)
+    mutating func execute_fused665(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32XorImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AndFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused666") @inline(__always)
+    mutating func execute_fused666(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Shl(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused667") @inline(__always)
+    mutating func execute_fused667(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_i64ShlImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused668") @inline(__always)
+    mutating func execute_fused668(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_copyStackAccToSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused669") @inline(__always)
+    mutating func execute_fused669(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI64NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused670") @inline(__always)
+    mutating func execute_fused670(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused671") @inline(__always)
+    mutating func execute_fused671(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32GeSAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused672") @inline(__always)
+    mutating func execute_fused672(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImmLoad(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused673") @inline(__always)
+    mutating func execute_fused673(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load8UInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused674") @inline(__always)
+    mutating func execute_fused674(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused675") @inline(__always)
+    mutating func execute_fused675(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next5 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next5 != pc.pointee[-1] { return next5 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused676") @inline(__always)
+    mutating func execute_fused676(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused677") @inline(__always)
+    mutating func execute_fused677(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next2 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused678") @inline(__always)
+    mutating func execute_fused678(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_brIfI32LtS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused679") @inline(__always)
+    mutating func execute_fused679(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32Eq(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused680") @inline(__always)
+    mutating func execute_fused680(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused681") @inline(__always)
+    mutating func execute_fused681(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused682") @inline(__always)
+    mutating func execute_fused682(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        let next1 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused683") @inline(__always)
+    mutating func execute_fused683(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused684") @inline(__always)
+    mutating func execute_fused684(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused685") @inline(__always)
+    mutating func execute_fused685(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI64GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused686") @inline(__always)
+    mutating func execute_fused686(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShlImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused687") @inline(__always)
+    mutating func execute_fused687(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        _ = self.execute_i64OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused688") @inline(__always)
+    mutating func execute_fused688(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused689") @inline(__always)
+    mutating func execute_fused689(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AndToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused690") @inline(__always)
+    mutating func execute_fused690(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i32Load16UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        let fall3 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next3 = self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall3 { return next3 }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused691") @inline(__always)
+    mutating func execute_fused691(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused692") @inline(__always)
+    mutating func execute_fused692(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next3 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused693") @inline(__always)
+    mutating func execute_fused693(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused694") @inline(__always)
+    mutating func execute_fused694(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused695") @inline(__always)
+    mutating func execute_fused695(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_brIfI64EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused696") @inline(__always)
+    mutating func execute_fused696(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused697") @inline(__always)
+    mutating func execute_fused697(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next0 = self.execute_brIfI64EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused698") @inline(__always)
+    mutating func execute_fused698(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let fall1 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32LtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_brIfI32LtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused699") @inline(__always)
+    mutating func execute_fused699(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused700") @inline(__always)
+    mutating func execute_fused700(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let fall3 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next3 = self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall3 { return next3 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused701") @inline(__always)
+    mutating func execute_fused701(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32Load8UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32Extend8S(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused702") @inline(__always)
+    mutating func execute_fused702(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused703") @inline(__always)
+    mutating func execute_fused703(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused704") @inline(__always)
+    mutating func execute_fused704(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next5 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next5 != pc.pointee[-1] { return next5 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused705") @inline(__always)
+    mutating func execute_fused705(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused706") @inline(__always)
+    mutating func execute_fused706(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused707") @inline(__always)
+    mutating func execute_fused707(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused708") @inline(__always)
+    mutating func execute_fused708(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let fall1 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall1 { return next1 }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused709") @inline(__always)
+    mutating func execute_fused709(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32LtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused710") @inline(__always)
+    mutating func execute_fused710(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next4 = self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next4 != pc.pointee[-1] { return next4 }
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next6 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next6 != pc.pointee[-1] { return next6 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused711") @inline(__always)
+    mutating func execute_fused711(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused712") @inline(__always)
+    mutating func execute_fused712(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused713") @inline(__always)
+    mutating func execute_fused713(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused714") @inline(__always)
+    mutating func execute_fused714(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused715") @inline(__always)
+    mutating func execute_fused715(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Store16(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused716") @inline(__always)
+    mutating func execute_fused716(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused717") @inline(__always)
+    mutating func execute_fused717(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused718") @inline(__always)
+    mutating func execute_fused718(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused719") @inline(__always)
+    mutating func execute_fused719(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused720") @inline(__always)
+    mutating func execute_fused720(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].eq(immediate.i32)
+        }
+        _ = self.execute_globalGetToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_selectAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused721") @inline(__always)
+    mutating func execute_fused721(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused722") @inline(__always)
+    mutating func execute_fused722(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GeUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused723") @inline(__always)
+    mutating func execute_fused723(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32MulAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused724") @inline(__always)
+    mutating func execute_fused724(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        return self.execute_i32SubAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused725") @inline(__always)
+    mutating func execute_fused725(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64Or(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused726") @inline(__always)
+    mutating func execute_fused726(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Shl(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused727") @inline(__always)
+    mutating func execute_fused727(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        let fall3 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next3 = self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall3 { return next3 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused728") @inline(__always)
+    mutating func execute_fused728(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i64OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused729") @inline(__always)
+    mutating func execute_fused729(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused730") @inline(__always)
+    mutating func execute_fused730(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_selectI64LtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused731") @inline(__always)
+    mutating func execute_fused731(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load8UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused732") @inline(__always)
+    mutating func execute_fused732(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused733") @inline(__always)
+    mutating func execute_fused733(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused734") @inline(__always)
+    mutating func execute_fused734(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Store16(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused735") @inline(__always)
+    mutating func execute_fused735(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_f32ConvertI32S(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused736") @inline(__always)
+    mutating func execute_fused736(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].xor(immediate.i32)
+        }
+        return self.execute_i32AndAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused737") @inline(__always)
+    mutating func execute_fused737(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused738") @inline(__always)
+    mutating func execute_fused738(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AndToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused739") @inline(__always)
+    mutating func execute_fused739(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused740") @inline(__always)
+    mutating func execute_fused740(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused741") @inline(__always)
+    mutating func execute_fused741(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32StoreMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused742") @inline(__always)
+    mutating func execute_fused742(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        return self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused743") @inline(__always)
+    mutating func execute_fused743(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused744") @inline(__always)
+    mutating func execute_fused744(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].xor(immediate.i32)
+        }
+        return self.execute_i32AndAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused745") @inline(__always)
+    mutating func execute_fused745(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AndToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused746") @inline(__always)
+    mutating func execute_fused746(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].ltU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused747") @inline(__always)
+    mutating func execute_fused747(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrUFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused748") @inline(__always)
+    mutating func execute_fused748(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64LoadWithCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused749") @inline(__always)
+    mutating func execute_fused749(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused750") @inline(__always)
+    mutating func execute_fused750(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused751") @inline(__always)
+    mutating func execute_fused751(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32ShlImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused752") @inline(__always)
+    mutating func execute_fused752(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AndFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused753") @inline(__always)
+    mutating func execute_fused753(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i64Load(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused754") @inline(__always)
+    mutating func execute_fused754(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_brIfI64EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused755") @inline(__always)
+    mutating func execute_fused755(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        _ = self.execute_i64AndInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let fall2 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next2 = self.execute_brIfI64EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall2 { return next2 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shrU(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.and(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused756") @inline(__always)
+    mutating func execute_fused756(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store16FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused757") @inline(__always)
+    mutating func execute_fused757(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let fall1 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI64NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall1 { return next1 }
+        let next2 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_brIfI64EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused758") @inline(__always)
+    mutating func execute_fused758(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused759") @inline(__always)
+    mutating func execute_fused759(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].xor(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64RotlImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused760") @inline(__always)
+    mutating func execute_fused760(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        _ = self.execute_i64AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused761") @inline(__always)
+    mutating func execute_fused761(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused762") @inline(__always)
+    mutating func execute_fused762(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        _ = self.execute_i64RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64XorToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused763") @inline(__always)
+    mutating func execute_fused763(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64RotlXor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused764") @inline(__always)
+    mutating func execute_fused764(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused765") @inline(__always)
+    mutating func execute_fused765(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64RotlImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused766") @inline(__always)
+    mutating func execute_fused766(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64RotlImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused767") @inline(__always)
+    mutating func execute_fused767(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64XorXor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused768") @inline(__always)
+    mutating func execute_fused768(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].xor(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused769") @inline(__always)
+    mutating func execute_fused769(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused770") @inline(__always)
+    mutating func execute_fused770(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused771") @inline(__always)
+    mutating func execute_fused771(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused772") @inline(__always)
+    mutating func execute_fused772(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfI32GtSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused773") @inline(__always)
+    mutating func execute_fused773(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused774") @inline(__always)
+    mutating func execute_fused774(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_brIfI64And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused775") @inline(__always)
+    mutating func execute_fused775(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].rotl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64Xor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused776") @inline(__always)
+    mutating func execute_fused776(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotF64Lt(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_brIfNotF64Lt(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused777") @inline(__always)
+    mutating func execute_fused777(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused778") @inline(__always)
+    mutating func execute_fused778(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].xor(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.shrU(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused779") @inline(__always)
+    mutating func execute_fused779(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI64GeSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused780") @inline(__always)
+    mutating func execute_fused780(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused781") @inline(__always)
+    mutating func execute_fused781(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i64StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused782") @inline(__always)
+    mutating func execute_fused782(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused783") @inline(__always)
+    mutating func execute_fused783(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i32: immediate.lhs].gtU(immediate.i32) != 0 ? onTrue : onFalse
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused784") @inline(__always)
+    mutating func execute_fused784(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShlImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused785") @inline(__always)
+    mutating func execute_fused785(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        let next1 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused786") @inline(__always)
+    mutating func execute_fused786(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused787") @inline(__always)
+    mutating func execute_fused787(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load16U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused788") @inline(__always)
+    mutating func execute_fused788(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused789") @inline(__always)
+    mutating func execute_fused789(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        return self.execute_brIfI64GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused790") @inline(__always)
+    mutating func execute_fused790(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused791") @inline(__always)
+    mutating func execute_fused791(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused792") @inline(__always)
+    mutating func execute_fused792(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i64RotlImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused793") @inline(__always)
+    mutating func execute_fused793(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        }
+        _ = self.execute_i64RotlImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64XorXor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused794") @inline(__always)
+    mutating func execute_fused794(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].xor(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused795") @inline(__always)
+    mutating func execute_fused795(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        _ = self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next5 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next5 != pc.pointee[-1] { return next5 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused796") @inline(__always)
+    mutating func execute_fused796(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        return self.execute_i64ShrU(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused797") @inline(__always)
+    mutating func execute_fused797(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_selectI64LtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused798") @inline(__always)
+    mutating func execute_fused798(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i64: immediate.lhs].ltU(immediate.i64) != 0 ? onTrue : onFalse
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        return self.execute_brIfI64GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused799") @inline(__always)
+    mutating func execute_fused799(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(immediate.i64)
+        }
+        _ = self.execute_i64AddImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI64NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused800") @inline(__always)
+    mutating func execute_fused800(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].sub(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused801") @inline(__always)
+    mutating func execute_fused801(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_i64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused802") @inline(__always)
+    mutating func execute_fused802(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brTable(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused803") @inline(__always)
+    mutating func execute_fused803(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused804") @inline(__always)
+    mutating func execute_fused804(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32SubToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused805") @inline(__always)
+    mutating func execute_fused805(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        _ = self.execute_i64OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64ShrUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused806") @inline(__always)
+    mutating func execute_fused806(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_i64ShlImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused807") @inline(__always)
+    mutating func execute_fused807(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        }
+        let fall2 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next2 = self.execute_brIfI64GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall2 { return next2 }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused808") @inline(__always)
+    mutating func execute_fused808(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused809") @inline(__always)
+    mutating func execute_fused809(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused810") @inline(__always)
+    mutating func execute_fused810(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI64GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused811") @inline(__always)
+    mutating func execute_fused811(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused812") @inline(__always)
+    mutating func execute_fused812(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused813") @inline(__always)
+    mutating func execute_fused813(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused814") @inline(__always)
+    mutating func execute_fused814(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].ltS(immediate.i32)
+        }
+        let next1 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused815") @inline(__always)
+    mutating func execute_fused815(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AndFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused816") @inline(__always)
+    mutating func execute_fused816(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused817") @inline(__always)
+    mutating func execute_fused817(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next4 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next4 != pc.pointee[-1] { return next4 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused818") @inline(__always)
+    mutating func execute_fused818(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused819") @inline(__always)
+    mutating func execute_fused819(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused820") @inline(__always)
+    mutating func execute_fused820(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].clz
+        }
+        return self.execute_i32Sub(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused821") @inline(__always)
+    mutating func execute_fused821(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].clz
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_i32ShrUAnd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused822") @inline(__always)
+    mutating func execute_fused822(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        return self.execute_i32SubAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused823") @inline(__always)
+    mutating func execute_fused823(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AddImmLoad(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused824") @inline(__always)
+    mutating func execute_fused824(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused825") @inline(__always)
+    mutating func execute_fused825(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfNotAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused826") @inline(__always)
+    mutating func execute_fused826(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_selectAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused827") @inline(__always)
+    mutating func execute_fused827(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused828") @inline(__always)
+    mutating func execute_fused828(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused829") @inline(__always)
+    mutating func execute_fused829(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfI32LtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused830") @inline(__always)
+    mutating func execute_fused830(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused831") @inline(__always)
+    mutating func execute_fused831(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let fall1 = pc.pointee + (Instruction.BrIfAccOperand.slotCount + 1)
+        let next1 = self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused832") @inline(__always)
+    mutating func execute_fused832(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused833") @inline(__always)
+    mutating func execute_fused833(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_brIfI32LeSAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused834") @inline(__always)
+    mutating func execute_fused834(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused835") @inline(__always)
+    mutating func execute_fused835(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32GeS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused836") @inline(__always)
+    mutating func execute_fused836(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_brIfI32Eq(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused837") @inline(__always)
+    mutating func execute_fused837(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused838") @inline(__always)
+    mutating func execute_fused838(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64MulFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AndToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused839") @inline(__always)
+    mutating func execute_fused839(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.or(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused840") @inline(__always)
+    mutating func execute_fused840(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI64NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused841") @inline(__always)
+    mutating func execute_fused841(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i64: immediate.lhs].ltU(immediate.i64) != 0 ? onTrue : onFalse
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        return self.execute_brIfI64GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused842") @inline(__always)
+    mutating func execute_fused842(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        _ = self.execute_i64OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused843") @inline(__always)
+    mutating func execute_fused843(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].add(sp.pointee[i64: immediate.rhs])
+        }
+        let fall4 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next4 = self.execute_brIfI64GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall4 { return next4 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused844") @inline(__always)
+    mutating func execute_fused844(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI64GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].shl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.or(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next4 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next4 != pc.pointee[-1] { return next4 }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused845") @inline(__always)
+    mutating func execute_fused845(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next6 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next6 != pc.pointee[-1] { return next6 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused846") @inline(__always)
+    mutating func execute_fused846(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].clz
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        return self.execute_i32SubAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused847") @inline(__always)
+    mutating func execute_fused847(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32GeS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused848") @inline(__always)
+    mutating func execute_fused848(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32Load16UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32Store16FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused849") @inline(__always)
+    mutating func execute_fused849(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused850") @inline(__always)
+    mutating func execute_fused850(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GeU(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let fall2 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next2 = self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall2 { return next2 }
+        let fall3 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next3 = self.execute_brIfI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall3 { return next3 }
+        let next4 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next4 != pc.pointee[-1] { return next4 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused851") @inline(__always)
+    mutating func execute_fused851(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(sp.pointee[i64: immediate.rhs])
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused852") @inline(__always)
+    mutating func execute_fused852(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused853") @inline(__always)
+    mutating func execute_fused853(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused854") @inline(__always)
+    mutating func execute_fused854(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused855") @inline(__always)
+    mutating func execute_fused855(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AndFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused856") @inline(__always)
+    mutating func execute_fused856(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        let fall4 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next4 = self.execute_brIfI64NeImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall4 { return next4 }
+        return self.execute_i32ShrUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused857") @inline(__always)
+    mutating func execute_fused857(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64ShlOr(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused858") @inline(__always)
+    mutating func execute_fused858(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_brIfI32LtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused859") @inline(__always)
+    mutating func execute_fused859(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_copyStackAccToSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused860") @inline(__always)
+    mutating func execute_fused860(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused861") @inline(__always)
+    mutating func execute_fused861(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused862") @inline(__always)
+    mutating func execute_fused862(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AddImmGlobalSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused863") @inline(__always)
+    mutating func execute_fused863(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused864") @inline(__always)
+    mutating func execute_fused864(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused865") @inline(__always)
+    mutating func execute_fused865(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32S
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_brIfI64And(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused866") @inline(__always)
+    mutating func execute_fused866(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused867") @inline(__always)
+    mutating func execute_fused867(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        let next3 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused868") @inline(__always)
+    mutating func execute_fused868(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32RotlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32RotlFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused869") @inline(__always)
+    mutating func execute_fused869(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused870") @inline(__always)
+    mutating func execute_fused870(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused871") @inline(__always)
+    mutating func execute_fused871(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreAddrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused872") @inline(__always)
+    mutating func execute_fused872(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32LoadAddImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(
+                sp: sp.pointee, md: md.pointee, ms: ms.pointee,
+                immediate: .init(pointer: immediate.pointer, result: immediate.result, offset: immediate.offset),
+                transform: { $0 &+ UInt32(bitPattern: immediate.imm) })
+            { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_globalSet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused873") @inline(__always)
+    mutating func execute_fused873(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused874") @inline(__always)
+    mutating func execute_fused874(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].eq(immediate.i32)
+        }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        let fall3 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next3 = self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall3 { return next3 }
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused875") @inline(__always)
+    mutating func execute_fused875(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let fall1 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI64NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall1 { return next1 }
+        let next2 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_brIfI64NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused876") @inline(__always)
+    mutating func execute_fused876(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused877") @inline(__always)
+    mutating func execute_fused877(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_globalGetToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused878") @inline(__always)
+    mutating func execute_fused878(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused879") @inline(__always)
+    mutating func execute_fused879(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        return self.execute_i64ShrU(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused880") @inline(__always)
+    mutating func execute_fused880(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused881") @inline(__always)
+    mutating func execute_fused881(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].mul(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused882") @inline(__always)
+    mutating func execute_fused882(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused883") @inline(__always)
+    mutating func execute_fused883(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI64LtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused884") @inline(__always)
+    mutating func execute_fused884(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        let fall1 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32And(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused885") @inline(__always)
+    mutating func execute_fused885(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused886") @inline(__always)
+    mutating func execute_fused886(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64ShrSInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused887") @inline(__always)
+    mutating func execute_fused887(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused888") @inline(__always)
+    mutating func execute_fused888(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrSInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused889") @inline(__always)
+    mutating func execute_fused889(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused890") @inline(__always)
+    mutating func execute_fused890(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused891") @inline(__always)
+    mutating func execute_fused891(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const64(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i64: immediate.lhs].ltU(immediate.i64) != 0 ? onTrue : onFalse
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shl(immediate.i64)
+        }
+        return self.execute_brIfI64GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused892") @inline(__always)
+    mutating func execute_fused892(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64ShrSInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused893") @inline(__always)
+    mutating func execute_fused893(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i32: immediate.lhs].ltS(immediate.i32) != 0 ? onTrue : onFalse
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused894") @inline(__always)
+    mutating func execute_fused894(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i32: immediate.lhs].ltS(immediate.i32) != 0 ? onTrue : onFalse
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrS(immediate.i32)
+        }
+        return self.execute_i64ExtendI32S(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused895") @inline(__always)
+    mutating func execute_fused895(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused896") @inline(__always)
+    mutating func execute_fused896(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i32Load8UToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused897") @inline(__always)
+    mutating func execute_fused897(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GtSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused898") @inline(__always)
+    mutating func execute_fused898(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        let fall1 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused899") @inline(__always)
+    mutating func execute_fused899(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32OrFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused900") @inline(__always)
+    mutating func execute_fused900(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32SubToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32ShrSInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused901") @inline(__always)
+    mutating func execute_fused901(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused902") @inline(__always)
+    mutating func execute_fused902(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused903") @inline(__always)
+    mutating func execute_fused903(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_copyStackAccToSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        _ = self.execute_i64AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].xor(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.rotl(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused904") @inline(__always)
+    mutating func execute_fused904(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_selectI32LtS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused905") @inline(__always)
+    mutating func execute_fused905(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused906") @inline(__always)
+    mutating func execute_fused906(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].gtU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.lhs].gtU(sp.pointee[i64: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused907") @inline(__always)
+    mutating func execute_fused907(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused908") @inline(__always)
+    mutating func execute_fused908(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused909") @inline(__always)
+    mutating func execute_fused909(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i64Load(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused910") @inline(__always)
+    mutating func execute_fused910(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused911") @inline(__always)
+    mutating func execute_fused911(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused912") @inline(__always)
+    mutating func execute_fused912(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32LeSImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused913") @inline(__always)
+    mutating func execute_fused913(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused914") @inline(__always)
+    mutating func execute_fused914(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        let next2 = self.execute_i32Load8UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        let next3 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        let next4 = self.execute_i32Load16UToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next4 != pc.pointee[-1] { return next4 }
+        return self.execute_i32Store16FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused915") @inline(__always)
+    mutating func execute_fused915(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32AddAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused916") @inline(__always)
+    mutating func execute_fused916(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        let fall1 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.input].clz
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shrU(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.and(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shl(immediate.i32)
+        }
+        return self.execute_i32SubAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused917") @inline(__always)
+    mutating func execute_fused917(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused918") @inline(__always)
+    mutating func execute_fused918(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64Load(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused919") @inline(__always)
+    mutating func execute_fused919(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_globalGet(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused920") @inline(__always)
+    mutating func execute_fused920(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused921") @inline(__always)
+    mutating func execute_fused921(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32Load16UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i32AddImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Load8UFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused922") @inline(__always)
+    mutating func execute_fused922(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32LoadAddImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(
+                sp: sp.pointee, md: md.pointee, ms: ms.pointee,
+                immediate: .init(pointer: immediate.pointer, result: immediate.result, offset: immediate.offset),
+                transform: { $0 &+ UInt32(bitPattern: immediate.imm) })
+            { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused923") @inline(__always)
+    mutating func execute_fused923(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        let fall4 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next4 = self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall4 { return next4 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_i64ExtendI32U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused924") @inline(__always)
+    mutating func execute_fused924(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused925") @inline(__always)
+    mutating func execute_fused925(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32ShrSImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store16FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused926") @inline(__always)
+    mutating func execute_fused926(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].or(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused927") @inline(__always)
+    mutating func execute_fused927(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.or(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused928") @inline(__always)
+    mutating func execute_fused928(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].add(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32Store8(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused929") @inline(__always)
+    mutating func execute_fused929(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Eqz(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused930") @inline(__always)
+    mutating func execute_fused930(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt32.self, castToValue: { .i32($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32ShlAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused931") @inline(__always)
+    mutating func execute_fused931(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32OrToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfNotAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused932") @inline(__always)
+    mutating func execute_fused932(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_brIfI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused933") @inline(__always)
+    mutating func execute_fused933(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt16.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32LoadMemory32(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused934") @inline(__always)
+    mutating func execute_fused934(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].xor(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.shrU(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_selectI32EqImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused935") @inline(__always)
+    mutating func execute_fused935(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Sub(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused936") @inline(__always)
+    mutating func execute_fused936(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        let next1 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_brIfI32EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused937") @inline(__always)
+    mutating func execute_fused937(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.I32AddImmLoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoadAddingImmediate(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i32AndImmToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let fall5 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next5 = self.execute_brIfI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall5 { return next5 }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused938") @inline(__always)
+    mutating func execute_fused938(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let fall1 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImmBrIf(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused939") @inline(__always)
+    mutating func execute_fused939(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        _ = self.execute_globalSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_globalSet(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused940") @inline(__always)
+    mutating func execute_fused940(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.SelectCmpImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let onTrue = sp.pointee[immediate.onTrue]
+                    let onFalse = sp.pointee[immediate.onFalse]
+                    sp.pointee[immediate.result] = sp.pointee[i32: immediate.lhs].ltS(immediate.i32) != 0 ? onTrue : onFalse
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrS(immediate.i32)
+        }
+        return self.execute_i64ExtendI32S(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused941") @inline(__always)
+    mutating func execute_fused941(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32GtSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        let fall2 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next2 = self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall2 { return next2 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused942") @inline(__always)
+    mutating func execute_fused942(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32SubToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32ShrSInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next3 = self.execute_i32LoadFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused943") @inline(__always)
+    mutating func execute_fused943(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].shrU(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        let fall4 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next4 = self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall4 { return next4 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused944") @inline(__always)
+    mutating func execute_fused944(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused945") @inline(__always)
+    mutating func execute_fused945(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused946") @inline(__always)
+    mutating func execute_fused946(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        let next1 = self.execute_i32Load8UToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let fall2 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next2 = self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall2 { return next2 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImmBrIf(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused947") @inline(__always)
+    mutating func execute_fused947(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_globalGetToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32LoadInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused948") @inline(__always)
+    mutating func execute_fused948(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused949") @inline(__always)
+    mutating func execute_fused949(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        return self.execute_i32WrapI64(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused950") @inline(__always)
+    mutating func execute_fused950(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        return self.execute_i32AndAdd(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused951") @inline(__always)
+    mutating func execute_fused951(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        let fall2 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next2 = self.execute_brIfI32NeImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall2 { return next2 }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused952") @inline(__always)
+    mutating func execute_fused952(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused953") @inline(__always)
+    mutating func execute_fused953(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtU(immediate.i32)
+        }
+        let fall1 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next1 = self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        return self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused954") @inline(__always)
+    mutating func execute_fused954(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.I32StoreMemory32Operand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute__return(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused955") @inline(__always)
+    mutating func execute_fused955(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused956") @inline(__always)
+    mutating func execute_fused956(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].rotl(immediate.i32)
+        }
+        _ = self.execute_i32RotlImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i32XorInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32AddFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused957") @inline(__always)
+    mutating func execute_fused957(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        let fall1 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next1 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused958") @inline(__always)
+    mutating func execute_fused958(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i64Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused959") @inline(__always)
+    mutating func execute_fused959(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        return self.execute_i32LtS(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused960") @inline(__always)
+    mutating func execute_fused960(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next4 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next4 != pc.pointee[-1] { return next4 }
+        return self.execute_i32Store(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused961") @inline(__always)
+    mutating func execute_fused961(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_globalGetToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32NeAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused962") @inline(__always)
+    mutating func execute_fused962(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_copyStackAccToSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused963") @inline(__always)
+    mutating func execute_fused963(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i64: immediate.x].rotl(sp.pointee[i64: immediate.y])
+                    sp.pointee[i64: immediate.result] = intermediate.xor(sp.pointee[i64: immediate.z])
+        }
+        return self.execute_i64RotlXor(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused964") @inline(__always)
+    mutating func execute_fused964(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AddToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused965") @inline(__always)
+    mutating func execute_fused965(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_i32GlobalSubSet(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused966") @inline(__always)
+    mutating func execute_fused966(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        let fall2 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next2 = self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall2 { return next2 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfI32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused967") @inline(__always)
+    mutating func execute_fused967(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].or(sp.pointee[i64: immediate.rhs])
+        }
+        return self.execute_returnCopy(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused968") @inline(__always)
+    mutating func execute_fused968(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.or(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].shl(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.or(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused969") @inline(__always)
+    mutating func execute_fused969(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused970") @inline(__always)
+    mutating func execute_fused970(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused971") @inline(__always)
+    mutating func execute_fused971(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64AndToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64OrInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        _ = self.execute_i64AndFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].eqz
+        }
+        return self.execute_select(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused972") @inline(__always)
+    mutating func execute_fused972(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt8.self, castToValue: { .i32(UInt32($0)) }) { return trap.directThreadedHeadSlot }
+        }
+        let fall1 = pc.pointee + (Instruction.BrIfCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32And(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.LoadOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryLoad(sp: sp.pointee, md: md.pointee, ms: ms.pointee, loadOperand: immediate, loadAs: UInt64.self, castToValue: { .i64($0) }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i64Load(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused973") @inline(__always)
+    mutating func execute_fused973(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i32 }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused974") @inline(__always)
+    mutating func execute_fused974(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next0 = self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        let fall1 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next1 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_i64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused975") @inline(__always)
+    mutating func execute_fused975(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused976") @inline(__always)
+    mutating func execute_fused976(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next1 = self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        _ = self.execute_i64XorToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused977") @inline(__always)
+    mutating func execute_fused977(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_const32(sp: sp, pc: pc, md: md, ms: ms)
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused978") @inline(__always)
+    mutating func execute_fused978(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused979") @inline(__always)
+    mutating func execute_fused979(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused980") @inline(__always)
+    mutating func execute_fused980(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_i32Load8U(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused981") @inline(__always)
+    mutating func execute_fused981(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        return self.execute_i32Add(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused982") @inline(__always)
+    mutating func execute_fused982(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        let next1 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_i32AddImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused983") @inline(__always)
+    mutating func execute_fused983(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let next1 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused984") @inline(__always)
+    mutating func execute_fused984(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        return self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused985") @inline(__always)
+    mutating func execute_fused985(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32LtSAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused986") @inline(__always)
+    mutating func execute_fused986(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32Load8UToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        return self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused987") @inline(__always)
+    mutating func execute_fused987(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_copyStack(sp: sp, pc: pc, md: md, ms: ms)
+        let next1 = self.execute_i32LoadToAccAndSlot(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        return self.execute_brIfAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused988") @inline(__always)
+    mutating func execute_fused988(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        let fall1 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next1 = self.execute_brIfI32GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall1 { return next1 }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        let next3 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next3 != pc.pointee[-1] { return next3 }
+        return self.execute_brIfI32EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused989") @inline(__always)
+    mutating func execute_fused989(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        let next2 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        return self.execute_brIfI32GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused990") @inline(__always)
+    mutating func execute_fused990(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].and(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].shrU(immediate.i64)
+        }
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i64: immediate.input].wrap
+        }
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        return self.execute_i32GtUImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused991") @inline(__always)
+    mutating func execute_fused991(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinBinOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            let intermediate = sp.pointee[i32: immediate.x].and(sp.pointee[i32: immediate.y])
+                    sp.pointee[i32: immediate.result] = intermediate.add(sp.pointee[i32: immediate.z])
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].gtU(immediate.i32)
+        }
+        let fall2 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next2 = self.execute_brIf(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall2 { return next2 }
+        let fall3 = pc.pointee + (Instruction.BrIfOperand.slotCount + 1)
+        let next3 = self.execute_brIfNot(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall3 { return next3 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i64: immediate.lhs].and(immediate.i64)
+        }
+        return self.execute_i64AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused992") @inline(__always)
+    mutating func execute_fused992(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next2 = self.execute_i32Store8FromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        }
+        _ = self.execute_i64ShrUImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        let next5 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next5 != pc.pointee[-1] { return next5 }
+        do {
+            let immediate = Instruction.StoreOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = memoryStore(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i32 }) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_br(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused993") @inline(__always)
+    mutating func execute_fused993(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        let next1 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next1 != pc.pointee[-1] { return next1 }
+        let next2 = self.execute_i32StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        return self.execute_brIfNotI32AndImm(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused994") @inline(__always)
+    mutating func execute_fused994(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let fall0 = pc.pointee + (Instruction.BrIfCmpImmOperand.slotCount + 1)
+        let next0 = self.execute_brIfI32LtSImm(sp: sp, pc: pc, md: md, ms: ms)
+        if pc.pointee != fall0 { return next0 }
+        _ = self.execute_i32AndImmToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_brIfI32LtSAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused995") @inline(__always)
+    mutating func execute_fused995(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].sub(sp.pointee[i32: immediate.rhs])
+        }
+        let next2 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next2 != pc.pointee[-1] { return next2 }
+        let fall3 = pc.pointee + (Instruction.BrIfAccCmpOperand.slotCount + 1)
+        let next3 = self.execute_brIfI32GtUAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if pc.pointee != fall3 { return next3 }
+        do {
+            let immediate = Instruction.BinaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(sp.pointee[i32: immediate.rhs])
+        }
+        let next5 = self.execute_i32LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next5 != pc.pointee[-1] { return next5 }
+        return self.execute_brIfI32EqAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused996") @inline(__always)
+    mutating func execute_fused996(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.BinaryImmOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i32: immediate.result] = sp.pointee[i32: immediate.lhs].add(immediate.i32)
+        }
+        do {
+            let immediate = Instruction.AccMemoryPointerResultOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            if let trap = self.memoryLoad32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, immediate: immediate) { return trap.directThreadedHeadSlot }
+        }
+        return self.execute_copyStack2(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    @_silgen_name("wasmkit_execute_fused997") @inline(__always)
+    mutating func execute_fused997(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        _ = self.execute_i32AndInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_selectAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused998") @inline(__always)
+    mutating func execute_fused998(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, ireg: UnsafeMutablePointer<UInt64>) -> CodeSlot {
+        let next0 = self.execute_i64LoadToAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        if next0 != pc.pointee[-1] { return next0 }
+        _ = self.execute_i64AddInAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+        return self.execute_i64StoreFromAcc(sp: sp, pc: pc, md: md, ms: ms, ireg: ireg)
+    }
+
+    @_silgen_name("wasmkit_execute_fused999") @inline(__always)
+    mutating func execute_fused999(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        do {
+            let immediate = Instruction.UnaryOperand.load(from: &pc.pointee)
+            pc.pointee += 1
+            sp.pointee[i64: immediate.result] = sp.pointee[i32: immediate.input].extendI32U
+        }
+        return self.execute_i64ShrU(sp: sp, pc: pc, md: md, ms: ms)
+    }
+
+    #endif
 }
 
 extension NativeRegionCatalog {
@@ -7960,6 +20383,1257 @@ extension NativeRegionCatalog {
     ]
 }
 
+extension NativeRegionCatalog {
+    /// The number of fused sequences.
+    static let fusedSequenceCount = 1000
+
+    /// The members of each fused sequence as opcodes, after their number.
+    /// The handler of the n-th sequence is the n-th of `wasmkit_tc_fused_handlers`.
+    static let fusedSequenceMembers: [UInt16] = [
+        2, 1, 53,
+        2, 696, 696,
+        2, 749, 749,
+        2, 748, 748,
+        2, 53, 89,
+        2, 89, 1,
+        2, 53, 101,
+        2, 101, 330,
+        4, 1, 53, 89, 1,
+        4, 89, 1, 53, 101,
+        3, 53, 101, 330,
+        2, 554, 554,
+        2, 744, 18,
+        2, 554, 696,
+        2, 456, 498,
+        2, 0, 752,
+        7, 1, 53, 89, 1, 53, 101, 330,
+        2, 455, 497,
+        2, 571, 112,
+        2, 748, 696,
+        2, 421, 421,
+        2, 618, 470,
+        2, 0, 14,
+        2, 52, 14,
+        2, 0, 15,
+        2, 52, 52,
+        2, 1, 0,
+        2, 114, 566,
+        2, 748, 16,
+        2, 21, 21,
+        2, 554, 748,
+        2, 371, 452,
+        2, 744, 752,
+        2, 660, 433,
+        2, 456, 399,
+        2, 1, 605,
+        2, 572, 357,
+        2, 111, 190,
+        2, 111, 16,
+        3, 554, 696, 696,
+        2, 35, 35,
+        3, 749, 744, 18,
+        3, 748, 748, 748,
+        3, 88, 371, 452,
+        2, 748, 25,
+        2, 114, 353,
+        3, 114, 618, 470,
+        2, 0, 16,
+        2, 618, 484,
+        2, 748, 0,
+        2, 680, 469,
+        2, 554, 17,
+        2, 111, 15,
+        2, 554, 14,
+        2, 114, 569,
+        2, 333, 748,
+        2, 749, 18,
+        2, 455, 433,
+        2, 749, 554,
+        2, 91, 114,
+        2, 680, 452,
+        3, 749, 749, 749,
+        2, 621, 497,
+        3, 554, 660, 433,
+        2, 749, 748,
+        2, 748, 747,
+        2, 749, 14,
+        2, 16, 748,
+        3, 748, 696, 0,
+        2, 556, 595,
+        4, 749, 749, 749, 749,
+        2, 377, 399,
+        2, 636, 399,
+        2, 393, 114,
+        2, 114, 113,
+        2, 748, 333,
+        2, 455, 388,
+        2, 554, 618,
+        2, 399, 349,
+        2, 666, 393,
+        2, 366, 469,
+        3, 696, 696, 696,
+        2, 618, 497,
+        2, 38, 749,
+        2, 747, 747,
+        2, 456, 443,
+        2, 460, 501,
+        2, 454, 388,
+        2, 53, 746,
+        2, 366, 474,
+        4, 666, 393, 114, 113,
+        3, 377, 399, 349,
+        2, 696, 0,
+        2, 625, 437,
+        3, 114, 566, 605,
+        2, 366, 506,
+        2, 746, 561,
+        2, 680, 497,
+        2, 618, 507,
+        2, 680, 388,
+        2, 633, 404,
+        3, 561, 114, 566,
+        3, 38, 52, 52,
+        3, 21, 456, 399,
+        4, 91, 114, 618, 470,
+        2, 25, 329,
+        2, 680, 453,
+        2, 660, 434,
+        4, 456, 399, 456, 399,
+        2, 556, 594,
+        4, 421, 421, 421, 421,
+        3, 52, 52, 38,
+        4, 456, 498, 456, 498,
+        2, 618, 506,
+        2, 554, 599,
+        2, 21, 112,
+        3, 554, 748, 625,
+        2, 561, 114,
+        2, 1, 15,
+        2, 0, 554,
+        3, 337, 366, 469,
+        2, 63, 361,
+        2, 455, 469,
+        3, 748, 554, 748,
+        4, 95, 114, 618, 470,
+        3, 366, 469, 337,
+        2, 399, 65,
+        2, 405, 635,
+        2, 554, 21,
+        4, 749, 749, 744, 18,
+        2, 372, 393,
+        2, 349, 696,
+        4, 572, 357, 636, 399,
+        2, 618, 474,
+        2, 748, 556,
+        3, 748, 696, 696,
+        4, 618, 484, 421, 421,
+        2, 484, 498,
+        3, 566, 111, 190,
+        2, 421, 498,
+        4, 337, 366, 469, 337,
+        2, 748, 15,
+        2, 554, 747,
+        4, 54, 88, 371, 452,
+        2, 749, 35,
+        2, 370, 452,
+        3, 571, 112, 112,
+        6, 38, 52, 52, 38, 52, 52,
+        2, 576, 54,
+        2, 399, 35,
+        3, 571, 112, 556,
+        2, 748, 52,
+        2, 52, 54,
+        2, 382, 498,
+        2, 27, 25,
+        2, 0, 749,
+        2, 649, 404,
+        3, 456, 498, 35,
+        3, 25, 748, 748,
+        2, 20, 334,
+        3, 114, 114, 353,
+        2, 556, 56,
+        8, 91, 114, 618, 470, 618, 484, 421, 421,
+        3, 21, 456, 498,
+        6, 618, 484, 421, 421, 421, 421,
+        2, 341, 341,
+        3, 748, 748, 25,
+        4, 556, 566, 111, 190,
+        2, 0, 2,
+        5, 21, 456, 399, 456, 399,
+        2, 112, 752,
+        3, 114, 569, 114,
+        2, 750, 556,
+        2, 497, 14,
+        2, 39, 39,
+        2, 748, 554,
+        2, 333, 27,
+        2, 38, 52,
+        2, 622, 391,
+        3, 421, 405, 635,
+        3, 748, 455, 497,
+        4, 748, 748, 455, 497,
+        2, 556, 52,
+        2, 112, 14,
+        2, 56, 0,
+        2, 25, 15,
+        2, 748, 615,
+        3, 421, 421, 421,
+        3, 749, 749, 18,
+        2, 27, 333,
+        3, 749, 0, 752,
+        5, 748, 554, 748, 625, 437,
+        4, 21, 456, 498, 35,
+        4, 554, 618, 484, 498,
+        4, 554, 21, 618, 470,
+        3, 744, 0, 752,
+        3, 56, 0, 2,
+        2, 620, 695,
+        2, 113, 63,
+        2, 554, 0,
+        2, 620, 414,
+        2, 25, 353,
+        5, 666, 393, 114, 113, 382,
+        4, 114, 566, 111, 190,
+        3, 372, 393, 60,
+        2, 381, 498,
+        2, 455, 439,
+        2, 25, 16,
+        2, 566, 383,
+        2, 554, 762,
+        2, 56, 2,
+        2, 455, 410,
+        2, 455, 432,
+        3, 16, 554, 748,
+        2, 370, 497,
+        5, 576, 54, 88, 371, 452,
+        3, 649, 399, 65,
+        2, 554, 595,
+        2, 27, 27,
+        2, 626, 393,
+        3, 21, 111, 16,
+        5, 421, 421, 421, 405, 635,
+        2, 53, 53,
+        3, 572, 357, 357,
+        5, 680, 388, 88, 371, 452,
+        2, 638, 415,
+        4, 377, 399, 349, 55,
+        2, 635, 399,
+        2, 25, 330,
+        4, 366, 506, 621, 497,
+        2, 556, 114,
+        2, 460, 452,
+        3, 633, 404, 742,
+        2, 660, 497,
+        3, 35, 744, 18,
+        5, 666, 393, 114, 113, 65,
+        3, 576, 680, 388,
+        2, 25, 554,
+        3, 110, 0, 15,
+        2, 25, 748,
+        2, 746, 748,
+        2, 66, 329,
+        2, 578, 56,
+        2, 566, 605,
+        2, 111, 114,
+        2, 748, 56,
+        2, 353, 14,
+        4, 696, 696, 696, 696,
+        4, 618, 507, 618, 507,
+        3, 566, 383, 442,
+        2, 554, 190,
+        3, 617, 566, 383,
+        2, 336, 748,
+        2, 366, 419,
+        2, 419, 393,
+        2, 630, 405,
+        4, 456, 498, 554, 554,
+        3, 61, 111, 190,
+        3, 554, 554, 615,
+        2, 660, 470,
+        4, 25, 372, 393, 60,
+        4, 554, 599, 554, 599,
+        3, 746, 554, 748,
+        2, 393, 366,
+        6, 748, 455, 497, 749, 744, 18,
+        6, 572, 357, 636, 399, 649, 404,
+        2, 748, 561,
+        2, 52, 748,
+        3, 1, 0, 745,
+        3, 114, 111, 15,
+        3, 638, 415, 397,
+        5, 337, 366, 469, 337, 15,
+        5, 633, 404, 742, 633, 404,
+        6, 576, 680, 388, 88, 371, 452,
+        8, 748, 748, 455, 497, 749, 749, 744, 18,
+        2, 638, 474,
+        7, 372, 393, 60, 337, 366, 469, 337,
+        2, 566, 353,
+        2, 680, 483,
+        3, 1, 0, 15,
+        2, 1, 574,
+        2, 38, 38,
+        3, 562, 626, 393,
+        2, 415, 388,
+        2, 749, 38,
+        6, 649, 404, 572, 357, 636, 399,
+        3, 397, 638, 415,
+        3, 748, 455, 433,
+        2, 488, 501,
+        3, 554, 554, 696,
+        4, 617, 566, 383, 442,
+        4, 111, 114, 111, 15,
+        2, 462, 502,
+        2, 52, 84,
+        2, 680, 433,
+        2, 749, 333,
+        5, 749, 749, 749, 744, 18,
+        2, 61, 353,
+        2, 556, 16,
+        2, 460, 413,
+        2, 114, 67,
+        3, 113, 114, 353,
+        2, 64, 15,
+        2, 744, 35,
+        2, 114, 35,
+        4, 111, 15, 52, 14,
+        2, 566, 604,
+        5, 366, 506, 621, 497, 14,
+        2, 357, 35,
+        2, 571, 360,
+        3, 361, 63, 361,
+        3, 63, 361, 571,
+        3, 746, 696, 696,
+        4, 27, 333, 27, 333,
+        4, 456, 498, 455, 497,
+        2, 52, 0,
+        2, 748, 460,
+        2, 625, 502,
+        3, 86, 370, 452,
+        2, 455, 694,
+        2, 746, 554,
+        6, 421, 421, 421, 405, 635, 425,
+        2, 680, 441,
+        2, 410, 469,
+        2, 454, 410,
+        4, 748, 747, 750, 556,
+        2, 455, 483,
+        2, 660, 435,
+        2, 88, 64,
+        2, 112, 190,
+        5, 556, 114, 566, 111, 190,
+        2, 748, 598,
+        3, 455, 497, 554,
+        4, 337, 114, 566, 605,
+        2, 52, 596,
+        6, 633, 404, 742, 633, 404, 35,
+        2, 746, 52,
+        2, 377, 498,
+        2, 618, 510,
+        3, 748, 52, 86,
+        5, 361, 63, 361, 571, 360,
+        2, 497, 554,
+        2, 620, 497,
+        4, 501, 749, 744, 18,
+        2, 561, 56,
+        2, 25, 594,
+        2, 454, 695,
+        2, 426, 498,
+        2, 340, 599,
+        3, 569, 566, 353,
+        4, 566, 353, 630, 405,
+        4, 630, 405, 61, 353,
+        4, 61, 353, 63, 361,
+        5, 63, 361, 361, 63, 361,
+        3, 571, 360, 63,
+        2, 696, 14,
+        2, 389, 17,
+        5, 578, 56, 88, 371, 452,
+        4, 25, 353, 25, 353,
+        5, 748, 52, 86, 370, 452,
+        2, 554, 366,
+        2, 554, 598,
+        2, 748, 14,
+        3, 696, 696, 0,
+        3, 748, 460, 413,
+        6, 342, 337, 366, 469, 337, 15,
+        2, 1, 112,
+        2, 749, 15,
+        2, 1, 335,
+        4, 38, 52, 38, 52,
+        4, 114, 569, 113, 63,
+        8, 25, 372, 393, 60, 337, 366, 469, 337,
+        2, 21, 114,
+        2, 554, 556,
+        4, 747, 747, 748, 0,
+        2, 620, 392,
+        3, 618, 484, 498,
+        2, 625, 501,
+        6, 21, 456, 498, 35, 744, 18,
+        6, 91, 114, 95, 114, 618, 470,
+        2, 106, 341,
+        2, 375, 413,
+        2, 599, 748,
+        4, 35, 35, 35, 35,
+        2, 638, 469,
+        8, 554, 618, 484, 498, 554, 618, 484, 498,
+        4, 114, 114, 353, 35,
+        3, 113, 63, 331,
+        3, 554, 554, 762,
+        2, 16, 747,
+        7, 569, 566, 353, 630, 405, 61, 353,
+        8, 63, 361, 361, 63, 361, 571, 360, 63,
+        2, 554, 615,
+        2, 662, 388,
+        2, 635, 447,
+        3, 21, 114, 654,
+        4, 375, 413, 497, 14,
+        3, 39, 38, 38,
+        3, 1, 0, 17,
+        3, 680, 469, 16,
+        5, 114, 569, 114, 381, 498,
+        2, 1, 595,
+        2, 749, 335,
+        2, 680, 435,
+        6, 403, 21, 456, 399, 456, 399,
+        4, 625, 502, 625, 501,
+        6, 572, 357, 357, 649, 399, 65,
+        2, 21, 456,
+        7, 748, 460, 413, 501, 749, 744, 18,
+        6, 111, 114, 111, 15, 52, 14,
+        2, 366, 510,
+        2, 370, 392,
+        2, 748, 602,
+        2, 342, 599,
+        3, 65, 112, 752,
+        3, 615, 556, 595,
+        3, 749, 749, 14,
+        2, 747, 749,
+        2, 454, 469,
+        2, 554, 752,
+        2, 680, 432,
+        2, 114, 55,
+        3, 554, 456, 498,
+        3, 747, 748, 696,
+        2, 56, 752,
+        2, 556, 17,
+        2, 52, 752,
+        3, 361, 111, 15,
+        2, 571, 696,
+        2, 53, 35,
+        2, 335, 38,
+        2, 61, 378,
+        5, 21, 21, 554, 696, 696,
+        2, 455, 435,
+        2, 577, 752,
+        2, 681, 498,
+        2, 1, 586,
+        4, 747, 748, 696, 0,
+        2, 750, 749,
+        3, 366, 474, 14,
+        3, 16, 748, 333,
+        2, 638, 434,
+        2, 554, 602,
+        2, 2, 18,
+        2, 554, 333,
+        3, 554, 341, 341,
+        4, 21, 21, 554, 696,
+        4, 66, 329, 370, 497,
+        3, 1, 586, 1,
+        6, 559, 666, 393, 114, 113, 382,
+        6, 666, 393, 114, 113, 382, 403,
+        2, 27, 341,
+        4, 748, 748, 748, 696,
+        3, 497, 554, 366,
+        2, 55, 357,
+        3, 571, 112, 284,
+        2, 190, 54,
+        2, 680, 438,
+        2, 112, 460,
+        2, 614, 14,
+        2, 16, 56,
+        3, 54, 748, 0,
+        2, 455, 453,
+        2, 114, 616,
+        4, 571, 112, 112, 112,
+        2, 16, 25,
+        4, 618, 506, 618, 506,
+        3, 704, 554, 17,
+        3, 426, 399, 65,
+        4, 554, 748, 625, 437,
+        2, 620, 396,
+        2, 554, 569,
+        3, 749, 749, 554,
+        7, 52, 84, 748, 52, 86, 370, 452,
+        2, 353, 35,
+        2, 421, 399,
+        5, 54, 747, 747, 748, 0,
+        3, 569, 571, 696,
+        2, 20, 20,
+        5, 349, 377, 399, 349, 55,
+        4, 554, 618, 488, 501,
+        3, 746, 749, 749,
+        3, 1, 53, 287,
+        7, 21, 633, 404, 742, 633, 404, 35,
+        2, 54, 554,
+        2, 60, 752,
+        2, 455, 437,
+        2, 0, 748,
+        6, 377, 399, 349, 55, 349, 696,
+        4, 561, 114, 566, 605,
+        7, 559, 666, 393, 114, 113, 382, 403,
+        4, 554, 569, 571, 696,
+        2, 460, 391,
+        2, 104, 56,
+        3, 744, 744, 752,
+        2, 0, 677,
+        2, 52, 599,
+        3, 61, 635, 399,
+        2, 61, 61,
+        3, 54, 621, 497,
+        4, 114, 569, 114, 63,
+        4, 1, 574, 0, 15,
+        2, 680, 439,
+        2, 342, 702,
+        3, 341, 749, 748,
+        3, 654, 399, 35,
+        2, 681, 424,
+        2, 594, 615,
+        2, 685, 433,
+        2, 366, 476,
+        2, 748, 334,
+        3, 336, 748, 561,
+        3, 561, 114, 617,
+        2, 455, 452,
+        3, 88, 64, 15,
+        2, 336, 285,
+        2, 38, 18,
+        3, 572, 572, 357,
+        2, 623, 391,
+        3, 747, 750, 556,
+        3, 746, 680, 452,
+        2, 70, 615,
+        4, 366, 419, 393, 366,
+        4, 393, 366, 419, 393,
+        2, 556, 557,
+        2, 554, 660,
+        3, 620, 414, 497,
+        2, 25, 595,
+        3, 749, 554, 554,
+        6, 625, 502, 625, 501, 38, 749,
+        2, 561, 70,
+        3, 92, 371, 452,
+        3, 748, 660, 434,
+        3, 455, 483, 433,
+        2, 114, 63,
+        5, 561, 66, 329, 370, 497,
+        2, 618, 432,
+        3, 55, 349, 696,
+        2, 52, 696,
+        3, 554, 455, 388,
+        6, 366, 419, 393, 366, 419, 393,
+        3, 561, 70, 615,
+        7, 336, 748, 561, 66, 329, 370, 497,
+        7, 403, 21, 456, 399, 456, 399, 55,
+        4, 455, 497, 455, 497,
+        2, 336, 283,
+        3, 366, 474, 353,
+        2, 114, 351,
+        4, 556, 557, 114, 67,
+        3, 114, 67, 25,
+        3, 25, 114, 353,
+        3, 114, 353, 63,
+        4, 63, 554, 660, 433,
+        2, 748, 20,
+        2, 20, 333,
+        2, 455, 434,
+        2, 747, 748,
+        2, 366, 694,
+        2, 21, 571,
+        7, 421, 421, 421, 405, 635, 425, 399,
+        4, 53, 561, 114, 566,
+        5, 748, 747, 748, 696, 0,
+        3, 748, 748, 696,
+        3, 16, 748, 556,
+        2, 635, 501,
+        4, 342, 702, 561, 70,
+        4, 1, 112, 455, 435,
+        3, 112, 460, 405,
+        4, 1, 586, 1, 592,
+        3, 556, 556, 595,
+        4, 748, 696, 696, 0,
+        4, 746, 554, 696, 696,
+        4, 561, 114, 566, 604,
+        7, 748, 747, 750, 556, 56, 0, 2,
+        4, 599, 748, 342, 702,
+        3, 337, 638, 469,
+        2, 749, 16,
+        2, 95, 114,
+        6, 419, 393, 366, 419, 393, 366,
+        4, 748, 747, 25, 329,
+        3, 572, 357, 635,
+        2, 635, 426,
+        2, 366, 439,
+        4, 554, 747, 662, 388,
+        3, 662, 388, 614,
+        6, 666, 393, 114, 113, 382, 405,
+        3, 748, 556, 594,
+        3, 578, 371, 452,
+        3, 571, 635, 447,
+        4, 562, 626, 393, 625,
+        7, 556, 557, 114, 67, 25, 114, 353,
+        7, 25, 114, 353, 63, 554, 660, 433,
+        5, 16, 748, 556, 556, 595,
+        4, 572, 357, 635, 426,
+        5, 554, 747, 662, 388, 614,
+        7, 599, 748, 342, 702, 561, 70, 615,
+        4, 377, 399, 349, 696,
+        5, 746, 561, 114, 566, 605,
+        2, 357, 572,
+        3, 572, 636, 399,
+        5, 16, 748, 333, 455, 433,
+        5, 16, 554, 747, 662, 388,
+        3, 498, 357, 35,
+        3, 357, 35, 357,
+        3, 748, 615, 614,
+        3, 749, 366, 506,
+        4, 38, 749, 744, 18,
+        5, 554, 21, 618, 470, 696,
+        3, 748, 748, 14,
+        4, 460, 501, 0, 752,
+        3, 361, 353, 14,
+        3, 574, 454, 695,
+        6, 571, 112, 556, 566, 111, 190,
+        2, 746, 599,
+        2, 367, 417,
+        4, 53, 561, 114, 617,
+        2, 366, 488,
+        2, 455, 396,
+        2, 596, 54,
+        4, 349, 377, 399, 349,
+        3, 0, 749, 749,
+        2, 112, 25,
+        2, 348, 62,
+        3, 285, 748, 615,
+        4, 52, 52, 52, 52,
+        4, 426, 498, 382, 498,
+        4, 746, 16, 748, 556,
+        3, 52, 54, 52,
+        2, 660, 441,
+        2, 680, 474,
+        3, 421, 498, 18,
+        3, 377, 498, 18,
+        2, 0, 52,
+        3, 561, 114, 337,
+        2, 681, 404,
+        2, 575, 752,
+        2, 649, 498,
+        3, 750, 748, 696,
+        2, 560, 113,
+        4, 415, 497, 554, 366,
+        6, 16, 554, 747, 662, 388, 614,
+        4, 285, 748, 615, 614,
+        6, 746, 16, 748, 556, 556, 595,
+        2, 501, 554,
+        8, 599, 336, 748, 561, 66, 329, 370, 497,
+        3, 16, 366, 476,
+        4, 366, 476, 594, 615,
+        2, 633, 399,
+        3, 602, 0, 14,
+        3, 54, 660, 433,
+        2, 701, 114,
+        2, 618, 476,
+        8, 617, 566, 383, 442, 556, 566, 111, 190,
+        2, 746, 749,
+        3, 362, 111, 15,
+        2, 456, 442,
+        2, 425, 402,
+        7, 748, 25, 556, 114, 566, 111, 190,
+        2, 635, 497,
+        6, 556, 114, 566, 111, 190, 15,
+        3, 571, 112, 282,
+        2, 561, 25,
+        5, 749, 749, 749, 749, 18,
+        4, 680, 435, 748, 56,
+        2, 561, 556,
+        3, 25, 622, 391,
+        2, 361, 67,
+        2, 566, 569,
+        2, 377, 694,
+        2, 670, 443,
+        5, 0, 749, 749, 0, 752,
+        2, 660, 440,
+        3, 559, 554, 747,
+        2, 618, 488,
+        4, 554, 554, 554, 554,
+        7, 620, 497, 366, 506, 621, 497, 14,
+        2, 382, 399,
+        4, 554, 747, 680, 433,
+        2, 596, 278,
+        2, 276, 54,
+        2, 638, 483,
+        4, 53, 35, 53, 35,
+        3, 599, 680, 433,
+        2, 561, 333,
+        3, 1, 696, 696,
+        2, 609, 353,
+        2, 665, 392,
+        7, 114, 35, 114, 569, 114, 381, 498,
+        2, 112, 749,
+        2, 380, 399,
+        5, 16, 366, 476, 594, 615,
+        8, 748, 25, 556, 114, 566, 111, 190, 15,
+        5, 559, 554, 747, 680, 433,
+        5, 748, 27, 333, 27, 333,
+        6, 27, 333, 27, 333, 27, 333,
+        2, 361, 604,
+        3, 681, 399, 35,
+        4, 442, 361, 353, 14,
+        5, 680, 435, 748, 56, 597,
+        3, 638, 483, 414,
+        6, 63, 554, 660, 433, 556, 114,
+        3, 638, 474, 115,
+        6, 114, 35, 114, 114, 353, 35,
+        5, 748, 748, 748, 696, 696,
+        8, 415, 497, 554, 366, 415, 497, 554, 366,
+        4, 749, 749, 554, 14,
+        2, 748, 594,
+        4, 1, 0, 554, 554,
+        4, 455, 433, 744, 18,
+        4, 597, 54, 621, 497,
+        8, 54, 621, 497, 366, 506, 621, 497, 14,
+        2, 625, 415,
+        3, 21, 21, 696,
+        4, 680, 497, 455, 497,
+        4, 621, 497, 638, 483,
+        2, 749, 39,
+        2, 15, 16,
+        5, 38, 52, 38, 52, 52,
+        2, 620, 501,
+        8, 749, 749, 749, 749, 749, 749, 749, 749,
+        4, 574, 454, 695, 16,
+        2, 113, 353,
+        3, 603, 0, 14,
+        3, 748, 20, 334,
+        2, 559, 347,
+        3, 112, 190, 63,
+        2, 25, 66,
+        8, 337, 114, 566, 605, 337, 114, 566, 605,
+        2, 460, 403,
+        2, 620, 432,
+        2, 71, 710,
+        2, 660, 474,
+        2, 596, 16,
+        6, 571, 112, 571, 112, 112, 112,
+        4, 39, 39, 39, 39,
+        2, 748, 136,
+        2, 558, 336,
+        3, 636, 399, 65,
+        2, 380, 498,
+        8, 55, 357, 572, 357, 357, 649, 399, 65,
+        7, 748, 27, 333, 27, 333, 27, 333,
+        2, 39, 749,
+        5, 621, 497, 638, 483, 414,
+        2, 54, 14,
+        4, 25, 554, 558, 336,
+        2, 380, 403,
+        3, 91, 60, 752,
+        2, 407, 112,
+        2, 1, 714,
+        4, 746, 561, 561, 25,
+        3, 561, 25, 617,
+        2, 554, 559,
+        2, 381, 402,
+        3, 21, 112, 21,
+        5, 53, 561, 114, 566, 604,
+        6, 681, 424, 442, 361, 353, 14,
+        2, 414, 502,
+        4, 456, 443, 456, 442,
+        6, 21, 456, 399, 636, 399, 65,
+        5, 636, 399, 65, 357, 572,
+        4, 357, 572, 649, 404,
+        5, 572, 357, 572, 636, 399,
+        6, 572, 636, 399, 654, 399, 35,
+        6, 654, 399, 35, 357, 35, 357,
+        4, 357, 35, 357, 55,
+        2, 55, 678,
+        4, 678, 498, 357, 35,
+        4, 498, 357, 35, 359,
+        4, 359, 65, 112, 752,
+        3, 414, 497, 14,
+        2, 605, 0,
+        3, 594, 554, 556,
+        5, 16, 554, 748, 554, 598,
+        2, 53, 615,
+        5, 114, 569, 113, 63, 331,
+        6, 572, 572, 357, 649, 399, 65,
+        2, 309, 309,
+        2, 190, 15,
+        2, 344, 556,
+        2, 21, 612,
+        2, 1, 696,
+        6, 618, 507, 618, 507, 618, 507,
+        3, 15, 52, 14,
+        2, 704, 752,
+        2, 665, 388,
+        5, 615, 460, 501, 0, 752,
+        3, 556, 52, 594,
+        4, 27, 27, 27, 27,
+        3, 554, 554, 0,
+        2, 569, 609,
+        5, 746, 561, 561, 25, 617,
+        3, 749, 455, 388,
+        8, 654, 399, 35, 357, 35, 357, 55, 678,
+        6, 55, 678, 498, 357, 35, 359,
+        7, 498, 357, 35, 359, 65, 112, 752,
+        7, 621, 497, 638, 483, 414, 497, 14,
+        2, 569, 71,
+        3, 71, 71, 710,
+        4, 71, 710, 569, 609,
+        3, 564, 670, 443,
+        2, 57, 112,
+        2, 566, 566,
+        3, 53, 554, 17,
+        2, 16, 556,
+        2, 639, 437,
+        4, 460, 403, 21, 571,
+        4, 21, 571, 566, 569,
+        4, 114, 55, 609, 353,
+        3, 621, 501, 554,
+        4, 566, 569, 114, 55,
+        3, 609, 353, 633,
+        4, 633, 421, 498, 18,
+        2, 16, 54,
+        2, 0, 566,
+        3, 576, 680, 469,
+        2, 415, 391,
+        3, 620, 414, 393,
+        6, 393, 559, 554, 747, 680, 433,
+        2, 744, 14,
+        2, 61, 605,
+        3, 561, 104, 56,
+        3, 104, 56, 337,
+        3, 337, 559, 347,
+        4, 747, 747, 747, 747,
+        2, 52, 16,
+        2, 662, 453,
+        3, 556, 620, 695,
+        2, 749, 52,
+        2, 556, 599,
+        2, 554, 597,
+        3, 52, 52, 52,
+        5, 680, 452, 748, 748, 748,
+        3, 0, 554, 696,
+        2, 455, 438,
+        3, 190, 554, 190,
+        3, 554, 190, 284,
+        2, 16, 276,
+        2, 559, 52,
+        3, 401, 380, 399,
+        3, 341, 749, 18,
+        2, 383, 443,
+        6, 569, 71, 71, 710, 569, 609,
+        8, 460, 403, 21, 571, 566, 569, 114, 55,
+        7, 566, 569, 114, 55, 609, 353, 633,
+        6, 609, 353, 633, 421, 498, 18,
+        8, 620, 414, 393, 559, 554, 747, 680, 433,
+        6, 561, 104, 56, 337, 559, 347,
+        4, 190, 554, 190, 284,
+        4, 460, 501, 462, 502,
+        2, 554, 596,
+        6, 285, 748, 615, 614, 455, 433,
+        4, 61, 61, 635, 399,
+        2, 554, 52,
+        3, 554, 554, 554,
+        3, 38, 749, 18,
+        4, 425, 402, 111, 190,
+        6, 746, 561, 114, 566, 605, 561,
+        2, 27, 353,
+        2, 599, 597,
+        2, 421, 694,
+        2, 748, 595,
+        3, 635, 497, 34,
+        8, 748, 748, 748, 749, 749, 749, 744, 18,
+        4, 455, 497, 456, 498,
+        3, 749, 621, 497,
+        4, 569, 113, 63, 331,
+        2, 0, 556,
+        8, 680, 497, 455, 497, 747, 748, 696, 0,
+        6, 397, 638, 415, 397, 638, 415,
+        3, 38, 635, 497,
+        4, 748, 696, 696, 696,
+        4, 621, 497, 366, 506,
+        6, 748, 747, 750, 556, 56, 2,
+        7, 571, 112, 556, 571, 112, 112, 112,
+        6, 1, 574, 0, 15, 1, 15,
+        4, 456, 443, 456, 443,
+        2, 56, 554,
+        2, 454, 483,
+        5, 571, 112, 112, 112, 14,
+        3, 53, 569, 71,
+        3, 561, 56, 114,
+        4, 20, 334, 748, 0,
+        2, 483, 497,
+        2, 635, 445,
+        3, 25, 329, 748,
+        2, 748, 596,
+        2, 633, 428,
+        2, 333, 554,
+        2, 428, 404,
+        2, 404, 112,
+        8, 571, 112, 556, 571, 112, 112, 112, 14,
+        7, 53, 569, 71, 71, 710, 569, 609,
+        4, 633, 428, 404, 112,
+        4, 56, 554, 701, 114,
+        4, 701, 114, 560, 113,
+        2, 747, 15,
+        3, 25, 685, 433,
+        3, 598, 52, 596,
+        4, 52, 596, 556, 595,
+        2, 460, 392,
+        4, 367, 417, 410, 469,
+        3, 410, 469, 615,
+        2, 747, 54,
+        7, 377, 694, 349, 377, 399, 349, 55,
+        2, 54, 698,
+        2, 594, 595,
+        8, 95, 114, 618, 470, 95, 114, 618, 470,
+        2, 746, 696,
+        4, 38, 635, 497, 34,
+        2, 112, 21,
+        3, 190, 749, 18,
+        2, 25, 25,
+        2, 0, 600,
+        2, 599, 615,
+        6, 38, 749, 460, 501, 462, 502,
+        2, 337, 335,
+        8, 52, 599, 561, 104, 56, 337, 559, 347,
+        2, 15, 0,
+        4, 21, 21, 21, 21,
+        3, 748, 1, 0,
+        4, 21, 21, 696, 696,
+        4, 618, 476, 618, 474,
+        3, 750, 749, 14,
+        7, 746, 561, 561, 25, 617, 556, 114,
+        3, 556, 114, 617,
+        3, 624, 414, 502,
+        2, 62, 15,
+        4, 341, 749, 748, 333,
+        3, 20, 335, 38,
+        2, 748, 110,
+        3, 748, 20, 333,
+        2, 370, 453,
+        2, 0, 594,
+        5, 27, 25, 25, 748, 748,
+        3, 344, 556, 700,
+        3, 615, 748, 56,
+        3, 54, 455, 432,
+        7, 16, 554, 747, 662, 388, 614, 615,
+        5, 685, 433, 554, 554, 762,
+        6, 56, 0, 2, 56, 0, 2,
+        6, 56, 554, 701, 114, 560, 113,
+        5, 598, 52, 596, 556, 595,
+        5, 367, 417, 410, 469, 615,
+        8, 746, 561, 561, 25, 617, 556, 114, 617,
+        3, 749, 38, 18,
+        2, 638, 497,
+        6, 25, 685, 433, 554, 554, 762,
+        3, 454, 483, 497,
+        2, 455, 498,
+        5, 571, 112, 556, 571, 112,
+        3, 571, 112, 336,
+        4, 615, 556, 595, 696,
+        2, 336, 579,
+        3, 579, 15, 16,
+        6, 749, 749, 749, 749, 38, 18,
+        3, 617, 25, 554,
+        6, 562, 626, 393, 625, 415, 388,
+        3, 0, 16, 14,
+        3, 681, 498, 35,
+        2, 56, 88,
+        6, 635, 501, 38, 635, 497, 34,
+        2, 454, 433,
+        2, 620, 694,
+        2, 357, 357,
+        2, 366, 497,
+        3, 746, 554, 696,
+        5, 52, 554, 599, 554, 599,
+        2, 63, 752,
+        4, 554, 341, 341, 696,
+        4, 680, 497, 680, 497,
+        3, 39, 635, 501,
+        5, 652, 425, 402, 111, 190,
+        4, 25, 329, 21, 21,
+        5, 38, 635, 497, 34, 14,
+        4, 15, 16, 566, 566,
+        3, 456, 498, 554,
+        4, 382, 498, 382, 498,
+        3, 52, 554, 554,
+        3, 748, 556, 554,
+        2, 0, 25,
+        4, 455, 497, 748, 25,
+        2, 0, 54,
+        4, 615, 455, 497, 554,
+        5, 455, 497, 554, 554, 615,
+        2, 596, 620,
+        2, 620, 434,
+        2, 685, 501,
+        3, 0, 680, 452,
+        5, 455, 437, 54, 455, 432,
+        4, 748, 56, 455, 437,
+        7, 571, 112, 556, 571, 112, 336, 579,
+        6, 336, 579, 15, 16, 566, 566,
+        8, 39, 635, 501, 38, 635, 497, 34, 14,
+        6, 615, 455, 497, 554, 554, 615,
+        3, 596, 620, 434,
+        7, 748, 56, 455, 437, 54, 455, 432,
+        3, 554, 748, 696,
+        2, 413, 695,
+        3, 456, 421, 498,
+        2, 114, 71,
+    ]
+
+    /// The number of slots each instruction that is a member of a fused
+    /// sequence takes, with its head slot.
+    static let fusedMemberWidths: [(opcode: OpcodeID, width: Int)] = [
+        (0, Instruction.CopyStackOperand.slotCount + 1),
+        (1, Instruction.GlobalAndVRegOperand.slotCount + 1),
+        (2, Instruction.GlobalAndVRegOperand.slotCount + 1),
+        (14, Instruction.BrOperand.slotCount + 1),
+        (15, Instruction.BrIfOperand.slotCount + 1),
+        (16, Instruction.BrIfOperand.slotCount + 1),
+        (17, Instruction.BrTableOperand.slotCount + 1),
+        (18, 1),
+        (20, Instruction.LoadOperand.slotCount + 1),
+        (21, Instruction.LoadOperand.slotCount + 1),
+        (25, Instruction.LoadOperand.slotCount + 1),
+        (27, Instruction.LoadOperand.slotCount + 1),
+        (34, Instruction.StoreOperand.slotCount + 1),
+        (35, Instruction.StoreOperand.slotCount + 1),
+        (38, Instruction.StoreOperand.slotCount + 1),
+        (39, Instruction.StoreOperand.slotCount + 1),
+        (52, Instruction.Const32Operand.slotCount + 1),
+        (53, Instruction.Const64Operand.slotCount + 1),
+        (54, Instruction.BinaryOperand.slotCount + 1),
+        (55, Instruction.BinaryOperand.slotCount + 1),
+        (56, Instruction.BinaryOperand.slotCount + 1),
+        (57, Instruction.BinaryOperand.slotCount + 1),
+        (60, Instruction.BinaryOperand.slotCount + 1),
+        (61, Instruction.BinaryOperand.slotCount + 1),
+        (62, Instruction.BinaryOperand.slotCount + 1),
+        (63, Instruction.BinaryOperand.slotCount + 1),
+        (64, Instruction.BinaryOperand.slotCount + 1),
+        (65, Instruction.BinaryOperand.slotCount + 1),
+        (66, Instruction.BinaryOperand.slotCount + 1),
+        (67, Instruction.BinaryOperand.slotCount + 1),
+        (70, Instruction.BinaryOperand.slotCount + 1),
+        (71, Instruction.BinaryOperand.slotCount + 1),
+        (84, Instruction.BinaryOperand.slotCount + 1),
+        (86, Instruction.BinaryOperand.slotCount + 1),
+        (88, Instruction.BinaryOperand.slotCount + 1),
+        (89, Instruction.BinaryOperand.slotCount + 1),
+        (91, Instruction.BinaryOperand.slotCount + 1),
+        (92, Instruction.BinaryOperand.slotCount + 1),
+        (95, Instruction.BinaryOperand.slotCount + 1),
+        (101, Instruction.BinaryOperand.slotCount + 1),
+        (104, Instruction.UnaryOperand.slotCount + 1),
+        (106, Instruction.UnaryOperand.slotCount + 1),
+        (110, Instruction.UnaryOperand.slotCount + 1),
+        (111, Instruction.UnaryOperand.slotCount + 1),
+        (112, Instruction.UnaryOperand.slotCount + 1),
+        (113, Instruction.UnaryOperand.slotCount + 1),
+        (114, Instruction.UnaryOperand.slotCount + 1),
+        (115, Instruction.UnaryOperand.slotCount + 1),
+        (136, Instruction.UnaryOperand.slotCount + 1),
+        (190, Instruction.SelectOperand.slotCount + 1),
+        (276, Instruction.BrIfCmpOperand.slotCount + 1),
+        (278, Instruction.BrIfCmpOperand.slotCount + 1),
+        (282, Instruction.BrIfCmpOperand.slotCount + 1),
+        (283, Instruction.BrIfCmpOperand.slotCount + 1),
+        (284, Instruction.BrIfCmpOperand.slotCount + 1),
+        (285, Instruction.BrIfCmpOperand.slotCount + 1),
+        (287, Instruction.BrIfCmpOperand.slotCount + 1),
+        (309, Instruction.BrIfCmpOperand.slotCount + 1),
+        (329, Instruction.BrIfCmpOperand.slotCount + 1),
+        (330, Instruction.BrIfCmpOperand.slotCount + 1),
+        (331, Instruction.BrIfCmpOperand.slotCount + 1),
+        (333, Instruction.BinBinOperand.slotCount + 1),
+        (334, Instruction.BinBinOperand.slotCount + 1),
+        (335, Instruction.BinBinOperand.slotCount + 1),
+        (336, Instruction.BinBinOperand.slotCount + 1),
+        (337, Instruction.BinBinOperand.slotCount + 1),
+        (340, Instruction.BinBinOperand.slotCount + 1),
+        (341, Instruction.BinBinOperand.slotCount + 1),
+        (342, Instruction.BinBinOperand.slotCount + 1),
+        (344, Instruction.BinBinOperand.slotCount + 1),
+        (347, Instruction.BinBinOperand.slotCount + 1),
+        (348, Instruction.BinBinOperand.slotCount + 1),
+        (349, Instruction.BinBinOperand.slotCount + 1),
+        (351, Instruction.BinBinOperand.slotCount + 1),
+        (353, Instruction.BinBinOperand.slotCount + 1),
+        (357, Instruction.BinBinOperand.slotCount + 1),
+        (359, Instruction.BinBinOperand.slotCount + 1),
+        (360, Instruction.BinBinOperand.slotCount + 1),
+        (361, Instruction.BinBinOperand.slotCount + 1),
+        (362, Instruction.BinBinOperand.slotCount + 1),
+        (366, Instruction.AccBinaryOperand.slotCount + 1),
+        (367, Instruction.AccBinaryOperand.slotCount + 1),
+        (370, Instruction.AccBinaryOperand.slotCount + 1),
+        (371, Instruction.AccBinaryOperand.slotCount + 1),
+        (372, Instruction.AccBinaryOperand.slotCount + 1),
+        (375, Instruction.AccBinaryOperand.slotCount + 1),
+        (377, Instruction.AccBinaryOperand.slotCount + 1),
+        (378, Instruction.AccBinaryOperand.slotCount + 1),
+        (380, Instruction.AccBinaryOperand.slotCount + 1),
+        (381, Instruction.AccBinaryOperand.slotCount + 1),
+        (382, Instruction.AccBinaryOperand.slotCount + 1),
+        (383, Instruction.AccBinaryOperand.slotCount + 1),
+        (388, Instruction.AccUnaryOperand.slotCount + 1),
+        (389, Instruction.AccUnaryOperand.slotCount + 1),
+        (391, Instruction.AccUnaryOperand.slotCount + 1),
+        (392, Instruction.AccUnaryOperand.slotCount + 1),
+        (393, Instruction.AccUnaryOperand.slotCount + 1),
+        (396, Instruction.AccUnaryOperand.slotCount + 1),
+        (397, Instruction.AccUnaryOperand.slotCount + 1),
+        (399, Instruction.AccUnaryOperand.slotCount + 1),
+        (401, Instruction.AccUnaryOperand.slotCount + 1),
+        (402, Instruction.AccUnaryOperand.slotCount + 1),
+        (403, Instruction.AccUnaryOperand.slotCount + 1),
+        (404, Instruction.AccUnaryOperand.slotCount + 1),
+        (405, Instruction.AccUnaryOperand.slotCount + 1),
+        (407, Instruction.AccUnaryOperand.slotCount + 1),
+        (410, Instruction.AccOperand.slotCount + 1),
+        (413, Instruction.AccOperand.slotCount + 1),
+        (414, Instruction.AccOperand.slotCount + 1),
+        (415, Instruction.AccOperand.slotCount + 1),
+        (417, Instruction.AccOperand.slotCount + 1),
+        (419, Instruction.AccOperand.slotCount + 1),
+        (421, Instruction.AccOperand.slotCount + 1),
+        (424, Instruction.AccOperand.slotCount + 1),
+        (425, Instruction.AccOperand.slotCount + 1),
+        (426, Instruction.AccOperand.slotCount + 1),
+        (428, Instruction.AccOperand.slotCount + 1),
+        (432, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (433, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (434, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (435, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (437, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (438, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (439, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (440, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (441, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (442, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (443, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (445, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (447, Instruction.BrIfAccCmpOperand.slotCount + 1),
+        (452, Instruction.BrIfAccOperand.slotCount + 1),
+        (453, Instruction.BrIfAccOperand.slotCount + 1),
+        (454, Instruction.GlobalOperand.slotCount + 1),
+        (455, Instruction.AccMemoryPointerOperand.slotCount + 1),
+        (456, Instruction.AccMemoryPointerOperand.slotCount + 1),
+        (460, Instruction.AccMemoryPointerOperand.slotCount + 1),
+        (462, Instruction.AccMemoryPointerOperand.slotCount + 1),
+        (469, Instruction.AccMemoryResultOperand.slotCount + 1),
+        (470, Instruction.AccMemoryResultOperand.slotCount + 1),
+        (474, Instruction.AccMemoryResultOperand.slotCount + 1),
+        (476, Instruction.AccMemoryResultOperand.slotCount + 1),
+        (483, Instruction.AccMemoryOffsetOperand.slotCount + 1),
+        (484, Instruction.AccMemoryOffsetOperand.slotCount + 1),
+        (488, Instruction.AccMemoryOffsetOperand.slotCount + 1),
+        (497, Instruction.AccMemoryPointerOperand.slotCount + 1),
+        (498, Instruction.AccMemoryPointerOperand.slotCount + 1),
+        (501, Instruction.AccMemoryPointerOperand.slotCount + 1),
+        (502, Instruction.AccMemoryPointerOperand.slotCount + 1),
+        (506, Instruction.AccMemoryValueOperand.slotCount + 1),
+        (507, Instruction.AccMemoryValueOperand.slotCount + 1),
+        (510, Instruction.AccMemoryValueOperand.slotCount + 1),
+        (554, Instruction.BinaryImmOperand.slotCount + 1),
+        (556, Instruction.BinaryImmOperand.slotCount + 1),
+        (557, Instruction.BinaryImmOperand.slotCount + 1),
+        (558, Instruction.BinaryImmOperand.slotCount + 1),
+        (559, Instruction.BinaryImmOperand.slotCount + 1),
+        (560, Instruction.BinaryImmOperand.slotCount + 1),
+        (561, Instruction.BinaryImmOperand.slotCount + 1),
+        (562, Instruction.BinaryImmOperand.slotCount + 1),
+        (564, Instruction.BinaryImmOperand.slotCount + 1),
+        (566, Instruction.BinaryImmOperand.slotCount + 1),
+        (569, Instruction.BinaryImmOperand.slotCount + 1),
+        (571, Instruction.BinaryImmOperand.slotCount + 1),
+        (572, Instruction.BinaryImmOperand.slotCount + 1),
+        (574, Instruction.BinaryImmOperand.slotCount + 1),
+        (575, Instruction.BinaryImmOperand.slotCount + 1),
+        (576, Instruction.BinaryImmOperand.slotCount + 1),
+        (577, Instruction.BinaryImmOperand.slotCount + 1),
+        (578, Instruction.BinaryImmOperand.slotCount + 1),
+        (579, Instruction.BinaryImmOperand.slotCount + 1),
+        (586, Instruction.BinaryImmOperand.slotCount + 1),
+        (592, Instruction.BinaryImmOperand.slotCount + 1),
+        (594, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (595, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (596, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (597, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (598, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (599, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (600, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (602, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (603, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (604, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (605, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (609, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (612, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (614, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (615, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (616, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (617, Instruction.BrIfCmpImmOperand.slotCount + 1),
+        (618, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (620, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (621, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (622, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (623, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (624, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (625, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (626, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (630, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (633, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (635, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (636, Instruction.AccBinaryImmOperand.slotCount + 1),
+        (638, Instruction.BinaryOperand.slotCount + 1),
+        (639, Instruction.BinaryOperand.slotCount + 1),
+        (649, Instruction.BinaryOperand.slotCount + 1),
+        (652, Instruction.BinaryOperand.slotCount + 1),
+        (654, Instruction.BinaryOperand.slotCount + 1),
+        (660, Instruction.BinaryImmOperand.slotCount + 1),
+        (662, Instruction.BinaryImmOperand.slotCount + 1),
+        (665, Instruction.BinaryImmOperand.slotCount + 1),
+        (666, Instruction.BinaryImmOperand.slotCount + 1),
+        (670, Instruction.BinaryImmOperand.slotCount + 1),
+        (677, Instruction.BinaryImmOperand.slotCount + 1),
+        (678, Instruction.BinaryImmOperand.slotCount + 1),
+        (680, Instruction.AccMemoryPointerResultOperand.slotCount + 1),
+        (681, Instruction.AccMemoryPointerResultOperand.slotCount + 1),
+        (685, Instruction.AccMemoryPointerResultOperand.slotCount + 1),
+        (694, Instruction.CopyStackAccToSlotOperand.slotCount + 1),
+        (695, Instruction.SelectAccOperand.slotCount + 1),
+        (696, Instruction.CopyStack2Operand.slotCount + 1),
+        (698, Instruction.SelectCmpOperand.slotCount + 1),
+        (700, Instruction.SelectCmpImmOperand.slotCount + 1),
+        (701, Instruction.SelectCmpImmOperand.slotCount + 1),
+        (702, Instruction.SelectCmpImmOperand.slotCount + 1),
+        (704, Instruction.SelectCmpImmOperand.slotCount + 1),
+        (710, Instruction.SelectCmpImmOperand.slotCount + 1),
+        (714, Instruction.LoadWithCopyOperand.slotCount + 1),
+        (742, Instruction.I64XorShiftImmOperand.slotCount + 1),
+        (744, Instruction.I32AddImmGlobalSetOperand.slotCount + 1),
+        (745, Instruction.I32GlobalAddSetOperand.slotCount + 1),
+        (746, Instruction.I32GlobalAddSetOperand.slotCount + 1),
+        (747, Instruction.I32AddImmLoadOperand.slotCount + 1),
+        (748, Instruction.AccMemoryPointerResultOperand.slotCount + 1),
+        (749, Instruction.I32StoreMemory32Operand.slotCount + 1),
+        (750, Instruction.I32LoadAddImmOperand.slotCount + 1),
+        (752, Instruction.CopyStackOperand.slotCount + 1),
+        (762, Instruction.I32AddImmBrIfOperand.slotCount + 1),
+    ]
+}
+
 // The handler table exists only where Clang offers one of Swift's
 // calling conventions; this list is the Swift-side spelling of
 // WASMKIT_USE_DIRECT_THREADED_CODE in Platform.h.
@@ -7981,6 +21655,20 @@ nonisolated(unsafe) private let wasmkitExecHandlerTable: UnsafePointer<UInt> = {
     }
     return UnsafePointer(table)
 }()
+#endif
+
+#if arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32)
+/// The handlers of the fused sequences.
+///
+/// Read here and nowhere else: a handler is a C inline function, which
+/// is compiled into the object file of each Swift file that refers to
+/// it, and only in this one are the Swift bodies there to inline.
+nonisolated(unsafe) private let wasmkitFusedHandlerTable: UnsafePointer<UInt> = wasmkit_tc_fused_handler_table()
+
+extension NativeRegionCatalog {
+    /// The handler of each fused sequence, in the order of ``fusedSequenceMembers``.
+    static var fusedSequenceHandlers: UnsafePointer<UInt> { wasmkitFusedHandlerTable }
+}
 #endif
 
 extension Instruction {

@@ -2595,7 +2595,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         /// Copies the finished instruction sequence to where it is executed.
         consuming func finalize(
-            allocator: ISeqAllocator, stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool
+            allocator: ISeqAllocator, stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool,
+            fusesSequences: Bool
         ) -> UnsafeMutableBufferPointer<CodeSlot> {
             let buffer = allocator.allocateInstructions(capacity: instructions.count)
             instructions.withUnsafeMutableBufferPointer {
@@ -2603,7 +2604,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 assert(initializedEnd == buffer.endIndex)
             }
             nativeRegionSites?.install(
-                into: buffer, allocator: allocator, stackLayout: stackLayout, constants: constants, hasPrivateMemory: hasPrivateMemory)
+                into: buffer, allocator: allocator, stackLayout: stackLayout, constants: constants,
+                hasPrivateMemory: hasPrivateMemory, fusesSequences: fusesSequences)
             return buffer
         }
 
@@ -3577,7 +3579,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         let buffer = iseqBuilder.finalize(
             allocator: allocator, stackLayout: stackLayout, constants: constantSlots.values,
-            hasPrivateMemory: engineConfiguration.nativeRegions && module.memories.first?.limit.shared == false)
+            hasPrivateMemory: engineConfiguration.nativeRegions && module.memories.first?.limit.shared == false,
+            fusesSequences: engineConfiguration.fusedSequences)
 
         #if WasmDebuggingSupport
             // What the function runs before its first instruction, such as the fuel charge for its

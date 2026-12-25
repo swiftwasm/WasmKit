@@ -463,6 +463,11 @@ extension Instruction {
         for opcode in (0..<OpcodeID(opcodeCount)).reversed() {
             opcodes[CodeSlot(handler(opcodeID: opcode))] = opcode
         }
+        // A fused sequence leaves the operands of its first member in place, so
+        // its head slot reads as that member.
+        for (handler, first) in NativeRegionCatalog.fusedSequenceHeadSlots {
+            opcodes[handler] = first
+        }
         return opcodes
     }()
 }

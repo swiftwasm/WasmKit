@@ -109,6 +109,13 @@ typedef WASMKIT_TC_CC void (* WASMKIT_NONNULL wasmkit_tc_exec)(
     uint64_t *WASMKIT_NONNULL sp, Pc, Md, Ms, uint64_t ireg, double freg,
     WASMKIT_TC_CONTEXT void *WASMKIT_NULLABLE state);
 
+#ifdef WASMKIT_TC_PROFILE
+/// Counts a dispatch from the handler `name`, at `handler`, to the handler `next`
+/// of the instruction whose operands are at `pc`. The counts are written at exit
+/// to the file $WASMKIT_TC_PROFILE names.
+void wasmkit_tc_count_dispatch(const char *WASMKIT_NONNULL name, uint64_t handler, uint64_t next, uint64_t pc);
+#endif
+
 /// Identifies the handler convention selected by the engine build.
 static inline unsigned wasmkit_tc_calling_convention(void) {
     return WASMKIT_TC_CHOICE;
