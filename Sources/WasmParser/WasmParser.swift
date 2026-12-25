@@ -302,11 +302,14 @@ extension ByteStream {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/binary/values.html#integers>
 extension ByteStream {
+    // Inlined for its single-byte case; see `decodeLEB128`.
+    @inline(__always)
     @inlinable
     mutating func parseUnsigned<T: RawUnsignedInteger>(_: T.Type = T.self) throws(WasmParserError) -> T {
         try decodeLEB128(stream: &self)
     }
 
+    @inline(__always)
     @inlinable
     mutating func parseSigned<T: FixedWidthInteger & RawSignedInteger>() throws(WasmParserError) -> T {
         try decodeLEB128(stream: &self)
@@ -1088,6 +1091,7 @@ extension Parser: BinaryInstructionDecoder {
         let lane = try stream.consumeAny()
         return (memarg: memarg, lane: lane)
     }
+    @inline(__always)
     @inlinable mutating func claimNextByte() throws(WasmParserError) -> UInt8 {
         return try stream.consumeAny()
     }
