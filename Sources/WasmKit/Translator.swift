@@ -2827,28 +2827,40 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let value: UntypedValue
             /// The slot of the constant, or -1 until it gets one.
             var slot: Int
+            /// The previously added entry of the same hash bucket, or -1.
+            let next: Int16
         }
-        /// The reserved constants, no more than the pool has slots, which is few
-        /// enough to search in order.
+        /// The reserved constants, no more than the pool has slots.
         private var entries: [Entry] = []
+        /// The most recently added entry of each hash bucket, as an index into
+        /// ``entries``, or -1. ``Entry/next`` links the others.
+        private var buckets: [Int16]
         /// The number of ``entries`` without a slot.
         private var pendingCount = 0
         private let capacity: Int
 
         init(stackLayout: borrowing StackLayout) {
             self.capacity = stackLayout.constantSlotSize
+            self.buckets = Array(repeating: -1, count: 32)
+        }
+
+        private static func bucket(of value: UntypedValue) -> Int {
+            Int(truncatingIfNeeded: (value.storage &* 0x9E37_79B9_7F4A_7C15) >> 59)
         }
 
         private func index(of value: UntypedValue) -> Int? {
-            entries.withUnsafeBufferPointer { entries in
-                // A constant is usually used near its last use.
-                var index = entries.count
-                while index > 0 {
-                    index -= 1
-                    if entries[index].value.storage == value.storage { return index }
-                }
-                return nil
+            var index = Int(buckets[Self.bucket(of: value)])
+            while index >= 0 {
+                if entries[index].value.storage == value.storage { return index }
+                index = Int(entries[index].next)
             }
+            return nil
+        }
+
+        private mutating func insert(_ value: UntypedValue, slot: Int) {
+            let bucket = Self.bucket(of: value)
+            entries.append(Entry(value: value, slot: slot, next: buckets[bucket]))
+            buckets[bucket] = Int16(entries.count - 1)
         }
 
         /// Reserves pool space for `value`; `false` when the pool is full.
@@ -2857,7 +2869,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // values even having different types
             if index(of: value) != nil { return true }
             guard entries.count < capacity else { return false }
-            entries.append(Entry(value: value, slot: -1))
+            insert(value, slot: -1)
             pendingCount += 1
             return true
         }
@@ -2872,7 +2884,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// operation's `rhsConstant` holds a constant, and it reserves again
         /// before allocating.
         mutating func releasePendingReservations(exceptOn stack: borrowing ValueStack, from height: Int) {
-            entries.removeAll { $0.slot < 0 && !stack.containsConstant($0.value, from: height) }
+            let old = entries
+            entries.removeAll(keepingCapacity: true)
+            for index in buckets.indices { buckets[index] = -1 }
+            for entry in old where entry.slot >= 0 || stack.containsConstant(entry.value, from: height) {
+                insert(entry.value, slot: entry.slot)
+            }
             pendingCount = entries.count - values.count
         }
 
