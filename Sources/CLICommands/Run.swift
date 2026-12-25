@@ -176,6 +176,11 @@ package struct Run: AsyncParsableCommand {
     @Option(help: ArgumentHelp("The execution threading model to use", visibility: .hidden))
     var threadingModel: ThreadingModel?
 
+    @Flag(
+        name: .customLong("native-regions"),
+        help: ArgumentHelp("Run matched regions of interpreter code with precompiled handlers", visibility: .hidden))
+    var nativeRegions: Bool = false
+
     enum CompilationMode: String, ExpressibleByArgument, CaseIterable {
         case eager
         case lazy
@@ -427,13 +432,15 @@ package struct Run: AsyncParsableCommand {
             // the former implies the latter. The reverse does not hold.
             enabledFeatures.insert(.threads)
         }
-        return EngineConfiguration(
+        var configuration = EngineConfiguration(
             threadingModel: self.threadingModel?.resolve(),
             compilationMode: self.compilationMode?.resolve(),
             stackSize: self.stackSize,
             features: enabledFeatures,
             fuelMetering: self.fuel != nil
         )
+        configuration.nativeRegions = nativeRegions
+        return configuration
     }
 
     package func deriveEnvironment() -> [String: String] {
