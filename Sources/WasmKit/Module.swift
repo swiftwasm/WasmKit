@@ -257,7 +257,11 @@ public struct Module: Sendable {
         try initializeActiveElementSegments(instance: instance, constEvalContext: constEvalContext)
 
         // Step 16.
-        try initializeActiveDataSegments(instance: instance, constEvalContext: constEvalContext)
+        if !(store.engine.configuration.lazyDataInitialization
+            && initializeActiveDataSegmentsLazily(instance: instance, constEvalContext: constEvalContext))
+        {
+            try initializeActiveDataSegments(instance: instance, constEvalContext: constEvalContext)
+        }
 
         try prepareExecution?(instance)
 
@@ -340,6 +344,53 @@ public struct Module: Sendable {
         }
     }
 
+    /// Arranges for the active data segments to be written into the instance's
+    /// memory when it is first accessed where they go, if they are large
+    /// enough for that to pay and the memory can do it.
+    ///
+    /// It applies to a memory the module defines itself, which nothing has
+    /// seen yet, and to segments in the order of their offsets that do not
+    /// overlap, as a linker emits them. Anything else, including a segment
+    /// that is out of bounds or whose offset does not evaluate, is left to
+    /// ``initializeActiveDataSegments(instance:constEvalContext:)``, which
+    /// writes the segments in order and reports the error where it occurs.
+    ///
+    /// - Returns: whether it did. Nothing was written if not.
+    private func initializeActiveDataSegmentsLazily(
+        instance: InternalInstance, constEvalContext: ConstEvaluationContext
+    ) -> Bool {
+        #if !os(Linux) || $Embedded
+            return false
+        #else
+            var memoryIndex: MemoryIndex?
+            var byteCount = 0
+            for case .active(let data) in self.data {
+                guard memoryIndex == nil || memoryIndex == data.index else { return false }
+                memoryIndex = data.index
+                byteCount += data.initializer.count
+            }
+            guard let memoryIndex, byteCount >= LazyDataThreshold.minimumByteCount,
+                Int(memoryIndex) >= moduleImports.numberOfMemories, Int(memoryIndex) < instance.memories.count
+            else { return false }
+            let memory = instance.memories[Int(memoryIndex)]
+            let (isMemory64, memoryByteCount) = memory.withValue { ($0.limit.isMemory64, $0.byteCount) }
+            var segments: [(offset: Int, bytes: ByteSlice)] = []
+            segments.reserveCapacity(self.data.count)
+            var end = 0
+            for case .active(let data) in self.data {
+                guard
+                    let offsetValue = try? data.offset.evaluate(context: constEvalContext, expectedType: .addressType(isMemory64: isMemory64)),
+                    let offset = offsetValue.maybeAddressOffset(isMemory64), let destination = Int(exactly: offset),
+                    destination >= end, data.initializer.count <= memoryByteCount - destination
+                else { return false }
+                guard !data.initializer.isEmpty else { continue }
+                segments.append((destination, data.initializer))
+                end = destination + data.initializer.count
+            }
+            return memory.withValue { $0.initializeLazily(segments: segments, source: self.data) }
+        #endif
+    }
+
     /// Initialize active data segments into instance memories.
     private func initializeActiveDataSegments(
         instance: InternalInstance, constEvalContext: ConstEvaluationContext
@@ -378,6 +429,11 @@ public struct Module: Sendable {
             }
         }
     }
+}
+
+private enum LazyDataThreshold {
+    /// The fewest bytes of active data segments that are worth initializing lazily.
+    static var minimumByteCount: Int { 1 << 20 }
 }
 
 /// Makes the pages that active data segments are about to be written to present ahead

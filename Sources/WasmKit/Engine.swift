@@ -207,6 +207,18 @@ public struct EngineConfiguration: Sendable {
     /// The catalog is built into WasmKit and does not generate native code.
     public var nativeRegions: Bool = false
 
+    /// Whether the active data segments of a module may be written into a
+    /// memory when the memory is first accessed there, instead of all of them
+    /// when the module is instantiated. (Default: `true`)
+    ///
+    /// A module with tens of megabytes of data then starts without copying
+    /// them, and never copies what it does not use. It applies to memories
+    /// whose bounds are checked with `mprotect`, on Linux: the range of the
+    /// segments is kept inaccessible, and the signal handler that turns an
+    /// out-of-bounds access into a trap also fills the part of it that is
+    /// accessed. A debugger attached to the process sees those signals.
+    public var lazyDataInitialization: Bool = true
+
     /// Whether ``nativeRegions`` includes the fused sequences, which take the
     /// place of a region that starts at the same instruction. Tests of the
     /// regions turn them off.

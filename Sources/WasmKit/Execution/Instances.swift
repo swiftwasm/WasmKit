@@ -994,6 +994,46 @@ struct MemoryEntity: ~Copyable {
         }
     }
 
+    /// Arranges for `segments` to be written into the memory when the chunks
+    /// they are in are first accessed, instead of now.
+    ///
+    /// - Parameter segments: sorted by offset, not overlapping, not empty, all within the memory.
+    /// - Returns: false if this memory cannot do that. Nothing was written then.
+    mutating func initializeLazily(segments: [(offset: Int, bytes: ByteSlice)], source: [DataSegment]) -> Bool {
+        #if os(Linux) && !$Embedded
+            guard case .mprotect(var memory) = storage, memory.lazyData == nil,
+                let first = segments.first, let last = segments.last
+            else { return false }
+            let chunkSize = 1 << LazyDataImage.chunkShift
+            let start = first.offset & ~(chunkSize - 1)
+            let end = (last.offset + last.bytes.count + chunkSize - 1) & ~(chunkSize - 1)
+            // A memory is a whole number of 64 KiB pages, and so of chunks.
+            guard end - start >= LazyDataImage.minimumByteCount, end <= memory.committedSize,
+                let image = LazyDataImage(base: memory.baseAddress, start: start, end: end, segments: segments, source: source)
+            else { return false }
+            memory.lazyData = image
+            storage = .mprotect(memory)
+            return true
+        #else
+            return false
+        #endif
+    }
+
+    /// Makes sure `count` bytes at `offset` have their contents, for a memory
+    /// some of whose data segments are written when they are first accessed.
+    ///
+    /// Reading or writing the memory does that by itself. Only a pointer into
+    /// the memory that is handed to something outside the process's own code,
+    /// a system call, needs it done first.
+    @inline(__always)
+    func makePresent(offset: Int, count: Int) {
+        #if os(Linux) && !$Embedded
+            if case .mprotect(let memory) = storage, let lazyData = memory.lazyData {
+                lazyData.makePresent(offset: offset, count: count)
+            }
+        #endif
+    }
+
     /// Makes the pages of a range that is about to be written present, where the system
     /// can do that at once. Their contents do not change.
     ///
@@ -1132,7 +1172,10 @@ public struct Memory: Equatable {
     /// Returns a copy of the memory data.
     @available(*, deprecated, message: "Use `withUnsafeBufferPointer(offset:count:_:)` or `withUnsafeMutableBufferPointer(offset:count:_:)` instead")
     public var data: [UInt8] {
-        handle.withValue { Array($0.data) }
+        handle.withValue {
+            $0.makePresent(offset: 0, count: $0.byteCount)
+            return Array($0.data)
+        }
     }
 
     /// The type of the memory instance.
@@ -1182,6 +1225,8 @@ extension Memory: GuestMemory {
             guard let base = memory.baseAddress else {
                 preconditionFailure("Memory has no base address")
             }
+            // `body` may pass the buffer to a system call.
+            memory.makePresent(offset: Int(offset), count: count)
             let start = base.advanced(by: Int(offset))
             return try body(UnsafeMutableRawBufferPointer(start: start, count: count))
         }
