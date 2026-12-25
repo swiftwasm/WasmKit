@@ -79,6 +79,9 @@ enum NativeRegionCatalog {
         let members: [CodeSlot]
         let offsets: [Int]
         let width: Int
+        /// The second member, compared before the others. Usually it differs.
+        let second: CodeSlot
+        let secondOffset: Int
 
         init(_ pattern: Pattern) {
             var offset = 0
@@ -92,6 +95,8 @@ enum NativeRegionCatalog {
             self.offsets = offsets
             self.members = members
             self.width = offset
+            self.second = members[1]
+            self.secondOffset = offsets[1]
             self.entry = CodeSlot(Instruction.handler(opcodeID: pattern.opcode))
         }
     }
@@ -121,7 +126,12 @@ enum NativeRegionCatalog {
     private static let loadOpcode = Instruction.i32LoadMemory32(.init(pointer: .zero, result: .zero, offset: 0)).opcodeID
     private static let storeOpcode = Instruction.i32StoreMemory32(.init(pointer: .zero, value: .zero, offset: 0)).opcodeID
 
+    private static let maskOpcode = Instruction.i32AndImm(.init(result: .zero, lhs: .zero, imm: 0)).opcodeID
+
     struct Sites {
+        /// The number of slots `i32LoadMemory32` and `i32StoreMemory32` take.
+        private static let memory32Width = 2
+
         /// The instructions a region can start at, in order.
         private var candidates: [(offset: Int, opcode: OpcodeID)] = []
         private let startsRegion = NativeRegionCatalog.startsRegion
@@ -158,35 +168,47 @@ enum NativeRegionCatalog {
                     immediate += 1
                 }
             }
+            // The matchers below decode instructions. Look at the head slot of the one
+            // after the candidate first, which rules out nearly all of them.
+            func isFollowed(_ entry: Pc, by head: CodeSlot) -> Bool {
+                end - entry > Self.memory32Width && entry[Self.memory32Width] == head
+            }
+            let maskHead = CodeSlot(Instruction.handler(opcodeID: NativeRegionCatalog.maskOpcode))
             for (start, opcode) in candidates where opcode == loadOpcode {
                 let entry = base + start
+                guard isFollowed(entry, by: maskHead) else { continue }
                 if let region = NativeRegionCatalog.matchMaskedUpdate(at: entry, base: base, end: end) {
                     let instruction = Instruction.nativeI32MaskedUpdate(.init(rawRegion: allocator.allocateNativeRegion(region)))
                     entry.pointee = instruction.headSlotInline(threadingModel: .direct)
                     instruction.emitImmediate { entry[1] = $0 }
                 }
             }
+            let loadHead = CodeSlot(Instruction.handler(opcodeID: loadOpcode))
             var nextLoadStart = 0
             for (start, opcode) in candidates where opcode == loadOpcode && start >= nextLoadStart {
                 let entry = base + start
+                guard isFollowed(entry, by: loadHead) else { continue }
                 if let pair = NativeRegionCatalog.matchLoadPair(at: entry, end: end) {
                     entry.pointee = pair.headSlotInline(threadingModel: .direct)
                     nextLoadStart = start + 4
                 }
             }
+            let storeHead = CodeSlot(Instruction.handler(opcodeID: storeOpcode))
             var nextStoreStart = 0
             for (start, opcode) in candidates where opcode == storeOpcode && start >= nextStoreStart {
                 let entry = base + start
+                guard isFollowed(entry, by: storeHead) else { continue }
                 if let pair = NativeRegionCatalog.matchStorePair(at: entry, end: end) {
                     entry.pointee = pair.headSlotInline(threadingModel: .direct)
                     nextStoreStart = start + 4
                 }
             }
+            let generated = NativeRegionCatalog.generatedByFirstOpcode
             var nextStart = 0
             for (start, opcode) in candidates where start >= nextStart {
                 let entry = base + start
-                for pattern in NativeRegionCatalog.generatedByFirstOpcode[Int(opcode)] {
-                    guard pattern.width <= end - entry,
+                for pattern in generated[Int(opcode)] {
+                    guard pattern.width <= end - entry, entry[pattern.secondOffset] == pattern.second,
                         zip(pattern.offsets, pattern.members).allSatisfy({ entry[$0.0] == $0.1 })
                     else { continue }
                     entry.pointee = pattern.entry
