@@ -2268,15 +2268,22 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.engineConfiguration = engineConfiguration
             self.instructions = GrowableBuffer(capacity: codeSize + 2 * Instruction.maxSlotCount)
             self.emitsDirectOnlyInstructions = engineConfiguration.threadingModel == .direct && !isDebuggable
+            self.handlers = engineConfiguration.threadingModel == .direct ? Instruction.handlers : nil
             if engineConfiguration.nativeRegions && self.emitsDirectOnlyInstructions {
                 self.nativeRegionSites = .init()
             }
         }
 
+        /// The handlers by opcode under direct threading, `nil` under token threading.
+        /// Kept here because reading the global costs a check that it is initialized.
+        private let handlers: UnsafePointer<UInt>?
+
         /// The head slot of `instruction`, which must be one this builder may emit.
         private func headSlot(of instruction: Instruction) -> CodeSlot {
             assert(emitsDirectOnlyInstructions || !instruction.isDirectThreadedOnly, "\(instruction) is direct-threaded only")
-            return instruction.headSlot(threadingModel: engineConfiguration.threadingModel)
+            let opcode = instruction.opcodeID
+            guard let handlers else { return opcode }
+            return CodeSlot(handlers[Int(opcode)])
         }
 
         func assertDanglingLabels() throws(WasmKitError) {
@@ -6065,12 +6072,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return
         }
 
-        let accForms = Self.accBinaryForms(type, op)
+        // The tables of forms are looked up only where one can apply: they hold
+        // functions, which are not free to pass around.
+        //
         // Without a superinstruction, hand the operand over in the accumulator.
         // The value must be exactly one of the two operands; a commutative
         // operation takes it on either side.
-        if let accCandidate, let accForms, accCandidate.form.type == type,
-            accCandidate.producing(into: .integer) != nil, iseqBuilder.canRewind(to: accCandidate)
+        if let accCandidate, accCandidate.form.type == type, iseqBuilder.canRewind(to: accCandidate),
+            let accForms = Self.accBinaryForms(type, op), accCandidate.producing(into: .integer) != nil
         {
             let accResult = accCandidate.form.result
             // Matched against the slot each operand occupies, which is a local's
@@ -6113,9 +6122,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         // The same for `f64`, through the float accumulator. A value arriving
         // as the right operand of `sub` or `div` uses a reversed form.
-        let floatAccForms = Self.floatAccBinaryForms(type, op)
-        if let accCandidate, let floatAccForms, accCandidate.producing(into: .float) != nil,
-            iseqBuilder.canRewind(to: accCandidate)
+        if type == .f64, let accCandidate, iseqBuilder.canRewind(to: accCandidate),
+            let floatAccForms = Self.floatAccBinaryForms(type, op), accCandidate.producing(into: .float) != nil
         {
             let accResult = accCandidate.form.result
             var choice: (operand: ValueSource, reversed: Bool)?
@@ -6175,7 +6183,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             fusable: FusedAndWidth(type: type, op: op).map { (FusableCondition(.and(width: $0, lhs: lhs, rhs: rhs)), result, nil) },
             binary: BinaryOperation(type: type, op: op, lhs: lhs, rhs: rhs, result: result)
         )
-        if accForms != nil || floatAccForms != nil {
+        if Self.accBinaryForms(type, op) != nil || (type == .f64 && Self.floatAccBinaryForms(type, op) != nil) {
             iseqBuilder.recordAcc(AccRecords(producer: .binary(type: type, op: op, lhs: lhs, rhs: rhs, result: result)))
         }
     }
@@ -6199,7 +6207,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ type: ValueType, _ op: BinBinOp, lhs lhsSource: ValueSource, rhs rhsSource: ValueSource
     ) -> (forms: ImmBinaryForms, op: BinBinOp, lhs: VReg, imm: Int32, constant: UntypedValue)? {
         let immOp: BinBinOp = op == .sub ? .add : op
-        guard let forms = Self.immBinaryForms(type, immOp) else { return nil }
+        guard rhsSource.constant != nil || lhsSource.constant != nil,
+            let forms = Self.immBinaryForms(type, immOp)
+        else { return nil }
         if let raw = rhsSource.constant {
             // Negation wraps, so it is exact for every constant.
             let value = op == .sub ? 0 &- raw : raw

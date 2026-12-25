@@ -7989,6 +7989,15 @@ extension Instruction {
         Instruction.handler(opcodeID: self.opcodeID)
     }
 
+    /// The tail-calling execution handlers, by opcode.
+    static var handlers: UnsafePointer<UInt> {
+        #if !(arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32))
+        fatalError("Direct threading is not supported on this platform")
+        #else
+        return wasmkitExecHandlerTable
+        #endif
+    }
+
     /// The tail-calling execution handler for an opcode.
     @inline(__always)
     static func handler(opcodeID: OpcodeID) -> UInt {
