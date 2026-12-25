@@ -21,9 +21,9 @@ struct GrowableBuffer<Element>: ~Copyable {
 
     @inline(__always)
     subscript(index: Int) -> Element {
-        get {
+        _read {
             precondition(UInt(bitPattern: index) < UInt(bitPattern: count), "Index out of range")
-            return base[index]
+            yield base[index]
         }
         _modify {
             precondition(UInt(bitPattern: index) < UInt(bitPattern: count), "Index out of range")

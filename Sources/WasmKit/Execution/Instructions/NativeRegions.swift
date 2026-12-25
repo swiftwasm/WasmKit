@@ -106,84 +106,92 @@ enum NativeRegionCatalog {
         return table
     }()
 
-    struct Sites {
-        private var starts: [Int] = []
-        private var storeStarts: [Int] = []
-        private var generatedStarts: [(offset: Int, opcode: OpcodeID)] = []
+    /// Whether a region can start at an instruction, by its opcode. Asked about every
+    /// instruction the translator emits, so it is one byte per opcode at a fixed address.
+    nonisolated(unsafe) private static let startsRegion: UnsafePointer<Bool> = {
+        let table = UnsafeMutablePointer<Bool>.allocate(capacity: Instruction.opcodeCount)
+        table.initialize(repeating: false, count: Instruction.opcodeCount)
+        for opcode in generatedByFirstOpcode.indices where !generatedByFirstOpcode[opcode].isEmpty {
+            table[opcode] = true
+        }
+        table[Int(loadOpcode)] = true
+        table[Int(storeOpcode)] = true
+        return UnsafePointer(table)
+    }()
+    private static let loadOpcode = Instruction.i32LoadMemory32(.init(pointer: .zero, result: .zero, offset: 0)).opcodeID
+    private static let storeOpcode = Instruction.i32StoreMemory32(.init(pointer: .zero, value: .zero, offset: 0)).opcodeID
 
-        mutating func record(_ instruction: Instruction, at offset: Int) {
-            if case .i32LoadMemory32 = instruction { starts.append(offset) }
-            if case .i32StoreMemory32 = instruction { storeStarts.append(offset) }
-            let opcode = instruction.opcodeID
-            if !NativeRegionCatalog.generatedByFirstOpcode[Int(opcode)].isEmpty {
-                generatedStarts.append((offset, opcode))
-            }
+    struct Sites {
+        /// The instructions a region can start at, in order.
+        private var candidates: [(offset: Int, opcode: OpcodeID)] = []
+        private let startsRegion = NativeRegionCatalog.startsRegion
+
+        mutating func record(_ opcode: OpcodeID, at offset: Int) {
+            if startsRegion[Int(opcode)] { candidates.append((offset, opcode)) }
         }
 
         mutating func rewind(to offset: Int) {
-            while let start = starts.last, start >= offset { starts.removeLast() }
-            while let start = storeStarts.last, start >= offset { storeStarts.removeLast() }
-            while let start = generatedStarts.last, start.offset >= offset { generatedStarts.removeLast() }
+            while let last = candidates.last, last.offset >= offset { candidates.removeLast() }
         }
 
         func install(
-            into instructions: inout [CodeSlot], allocator: ISeqAllocator,
+            into buffer: UnsafeMutableBufferPointer<CodeSlot>, allocator: ISeqAllocator,
             stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool
         ) {
-            guard !starts.isEmpty || !storeStarts.isEmpty || !generatedStarts.isEmpty else { return }
-            instructions.withUnsafeMutableBufferPointer { buffer in
-                let base = buffer.baseAddress.unsafelyUnwrapped
-                let end = base + buffer.count
-                if hasPrivateMemory, stackLayout.parameterArea.type.results.isEmpty,
-                    stackLayout.parameterArea.type.parameters == [.i32],
-                    let frameSizeIndex = constants.firstIndex(of: .i32(48)),
-                    let leaf = NativeRegionCatalog.matchMaskedUpdateReturn(
-                        base: base, end: end, frameSizeConstant: stackLayout.constReg(frameSizeIndex)),
-                    leaf.pointer == stackLayout.localReg(0)
-                {
-                    let instruction = Instruction.nativeI32MaskedUpdateReturn(leaf)
-                    base.pointee = instruction.headSlotInline(threadingModel: .direct)
-                    var immediate = base + 1
-                    instruction.emitImmediate {
-                        immediate.pointee = $0
-                        immediate += 1
-                    }
+            guard !candidates.isEmpty else { return }
+            let loadOpcode = NativeRegionCatalog.loadOpcode
+            let storeOpcode = NativeRegionCatalog.storeOpcode
+            let base = buffer.baseAddress.unsafelyUnwrapped
+            let end = base + buffer.count
+            if hasPrivateMemory, stackLayout.parameterArea.type.results.isEmpty,
+                stackLayout.parameterArea.type.parameters == [.i32],
+                let frameSizeIndex = constants.firstIndex(of: .i32(48)),
+                let leaf = NativeRegionCatalog.matchMaskedUpdateReturn(
+                    base: base, end: end, frameSizeConstant: stackLayout.constReg(frameSizeIndex)),
+                leaf.pointer == stackLayout.localReg(0)
+            {
+                let instruction = Instruction.nativeI32MaskedUpdateReturn(leaf)
+                base.pointee = instruction.headSlotInline(threadingModel: .direct)
+                var immediate = base + 1
+                instruction.emitImmediate {
+                    immediate.pointee = $0
+                    immediate += 1
                 }
-                for start in starts {
-                    let entry = base + start
-                    if let region = NativeRegionCatalog.matchMaskedUpdate(at: entry, base: base, end: end) {
-                        let instruction = Instruction.nativeI32MaskedUpdate(.init(rawRegion: allocator.allocateNativeRegion(region)))
-                        entry.pointee = instruction.headSlotInline(threadingModel: .direct)
-                        instruction.emitImmediate { entry[1] = $0 }
-                    }
+            }
+            for (start, opcode) in candidates where opcode == loadOpcode {
+                let entry = base + start
+                if let region = NativeRegionCatalog.matchMaskedUpdate(at: entry, base: base, end: end) {
+                    let instruction = Instruction.nativeI32MaskedUpdate(.init(rawRegion: allocator.allocateNativeRegion(region)))
+                    entry.pointee = instruction.headSlotInline(threadingModel: .direct)
+                    instruction.emitImmediate { entry[1] = $0 }
                 }
-                var nextLoadStart = 0
-                for start in starts where start >= nextLoadStart {
-                    let entry = base + start
-                    if let pair = NativeRegionCatalog.matchLoadPair(at: entry, end: end) {
-                        entry.pointee = pair.headSlotInline(threadingModel: .direct)
-                        nextLoadStart = start + 4
-                    }
+            }
+            var nextLoadStart = 0
+            for (start, opcode) in candidates where opcode == loadOpcode && start >= nextLoadStart {
+                let entry = base + start
+                if let pair = NativeRegionCatalog.matchLoadPair(at: entry, end: end) {
+                    entry.pointee = pair.headSlotInline(threadingModel: .direct)
+                    nextLoadStart = start + 4
                 }
-                var nextStoreStart = 0
-                for start in storeStarts where start >= nextStoreStart {
-                    let entry = base + start
-                    if let pair = NativeRegionCatalog.matchStorePair(at: entry, end: end) {
-                        entry.pointee = pair.headSlotInline(threadingModel: .direct)
-                        nextStoreStart = start + 4
-                    }
+            }
+            var nextStoreStart = 0
+            for (start, opcode) in candidates where opcode == storeOpcode && start >= nextStoreStart {
+                let entry = base + start
+                if let pair = NativeRegionCatalog.matchStorePair(at: entry, end: end) {
+                    entry.pointee = pair.headSlotInline(threadingModel: .direct)
+                    nextStoreStart = start + 4
                 }
-                var nextStart = 0
-                for (start, opcode) in generatedStarts where start >= nextStart {
-                    let entry = base + start
-                    for pattern in NativeRegionCatalog.generatedByFirstOpcode[Int(opcode)] {
-                        guard pattern.width <= end - entry,
-                            zip(pattern.offsets, pattern.members).allSatisfy({ entry[$0.0] == $0.1 })
-                        else { continue }
-                        entry.pointee = pattern.entry
-                        nextStart = start + pattern.width
-                        break
-                    }
+            }
+            var nextStart = 0
+            for (start, opcode) in candidates where start >= nextStart {
+                let entry = base + start
+                for pattern in NativeRegionCatalog.generatedByFirstOpcode[Int(opcode)] {
+                    guard pattern.width <= end - entry,
+                        zip(pattern.offsets, pattern.members).allSatisfy({ entry[$0.0] == $0.1 })
+                    else { continue }
+                    entry.pointee = pattern.entry
+                    nextStart = start + pattern.width
+                    break
                 }
             }
         }

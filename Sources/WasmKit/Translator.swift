@@ -649,12 +649,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         ///
         /// Reads the flag in place rather than copying the frame, because every pop consults it.
         var isCurrentFrameReachable: Bool {
-            self.frames.last?.reachable ?? false
+            self.frames.count > 0 ? self.frames[self.frames.count - 1].reachable : false
         }
 
         /// The value-stack height where the frame on top of the stack starts.
         var currentValueStackHeight: Int {
-            self.frames.last?.valueStackHeight ?? 0
+            self.frames.count > 0 ? self.frames[self.frames.count - 1].valueStackHeight : 0
         }
 
         /// Records the fuel region opened by the frame on top of the stack.
@@ -2164,11 +2164,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             var binary: BinaryOperation?
         }
 
-        private var labels: [LabelEntry] = []
+        private var labels = GrowableBuffer<LabelEntry>()
         /// The users of all labels. Those of an unpinned label form a list starting
         /// at its entry in ``labels``.
-        private var labelUsers: [LabelUser] = []
-        private var instructions: [UInt64] = []
+        private var labelUsers = GrowableBuffer<LabelUser>()
+        private var instructions: GrowableBuffer<CodeSlot>
         private var nativeRegionSites: NativeRegionCatalog.Sites?
         private var lastEmission: LastEmission?
         /// Kept apart from a presence flag, so that forgetting the records on
@@ -2235,8 +2235,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         let engineConfiguration: EngineConfiguration
 
-        init(engineConfiguration: EngineConfiguration, isDebuggable: Bool) {
+        /// - Parameter codeSize: the size of the function body in bytes, which
+        ///   estimates the number of code slots.
+        init(engineConfiguration: EngineConfiguration, isDebuggable: Bool, codeSize: Int) {
             self.engineConfiguration = engineConfiguration
+            self.instructions = GrowableBuffer(capacity: codeSize + 2 * Instruction.maxSlotCount)
             self.emitsDirectOnlyInstructions = engineConfiguration.threadingModel == .direct && !isDebuggable
             if engineConfiguration.nativeRegions && self.emitsDirectOnlyInstructions {
                 self.nativeRegionSites = .init()
@@ -2250,8 +2253,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         func assertDanglingLabels() throws(WasmKitError) {
-            for (ref, label) in labels.enumerated() {
-                if case .unpinned(lastUser: .some) = label {
+            for ref in 0..<labels.count {
+                if case .unpinned(lastUser: .some) = labels[ref] {
                     throw WasmKitError("Internal consistency error: Label (#\(ref)) is used but not pinned at finalization-time")
                 }
             }
@@ -2401,7 +2404,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             assert(position.offsetFromHead <= instructions.count)
             assert(highestPinnedLabelOffset <= position.offsetFromHead)
             #if DEBUG
-                for case .unpinned(var next) in labels {
+                for ref in 0..<labels.count {
+                    guard case .unpinned(var next) = labels[ref] else { continue }
                     while let index = next {
                         let user = labelUsers[index]
                         if case .instruction(let byteOffset) = user.location {
@@ -2419,7 +2423,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 lastXorMultiply = nil
             }
             nativeRegionSites?.rewind(to: position.offsetFromHead)
-            instructions.removeLast(instructions.count - position.offsetFromHead)
+            instructions.truncate(to: position.offsetFromHead)
             resetLastEmission()
             lastAccAndSlot = nil
             relinkedGlobalUpdate = nil
@@ -2531,7 +2535,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// Overwrites a register operand of the instruction emitted at `position`.
         private mutating func patchRegister(_ register: VReg, at field: ImmediateFieldLocation, ofInstructionAt position: MetaProgramCounter) {
             let byteOffset = position.offsetFromHead * MemoryLayout<CodeSlot>.stride + field.byteOffset
-            instructions.withUnsafeMutableBytes { buffer in
+            instructions.withUnsafeMutableBufferPointer { slots in
+                let buffer = UnsafeMutableRawBufferPointer(slots)
                 switch field.size {
                 case MemoryLayout<VReg>.size: buffer.storeBytes(of: register, toByteOffset: byteOffset, as: VReg.self)
                 case MemoryLayout<LVReg>.size: buffer.storeBytes(of: LVReg(register), toByteOffset: byteOffset, as: LVReg.self)
@@ -2540,23 +2545,32 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
-        private mutating func emitSlot(_ codeSlot: CodeSlot) {
-            trace("emitSlot[\(instructions.count)]: 0x\(String(codeSlot, radix: 16))")
-            self.instructions.append(codeSlot)
-        }
-
-        func dump() {
-            for instruction in instructions {
-                print(instruction)
+        /// Appends the code slots of `instruction`.
+        private mutating func append(_ instruction: Instruction) {
+            let headSlot = headSlot(of: instruction)
+            instructions.append(maxCount: Instruction.maxSlotCount) { slots in
+                slots.initialize(to: headSlot)
+                var end = slots + 1
+                instruction.emitImmediate(to: {
+                    end.initialize(to: $0)
+                    end += 1
+                })
+                return end - slots
             }
         }
 
+        /// Copies the finished instruction sequence to where it is executed.
         consuming func finalize(
             allocator: ISeqAllocator, stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool
-        ) -> [UInt64] {
+        ) -> UnsafeMutableBufferPointer<CodeSlot> {
+            let buffer = allocator.allocateInstructions(capacity: instructions.count)
+            instructions.withUnsafeMutableBufferPointer {
+                let initializedEnd = buffer.initialize(fromContentsOf: $0)
+                assert(initializedEnd == buffer.endIndex)
+            }
             nativeRegionSites?.install(
-                into: &instructions, allocator: allocator, stackLayout: stackLayout, constants: constants, hasPrivateMemory: hasPrivateMemory)
-            return instructions
+                into: buffer, allocator: allocator, stackLayout: stackLayout, constants: constants, hasPrivateMemory: hasPrivateMemory)
+            return buffer
         }
 
         /// - Parameters:
@@ -2574,9 +2588,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             relinkedGlobalUpdate = nil
             let position = insertingPC
             trace("emitInstruction: \(instruction)")
-            nativeRegionSites?.record(instruction, at: position.offsetFromHead)
-            emitSlot(headSlot(of: instruction))
-            instruction.emitImmediate(to: { emitSlot($0) })
+            let opcode = instruction.opcodeID
+            nativeRegionSites?.record(opcode, at: position.offsetFromHead)
+            append(instruction)
             if case .i64XorShiftMulImm(let operand) = instruction {
                 lastXorMultiply = (operand, position, insertingPC)
             }
@@ -2602,7 +2616,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             default: lastReturnCopy = nil
             }
             self.lastEmission = LastEmission(
-                position: position, end: insertingPC, opcode: instruction.opcodeID,
+                position: position, end: insertingPC, opcode: opcode,
                 resultRelink: relinksResult ? .result : .none,
                 fusable: fusable.map { ($0.condition, $0.result, $0.start ?? position) },
                 binary: binary
@@ -2662,8 +2676,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         ///   - ref: The label to branch to.
         mutating func emitBranch(_ branch: Instruction, to ref: LabelRef) {
             let position = insertingPC
-            emitSlot(headSlot(of: branch))
-            branch.emitImmediate(to: { emitSlot($0) })
+            append(branch)
             let fieldOffset: Int
             if case .br = branch {
                 // The low half of the immediate slot.
@@ -2713,7 +2726,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let offset = Int32(target.offsetFromHead - source.offsetFromHead)
             switch location {
             case .instruction(let byteOffset):
-                instructions.withUnsafeMutableBytes { $0.storeBytes(of: offset, toByteOffset: byteOffset, as: Int32.self) }
+                instructions.withUnsafeMutableBufferPointer {
+                    UnsafeMutableRawBufferPointer($0).storeBytes(of: offset, toByteOffset: byteOffset, as: Int32.self)
+                }
             case .table(let pointer):
                 pointer.pointee = offset
             }
@@ -2822,15 +2837,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         var hasPendingReservations: Bool { pendingCount > 0 }
 
-        /// Releases the reservations of constants that `isLive` does not hold for.
+        /// Releases the reservations of constants that are not on `stack` at `height`
+        /// or above.
         ///
-        /// It must hold for every unallocated constant that may still be
-        /// allocated, so call this only between operators, with no popped value
+        /// Every unallocated constant that may still be allocated must be there, so call this only between operators, with no popped value
         /// source in flight. Outside the value stack, only a fused binary
         /// operation's `rhsConstant` holds a constant, and it reserves again
         /// before allocating.
-        mutating func releasePendingReservations(unless isLive: (UntypedValue) -> Bool) {
-            entries.removeAll { $0.slot < 0 && !isLive($0.value) }
+        mutating func releasePendingReservations(exceptOn stack: borrowing ValueStack, from height: Int) {
+            entries.removeAll { $0.slot < 0 && !stack.containsConstant($0.value, from: height) }
             pendingCount = entries.count - values.count
         }
 
@@ -2946,7 +2961,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         self.engineConfiguration = engineConfiguration
         self.type = type
         self.module = module
-        self.iseqBuilder = ISeqBuilder(engineConfiguration: engineConfiguration, isDebuggable: module.isDebuggable)
+        self.iseqBuilder = ISeqBuilder(engineConfiguration: engineConfiguration, isDebuggable: module.isDebuggable, codeSize: codeSize)
         self.controlStack = ControlStack()
         let locals = try module.typeCanonicalizer.canonicalize(locals)
         self.stackLayout = try StackLayout(
@@ -3506,13 +3521,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 nullReferenceSlots: stackLayout.nonParameterReferenceLocalSlots
             )
         }
-        let instructions = iseqBuilder.finalize(
+        let buffer = iseqBuilder.finalize(
             allocator: allocator, stackLayout: stackLayout, constants: constantSlots.values,
             hasPrivateMemory: engineConfiguration.nativeRegions && module.memories.first?.limit.shared == false)
-        // TODO: Figure out a way to avoid the copy here while keeping the execution performance.
-        let buffer = allocator.allocateInstructions(capacity: instructions.count)
-        let initializedElementsIndex = buffer.initialize(fromContentsOf: instructions)
-        assert(initializedElementsIndex == instructions.endIndex)
 
         #if WasmDebuggingSupport
             // What the function runs before its first instruction, such as the fuel charge for its
@@ -5474,10 +5485,6 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// cost per constant; unrelated to the pool size.
     private static var maxReservationReclaimScan: Int { 128 }
 
-    private mutating func releasePendingConstants(from height: Int) {
-        constantSlots.releasePendingReservations { valueStack.containsConstant($0, from: height) }
-    }
-
     private mutating func visitConst(_ type: ValueType, _ value: Value) {
         // A constant is pushed without emitting anything. The consumer decides
         // how it materializes: as an instruction immediate, or, when read as a
@@ -5491,7 +5498,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // the current frame's values can still be constants.
             let frameHeight = controlStack.currentValueStackHeight
             if valueStack.valueHeight - frameHeight <= Self.maxReservationReclaimScan {
-                releasePendingConstants(from: frameHeight)
+                constantSlots.releasePendingReservations(exceptOn: valueStack, from: frameHeight)
                 reserved = constantSlots.reserve(value)
             }
         }
