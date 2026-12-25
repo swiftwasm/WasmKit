@@ -186,19 +186,62 @@ final class WasmInterceptingMessageHandler<Base: PluginMessageHandler>: PluginMe
         try JSON.decode(PluginToHostMessage.self, from: $0)
       }
     } catch {
-      return .expandMacroResult(
-        expandedSource: nil,
-        diagnostics: [PluginMessage.Diagnostic(
-          errorMessage: """
-          failed to communicate with external macro implementation type \
-          '\(macro.moduleName).\(macro.typeName)' to expand macro '\(macro.name)'; the plugin reports \
-          protocol version \(loaded.protocolVersion) and the host uses \
-          \(PluginMessage.PROTOCOL_VERSION_NUMBER); \(error)
-          """,
-          position: location?.position ?? .invalid
-        )]
-      )
+      return Self.communicationFailure(macro, loaded: loaded, location: location, error: error)
     }
+  }
+
+  /// Answers an expansion request for a loaded Wasm plugin by passing the request's JSON to
+  /// the plugin and returning the JSON it answers with, neither decoded.
+  ///
+  /// Returns nil for any message that `handleMessage(_:)` has to see: one that isn't an
+  /// expansion request for a Wasm plugin, or one for a plugin too old for the syntax kinds
+  /// the request may carry, which has to be decoded to find out.
+  func forwardExpansionRequest(_ request: [UInt8]) throws -> [UInt8]? {
+    guard !self.loadedWasmPlugins.isEmpty,
+      let moduleName = request.withUnsafeBufferPointer(JSONScanner.macroModuleName(ofExpansionRequest:)),
+      let loaded = self.loadedWasmPlugins[moduleName],
+      loaded.protocolVersion >= Self.accessorSyntaxProtocolVersion
+    else { return nil }
+    do {
+      let response = try loaded.plugin.handleMessage(request)
+      guard response.withUnsafeBufferPointer(JSONScanner.isPluginResponse) else {
+        throw WasmEngineError(message: "Wasm plugin sent a response that is not a plugin message")
+      }
+      return response
+    } catch {
+      // The diagnostic names the macro and points at its use: decode the request for those.
+      let message = try request.withUnsafeBufferPointer { try JSON.decode(HostToPluginMessage.self, from: $0) }
+      let failure: PluginToHostMessage
+      switch message {
+      case let .expandAttachedMacro(macro, _, _, attributeSyntax, _, _, _, _, _, _):
+        failure = Self.communicationFailure(macro, loaded: loaded, location: attributeSyntax.location, error: error)
+      case let .expandFreestandingMacro(macro, _, _, syntax, _, _):
+        failure = Self.communicationFailure(macro, loaded: loaded, location: syntax.location, error: error)
+      default:
+        throw error
+      }
+      return try JSON.encode(failure)
+    }
+  }
+
+  private static func communicationFailure(
+    _ macro: PluginMessage.MacroReference,
+    loaded: LoadedWasmPlugin,
+    location: PluginMessage.SourceLocation?,
+    error: any Error
+  ) -> PluginToHostMessage {
+    .expandMacroResult(
+      expandedSource: nil,
+      diagnostics: [PluginMessage.Diagnostic(
+        errorMessage: """
+        failed to communicate with external macro implementation type \
+        '\(macro.moduleName).\(macro.typeName)' to expand macro '\(macro.name)'; the plugin reports \
+        protocol version \(loaded.protocolVersion) and the host uses \
+        \(PluginMessage.PROTOCOL_VERSION_NUMBER); \(error)
+        """,
+        position: location?.position ?? .invalid
+      )]
+    )
   }
 
   /// True if any syntax node in the message, including lexicalContext, has kind `.accessor`.

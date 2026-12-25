@@ -16,18 +16,17 @@
 @main
 enum SwiftPluginServer {
   static func main() throws {
-    let connection = try StandardIOMessageConnection()
     let libraryHandler = PluginProviderMessageHandler(provider: LibraryPluginProvider.shared)
     #if SWIFT_PLUGIN_SERVER_SUPPORTS_WASM
     let messageHandler = WasmInterceptingMessageHandler(
       base: libraryHandler, makePlugin: makeSelectedWasmPlugin)
+    try WasmForwardingMessageListener(messageHandler: messageHandler).main()
     #else
-    let messageHandler = libraryHandler
-    #endif
     let listener = CompilerPluginMessageListener(
-      connection: connection,
-      messageHandler: messageHandler
+      connection: try StandardIOMessageConnection(),
+      messageHandler: libraryHandler
     )
     try listener.main()
+    #endif
   }
 }
