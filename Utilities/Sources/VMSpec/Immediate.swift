@@ -60,6 +60,22 @@ extension VMGen {
             return slots
         }
 
+        /// The size of the first field that `predicate` accepts and its byte offset
+        /// from the head slot of an instruction with this immediate.
+        func fieldLocation(where predicate: (ImmediateField) -> Bool) -> (byteOffset: Int, size: Int)? {
+            for (index, slot) in slots().enumerated() {
+                var byteOffset = 0
+                for field in slot {
+                    byteOffset = VMGen.alignUp(byteOffset, to: field.type.alignment)
+                    if predicate(field) {
+                        return ((index + 1) * VMGen.CodeSlotSize + byteOffset, field.type.size)
+                    }
+                    byteOffset += field.type.size
+                }
+            }
+            return nil
+        }
+
         /// The expression that extracts `field`, placed `byteOffset` bytes into its
         /// code slot, out of the slot read as the 64-bit word `word` on a
         /// little-endian host.

@@ -2019,12 +2019,25 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             case pinned(MetaProgramCounter)
         }
 
-        typealias ResultRelink = (_ result: VReg) -> Instruction
+        /// Which result register of the last emission a following write to a local
+        /// can redirect to the local's slot.
+        fileprivate enum ResultRelink {
+            case none
+            /// The only result.
+            case result
+            /// The upper of two results. The lower one is offered once the upper
+            /// one has been moved. See ``ISeqBuilder/emitPair(low:high:_:)``.
+            case high(VReg, low: VReg)
+            /// The lower of two results.
+            case low(VReg)
+        }
+
         fileprivate struct LastEmission {
             let position: MetaProgramCounter
             /// The insertion point right after the emitted instruction.
             let end: MetaProgramCounter
-            let resultRelink: ResultRelink?
+            let opcode: OpcodeID
+            var resultRelink: ResultRelink
             /// Set when the emission can be folded into a following conditional
             /// branch. See ``FusableCondition``.
             ///
@@ -2033,27 +2046,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// earlier when the emission extends a condition another
             /// instruction already computed (`<cmp>` + `i32.eqz`), in which
             /// case both instructions are replaced by the fused branch.
-            let fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter)?
+            var fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter)?
             /// Set when the emission is a binary operation whose result can be
             /// folded into the operation that consumes it. See
             /// ``BinaryEmission``.
-            let binary: BinaryOperation?
-            /// The result register that ``resultRelink`` rewrites, when the relink must
-            /// check that the value it stores is that register. Only an instruction with
-            /// two results sets it. See ``ISeqBuilder/emitPair(low:high:_:)``.
-            var relinkedResult: VReg? = nil
-            /// The relink of the lower result of a pair, which this emission offers once
-            /// ``resultRelink`` has moved the upper result.
-            var lowerRelink: LowerRelink? = nil
-        }
-
-        /// The relink of the lower result of an instruction with two results.
-        fileprivate struct LowerRelink {
-            /// The register of the lower result as emitted.
-            let result: VReg
-            /// Builds the relink of the lower result, given the register the upper
-            /// result was moved to.
-            let make: (_ high: VReg) -> ResultRelink
+            var binary: BinaryOperation?
         }
 
         private var labels: [LabelEntry] = []
@@ -2201,11 +2198,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// and the float superinstructions check that they consume the
         /// emission's own result, so their records stay valid.
         mutating func dropResultRelink() {
-            guard let emission = lastEmission else { return }
-            lastEmission = LastEmission(
-                position: emission.position, end: emission.end, resultRelink: nil,
-                fusable: emission.fusable, binary: emission.binary
-            )
+            lastEmission?.resultRelink = .none
         }
 
         /// The last emitted instruction if it can be fused with a conditional
@@ -2374,13 +2367,26 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// - Parameters:
         ///   - newResult: The register that receives the result instead.
         ///   - value: The register the value being stored is read from. It must be the
-        ///     result that ``LastEmission/relinkedResult`` names, when the emission names one.
+        ///     result that ``LastEmission/resultRelink`` names, when it names one.
         /// - Returns: Whether the emission was rewritten.
         mutating func relinkLastInstructionResult(_ newResult: VReg, storing value: VReg) -> Bool {
-            guard let lastEmission = self.lastEmission,
-                let resultRelink = lastEmission.resultRelink
-            else { return false }
-            if let relinkedResult = lastEmission.relinkedResult, relinkedResult != value {
+            guard let lastEmission = self.lastEmission else { return false }
+            let field: ImmediateFieldLocation?
+            var nextRelink = ResultRelink.none
+            switch lastEmission.resultRelink {
+            case .none: return false
+            case .result:
+                field = Instruction.resultField(of: lastEmission.opcode)
+            case .high(let high, let low):
+                guard high == value else { return false }
+                field = Instruction.resultField(of: lastEmission.opcode)
+                nextRelink = .low(low)
+            case .low(let low):
+                guard low == value else { return false }
+                field = Instruction.lowResultField(of: lastEmission.opcode)
+            }
+            guard let field else {
+                assertionFailure("opcode \(lastEmission.opcode) has no result register to relink")
                 return false
             }
             if let candidate = binaryEmission {
@@ -2392,27 +2398,36 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                         result: newResult, rhsConstant: op.rhsConstant), prefix: candidate.prefix)
             }
             lastXorReturnProducer = nil
-            let newInstruction = resultRelink(newResult)
-            assign(at: lastEmission.position.offsetFromHead, newInstruction)
+            patchRegister(newResult, at: field, ofInstructionAt: lastEmission.position)
             if let prior = lastXorMultiply, prior.position.offsetFromHead == lastEmission.position.offsetFromHead {
-                if case .i64XorShiftMulImm(let operand) = newInstruction {
-                    lastXorMultiply = (operand, prior.position, prior.end)
-                } else {
-                    lastXorMultiply = nil
-                }
+                var operand = prior.operand
+                operand.result = newResult
+                lastXorMultiply = (operand, prior.position, prior.end)
             }
             if emitsDirectOnlyInstructions, let form = lastAcc?.producer, form.hasAccAndSlotForm {
                 lastAccAndSlot = AccProducer(
                     position: lastEmission.position, end: lastEmission.end, form: form.relinked(to: newResult), keepsSlot: true)
             }
             resetLastEmission()
-            if let lowerRelink = lastEmission.lowerRelink {
+            if case .low = nextRelink {
                 self.lastEmission = LastEmission(
-                    position: lastEmission.position, end: lastEmission.end, resultRelink: lowerRelink.make(newResult),
-                    fusable: nil, binary: nil, relinkedResult: lowerRelink.result
+                    position: lastEmission.position, end: lastEmission.end, opcode: lastEmission.opcode,
+                    resultRelink: nextRelink, fusable: nil, binary: nil
                 )
             }
             return true
+        }
+
+        /// Overwrites a register operand of the instruction emitted at `position`.
+        private mutating func patchRegister(_ register: VReg, at field: ImmediateFieldLocation, ofInstructionAt position: MetaProgramCounter) {
+            let byteOffset = position.offsetFromHead * MemoryLayout<CodeSlot>.stride + field.byteOffset
+            instructions.withUnsafeMutableBytes { buffer in
+                switch field.size {
+                case MemoryLayout<VReg>.size: buffer.storeBytes(of: register, toByteOffset: byteOffset, as: VReg.self)
+                case MemoryLayout<LVReg>.size: buffer.storeBytes(of: LVReg(register), toByteOffset: byteOffset, as: LVReg.self)
+                default: buffer.storeBytes(of: LLVReg(register), toByteOffset: byteOffset, as: LLVReg.self)
+                }
+            }
         }
 
         private mutating func emitSlot(_ codeSlot: CodeSlot) {
@@ -2434,12 +2449,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return instructions
         }
 
-        /// - Parameter fusable: the condition this emission makes available to
-        ///   a following conditional branch, and the position a fusion has to
-        ///   rewind to (`nil` start = this instruction's own position).
+        /// - Parameters:
+        ///   - relinksResult: whether a following write to a local may redirect the
+        ///     instruction's result to the local's slot.
+        ///   - fusable: the condition this emission makes available to
+        ///     a following conditional branch, and the position a fusion has to
+        ///     rewind to (`nil` start = this instruction's own position).
         mutating func emit(
             _ instruction: Instruction,
-            resultRelink: ResultRelink? = nil,
+            relinksResult: Bool = false,
             fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
             binary: BinaryOperation? = nil
         ) {
@@ -2474,16 +2492,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             default: lastReturnCopy = nil
             }
             self.lastEmission = LastEmission(
-                position: position, end: insertingPC,
-                resultRelink: resultRelink,
+                position: position, end: insertingPC, opcode: instruction.opcodeID,
+                resultRelink: relinksResult ? .result : .none,
                 fusable: fusable.map { ($0.condition, $0.result, $0.start ?? position) },
                 binary: binary
             )
             hasLastAcc = false
         }
-
-        /// Builds an instruction with two results from the registers of its results.
-        typealias PairRelink = (_ low: VReg, _ high: VReg) -> Instruction
 
         /// Emits an instruction with two results, where `high` sits above `low` on the
         /// value stack.
@@ -2492,16 +2507,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// would relink a single result. The emission then offers the relink of `low` to
         /// the next one. Each relink checks the register it consumes, because a
         /// `local.tee` of `high` pushes its local above `low` without dropping the offer.
-        mutating func emitPair(low: VReg, high: VReg, _ make: @escaping PairRelink) {
-            emit(make(low, high), resultRelink: { make(low, $0) })
-            // The emission is replaced as a whole. Swift 6.3.2 with assertions rejects
-            // optional-chained stores into its fields with a SIL memory lifetime failure.
-            guard let emission = lastEmission else { return }
-            lastEmission = LastEmission(
-                position: emission.position, end: emission.end, resultRelink: emission.resultRelink,
-                fusable: nil, binary: nil, relinkedResult: high,
-                lowerRelink: LowerRelink(result: low, make: { high in { make($0, high) } })
-            )
+        mutating func emitPair(low: VReg, high: VReg, _ instruction: Instruction) {
+            emit(instruction)
+            lastEmission?.resultRelink = .high(high, low: low)
         }
 
         mutating func putLabel() -> LabelRef {
@@ -2921,19 +2929,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     private mutating func emit(
         _ instruction: Instruction,
-        resultRelink: ISeqBuilder.ResultRelink? = nil,
+        relinksResult: Bool = false,
         fusable: (condition: FusableCondition, result: VReg, start: MetaProgramCounter?)? = nil,
         binary: BinaryOperation? = nil
     ) {
         let oldPC = iseqBuilder.insertingPC
-        iseqBuilder.emit(instruction, resultRelink: resultRelink, fusable: fusable, binary: binary)
+        iseqBuilder.emit(instruction, relinksResult: relinksResult, fusable: fusable, binary: binary)
         self.updateInstructionMapping(from: oldPC)
     }
 
     /// Emits an instruction with two results. See ``ISeqBuilder/emitPair(low:high:_:)``.
-    private mutating func emitPair(low: VReg, high: VReg, _ make: @escaping ISeqBuilder.PairRelink) {
+    private mutating func emitPair(low: VReg, high: VReg, _ instruction: Instruction) {
         let oldPC = iseqBuilder.insertingPC
-        iseqBuilder.emitPair(low: low, high: high, make)
+        iseqBuilder.emitPair(low: low, high: high, instruction)
         self.updateInstructionMapping(from: oldPC)
     }
 
@@ -4639,22 +4647,20 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return
         }
         if let makeFused = fuseCompareIntoSelect(fusable, condition: condition, onTrue: onTrue, onFalse: onFalse) {
-            emit(makeFused(result), resultRelink: { newResult in makeFused(newResult) })
+            emit(makeFused(result), relinksResult: true)
             return
         }
         if let producer = accConditionProducer(accCandidate, condition: condition), onTrue != condition, onFalse != condition {
             rewindProducerIntoAccumulator(producer)
             emit(
                 .selectAcc(.init(result: result, onTrue: onTrue, onFalse: onFalse)),
-                resultRelink: { newResult in .selectAcc(.init(result: newResult, onTrue: onTrue, onFalse: onFalse)) }
+                relinksResult: true
             )
             return
         }
         emit(
             .select(.init(result: result, condition: condition, onTrue: onTrue, onFalse: onFalse)),
-            resultRelink: { newResult in
-                .select(.init(result: newResult, condition: condition, onTrue: onTrue, onFalse: onFalse))
-            }
+            relinksResult: true
         )
     }
     mutating func visitLocalGet(localIndex: UInt32) throws(WasmKitError) -> Output {
@@ -4777,7 +4783,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         //
         // Note that when `preserveLocalsOnStack(localIndex)` above emitted
         // copies, the relink is refused (those copies are the last emission,
-        // and they carry no `resultRelink`). That is load-bearing rather than
+        // and they do not relink their result). That is load-bearing rather than
         // accidental: those copies read the local's *old* value, and relinking
         // would move the write of its new value before them.
         if iseqBuilder.relinkLastInstructionResult(result, storing: value) {
@@ -4871,28 +4877,24 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     private mutating func pushEmit(
         _ type: ValueType,
-        _ instruction: @escaping (VReg) -> Instruction
+        _ instruction: (VReg) -> Instruction
     ) {
         let register = valueStack.push(type)
         emit(
             instruction(register),
-            resultRelink: { newResult in
-                instruction(newResult)
-            })
+            relinksResult: true)
     }
     private mutating func popPushEmit(
         _ pop: ValueType,
         _ push: ValueType,
-        _ instruction: @escaping (_ popped: VReg, _ result: VReg) -> Instruction
+        _ instruction: (_ popped: VReg, _ result: VReg) -> Instruction
     ) throws(WasmKitError) {
         let value = try popVRegOperand(pop)
         let result = valueStack.push(push)
         if let value = value {
             emit(
                 instruction(value, result),
-                resultRelink: { newResult in
-                    instruction(value, newResult)
-                })
+                relinksResult: true)
         }
     }
 
@@ -4927,7 +4929,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ pops: (ValueType, ValueType),
         _ push: ValueType,
         _ instruction:
-            @escaping (
+            (
                 _ popped: (VReg, VReg),
                 _ result: VReg
             ) -> Instruction
@@ -4938,15 +4940,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let result = valueStack.push(push)
         emit(
             instruction((pop1, pop2), result),
-            resultRelink: { result in
-                instruction((pop1, pop2), result)
-            })
+            relinksResult: true)
     }
 
     private mutating func pop3PushEmit(
         _ pops: (ValueType, ValueType, ValueType),
         _ push: ValueType,
-        _ instruction: @escaping (_ popped: (VReg, VReg, VReg), _ result: VReg) -> Instruction
+        _ instruction: (_ popped: (VReg, VReg, VReg), _ result: VReg) -> Instruction
     ) throws(WasmKitError) {
         guard let pop1 = try popVRegOperand(pops.0),
             let pop2 = try popVRegOperand(pops.1),
@@ -4955,9 +4955,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let result = valueStack.push(push)
         emit(
             instruction((pop1, pop2, pop3), result),
-            resultRelink: { result in
-                instruction((pop1, pop2, pop3), result)
-            })
+            relinksResult: true)
     }
 
     /// Starts translating an instruction that accesses `memory`, and returns
@@ -4995,7 +4993,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ memarg: MemArg,
         _ type: ValueType,
         _ naturalAlignment: Int,
-        _ instruction: @escaping (Instruction.LoadOperand) -> Instruction
+        _ instruction: (Instruction.LoadOperand) -> Instruction
     ) throws(WasmKitError) {
         let isMemory64 = try beginMemoryAccess(memarg.memory)
         defer { endMemoryAccess(memarg.memory) }
@@ -5029,7 +5027,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let make = { (result: VReg) in
                 Instruction.i32AddImmLoad(.init(lhs: lhs, pointer: pointer, result: result, imm: imm, offset: offset))
             }
-            emit(make(result), resultRelink: { newResult in make(newResult) })
+            emit(make(result), relinksResult: true)
             return
         }
         if let accCandidate, accCandidate.form.type == .i32, accCandidate.form.result == pointer,
@@ -5038,9 +5036,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             rewindProducerIntoAccumulator(accCandidate)
             emit(
                 forms.fromAcc(Instruction.AccMemoryResultOperand(result: result, offset: offset)),
-                resultRelink: { newResult in
-                    forms.fromAcc(Instruction.AccMemoryResultOperand(result: newResult, offset: offset))
-                }
+                relinksResult: true
             )
             iseqBuilder.recordAcc(AccRecords(producer: .loadFromAcc(load, offset: offset, result: result)))
             return
@@ -5055,21 +5051,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let make = { (result: VReg) in
                 withCopy(Instruction.LoadWithCopyOperand(pointer: copy.source, result: result, offset: offset, copyDest: pointer))
             }
-            emit(make(result), resultRelink: { newResult in make(newResult) })
+            emit(make(result), relinksResult: true)
             return
         }
         if load == .i32Load {
             emit(
                 .i32LoadMemory32(.init(pointer: pointer, result: result, offset: offset)),
-                resultRelink: { newResult in
-                    .i32LoadMemory32(.init(pointer: pointer, result: newResult, offset: offset))
-                })
+                relinksResult: true)
         } else {
             emit(
                 forms.plain(Instruction.LoadOperand(offset: UInt64(offset), pointer: pointer, result: result)),
-                resultRelink: { newResult in
-                    forms.plain(Instruction.LoadOperand(offset: UInt64(offset), pointer: pointer, result: newResult))
-                }
+                relinksResult: true
             )
         }
         iseqBuilder.recordAcc(AccRecords(producer: .load(load, pointer: pointer, offset: offset, result: result)))
@@ -5747,7 +5739,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     /// Translates an operation on two 128-bit integers, each given as its low and high halves.
     private mutating func visitBinary128(
-        _ instruction: @escaping (Instruction.Binary128Operand) -> Instruction
+        _ instruction: (Instruction.Binary128Operand) -> Instruction
     ) throws(WasmKitError) {
         let rhsHigh = try popVRegOperand(.i64)
         let rhsLow = try popVRegOperand(.i64)
@@ -5756,25 +5748,23 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let low = valueStack.push(.i64)
         let high = valueStack.push(.i64)
         guard let lhsLow, let lhsHigh, let rhsLow, let rhsHigh else { return }
-        emitPair(low: low, high: high) { low, high in
+        emitPair(
+            low: low, high: high,
             instruction(
                 Instruction.Binary128Operand(
-                    lhsLow: lhsLow, lhsHigh: lhsHigh, rhsLow: rhsLow, rhsHigh: rhsHigh, low: low, high: high))
-        }
+                    lhsLow: lhsLow, lhsHigh: lhsHigh, rhsLow: rhsLow, rhsHigh: rhsHigh, low: low, high: high)))
     }
 
     /// Translates a multiplication of two `i64` operands into their 128-bit product.
     private mutating func visitMulWide(
-        _ instruction: @escaping (Instruction.MulWideOperand) -> Instruction
+        _ instruction: (Instruction.MulWideOperand) -> Instruction
     ) throws(WasmKitError) {
         let rhs = try popVRegOperand(.i64)
         let lhs = try popVRegOperand(.i64)
         let low = valueStack.push(.i64)
         let high = valueStack.push(.i64)
         guard let lhs, let rhs else { return }
-        emitPair(low: low, high: high) { low, high in
-            instruction(Instruction.MulWideOperand(lhs: lhs, rhs: rhs, low: low, high: high))
-        }
+        emitPair(low: low, high: high, instruction(Instruction.MulWideOperand(lhs: lhs, rhs: rhs, low: low, high: high)))
     }
 
     // MARK: - Garbage collection
@@ -5871,7 +5861,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         throw WasmKitError("br_on_cast_fail is not supported yet")
     }
 
-    private mutating func visitUnary(_ operand: ValueType, _ instruction: @escaping (Instruction.UnaryOperand) -> Instruction) throws(WasmKitError) {
+    private mutating func visitUnary(_ operand: ValueType, _ instruction: (Instruction.UnaryOperand) -> Instruction) throws(WasmKitError) {
         try popPushEmit(operand, operand) { value, result in
             return instruction(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value)))
         }
@@ -5879,7 +5869,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     private mutating func visitBinary(
         _ operand: ValueType,
         _ result: ValueType,
-        _ instruction: @escaping (Instruction.BinaryOperand) -> Instruction
+        _ instruction: (Instruction.BinaryOperand) -> Instruction
     ) throws(WasmKitError) {
         let rhs = try popVRegOperand(operand)
         let lhs = try popVRegOperand(operand)
@@ -5887,9 +5877,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         guard let lhs = lhs, let rhs = rhs else { return }
         emit(
             instruction(Instruction.BinaryOperand(lhs: lhs, rhs: rhs, result: LVReg(result))),
-            resultRelink: { result in
-                return instruction(Instruction.BinaryOperand(lhs: lhs, rhs: rhs, result: LVReg(result)))
-            }
+            relinksResult: true
         )
     }
     /// Emits a binary operation, folding it with the operation that produced
@@ -5950,16 +5938,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                                 input: prior.operand.input, multiplier0: prior.operand.multiplier, multiplier1: multiplier,
                                 shift0: prior.operand.shift, shift1: xorShift.shift))
                     }
-                    emit(make(result), resultRelink: make)
+                    emit(make(result), relinksResult: true)
                     return
                 }
                 iseqBuilder.rewind(to: xorShift.position)
                 self.rewindInstructionMapping(to: xorShift.position)
                 emit(
                     .i64XorShiftMulImm(.init(result: result, input: xorShift.input, multiplier: multiplier, shift: xorShift.shift)),
-                    resultRelink: { newResult in
-                        .i64XorShiftMulImm(.init(result: newResult, input: xorShift.input, multiplier: multiplier, shift: xorShift.shift))
-                    })
+                    relinksResult: true)
                 return
             }
         }
@@ -5981,9 +5967,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                     let position = iseqBuilder.insertingPC
                     emit(
                         .i64XorShiftImm(.init(result: result, input: produced.lhs, shift: UInt32(shift))),
-                        resultRelink: { newResult in
-                            .i64XorShiftImm(.init(result: newResult, input: produced.lhs, shift: UInt32(shift)))
-                        })
+                        relinksResult: true)
                     iseqBuilder.xorShift = (result, produced.lhs, shift, position, iseqBuilder.insertingPC)
                     return
                 }
@@ -6022,9 +6006,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 }
                 emit(
                     make(Instruction.BinBinOperand(result: result, x: x, y: y, z: z)),
-                    resultRelink: { newResult in
-                        make(Instruction.BinBinOperand(result: newResult, x: x, y: y, z: z))
-                    }
+                    relinksResult: true
                 )
                 if type == .f64 {
                     iseqBuilder.recordAcc(
@@ -6046,7 +6028,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 let operand = Instruction.I32LoadAddImmOperand(pointer: pointer, result: result, offset: offset, imm: form.imm)
                 return op == .and ? Instruction.i32LoadAndImm(operand) : .i32LoadAddImm(operand)
             }
-            emit(make(result), resultRelink: make)
+            emit(make(result), relinksResult: true)
             return
         }
 
@@ -6082,9 +6064,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 let fromAcc = accForms.fromAcc(Instruction.AccUnaryOperand(operand: operand, result: LVReg(result)))
                 emit(
                     fromAcc,
-                    resultRelink: { newResult in
-                        accForms.fromAcc(Instruction.AccUnaryOperand(operand: operand, result: LVReg(newResult)))
-                    },
+                    relinksResult: true,
                     fusable: FusedAndWidth(type: type, op: op).map {
                         (.and(width: $0, lhs: accResult, rhs: operand), result, accCandidate.position)
                     },
@@ -6119,9 +6099,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 let make = reversed ? floatAccForms.fromAccRev! : floatAccForms.fromAcc
                 emit(
                     make(Instruction.AccUnaryOperand(operand: operand, result: LVReg(result))),
-                    resultRelink: { newResult in
-                        make(Instruction.AccUnaryOperand(operand: operand, result: LVReg(newResult)))
-                    },
+                    relinksResult: true,
                     // In source operand order: every shape above computes
                     // `lhs <op> rhs`, and a superinstruction built on it reads
                     // the slots in the same order as the unfolded translation.
@@ -6144,9 +6122,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             let imm = form.imm
             emit(
                 forms.plain(Instruction.BinaryImmOperand(result: result, lhs: lhs, imm: imm)),
-                resultRelink: { newResult in
-                    forms.plain(Instruction.BinaryImmOperand(result: newResult, lhs: lhs, imm: imm))
-                },
+                relinksResult: true,
                 fusable: FusedAndWidth(type: type, op: op).map { (.andImm(width: $0, lhs: lhs, imm: imm), result, nil) },
                 binary: BinaryOperation(
                     type: type, op: op, lhs: lhs, rhs: lhs, result: result, rhsConstant: form.constant)
@@ -6162,9 +6138,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let plain = instruction(Instruction.BinaryOperand(lhs: lhs, rhs: rhs, result: LVReg(result)))
         emit(
             plain,
-            resultRelink: { newResult in
-                instruction(Instruction.BinaryOperand(lhs: lhs, rhs: rhs, result: LVReg(newResult)))
-            },
+            relinksResult: true,
             fusable: FusedAndWidth(type: type, op: op).map { (.and(width: $0, lhs: lhs, rhs: rhs), result, nil) },
             binary: BinaryOperation(type: type, op: op, lhs: lhs, rhs: rhs, result: result)
         )
@@ -6212,7 +6186,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     private mutating func visitCmp(
         _ operand: ValueType,
         _ makeCondition: (_ lhs: VReg, _ rhs: VReg) -> FusableCondition,
-        _ instruction: @escaping (Instruction.BinaryOperand) -> Instruction
+        _ instruction: (Instruction.BinaryOperand) -> Instruction
     ) throws(WasmKitError) {
         // Captured before `popOperand`, which resets the last emission.
         let accCandidate = iseqBuilder.accProducer
@@ -6232,9 +6206,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 let make = immediate.kind.makeCmpImm
                 emit(
                     make(Instruction.BinaryImmOperand(result: result, lhs: immediate.lhs, imm: immediate.imm)),
-                    resultRelink: { newResult in
-                        make(Instruction.BinaryImmOperand(result: newResult, lhs: immediate.lhs, imm: immediate.imm))
-                    },
+                    relinksResult: true,
                     fusable: (.compareImm(kind: immediate.kind, lhs: immediate.lhs, imm: immediate.imm), result, nil)
                 )
                 return
@@ -6276,16 +6248,14 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         emit(
             instruction(Instruction.BinaryOperand(lhs: lhs, rhs: rhs, result: LVReg(result))),
-            resultRelink: { result in
-                return instruction(Instruction.BinaryOperand(lhs: lhs, rhs: rhs, result: LVReg(result)))
-            },
+            relinksResult: true,
             fusable: (condition, result, nil)
         )
         if let accCompare {
             iseqBuilder.recordAcc(AccRecords(compare: accCompare))
         }
     }
-    private mutating func visitConversion(_ from: ValueType, _ to: ValueType, _ instruction: @escaping (Instruction.UnaryOperand) -> Instruction) throws(WasmKitError) {
+    private mutating func visitConversion(_ from: ValueType, _ to: ValueType, _ instruction: (Instruction.UnaryOperand) -> Instruction) throws(WasmKitError) {
         try popPushEmit(from, to) { value, result in
             return instruction(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value)))
         }
@@ -6316,9 +6286,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         emit(
             .i32Eqz(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value))),
-            resultRelink: { newResult in
-                .i32Eqz(Instruction.UnaryOperand(result: LVReg(newResult), input: LVReg(value)))
-            },
+            relinksResult: true,
             fusable: fusable
         )
         if prefix != nil || accCompare != nil {
@@ -6480,9 +6448,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         emit(
             .i64Eqz(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value))),
-            resultRelink: { newResult in
-                .i64Eqz(Instruction.UnaryOperand(result: LVReg(newResult), input: LVReg(value)))
-            },
+            relinksResult: true,
             fusable: fusable
         )
         if prefix != nil || accCompare != nil {
@@ -6496,9 +6462,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         guard let value else { return }
         emit(
             .f64Sqrt(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value))),
-            resultRelink: { newResult in
-                .f64Sqrt(Instruction.UnaryOperand(result: LVReg(newResult), input: LVReg(value)))
-            }
+            relinksResult: true
         )
         iseqBuilder.recordAcc(AccRecords(producer: .sqrt(operand: value, result: result)))
     }
@@ -6759,7 +6723,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ memarg: MemArg,
         _ type: ValueType,
         _ naturalAlignment: Int,
-        _ instruction: @escaping (Instruction.RmwOperand) -> Instruction
+        _ instruction: (Instruction.RmwOperand) -> Instruction
     ) throws(WasmKitError) {
         let isMemory64 = try beginMemoryAccess(memarg.memory)
         defer { endMemoryAccess(memarg.memory) }
@@ -6783,7 +6747,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ memarg: MemArg,
         _ resultType: ValueType,
         _ naturalAlignment: Int,
-        _ instruction: @escaping (Instruction.RmwOperand) -> Instruction
+        _ instruction: (Instruction.RmwOperand) -> Instruction
     ) throws(WasmKitError) {
         let isMemory64 = try beginMemoryAccess(memarg.memory)
         defer { endMemoryAccess(memarg.memory) }
@@ -6807,7 +6771,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ memarg: MemArg,
         _ resultType: ValueType,
         _ naturalAlignment: Int,
-        _ instruction: @escaping (Instruction.RmwOperand) -> Instruction
+        _ instruction: (Instruction.RmwOperand) -> Instruction
     ) throws(WasmKitError) {
         let isMemory64 = try beginMemoryAccess(memarg.memory)
         defer { endMemoryAccess(memarg.memory) }
@@ -6831,7 +6795,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ memarg: MemArg,
         _ resultType: ValueType,
         _ naturalAlignment: Int,
-        _ instruction: @escaping (Instruction.RmwOperand) -> Instruction
+        _ instruction: (Instruction.RmwOperand) -> Instruction
     ) throws(WasmKitError) {
         let isMemory64 = try beginMemoryAccess(memarg.memory)
         defer { endMemoryAccess(memarg.memory) }
@@ -6987,7 +6951,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ memarg: MemArg,
         _ type: ValueType,
         _ naturalAlignment: Int,
-        _ instruction: @escaping (Instruction.CmpxchgOperand) -> Instruction
+        _ instruction: (Instruction.CmpxchgOperand) -> Instruction
     ) throws(WasmKitError) {
         let isMemory64 = try beginMemoryAccess(memarg.memory)
         defer { endMemoryAccess(memarg.memory) }
@@ -7013,7 +6977,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ memarg: MemArg,
         _ resultType: ValueType,
         _ naturalAlignment: Int,
-        _ instruction: @escaping (Instruction.CmpxchgOperand) -> Instruction
+        _ instruction: (Instruction.CmpxchgOperand) -> Instruction
     ) throws(WasmKitError) {
         let isMemory64 = try beginMemoryAccess(memarg.memory)
         defer { endMemoryAccess(memarg.memory) }
@@ -7039,7 +7003,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ memarg: MemArg,
         _ resultType: ValueType,
         _ naturalAlignment: Int,
-        _ instruction: @escaping (Instruction.CmpxchgOperand) -> Instruction
+        _ instruction: (Instruction.CmpxchgOperand) -> Instruction
     ) throws(WasmKitError) {
         let isMemory64 = try beginMemoryAccess(memarg.memory)
         defer { endMemoryAccess(memarg.memory) }
@@ -7065,7 +7029,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         _ memarg: MemArg,
         _ resultType: ValueType,
         _ naturalAlignment: Int,
-        _ instruction: @escaping (Instruction.CmpxchgOperand) -> Instruction
+        _ instruction: (Instruction.CmpxchgOperand) -> Instruction
     ) throws(WasmKitError) {
         let isMemory64 = try beginMemoryAccess(memarg.memory)
         defer { endMemoryAccess(memarg.memory) }

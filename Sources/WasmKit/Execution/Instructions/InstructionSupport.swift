@@ -204,6 +204,26 @@ extension Int32: InstructionImmediate {
     }
 }
 
+/// Where an emitted instruction holds one of its operands.
+struct ImmediateFieldLocation {
+    /// The byte offset from the instruction's head slot.
+    let byteOffset: Int
+    /// The size of the operand in bytes.
+    let size: Int
+
+    init(byteOffset: Int, size: Int) {
+        self.byteOffset = byteOffset
+        self.size = size
+    }
+
+    /// Decodes an entry of the generated lookups, which is zero for no field.
+    @inline(__always)
+    init?(encoded: UInt16) {
+        guard encoded != 0 else { return nil }
+        self.init(byteOffset: Int(encoded >> 8), size: Int(encoded & 0xFF))
+    }
+}
+
 // MARK: - Immediate type extensions
 
 extension Instruction.RefNullOperand {

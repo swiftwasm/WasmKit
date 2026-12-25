@@ -581,6 +581,8 @@ enum VMGen {
 
         """
 
+        output += generateFieldLookups(instructions: instructions)
+
         let directThreadedOnlyOpcodes = instructions.indices.filter { instructions[$0].isDirectThreadedOnly }
         output += """
         extension Instruction {
@@ -656,6 +658,66 @@ enum VMGen {
         #endif // EngineStats
 
         """
+        return output
+    }
+
+    /// The layout of an instruction's immediate, which another instruction defines when
+    /// this one only names the type.
+    static func immediateLayout(of instruction: Instruction, in instructions: [Instruction]) -> ImmediateLayout? {
+        if let layout = instruction.immediateLayout { return layout }
+        guard let type = instruction.immediate?.type else { return nil }
+        return instructions.lazy.compactMap(\.immediateLayout).first { type == "Instruction." + $0.name }
+    }
+
+    /// Generates the lookups from an opcode to the immediate fields the translator
+    /// patches in instructions it already emitted.
+    static func generateFieldLookups(instructions: [Instruction]) -> String {
+        func lookup(name: String, documentation: String, selects: (ImmediateField) -> Bool) -> String {
+            var opcodesByField: [(field: (byteOffset: Int, size: Int), opcodes: [Int])] = []
+            for (opcode, inst) in instructions.enumerated() {
+                guard let field = immediateLayout(of: inst, in: instructions)?.fieldLocation(where: selects) else { continue }
+                if let index = opcodesByField.firstIndex(where: { $0.field == field }) {
+                    opcodesByField[index].opcodes.append(opcode)
+                } else {
+                    opcodesByField.append((field, [opcode]))
+                }
+            }
+            var output = documentation.split(separator: "\n").map { "    /// \($0)\n" }.joined()
+            output += "    static func \(name)(of opcode: OpcodeID) -> ImmediateFieldLocation? {\n"
+            output += "        let encoded: UInt16\n"
+            output += "        switch opcode {\n"
+            for (field, opcodes) in opcodesByField {
+                output += "        case \(opcodes.map(String.init).joined(separator: ", ")): encoded = \(field.byteOffset << 8 | field.size)\n"
+            }
+            output += "        default: encoded = 0\n"
+            output += "        }\n"
+            output += "        return ImmediateFieldLocation(encoded: encoded)\n"
+            output += "    }\n"
+            return output
+        }
+        let registers: Set<String> = ["VReg", "LVReg", "LLVReg"]
+        var output = "extension Instruction {\n"
+        output += lookup(
+            name: "resultField",
+            documentation: """
+                Where an emitted instruction holds the register it writes its result to.
+                The upper result of an instruction with two results.
+                """,
+            selects: { ["result", "high"].contains($0.name) && registers.contains($0.type.name) })
+        output += "\n"
+        output += lookup(
+            name: "lowResultField",
+            documentation: "Where an emitted instruction with two results holds the register of the lower one.",
+            selects: { $0.name == "low" && registers.contains($0.type.name) })
+        output += "\n"
+        output += lookup(
+            name: "branchOffsetField",
+            documentation: """
+                Where an emitted conditional branch holds its pc-relative offset.
+                `br` is not listed: its whole immediate is the offset.
+                """,
+            selects: { $0.name == "offset" && $0.type.name == "Int32" })
+        output += "}\n"
         return output
     }
 
