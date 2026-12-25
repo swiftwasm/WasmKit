@@ -475,6 +475,21 @@ struct TableEntity: ~Copyable {
         }
     }
 
+    /// Writes the functions `indices` name among `functions` from `destination` on.
+    ///
+    /// - Precondition: every index is within `functions`.
+    mutating func initialize(functions indices: [UInt32], of functions: ImmutableArray<InternalFunction>, to destination: Int) throws {
+        let (destinationEnd, destinationOverflow) = destination.addingReportingOverflow(indices.count)
+        guard !destinationOverflow, destinationEnd <= elements.count else {
+            throw Trap(.tableOutOfBounds(destinationEnd))
+        }
+        elements.withUnsafeMutableBufferPointer { table in
+            for (offset, index) in indices.enumerated() {
+                table[destination + offset] = functions[Int(index)].bitPattern
+            }
+        }
+    }
+
     mutating func fill(repeating value: Reference, from index: Int, count: Int) throws {
         let (end, overflow) = index.addingReportingOverflow(count)
         guard !overflow, end <= elements.count else { throw Trap(.tableOutOfBounds(end)) }

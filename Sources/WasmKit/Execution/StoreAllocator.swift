@@ -510,9 +510,18 @@ extension StoreAllocator {
                     // which is what a table of tens of thousands of functions is filled
                     // from, need no type check of their own.
                     references = []
-                    references.reserveCapacity(functionIndices.count)
-                    for index in functionIndices {
-                        references.append(.function(from: try functions[validating: Int(index)]))
+                    if case .active = element.mode {
+                        // `Module.instantiate` writes the functions of an active segment
+                        // straight into its table: see `initializeActiveElementSegments`.
+                        // Only the indices are checked here.
+                        for index in functionIndices {
+                            _ = try functions[validating: Int(index)]
+                        }
+                    } else {
+                        references.reserveCapacity(functionIndices.count)
+                        for index in functionIndices {
+                            references.append(.function(from: try functions[validating: Int(index)]))
+                        }
                     }
                     functionRefs.insert(contentsOf: functionIndices)
                 } else {

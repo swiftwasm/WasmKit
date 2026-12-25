@@ -322,6 +322,13 @@ public struct Module: Sendable {
                 guard let destination = Int(exactly: offset) else {
                     throw Trap(.tableOutOfBounds(Int(clamping: offset)))
                 }
+                if let functionIndices = element.functionIndices, elementType.heapType == .abstract(.funcRef) {
+                    // Allocation checked the indices and left the items for here, so that
+                    // a table of tens of thousands of functions is filled without an
+                    // array of references in between.
+                    try table.initialize(functions: functionIndices, of: instance.functions, to: destination)
+                    return
+                }
                 // Allocation evaluated the items already. An active segment is unavailable at runtime.
                 let segment = instance.elementSegments[index]
                 let references = segment.withValue { $0.references }
