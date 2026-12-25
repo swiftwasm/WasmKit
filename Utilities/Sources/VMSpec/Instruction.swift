@@ -2105,6 +2105,38 @@ extension VMGen {
             trap.isTrapPseudoInstruction = true
             instructions.append(trap)
         }
+        // Calls that hold the address of the callee's code in place of the
+        // callee, which the code leads back to. See `CallHeader`.
+        instructions.append(
+            Instruction(
+                name: "directCall",
+                documentation: """
+                    Call a function defined in the current module through the address of its code
+
+                    `compilingCall` rewrites itself to this, and `rawCallee` to the address, when
+                    the callee's code has a call header and a frame image of at most 512 bytes.
+                    Everything the call needs is then next to the code it is about to run.
+                    """,
+                isControl: true, mayUpdateFrame: true, immediateLayout: .call))
+        instructions.append(
+            Instruction(
+                name: "directCallSlow",
+                documentation: """
+                    Call a function that `directCall` cannot enter
+
+                    Never emitted or linked. `directCall` dispatches to this when the new frame
+                    would exhaust the stack or the code it holds was replaced. It receives the
+                    `pc` of the operand `directCall` was given.
+                    """,
+                isControl: true, mayThrow: true, mayUpdateFrame: true, immediateLayout: .call))
+        instructions.append(
+            Instruction(
+                name: "directCopyCall", documentation: "Copy an argument slot and call as `directCall` does",
+                isControl: true, mayUpdateFrame: true, immediateLayout: .copyCall))
+        instructions.append(
+            Instruction(
+                name: "directCopy2Call", documentation: "Copy two argument slots and call as `directCall` does",
+                isControl: true, mayUpdateFrame: true, immediateLayout: .copy2Call))
         return instructions
     }
 

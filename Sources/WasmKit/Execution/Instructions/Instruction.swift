@@ -2552,6 +2552,22 @@ enum Instruction {
     case integerDividedByZeroTrap(NoOperand)
     /// Raise an integer arithmetic trap from a native continuation.
     case integerOverflowTrap(NoOperand)
+    /// Call a function defined in the current module through the address of its code
+    /// 
+    /// `compilingCall` rewrites itself to this, and `rawCallee` to the address, when
+    /// the callee's code has a call header and a frame image of at most 512 bytes.
+    /// Everything the call needs is then next to the code it is about to run.
+    case directCall(Instruction.CallOperand)
+    /// Call a function that `directCall` cannot enter
+    /// 
+    /// Never emitted or linked. `directCall` dispatches to this when the new frame
+    /// would exhaust the stack or the code it holds was replaced. It receives the
+    /// `pc` of the operand `directCall` was given.
+    case directCallSlow(Instruction.CallOperand)
+    /// Copy an argument slot and call as `directCall` does
+    case directCopyCall(Instruction.CopyCallOperand)
+    /// Copy two argument slots and call as `directCall` does
+    case directCopy2Call(Instruction.Copy2CallOperand)
 }
 
 extension Instruction {
@@ -4953,6 +4969,10 @@ extension Instruction {
         case .nativeAddLtBranch(let immediate): return immediate
         case .nativeI64SubCall(let immediate): return immediate
         case .nativeI32MaskedUpdateSlotCall(let immediate): return immediate
+        case .directCall(let immediate): return immediate
+        case .directCallSlow(let immediate): return immediate
+        case .directCopyCall(let immediate): return immediate
+        case .directCopy2Call(let immediate): return immediate
         default: return nil
         }
     }
@@ -5751,6 +5771,10 @@ extension Instruction {
         case .nativeAddLtBranch(let immediate): immediate.emit(to: emit)
         case .nativeI64SubCall(let immediate): immediate.emit(to: emit)
         case .nativeI32MaskedUpdateSlotCall(let immediate): immediate.emit(to: emit)
+        case .directCall(let immediate): immediate.emit(to: emit)
+        case .directCallSlow(let immediate): immediate.emit(to: emit)
+        case .directCopyCall(let immediate): immediate.emit(to: emit)
+        case .directCopy2Call(let immediate): immediate.emit(to: emit)
         default: return
         }
     }
@@ -6563,7 +6587,11 @@ extension Instruction {
         case .nativeI64SubCall: return 799
         case .nativeI32MaskedUpdateSlotCall: return 800
         case .integerDividedByZeroTrap: return 801
-        default: return 802  // .integerOverflowTrap
+        case .integerOverflowTrap: return 802
+        case .directCall: return 803
+        case .directCallSlow: return 804
+        case .directCopyCall: return 805
+        default: return 806  // .directCopy2Call
         }
     }
 }
@@ -6618,7 +6646,7 @@ extension Instruction {
 }
 extension Instruction {
     /// The number of opcodes, trap pseudo-instructions included.
-    static let opcodeCount = 803
+    static let opcodeCount = 807
 
     /// The most code slots an instruction takes, its head slot included.
     static let maxSlotCount = 4
@@ -7447,6 +7475,10 @@ extension Instruction {
         case 800: return .nativeI32MaskedUpdateSlotCall(Instruction.NativeI32MaskedUpdateSlotCallOperand.load(from: &pc))
         case 801: return .integerDividedByZeroTrap(NoOperand())
         case 802: return .integerOverflowTrap(NoOperand())
+        case 803: return .directCall(Instruction.CallOperand.load(from: &pc))
+        case 804: return .directCallSlow(Instruction.CallOperand.load(from: &pc))
+        case 805: return .directCopyCall(Instruction.CopyCallOperand.load(from: &pc))
+        case 806: return .directCopy2Call(Instruction.Copy2CallOperand.load(from: &pc))
         default: fatalError("Unknown instruction opcode: \(opcode)")
         }
     }
@@ -8264,6 +8296,10 @@ extension Instruction {
         case 800: return "nativeI32MaskedUpdateSlotCall"
         case 801: return "integerDividedByZeroTrap"
         case 802: return "integerOverflowTrap"
+        case 803: return "directCall"
+        case 804: return "directCallSlow"
+        case 805: return "directCopyCall"
+        case 806: return "directCopy2Call"
         default: fatalError("Unknown instruction index: \(opcode)")
         }
     }

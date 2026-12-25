@@ -476,6 +476,10 @@ extension Execution {
         case 761: return self.execute_i64XorShiftMulPair(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 801: return try self.execute_integerDividedByZeroTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 802: return try self.execute_integerOverflowTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 803: return self.execute_directCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 804: return try self.execute_directCallSlow(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 805: return self.execute_directCopyCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 806: return self.execute_directCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -7920,6 +7924,34 @@ sp.pointee[i64: immediate.result] = (first ^ (first &>> UInt64(immediate.shift1)
         try self.integerOverflowTrap(sp: sp.pointee)
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_directCall") @inline(__always)
+    mutating func execute_directCall(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.CallOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.directCall(sp: &sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_directCallSlow") @inline(__always)
+    mutating func execute_directCallSlow(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.CallOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = try self.directCallSlow(sp: &sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_directCopyCall") @inline(__always)
+    mutating func execute_directCopyCall(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.CopyCallOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.directCopyCall(sp: &sp.pointee, pc: pc.pointee, immediate: immediate)
+        return next
+    }
+    @_silgen_name("wasmkit_execute_directCopy2Call") @inline(__always)
+    mutating func execute_directCopy2Call(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Copy2CallOperand.load(from: &pc.pointee)
+        let next: CodeSlot
+        (pc.pointee, next) = self.directCopy2Call(sp: &sp.pointee, pc: pc.pointee, immediate: immediate)
         return next
     }
 

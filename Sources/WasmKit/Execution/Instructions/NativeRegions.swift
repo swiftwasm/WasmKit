@@ -26,6 +26,11 @@ enum NativeRegionCatalog {
         case .compilingCopyCall(let call), .internalCopyCall(let call), .internalCopyCallSlow(let call):
             guard call.dest == LVReg(call.arguments) else { return nil }
             operand = call
+        case .directCopyCall(var call):
+            guard call.dest == LVReg(call.arguments) else { return nil }
+            // The operand holds the address of the callee's code.
+            call.rawCallee = CallHeader(entry: Pc(bitPattern: UInt(call.rawCallee)).unsafelyUnwrapped).rawFunction
+            operand = call
         case .nativeI32MaskedUpdateCall(let call):
             // Linkage already verified the argument destination.
             operand = call

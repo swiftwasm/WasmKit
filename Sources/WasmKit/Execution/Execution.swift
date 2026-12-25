@@ -150,12 +150,15 @@ struct Execution: ~Copyable {
 
     @inline(__always)
     private func initializeSmallFrame(sp: Sp, iseq: InstructionSequence) {
+        initializeSmallFrame(sp: sp, anchor: iseq.frameInitAnchor, offset: iseq.frameInitOffset)
+    }
+
+    @inline(__always)
+    private func initializeSmallFrame(sp: Sp, anchor src: UnsafeRawPointer, offset: Int) {
         // The image has the same offsets from its anchor as from `sp`: it starts
         // at `offset` and ends at the saved slots, `savedSlots`. The head is
         // copied at the register offset and the tail at constant ones, so no
         // address has to be computed. See ``InstructionSequence/frameInitAnchor``.
-        let offset = iseq.frameInitOffset
-        let src = iseq.frameInitAnchor
         let dst = UnsafeMutableRawPointer(sp)
         let savedSlots = -StackLayout.numberOfSavingSlots * MemoryLayout<UntypedValue>.stride
         // Straight-line, overlapping head/tail copies. Written out rather than
@@ -211,6 +214,43 @@ struct Execution: ~Copyable {
         newSp.previousSP = sp
         newSp.setReturnPC(returnPC, needsMemoryRestore: false)
         newSp.currentFunction = function
+        return true
+    }
+
+    /// ``pushSmallFrame(iseq:function:sp:newSp:returnPC:)`` for a callee known by
+    /// the address of its code, which a ``CallHeader`` precedes.
+    @inline(__always)
+    func pushDirectFrame(entry: Pc, sp: Sp, newSp: Sp, returnPC: Pc) -> Bool {
+        let header = CallHeader(entry: entry)
+        // Fails for retired code as well. See ``CallHeader/retiredStackHeight``.
+        guard _fastPath(newSp.advanced(by: header.maxStackHeight) < stackEnd) else { return false }
+        // Up to ``CallHeader/maxFrameInitByteCount``: the larger images are
+        // copied the way the small ones are, as two overlapping halves, which
+        // is still several times cheaper than a call into libc.
+        let offset = header.frameInitOffset
+        let savedSlots = -StackLayout.numberOfSavingSlots * MemoryLayout<UntypedValue>.stride
+        let src = UnsafeRawPointer(entry)
+        let dst = UnsafeMutableRawPointer(newSp)
+        if offset <= savedSlots - 256 {
+            Self.copy64(dst, src, offset)
+            Self.copy64(dst, src, offset &+ 64)
+            Self.copy64(dst, src, offset &+ 128)
+            Self.copy64(dst, src, offset &+ 192)
+            Self.copy64(dst, src, savedSlots - 256)
+            Self.copy64(dst, src, savedSlots - 192)
+            Self.copy64(dst, src, savedSlots - 128)
+            Self.copy64(dst, src, savedSlots - 64)
+        } else if offset <= savedSlots - 128 {
+            Self.copy64(dst, src, offset)
+            Self.copy64(dst, src, offset &+ 64)
+            Self.copy64(dst, src, savedSlots - 128)
+            Self.copy64(dst, src, savedSlots - 64)
+        } else {
+            initializeSmallFrame(sp: newSp, anchor: src, offset: offset)
+        }
+        newSp.previousSP = sp
+        newSp.setReturnPC(returnPC, needsMemoryRestore: false)
+        newSp.rawCurrentFunction = header.rawFunction
         return true
     }
 
@@ -430,6 +470,12 @@ extension Sp {
     var currentFunction: EntityHandle<WasmFunctionEntity>? {
         get { return EntityHandle<WasmFunctionEntity>(bitPattern: UInt(self[-3].i64)) }
         nonmutating set { self[-3] = UInt64(UInt(bitPattern: newValue?.bitPattern ?? 0)) }
+    }
+
+    /// ``currentFunction`` as the frame holds it.
+    var rawCurrentFunction: UInt64 {
+        get { return self[-3] }
+        nonmutating set { self[-3] = newValue }
     }
 
     /// The bit of ``rawReturnPC`` that marks a frame whose return has to switch

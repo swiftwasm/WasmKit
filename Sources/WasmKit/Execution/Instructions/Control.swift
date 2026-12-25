@@ -163,6 +163,61 @@ extension Execution {
         return iseq.baseAddress.next()
     }
 
+    /// Enters the function whose code `rawCallee` is the address of.
+    @inline(__always)
+    mutating func directCall(sp: inout Sp, pc: Pc, immediate: Instruction.CallOperand) -> (Pc, CodeSlot) {
+        let entry = Pc(bitPattern: UInt(immediate.rawCallee)).unsafelyUnwrapped
+        let newSp = sp.advanced(by: immediate.spAddend)
+        guard pushDirectFrame(entry: entry, sp: sp, newSp: newSp, returnPC: pc) else {
+            // Revisit the same two-slot operand with the slow handler. No guest
+            // state changed, including the caller frame used for trap backtraces.
+            return (pc.advanced(by: -2), store.value.engine.directCallSlowSlot)
+        }
+        sp = newSp
+        return entry.next()
+    }
+
+    @inline(__always)
+    mutating func directCallSlow(sp: inout Sp, pc: Pc, immediate: Instruction.CallOperand) throws -> (Pc, CodeSlot) {
+        var pc = pc
+        // Through the function, which has its code as it is now.
+        let entry = Pc(bitPattern: UInt(immediate.rawCallee)).unsafelyUnwrapped
+        let call = Instruction.CallOperand(
+            rawCallee: CallHeader(entry: entry).rawFunction, arguments: immediate.arguments, spAddend: immediate.spAddend)
+        try _internalCall(sp: &sp, pc: &pc, callee: call.callee, internalCallOperand: call)
+        return pc.next()
+    }
+
+    @inline(__always)
+    mutating func directCopyCall(sp: inout Sp, pc: Pc, immediate: Instruction.CopyCallOperand) -> (Pc, CodeSlot) {
+        sp[immediate.dest] = sp[immediate.source]
+        let call = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend)
+        // The final two slots have the layout of a call operand, so a failed
+        // fast path is revisited without repeating the copy.
+        return directCall(sp: &sp, pc: pc, immediate: call)
+    }
+
+    @inline(__always)
+    mutating func directCopy2Call(sp: inout Sp, pc: Pc, immediate: Instruction.Copy2CallOperand) -> (Pc, CodeSlot) {
+        let value0 = sp[immediate.source0]
+        let value1 = sp[immediate.source1]
+        sp[immediate.dest0] = value0
+        sp[immediate.dest1] = value1
+        let call = Instruction.CallOperand(rawCallee: immediate.rawCallee, arguments: immediate.arguments, spAddend: immediate.spAddend)
+        return directCall(sp: &sp, pc: pc, immediate: call)
+    }
+
+    /// Writes `instruction` over the instruction at `head`, which has the same layout.
+    @inline(__always)
+    private func relink(_ head: Pc, to instruction: Instruction, threadingModel: EngineConfiguration.ThreadingModel) {
+        var slot = head + 1
+        instruction.emitImmediate {
+            slot.pointee = $0
+            slot += 1
+        }
+        head.pointee = instruction.headSlotInline(threadingModel: threadingModel)
+    }
+
     @inline(__always)
     mutating func internalCallSlow(sp: inout Sp, pc: Pc, immediate: Instruction.CallOperand) throws -> (Pc, CodeSlot) {
         var pc = pc
@@ -194,6 +249,10 @@ extension Execution {
                 slot += 1
             }
             headSlotPc.pointee = linked.headSlotInline(threadingModel: .direct)
+        } else if let entry = callee.directCallEntry(iseq: iseq) {
+            var linked = immediate
+            linked.rawCallee = UInt64(UInt(bitPattern: entry))
+            relink(headSlotPc, to: .directCall(linked), threadingModel: configuration.threadingModel)
         } else {
             // Avoid redispatch through the small-frame handler for large frames.
             let replaced: Instruction = iseq.hasSmallFrameInit ? .internalCall(immediate) : .internalCallSlow(immediate)
@@ -225,6 +284,10 @@ extension Execution {
                 slot += 1
             }
             head.pointee = Instruction.nativeI32MaskedUpdateCall(specialized).headSlotInline(threadingModel: .direct)
+        } else if let entry = call.callee.directCallEntry(iseq: iseq) {
+            var linked = immediate
+            linked.rawCallee = UInt64(UInt(bitPattern: entry))
+            relink(pc - 4, to: .directCopyCall(linked), threadingModel: threadingModel)
         } else {
             // `internalCopyCall` enters through `internalCall`'s fast path,
             // which only takes a small frame.
@@ -288,6 +351,12 @@ extension Execution {
                 (pc - 4).pointee = Instruction.nativeI64SubCall(linked).headSlotInline(threadingModel: .direct)
                 return try internalCallSlow(sp: &sp, pc: pc, immediate: call)
             }
+        }
+        if let entry = call.callee.directCallEntry(iseq: iseq) {
+            var linked = immediate
+            linked.rawCallee = UInt64(UInt(bitPattern: entry))
+            relink(pc - 4, to: .directCopy2Call(linked), threadingModel: engine.configuration.threadingModel)
+            return try internalCallSlow(sp: &sp, pc: pc, immediate: call)
         }
         // `internalCopy2Call` enters through `internalCall`'s fast path, which only
         // takes a small frame.

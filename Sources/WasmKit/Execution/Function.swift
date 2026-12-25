@@ -310,6 +310,22 @@ extension InternalFunction {
         // keep the sequence first in their payload, so this is a single load.
         return (entity.code.instructionSequence.unsafelyUnwrapped, entity)
     }
+
+    /// The address a `directCall` to this function holds, or nil when it has
+    /// to be called through the entity: its code has no ``CallHeader``, its
+    /// frame image is too large for the fixed-size copies, or it can be stopped
+    /// in by a debugger, which follows calls through the instructions it knows.
+    ///
+    /// - Precondition: the function is a compiled wasm function with the code `iseq`.
+    func directCallEntry(iseq: InstructionSequence) -> Pc? {
+        let entity = self.wasm
+        let savedSlotsOffset = -StackLayout.numberOfSavingSlots * MemoryLayout<UntypedValue>.stride
+        guard iseq.hasCallHeader, iseq.frameInitOffset >= savedSlotsOffset - CallHeader.maxFrameInitByteCount,
+            !entity.instance.isDebuggable
+        else { return nil }
+        CallHeader(entry: iseq.baseAddress).rawFunction = UInt64(UInt(bitPattern: entity.bitPattern))
+        return iseq.baseAddress
+    }
 }
 
 struct WasmFunctionEntity {
@@ -319,7 +335,17 @@ struct WasmFunctionEntity {
     let numberOfNonParameterLocalSlots: Int
     /// The size of the function body in bytes, which sizes its constant pool.
     let codeSize: Int
-    var code: CodeBody
+    var code: CodeBody {
+        didSet {
+            // A `directCall` linked to the old code holds its address and does
+            // not look here again. Frames that are running it go on doing so.
+            if let old = oldValue.instructionSequence, old.hasCallHeader,
+                old.baseAddress != code.instructionSequence?.baseAddress
+            {
+                CallHeader(entry: old.baseAddress).retire()
+            }
+        }
+    }
 
     init(index: FunctionIndex, type: InternedFuncType, code: InternalUncompiledCode, instance: InternalInstance) {
         self.type = type
@@ -454,13 +480,21 @@ struct InstructionSequence {
     /// The number of slots the parameters take.
     let parameterSlotCount: Int
 
+    /// Whether a ``CallHeader`` precedes the code, with the frame image right
+    /// below it. The translator lays its code out that way; sequences made
+    /// elsewhere have no header.
+    let hasCallHeader: Bool
+
     init(
         instructions: UnsafeMutableBufferPointer<CodeSlot>,
         maxStackHeight: Int,
         frameInit: (anchor: UnsafeRawPointer, offset: Int),
         entryOffset: Int,
-        parameterSlotCount: Int
+        parameterSlotCount: Int,
+        hasCallHeader: Bool = false
     ) {
+        assert(!hasCallHeader || frameInit.anchor == UnsafeRawPointer(instructions.baseAddress))
+        self.hasCallHeader = hasCallHeader
         self.instructions = instructions
         self.maxStackHeight = maxStackHeight
         self.frameInitAnchor = frameInit.anchor
@@ -471,6 +505,65 @@ struct InstructionSequence {
 
     var baseAddress: UnsafeMutablePointer<CodeSlot> {
         self.instructions.baseAddress!
+    }
+
+}
+
+/// What a call needs to enter a function, in the three slots before the
+/// function's code.
+///
+/// A call that reaches its callee through the function entity reads two cache
+/// lines of the entity before it gets to the code, and they are seldom in the
+/// cache for a callee that was not called just now. A `directCall` holds the
+/// address of the code instead and finds the rest here, on the line it is
+/// about to execute, with the frame image right below.
+struct CallHeader {
+    static let slotCount = 3
+
+    /// The largest frame-initialization image, in bytes, that a `directCall`
+    /// copies. A function with a larger one is called through its entity.
+    static let maxFrameInitByteCount = 512
+
+    /// The stack height of code that was replaced: no frame has room for it,
+    /// so a `directCall` that still holds the address takes its slow path,
+    /// which goes through the function entity. Far below what would wrap around.
+    static let retiredStackHeight = 1 << 40
+
+    let entry: Pc
+
+    @inline(__always)
+    init(entry: Pc) {
+        self.entry = entry
+    }
+
+    /// The function, as a frame holds it. Zero until a call is linked to the code.
+    var rawFunction: UInt64 {
+        @inline(__always) get { entry[-3] }
+        nonmutating set { entry[-3] = newValue }
+    }
+
+    /// The maximum height of the value stack, in slots from `sp`.
+    var maxStackHeight: Int {
+        @inline(__always) get { Int(truncatingIfNeeded: entry[-2]) }
+        nonmutating set { entry[-2] = UInt64(truncatingIfNeeded: newValue) }
+    }
+
+    /// The byte offset of the start of the frame image from the code, and from
+    /// the new frame's `sp`.
+    var frameInitOffset: Int {
+        @inline(__always) get { Int(truncatingIfNeeded: entry[-1]) }
+        nonmutating set { entry[-1] = UInt64(truncatingIfNeeded: newValue) }
+    }
+
+    func initialize(maxStackHeight: Int, frameInitOffset: Int) {
+        self.rawFunction = 0
+        self.maxStackHeight = maxStackHeight
+        self.frameInitOffset = frameInitOffset
+    }
+
+    /// Sends the calls that hold the address of this code to their slow path.
+    func retire() {
+        maxStackHeight = Self.retiredStackHeight
     }
 }
 

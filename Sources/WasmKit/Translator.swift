@@ -19,30 +19,49 @@ class ISeqAllocator {
         return buffer
     }
 
-    /// Allocates the frame-initialisation image of a function, which ends at
-    /// the saved slots: the constants in reverse order (constant 0 is the
-    /// highest), then `localSlots` slots holding the default values of the
-    /// non-parameter locals (zero, or null for the slots listed in
-    /// `nullReferenceSlots`).
+    /// Allocates the code of a function together with its frame-initialisation
+    /// image, which a call copies below the saved slots of the new frame: the
+    /// constants in reverse order (constant 0 is the highest), then
+    /// `localSlots` slots holding the default values of the non-parameter
+    /// locals (zero, or null for the slots listed in `nullReferenceSlots`).
     ///
-    /// Returns the image as ``InstructionSequence`` addresses it: an anchor that
-    /// stands for the new frame's `sp`, and the byte offset of the image from it.
-    func allocateFrameInit(
-        constants: [UntypedValue], localSlots: Int, nullReferenceSlots: [Int]
-    ) -> (anchor: UnsafeRawPointer, offset: Int) {
-        let count = constants.count + localSlots
-        // Room for the saved slots too, so the anchor is the end of the buffer.
-        let buffer = UnsafeMutableBufferPointer<UntypedValue>.allocate(capacity: count + StackLayout.numberOfSavingSlots)
-        buffer.initialize(repeating: UntypedValue.default)
+    /// The image, a ``CallHeader`` and the code follow one another in one
+    /// block, so a call that has the address of the code reaches all it reads
+    /// from there, on cache lines next to the one it jumps to. The header
+    /// stands where the saved slots do in a frame: the image has the same
+    /// offsets from the code as it has from the new frame's `sp`.
+    ///
+    /// Returns the code, and the image as ``InstructionSequence`` addresses it.
+    func allocateFunction(
+        constants: [UntypedValue], localSlots: Int, nullReferenceSlots: [Int], instructionCount: Int
+    ) -> (code: UnsafeMutableBufferPointer<CodeSlot>, frameInit: (anchor: UnsafeRawPointer, offset: Int)) {
+        assert(CallHeader.slotCount == StackLayout.numberOfSavingSlots)
+        let stride = MemoryLayout<UntypedValue>.stride
+        let imageCount = constants.count + localSlots
+        // The header starts a cache line, which it shares with the first
+        // instructions.
+        let lineSize = 64
+        let headerOffset = (imageCount * stride + lineSize - 1) & ~(lineSize - 1)
+        let codeOffset = headerOffset + CallHeader.slotCount * stride
+        let block = UnsafeMutableRawBufferPointer.allocate(
+            byteCount: codeOffset + instructionCount * MemoryLayout<CodeSlot>.stride, alignment: lineSize)
+        self.buffers.append(block)
+        let base = block.baseAddress.unsafelyUnwrapped
+        let image = UnsafeMutableBufferPointer(
+            start: (base + headerOffset - imageCount * stride).bindMemory(to: UntypedValue.self, capacity: imageCount),
+            count: imageCount)
+        image.initialize(repeating: UntypedValue.default)
         for (i, constant) in constants.reversed().enumerated() {
-            buffer[i] = constant
+            image[i] = constant
         }
         for slot in nullReferenceSlots {
-            buffer[constants.count + slot] = UntypedValue.nullReference
+            image[constants.count + slot] = UntypedValue.nullReference
         }
-        self.buffers.append(UnsafeMutableRawBufferPointer(buffer))
-        let anchor = UnsafeRawPointer(buffer.baseAddress.unsafelyUnwrapped + buffer.count)
-        return (anchor, -buffer.count * MemoryLayout<UntypedValue>.stride)
+        let code = UnsafeMutableBufferPointer(
+            start: (base + codeOffset).bindMemory(to: CodeSlot.self, capacity: instructionCount), count: instructionCount)
+        (base + headerOffset).bindMemory(to: UInt64.self, capacity: CallHeader.slotCount)
+            .initialize(repeating: 0, count: CallHeader.slotCount)
+        return (code, (UnsafeRawPointer(base + codeOffset), -(imageCount + CallHeader.slotCount) * stride))
     }
 
     func allocateNativeRegion<Descriptor>(_ region: Descriptor) -> UInt64 {
@@ -2593,12 +2612,16 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
-        /// Copies the finished instruction sequence to where it is executed.
+        /// Copies the finished instruction sequence to where it is executed,
+        /// next to the frame-initialisation image that `frameInit` describes.
         consuming func finalize(
             allocator: ISeqAllocator, stackLayout: StackLayout, constants: [UntypedValue], hasPrivateMemory: Bool,
-            fusesSequences: Bool
-        ) -> UnsafeMutableBufferPointer<CodeSlot> {
-            let buffer = allocator.allocateInstructions(capacity: instructions.count)
+            fusesSequences: Bool,
+            frameInit: (constants: [UntypedValue], localSlots: Int, nullReferenceSlots: [Int])
+        ) -> (code: UnsafeMutableBufferPointer<CodeSlot>, frameInit: (anchor: UnsafeRawPointer, offset: Int)) {
+            let (buffer, image) = allocator.allocateFunction(
+                constants: frameInit.constants, localSlots: frameInit.localSlots,
+                nullReferenceSlots: frameInit.nullReferenceSlots, instructionCount: instructions.count)
             instructions.withUnsafeMutableBufferPointer {
                 let initializedEnd = buffer.initialize(fromContentsOf: $0)
                 assert(initializedEnd == buffer.endIndex)
@@ -2606,7 +2629,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             nativeRegionSites?.install(
                 into: buffer, allocator: allocator, stackLayout: stackLayout, constants: constants,
                 hasPrivateMemory: hasPrivateMemory, fusesSequences: fusesSequences)
-            return buffer
+            return (buffer, image)
         }
 
         /// - Parameters:
@@ -3567,20 +3590,23 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         // Keep the existing contiguous image and copy path for non-empty
         // images. An empty image can use the small-frame call handler.
-        let frameInit: (anchor: UnsafeRawPointer, offset: Int)
+        let image: (constants: [UntypedValue], localSlots: Int, nullReferenceSlots: [Int])
         if entryWrittenLocals != nil, constantSlots.values.isEmpty {
-            frameInit = allocator.allocateFrameInit(constants: [], localSlots: 0, nullReferenceSlots: [])
+            image = ([], 0, [])
         } else {
-            frameInit = allocator.allocateFrameInit(
-                constants: constantSlots.values,
-                localSlots: stackLayout.numberOfNonParameterLocalSlots,
-                nullReferenceSlots: stackLayout.nonParameterReferenceLocalSlots
+            image = (
+                constantSlots.values, stackLayout.numberOfNonParameterLocalSlots,
+                stackLayout.nonParameterReferenceLocalSlots
             )
         }
-        let buffer = iseqBuilder.finalize(
+        let (buffer, frameInit) = iseqBuilder.finalize(
             allocator: allocator, stackLayout: stackLayout, constants: constantSlots.values,
             hasPrivateMemory: engineConfiguration.nativeRegions && module.memories.first?.limit.shared == false,
-            fusesSequences: engineConfiguration.fusedSequences)
+            fusesSequences: engineConfiguration.fusedSequences,
+            frameInit: image)
+        let maxStackHeight = stackLayout.stackRegBaseSlotIndex + valueStack.maxSlotHeight
+        CallHeader(entry: buffer.baseAddress.unsafelyUnwrapped).initialize(
+            maxStackHeight: maxStackHeight, frameInitOffset: frameInit.offset)
 
         #if WasmDebuggingSupport
             // What the function runs before its first instruction, such as the fuel charge for its
@@ -3611,10 +3637,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         return InstructionSequence(
             instructions: buffer,
-            maxStackHeight: stackLayout.stackRegBaseSlotIndex + valueStack.maxSlotHeight,
+            maxStackHeight: maxStackHeight,
             frameInit: frameInit,
             entryOffset: stackLayout.entryOffset,
-            parameterSlotCount: stackLayout.parameterArea.parameterSlotCount
+            parameterSlotCount: stackLayout.parameterArea.parameterSlotCount,
+            hasCallHeader: true
         )
     }
 
