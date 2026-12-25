@@ -46,18 +46,45 @@ extension AbstractHeapType {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/binary/modules.html#binary-code>
 public struct Code: Sendable {
-    /// Local variables in the function
-    public let locals: [ValueType]
-    /// Expression body of the function
-    public let expression: ByteSlice
+    /// The body of the function as it is in the module: the declarations of its
+    /// locals, then its expression.
+    ///
+    /// The declarations are checked when the code section is parsed, and
+    /// expanded only when ``locals`` is asked for: a module can define tens of
+    /// thousands of functions, most of which never run.
+    @usableFromInline
+    internal let body: ByteSlice
+    /// The number of bytes the declarations of the locals take in ``body``.
+    @usableFromInline
+    internal let localDeclarationSize: Int
+    /// The number of local variables in the function, without its parameters.
+    public let localCount: Int
+    /// The number of local variables of type `v128`.
+    package let vectorLocalCount: Int
 
     // Parser state used to parse the expression body lazily
-    @usableFromInline
-    internal let offset: Int
     @usableFromInline
     internal let bodyOffset: Int
     @usableFromInline
     internal let features: WasmFeatureSet
+
+    /// Local variables in the function
+    public var locals: [ValueType] {
+        Self.expandLocals(body: body, count: localCount, features: features)
+    }
+
+    /// Expression body of the function
+    @inlinable
+    public var expression: ByteSlice {
+        body[(body.startIndex + localDeclarationSize)..<body.endIndex]
+    }
+
+    /// The number of bytes of ``expression``.
+    @inlinable
+    public var expressionSize: Int { body.count - localDeclarationSize }
+
+    @inlinable
+    internal var offset: Int { bodyOffset + localDeclarationSize }
 
     #if WasmDebuggingSupport
         package var originalAddress: Int { self.offset }
@@ -67,13 +94,82 @@ public struct Code: Sendable {
         package var originalBodyAddress: Int { self.bodyOffset }
     #endif
 
-    @inlinable
-    init(locals: [ValueType], expression: ByteSlice, offset: Int, bodyOffset: Int, features: WasmFeatureSet) {
-        self.locals = locals
-        self.expression = expression
-        self.offset = offset
+    /// Reads the declarations of the locals at the start of `body`, which is at
+    /// `bodyOffset` in the module, without expanding them.
+    ///
+    /// A body over the limit is still read to the end of its groups, so that a
+    /// malformed group is reported first.
+    @usableFromInline
+    init(body: ByteSlice, bodyOffset: Int, features: WasmFeatureSet, maxLocals: UInt64) throws(WasmParserError) {
+        var stream = ByteStream(ByteSliceSource(bytes: body))
+        var totalLocals: UInt64 = 0
+        var vectorLocals: UInt64 = 0
+        do throws(WasmParserError) {
+            let groupCount: UInt32 = try stream.parseUnsigned()
+            for _ in 0..<groupCount {
+                let n: UInt32 = try stream.parseUnsigned()
+                let type = try stream.parseValueType(features: features)
+                totalLocals += UInt64(n)
+                if type == .v128 { vectorLocals += UInt64(n) }
+            }
+        } catch {
+            // The stream counts from the start of the body.
+            var error = error
+            error.location = error.location.map { $0 + bodyOffset }
+            throw error
+        }
+        guard totalLocals < maxLocals else {
+            throw WasmParserError(message: .tooManyLocals(totalLocals, limit: maxLocals), offset: bodyOffset + stream.currentIndex)
+        }
+        self.body = body
+        self.localDeclarationSize = stream.currentIndex
+        self.localCount = Int(totalLocals)
+        self.vectorLocalCount = Int(vectorLocals)
         self.bodyOffset = bodyOffset
         self.features = features
+    }
+
+    /// Expands declarations that ``init(body:bodyOffset:features:maxLocals:)`` accepted.
+    private static func expandLocals(body: ByteSlice, count: Int, features: WasmFeatureSet) -> [ValueType] {
+        var locals: [ValueType] = []
+        guard count > 0 else { return locals }
+        locals.reserveCapacity(count)
+        var stream = ByteStream(ByteSliceSource(bytes: body))
+        do throws(WasmParserError) {
+            let groupCount: UInt32 = try stream.parseUnsigned()
+            for _ in 0..<groupCount {
+                let n: UInt32 = try stream.parseUnsigned()
+                let type = try stream.parseValueType(features: features)
+                locals.append(contentsOf: repeatElement(type, count: Int(n)))
+            }
+        } catch {
+            preconditionFailure("The declarations of the locals were checked when the code section was parsed")
+        }
+        return locals
+    }
+}
+
+/// The bytes of a slice as a stream that counts from the start of the slice.
+@usableFromInline
+struct ByteSliceSource: ByteStreamSource {
+    @usableFromInline let bytes: ByteSlice
+
+    @inlinable
+    init(bytes: ByteSlice) { self.bytes = bytes }
+
+    @inline(__always)
+    @inlinable
+    func readByte(at offset: Int) throws(WasmParserError) -> UInt8? {
+        let index = bytes.startIndex + offset
+        guard index < bytes.endIndex else { return nil }
+        return bytes.base.unsafelyUnwrapped[index]
+    }
+
+    @inlinable
+    func readBytes(from startOffset: Int, to endOffset: Int) throws(WasmParserError) -> ByteSlice? {
+        let upperIndex = bytes.startIndex + endOffset
+        guard upperIndex <= bytes.endIndex else { return nil }
+        return bytes[(bytes.startIndex + startOffset)..<upperIndex]
     }
 }
 

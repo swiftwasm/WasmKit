@@ -1370,32 +1370,10 @@ extension Parser {
         for _ in 0..<count {
             let size = try parseUnsigned() as UInt32
             let bodyStart = stream.currentIndex
-            // Expand each group of locals as it is read. A body over the limit is still read
-            // to the end of its groups, so that a malformed group is reported first.
-            let groupCount: UInt32 = try stream.parseUnsigned()
-            var totalLocals: UInt64 = 0
-            var locals: [ValueType] = []
-            for _ in 0..<groupCount {
-                let n: UInt32 = try stream.parseUnsigned()
-                let type = try stream.parseValueType(features: features)
-                totalLocals += UInt64(n)
-                if totalLocals < limits.maxFunctionLocals {
-                    locals.append(contentsOf: repeatElement(type, count: Int(n)))
-                }
-            }
-            guard totalLocals < limits.maxFunctionLocals else {
-                throw makeError(.tooManyLocals(totalLocals, limit: limits.maxFunctionLocals))
-            }
-            let expressionStart = stream.currentIndex
-            let expressionBytes = try stream.consume(
-                count: Int(size) - (expressionStart - bodyStart)
-            )
-            codes.append(
-                Code(
-                    locals: locals, expression: expressionBytes,
-                    offset: expressionStart, bodyOffset: bodyStart, features: features
-                )
-            )
+            // The declarations of the locals are read from the body's own bytes, so that a
+            // declaration cannot run into the next body.
+            let body = try stream.consume(count: Int(size))
+            codes.append(try Code(body: body, bodyOffset: bodyStart, features: features, maxLocals: limits.maxFunctionLocals))
         }
         return codes
     }

@@ -325,8 +325,11 @@ struct WasmFunctionEntity {
         self.type = type
         self.instance = instance
         self.code = .uncompiled(code)
-        self.numberOfNonParameterLocalSlots = code.locals.reduce(into: 0) { $0 += $1.stackSlotCount }
-        self.codeSize = code.expression.count
+        // Read off the declarations of the locals, which are not expanded for a
+        // function that is never translated. A `v128` local takes two slots.
+        (self.numberOfNonParameterLocalSlots, self.codeSize) = code.withValue {
+            ($0.localCount + $0.vectorLocalCount, $0.expressionSize)
+        }
         self.index = index
     }
 
@@ -357,7 +360,7 @@ struct WasmFunctionEntity {
                 type: engine.resolveType(type),
                 locals: code.locals,
                 functionIndex: index,
-                codeSize: code.expression.count,
+                codeSize: code.expressionSize,
                 isIntercepting: engine.interceptor != nil
             ).translate(code: code)
         }
