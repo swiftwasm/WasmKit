@@ -3220,7 +3220,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     ///
     /// - Parameter typeHint: A type expected to be popped. Only used for diagnostic purpose.
     /// - Returns: `true` if check succeed. `false` if the pop operation is going to be performed in unreachable code path.
-    private func checkBeforePop(typeHint: ValueType?, depth: Int = 0) throws(WasmKitError) -> Bool {
+    ///
+    /// This and other helpers called for most operators are `mutating` only because the
+    /// compiler passes a copy of the whole translator to a function borrowing it.
+    private mutating func checkBeforePop(typeHint: ValueType?, depth: Int = 0) throws(WasmKitError) -> Bool {
         if _slowPath(valueStack.valueHeight - depth <= controlStack.currentValueStackHeight) {
             guard controlStack.numberOfFrames > 0 else {
                 throw WasmKitError(message: .controlStackEmpty)
@@ -3342,7 +3345,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
-    private func checkStackTop(_ valueTypes: ValueTypeList) throws(WasmKitError) {
+    private mutating func checkStackTop(_ valueTypes: ValueTypeList) throws(WasmKitError) {
         for (stackDepth, type) in valueTypes.reversed().enumerated() {
             guard try checkBeforePop(typeHint: type, depth: stackDepth) else { return }
             let actual = valueStack.peekType(depth: stackDepth)
@@ -3962,7 +3965,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     /// The last emission when a conditional branch emitted here can read its
     /// `i32` condition from the accumulator.
-    private func accConditionProducer(_ candidate: AccProducer?, condition: VReg) -> AccProducer? {
+    private mutating func accConditionProducer(_ candidate: AccProducer?, condition: VReg) -> AccProducer? {
         guard let candidate, candidate.form.type == .i32, candidate.form.result == condition,
             candidate.producing(into: .integer) != nil, iseqBuilder.canRewind(to: candidate)
         else { return nil }
@@ -5552,7 +5555,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// Rejects an instruction of the typed function references proposal unless
     /// the module was parsed with that feature. The binary parser decodes these
     /// opcodes unconditionally.
-    private func requireFunctionReferences(_ instruction: String) throws(WasmKitError) {
+    private mutating func requireFunctionReferences(_ instruction: String) throws(WasmKitError) {
         guard module.features.contains(.functionReferences) else {
             throw WasmKitError("\(instruction) requires the function-references feature")
         }
