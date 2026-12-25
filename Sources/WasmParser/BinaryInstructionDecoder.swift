@@ -1648,6 +1648,2153 @@ func parseBinaryInstruction(
     }
 }
 
+/// Decodes the next instruction and passes it to `visitor` without building an
+/// ``Instruction`` in between. Returns whether the instruction is an `end`.
+@inlinable
+func visitBinaryInstruction<V: InstructionVisitor & ~Copyable>(
+    decoder: inout some BinaryInstructionDecoder, visitor: inout V,
+    makeError: (WasmParserError) -> V.VisitorError
+) throws(V.VisitorError) -> Bool {
+    let opcode0: UInt8; do { opcode0 = try decoder.claimNextByte() } catch { throw makeError(error) }
+    switch opcode0 {
+    case 0x00:
+        try visitor.visitUnreachable()
+        return false
+    case 0x01:
+        try visitor.visitNop()
+        return false
+    case 0x02:
+        let (blockType): (BlockType)
+        do { (blockType) = try decoder.visitBlock() } catch { throw makeError(error) }
+        try visitor.visitBlock(blockType: blockType)
+        return false
+    case 0x03:
+        let (blockType): (BlockType)
+        do { (blockType) = try decoder.visitLoop() } catch { throw makeError(error) }
+        try visitor.visitLoop(blockType: blockType)
+        return false
+    case 0x04:
+        let (blockType): (BlockType)
+        do { (blockType) = try decoder.visitIf() } catch { throw makeError(error) }
+        try visitor.visitIf(blockType: blockType)
+        return false
+    case 0x05:
+        try visitor.visitElse()
+        return false
+    case 0x08:
+        let (tagIndex): (UInt32)
+        do { (tagIndex) = try decoder.visitThrow() } catch { throw makeError(error) }
+        try visitor.visitThrow(tagIndex: tagIndex)
+        return false
+    case 0x0A:
+        try visitor.visitThrowRef()
+        return false
+    case 0x0B:
+        try visitor.visitEnd()
+        return true
+    case 0x0C:
+        let (relativeDepth): (UInt32)
+        do { (relativeDepth) = try decoder.visitBr() } catch { throw makeError(error) }
+        try visitor.visitBr(relativeDepth: relativeDepth)
+        return false
+    case 0x0D:
+        let (relativeDepth): (UInt32)
+        do { (relativeDepth) = try decoder.visitBrIf() } catch { throw makeError(error) }
+        try visitor.visitBrIf(relativeDepth: relativeDepth)
+        return false
+    case 0x0E:
+        let (targets): (BrTable)
+        do { (targets) = try decoder.visitBrTable() } catch { throw makeError(error) }
+        try visitor.visitBrTable(targets: targets)
+        return false
+    case 0x0F:
+        try visitor.visitReturn()
+        return false
+    case 0x10:
+        let (functionIndex): (UInt32)
+        do { (functionIndex) = try decoder.visitCall() } catch { throw makeError(error) }
+        try visitor.visitCall(functionIndex: functionIndex)
+        return false
+    case 0x11:
+        let (typeIndex, tableIndex): (UInt32, UInt32)
+        do { (typeIndex, tableIndex) = try decoder.visitCallIndirect() } catch { throw makeError(error) }
+        try visitor.visitCallIndirect(typeIndex: typeIndex, tableIndex: tableIndex)
+        return false
+    case 0x12:
+        let (functionIndex): (UInt32)
+        do { (functionIndex) = try decoder.visitReturnCall() } catch { throw makeError(error) }
+        try visitor.visitReturnCall(functionIndex: functionIndex)
+        return false
+    case 0x13:
+        let (typeIndex, tableIndex): (UInt32, UInt32)
+        do { (typeIndex, tableIndex) = try decoder.visitReturnCallIndirect() } catch { throw makeError(error) }
+        try visitor.visitReturnCallIndirect(typeIndex: typeIndex, tableIndex: tableIndex)
+        return false
+    case 0x14:
+        let (typeIndex): (UInt32)
+        do { (typeIndex) = try decoder.visitCallRef() } catch { throw makeError(error) }
+        try visitor.visitCallRef(typeIndex: typeIndex)
+        return false
+    case 0x15:
+        let (typeIndex): (UInt32)
+        do { (typeIndex) = try decoder.visitReturnCallRef() } catch { throw makeError(error) }
+        try visitor.visitReturnCallRef(typeIndex: typeIndex)
+        return false
+    case 0x1A:
+        try visitor.visitDrop()
+        return false
+    case 0x1B:
+        try visitor.visitSelect()
+        return false
+    case 0x1C:
+        let (type): (ValueType)
+        do { (type) = try decoder.visitTypedSelect() } catch { throw makeError(error) }
+        try visitor.visitTypedSelect(type: type)
+        return false
+    case 0x1F:
+        let (blockType, tryCatch): (BlockType, TryCatch)
+        do { (blockType, tryCatch) = try decoder.visitTryTable() } catch { throw makeError(error) }
+        try visitor.visitTryTable(blockType: blockType, tryCatch: tryCatch)
+        return false
+    case 0x20:
+        let (localIndex): (UInt32)
+        do { (localIndex) = try decoder.visitLocalGet() } catch { throw makeError(error) }
+        try visitor.visitLocalGet(localIndex: localIndex)
+        return false
+    case 0x21:
+        let (localIndex): (UInt32)
+        do { (localIndex) = try decoder.visitLocalSet() } catch { throw makeError(error) }
+        try visitor.visitLocalSet(localIndex: localIndex)
+        return false
+    case 0x22:
+        let (localIndex): (UInt32)
+        do { (localIndex) = try decoder.visitLocalTee() } catch { throw makeError(error) }
+        try visitor.visitLocalTee(localIndex: localIndex)
+        return false
+    case 0x23:
+        let (globalIndex): (UInt32)
+        do { (globalIndex) = try decoder.visitGlobalGet() } catch { throw makeError(error) }
+        try visitor.visitGlobalGet(globalIndex: globalIndex)
+        return false
+    case 0x24:
+        let (globalIndex): (UInt32)
+        do { (globalIndex) = try decoder.visitGlobalSet() } catch { throw makeError(error) }
+        try visitor.visitGlobalSet(globalIndex: globalIndex)
+        return false
+    case 0x25:
+        let (table): (UInt32)
+        do { (table) = try decoder.visitTableGet() } catch { throw makeError(error) }
+        try visitor.visitTableGet(table: table)
+        return false
+    case 0x26:
+        let (table): (UInt32)
+        do { (table) = try decoder.visitTableSet() } catch { throw makeError(error) }
+        try visitor.visitTableSet(table: table)
+        return false
+    case 0x28:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i32Load) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i32Load, memarg: memarg)
+        return false
+    case 0x29:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i64Load) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i64Load, memarg: memarg)
+        return false
+    case 0x2A:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.f32Load) } catch { throw makeError(error) }
+        try visitor.visitLoad(.f32Load, memarg: memarg)
+        return false
+    case 0x2B:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.f64Load) } catch { throw makeError(error) }
+        try visitor.visitLoad(.f64Load, memarg: memarg)
+        return false
+    case 0x2C:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i32Load8S) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i32Load8S, memarg: memarg)
+        return false
+    case 0x2D:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i32Load8U) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i32Load8U, memarg: memarg)
+        return false
+    case 0x2E:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i32Load16S) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i32Load16S, memarg: memarg)
+        return false
+    case 0x2F:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i32Load16U) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i32Load16U, memarg: memarg)
+        return false
+    case 0x30:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i64Load8S) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i64Load8S, memarg: memarg)
+        return false
+    case 0x31:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i64Load8U) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i64Load8U, memarg: memarg)
+        return false
+    case 0x32:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i64Load16S) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i64Load16S, memarg: memarg)
+        return false
+    case 0x33:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i64Load16U) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i64Load16U, memarg: memarg)
+        return false
+    case 0x34:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i64Load32S) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i64Load32S, memarg: memarg)
+        return false
+    case 0x35:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitLoad(.i64Load32U) } catch { throw makeError(error) }
+        try visitor.visitLoad(.i64Load32U, memarg: memarg)
+        return false
+    case 0x36:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitStore(.i32Store) } catch { throw makeError(error) }
+        try visitor.visitStore(.i32Store, memarg: memarg)
+        return false
+    case 0x37:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitStore(.i64Store) } catch { throw makeError(error) }
+        try visitor.visitStore(.i64Store, memarg: memarg)
+        return false
+    case 0x38:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitStore(.f32Store) } catch { throw makeError(error) }
+        try visitor.visitStore(.f32Store, memarg: memarg)
+        return false
+    case 0x39:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitStore(.f64Store) } catch { throw makeError(error) }
+        try visitor.visitStore(.f64Store, memarg: memarg)
+        return false
+    case 0x3A:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitStore(.i32Store8) } catch { throw makeError(error) }
+        try visitor.visitStore(.i32Store8, memarg: memarg)
+        return false
+    case 0x3B:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitStore(.i32Store16) } catch { throw makeError(error) }
+        try visitor.visitStore(.i32Store16, memarg: memarg)
+        return false
+    case 0x3C:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitStore(.i64Store8) } catch { throw makeError(error) }
+        try visitor.visitStore(.i64Store8, memarg: memarg)
+        return false
+    case 0x3D:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitStore(.i64Store16) } catch { throw makeError(error) }
+        try visitor.visitStore(.i64Store16, memarg: memarg)
+        return false
+    case 0x3E:
+        let (memarg): (MemArg)
+        do { (memarg) = try decoder.visitStore(.i64Store32) } catch { throw makeError(error) }
+        try visitor.visitStore(.i64Store32, memarg: memarg)
+        return false
+    case 0x3F:
+        let (memory): (UInt32)
+        do { (memory) = try decoder.visitMemorySize() } catch { throw makeError(error) }
+        try visitor.visitMemorySize(memory: memory)
+        return false
+    case 0x40:
+        let (memory): (UInt32)
+        do { (memory) = try decoder.visitMemoryGrow() } catch { throw makeError(error) }
+        try visitor.visitMemoryGrow(memory: memory)
+        return false
+    case 0x41:
+        let (value): (Int32)
+        do { (value) = try decoder.visitI32Const() } catch { throw makeError(error) }
+        try visitor.visitI32Const(value: value)
+        return false
+    case 0x42:
+        let (value): (Int64)
+        do { (value) = try decoder.visitI64Const() } catch { throw makeError(error) }
+        try visitor.visitI64Const(value: value)
+        return false
+    case 0x43:
+        let (value): (IEEE754.Float32)
+        do { (value) = try decoder.visitF32Const() } catch { throw makeError(error) }
+        try visitor.visitF32Const(value: value)
+        return false
+    case 0x44:
+        let (value): (IEEE754.Float64)
+        do { (value) = try decoder.visitF64Const() } catch { throw makeError(error) }
+        try visitor.visitF64Const(value: value)
+        return false
+    case 0x45:
+        try visitor.visitI32Eqz()
+        return false
+    case 0x46:
+        try visitor.visitCmp(.i32Eq)
+        return false
+    case 0x47:
+        try visitor.visitCmp(.i32Ne)
+        return false
+    case 0x48:
+        try visitor.visitCmp(.i32LtS)
+        return false
+    case 0x49:
+        try visitor.visitCmp(.i32LtU)
+        return false
+    case 0x4A:
+        try visitor.visitCmp(.i32GtS)
+        return false
+    case 0x4B:
+        try visitor.visitCmp(.i32GtU)
+        return false
+    case 0x4C:
+        try visitor.visitCmp(.i32LeS)
+        return false
+    case 0x4D:
+        try visitor.visitCmp(.i32LeU)
+        return false
+    case 0x4E:
+        try visitor.visitCmp(.i32GeS)
+        return false
+    case 0x4F:
+        try visitor.visitCmp(.i32GeU)
+        return false
+    case 0x50:
+        try visitor.visitI64Eqz()
+        return false
+    case 0x51:
+        try visitor.visitCmp(.i64Eq)
+        return false
+    case 0x52:
+        try visitor.visitCmp(.i64Ne)
+        return false
+    case 0x53:
+        try visitor.visitCmp(.i64LtS)
+        return false
+    case 0x54:
+        try visitor.visitCmp(.i64LtU)
+        return false
+    case 0x55:
+        try visitor.visitCmp(.i64GtS)
+        return false
+    case 0x56:
+        try visitor.visitCmp(.i64GtU)
+        return false
+    case 0x57:
+        try visitor.visitCmp(.i64LeS)
+        return false
+    case 0x58:
+        try visitor.visitCmp(.i64LeU)
+        return false
+    case 0x59:
+        try visitor.visitCmp(.i64GeS)
+        return false
+    case 0x5A:
+        try visitor.visitCmp(.i64GeU)
+        return false
+    case 0x5B:
+        try visitor.visitCmp(.f32Eq)
+        return false
+    case 0x5C:
+        try visitor.visitCmp(.f32Ne)
+        return false
+    case 0x5D:
+        try visitor.visitCmp(.f32Lt)
+        return false
+    case 0x5E:
+        try visitor.visitCmp(.f32Gt)
+        return false
+    case 0x5F:
+        try visitor.visitCmp(.f32Le)
+        return false
+    case 0x60:
+        try visitor.visitCmp(.f32Ge)
+        return false
+    case 0x61:
+        try visitor.visitCmp(.f64Eq)
+        return false
+    case 0x62:
+        try visitor.visitCmp(.f64Ne)
+        return false
+    case 0x63:
+        try visitor.visitCmp(.f64Lt)
+        return false
+    case 0x64:
+        try visitor.visitCmp(.f64Gt)
+        return false
+    case 0x65:
+        try visitor.visitCmp(.f64Le)
+        return false
+    case 0x66:
+        try visitor.visitCmp(.f64Ge)
+        return false
+    case 0x67:
+        try visitor.visitUnary(.i32Clz)
+        return false
+    case 0x68:
+        try visitor.visitUnary(.i32Ctz)
+        return false
+    case 0x69:
+        try visitor.visitUnary(.i32Popcnt)
+        return false
+    case 0x6A:
+        try visitor.visitBinary(.i32Add)
+        return false
+    case 0x6B:
+        try visitor.visitBinary(.i32Sub)
+        return false
+    case 0x6C:
+        try visitor.visitBinary(.i32Mul)
+        return false
+    case 0x6D:
+        try visitor.visitBinary(.i32DivS)
+        return false
+    case 0x6E:
+        try visitor.visitBinary(.i32DivU)
+        return false
+    case 0x6F:
+        try visitor.visitBinary(.i32RemS)
+        return false
+    case 0x70:
+        try visitor.visitBinary(.i32RemU)
+        return false
+    case 0x71:
+        try visitor.visitBinary(.i32And)
+        return false
+    case 0x72:
+        try visitor.visitBinary(.i32Or)
+        return false
+    case 0x73:
+        try visitor.visitBinary(.i32Xor)
+        return false
+    case 0x74:
+        try visitor.visitBinary(.i32Shl)
+        return false
+    case 0x75:
+        try visitor.visitBinary(.i32ShrS)
+        return false
+    case 0x76:
+        try visitor.visitBinary(.i32ShrU)
+        return false
+    case 0x77:
+        try visitor.visitBinary(.i32Rotl)
+        return false
+    case 0x78:
+        try visitor.visitBinary(.i32Rotr)
+        return false
+    case 0x79:
+        try visitor.visitUnary(.i64Clz)
+        return false
+    case 0x7A:
+        try visitor.visitUnary(.i64Ctz)
+        return false
+    case 0x7B:
+        try visitor.visitUnary(.i64Popcnt)
+        return false
+    case 0x7C:
+        try visitor.visitBinary(.i64Add)
+        return false
+    case 0x7D:
+        try visitor.visitBinary(.i64Sub)
+        return false
+    case 0x7E:
+        try visitor.visitBinary(.i64Mul)
+        return false
+    case 0x7F:
+        try visitor.visitBinary(.i64DivS)
+        return false
+    case 0x80:
+        try visitor.visitBinary(.i64DivU)
+        return false
+    case 0x81:
+        try visitor.visitBinary(.i64RemS)
+        return false
+    case 0x82:
+        try visitor.visitBinary(.i64RemU)
+        return false
+    case 0x83:
+        try visitor.visitBinary(.i64And)
+        return false
+    case 0x84:
+        try visitor.visitBinary(.i64Or)
+        return false
+    case 0x85:
+        try visitor.visitBinary(.i64Xor)
+        return false
+    case 0x86:
+        try visitor.visitBinary(.i64Shl)
+        return false
+    case 0x87:
+        try visitor.visitBinary(.i64ShrS)
+        return false
+    case 0x88:
+        try visitor.visitBinary(.i64ShrU)
+        return false
+    case 0x89:
+        try visitor.visitBinary(.i64Rotl)
+        return false
+    case 0x8A:
+        try visitor.visitBinary(.i64Rotr)
+        return false
+    case 0x8B:
+        try visitor.visitUnary(.f32Abs)
+        return false
+    case 0x8C:
+        try visitor.visitUnary(.f32Neg)
+        return false
+    case 0x8D:
+        try visitor.visitUnary(.f32Ceil)
+        return false
+    case 0x8E:
+        try visitor.visitUnary(.f32Floor)
+        return false
+    case 0x8F:
+        try visitor.visitUnary(.f32Trunc)
+        return false
+    case 0x90:
+        try visitor.visitUnary(.f32Nearest)
+        return false
+    case 0x91:
+        try visitor.visitUnary(.f32Sqrt)
+        return false
+    case 0x92:
+        try visitor.visitBinary(.f32Add)
+        return false
+    case 0x93:
+        try visitor.visitBinary(.f32Sub)
+        return false
+    case 0x94:
+        try visitor.visitBinary(.f32Mul)
+        return false
+    case 0x95:
+        try visitor.visitBinary(.f32Div)
+        return false
+    case 0x96:
+        try visitor.visitBinary(.f32Min)
+        return false
+    case 0x97:
+        try visitor.visitBinary(.f32Max)
+        return false
+    case 0x98:
+        try visitor.visitBinary(.f32Copysign)
+        return false
+    case 0x99:
+        try visitor.visitUnary(.f64Abs)
+        return false
+    case 0x9A:
+        try visitor.visitUnary(.f64Neg)
+        return false
+    case 0x9B:
+        try visitor.visitUnary(.f64Ceil)
+        return false
+    case 0x9C:
+        try visitor.visitUnary(.f64Floor)
+        return false
+    case 0x9D:
+        try visitor.visitUnary(.f64Trunc)
+        return false
+    case 0x9E:
+        try visitor.visitUnary(.f64Nearest)
+        return false
+    case 0x9F:
+        try visitor.visitUnary(.f64Sqrt)
+        return false
+    case 0xA0:
+        try visitor.visitBinary(.f64Add)
+        return false
+    case 0xA1:
+        try visitor.visitBinary(.f64Sub)
+        return false
+    case 0xA2:
+        try visitor.visitBinary(.f64Mul)
+        return false
+    case 0xA3:
+        try visitor.visitBinary(.f64Div)
+        return false
+    case 0xA4:
+        try visitor.visitBinary(.f64Min)
+        return false
+    case 0xA5:
+        try visitor.visitBinary(.f64Max)
+        return false
+    case 0xA6:
+        try visitor.visitBinary(.f64Copysign)
+        return false
+    case 0xA7:
+        try visitor.visitConversion(.i32WrapI64)
+        return false
+    case 0xA8:
+        try visitor.visitConversion(.i32TruncF32S)
+        return false
+    case 0xA9:
+        try visitor.visitConversion(.i32TruncF32U)
+        return false
+    case 0xAA:
+        try visitor.visitConversion(.i32TruncF64S)
+        return false
+    case 0xAB:
+        try visitor.visitConversion(.i32TruncF64U)
+        return false
+    case 0xAC:
+        try visitor.visitConversion(.i64ExtendI32S)
+        return false
+    case 0xAD:
+        try visitor.visitConversion(.i64ExtendI32U)
+        return false
+    case 0xAE:
+        try visitor.visitConversion(.i64TruncF32S)
+        return false
+    case 0xAF:
+        try visitor.visitConversion(.i64TruncF32U)
+        return false
+    case 0xB0:
+        try visitor.visitConversion(.i64TruncF64S)
+        return false
+    case 0xB1:
+        try visitor.visitConversion(.i64TruncF64U)
+        return false
+    case 0xB2:
+        try visitor.visitConversion(.f32ConvertI32S)
+        return false
+    case 0xB3:
+        try visitor.visitConversion(.f32ConvertI32U)
+        return false
+    case 0xB4:
+        try visitor.visitConversion(.f32ConvertI64S)
+        return false
+    case 0xB5:
+        try visitor.visitConversion(.f32ConvertI64U)
+        return false
+    case 0xB6:
+        try visitor.visitConversion(.f32DemoteF64)
+        return false
+    case 0xB7:
+        try visitor.visitConversion(.f64ConvertI32S)
+        return false
+    case 0xB8:
+        try visitor.visitConversion(.f64ConvertI32U)
+        return false
+    case 0xB9:
+        try visitor.visitConversion(.f64ConvertI64S)
+        return false
+    case 0xBA:
+        try visitor.visitConversion(.f64ConvertI64U)
+        return false
+    case 0xBB:
+        try visitor.visitConversion(.f64PromoteF32)
+        return false
+    case 0xBC:
+        try visitor.visitConversion(.i32ReinterpretF32)
+        return false
+    case 0xBD:
+        try visitor.visitConversion(.i64ReinterpretF64)
+        return false
+    case 0xBE:
+        try visitor.visitConversion(.f32ReinterpretI32)
+        return false
+    case 0xBF:
+        try visitor.visitConversion(.f64ReinterpretI64)
+        return false
+    case 0xC0:
+        try visitor.visitUnary(.i32Extend8S)
+        return false
+    case 0xC1:
+        try visitor.visitUnary(.i32Extend16S)
+        return false
+    case 0xC2:
+        try visitor.visitUnary(.i64Extend8S)
+        return false
+    case 0xC3:
+        try visitor.visitUnary(.i64Extend16S)
+        return false
+    case 0xC4:
+        try visitor.visitUnary(.i64Extend32S)
+        return false
+    case 0xD0:
+        let (type): (HeapType)
+        do { (type) = try decoder.visitRefNull() } catch { throw makeError(error) }
+        try visitor.visitRefNull(type: type)
+        return false
+    case 0xD1:
+        try visitor.visitRefIsNull()
+        return false
+    case 0xD2:
+        let (functionIndex): (UInt32)
+        do { (functionIndex) = try decoder.visitRefFunc() } catch { throw makeError(error) }
+        try visitor.visitRefFunc(functionIndex: functionIndex)
+        return false
+    case 0xD3:
+        try visitor.visitRefEq()
+        return false
+    case 0xD4:
+        try visitor.visitRefAsNonNull()
+        return false
+    case 0xD5:
+        let (relativeDepth): (UInt32)
+        do { (relativeDepth) = try decoder.visitBrOnNull() } catch { throw makeError(error) }
+        try visitor.visitBrOnNull(relativeDepth: relativeDepth)
+        return false
+    case 0xD6:
+        let (relativeDepth): (UInt32)
+        do { (relativeDepth) = try decoder.visitBrOnNonNull() } catch { throw makeError(error) }
+        try visitor.visitBrOnNonNull(relativeDepth: relativeDepth)
+        return false
+    case 0xFB:
+
+        let opcode1: UInt32; do { opcode1 = try decoder.claimPrefixedOpcode() } catch { throw makeError(error) }
+        switch opcode1 {
+        case 0x00:
+            let (typeIndex): (UInt32)
+            do { (typeIndex) = try decoder.visitStructNew() } catch { throw makeError(error) }
+            try visitor.visitStructNew(typeIndex: typeIndex)
+            return false
+        case 0x01:
+            let (typeIndex): (UInt32)
+            do { (typeIndex) = try decoder.visitStructNewDefault() } catch { throw makeError(error) }
+            try visitor.visitStructNewDefault(typeIndex: typeIndex)
+            return false
+        case 0x02:
+            let (typeIndex, fieldIndex): (UInt32, UInt32)
+            do { (typeIndex, fieldIndex) = try decoder.visitStructGet() } catch { throw makeError(error) }
+            try visitor.visitStructGet(typeIndex: typeIndex, fieldIndex: fieldIndex)
+            return false
+        case 0x03:
+            let (typeIndex, fieldIndex): (UInt32, UInt32)
+            do { (typeIndex, fieldIndex) = try decoder.visitStructGetS() } catch { throw makeError(error) }
+            try visitor.visitStructGetS(typeIndex: typeIndex, fieldIndex: fieldIndex)
+            return false
+        case 0x04:
+            let (typeIndex, fieldIndex): (UInt32, UInt32)
+            do { (typeIndex, fieldIndex) = try decoder.visitStructGetU() } catch { throw makeError(error) }
+            try visitor.visitStructGetU(typeIndex: typeIndex, fieldIndex: fieldIndex)
+            return false
+        case 0x05:
+            let (typeIndex, fieldIndex): (UInt32, UInt32)
+            do { (typeIndex, fieldIndex) = try decoder.visitStructSet() } catch { throw makeError(error) }
+            try visitor.visitStructSet(typeIndex: typeIndex, fieldIndex: fieldIndex)
+            return false
+        case 0x06:
+            let (typeIndex): (UInt32)
+            do { (typeIndex) = try decoder.visitArrayNew() } catch { throw makeError(error) }
+            try visitor.visitArrayNew(typeIndex: typeIndex)
+            return false
+        case 0x07:
+            let (typeIndex): (UInt32)
+            do { (typeIndex) = try decoder.visitArrayNewDefault() } catch { throw makeError(error) }
+            try visitor.visitArrayNewDefault(typeIndex: typeIndex)
+            return false
+        case 0x08:
+            let (typeIndex, size): (UInt32, UInt32)
+            do { (typeIndex, size) = try decoder.visitArrayNewFixed() } catch { throw makeError(error) }
+            try visitor.visitArrayNewFixed(typeIndex: typeIndex, size: size)
+            return false
+        case 0x09:
+            let (typeIndex, dataIndex): (UInt32, UInt32)
+            do { (typeIndex, dataIndex) = try decoder.visitArrayNewData() } catch { throw makeError(error) }
+            try visitor.visitArrayNewData(typeIndex: typeIndex, dataIndex: dataIndex)
+            return false
+        case 0x0A:
+            let (typeIndex, elemIndex): (UInt32, UInt32)
+            do { (typeIndex, elemIndex) = try decoder.visitArrayNewElem() } catch { throw makeError(error) }
+            try visitor.visitArrayNewElem(typeIndex: typeIndex, elemIndex: elemIndex)
+            return false
+        case 0x0B:
+            let (typeIndex): (UInt32)
+            do { (typeIndex) = try decoder.visitArrayGet() } catch { throw makeError(error) }
+            try visitor.visitArrayGet(typeIndex: typeIndex)
+            return false
+        case 0x0C:
+            let (typeIndex): (UInt32)
+            do { (typeIndex) = try decoder.visitArrayGetS() } catch { throw makeError(error) }
+            try visitor.visitArrayGetS(typeIndex: typeIndex)
+            return false
+        case 0x0D:
+            let (typeIndex): (UInt32)
+            do { (typeIndex) = try decoder.visitArrayGetU() } catch { throw makeError(error) }
+            try visitor.visitArrayGetU(typeIndex: typeIndex)
+            return false
+        case 0x0E:
+            let (typeIndex): (UInt32)
+            do { (typeIndex) = try decoder.visitArraySet() } catch { throw makeError(error) }
+            try visitor.visitArraySet(typeIndex: typeIndex)
+            return false
+        case 0x0F:
+            try visitor.visitArrayLen()
+            return false
+        case 0x10:
+            let (typeIndex): (UInt32)
+            do { (typeIndex) = try decoder.visitArrayFill() } catch { throw makeError(error) }
+            try visitor.visitArrayFill(typeIndex: typeIndex)
+            return false
+        case 0x11:
+            let (destType, srcType): (UInt32, UInt32)
+            do { (destType, srcType) = try decoder.visitArrayCopy() } catch { throw makeError(error) }
+            try visitor.visitArrayCopy(destType: destType, srcType: srcType)
+            return false
+        case 0x12:
+            let (typeIndex, dataIndex): (UInt32, UInt32)
+            do { (typeIndex, dataIndex) = try decoder.visitArrayInitData() } catch { throw makeError(error) }
+            try visitor.visitArrayInitData(typeIndex: typeIndex, dataIndex: dataIndex)
+            return false
+        case 0x13:
+            let (typeIndex, elemIndex): (UInt32, UInt32)
+            do { (typeIndex, elemIndex) = try decoder.visitArrayInitElem() } catch { throw makeError(error) }
+            try visitor.visitArrayInitElem(typeIndex: typeIndex, elemIndex: elemIndex)
+            return false
+        case 0x14:
+            let (type): (HeapType)
+            do { (type) = try decoder.visitRefTest(.refTest) } catch { throw makeError(error) }
+            try visitor.visitRefTest(.refTest, type: type)
+            return false
+        case 0x15:
+            let (type): (HeapType)
+            do { (type) = try decoder.visitRefTest(.refTestNull) } catch { throw makeError(error) }
+            try visitor.visitRefTest(.refTestNull, type: type)
+            return false
+        case 0x16:
+            let (type): (HeapType)
+            do { (type) = try decoder.visitRefCast(.refCast) } catch { throw makeError(error) }
+            try visitor.visitRefCast(.refCast, type: type)
+            return false
+        case 0x17:
+            let (type): (HeapType)
+            do { (type) = try decoder.visitRefCast(.refCastNull) } catch { throw makeError(error) }
+            try visitor.visitRefCast(.refCastNull, type: type)
+            return false
+        case 0x18:
+            let (relativeDepth, castFrom, castTo): (UInt32, ReferenceType, ReferenceType)
+            do { (relativeDepth, castFrom, castTo) = try decoder.visitBrOnCast() } catch { throw makeError(error) }
+            try visitor.visitBrOnCast(relativeDepth: relativeDepth, castFrom: castFrom, castTo: castTo)
+            return false
+        case 0x19:
+            let (relativeDepth, castFrom, castTo): (UInt32, ReferenceType, ReferenceType)
+            do { (relativeDepth, castFrom, castTo) = try decoder.visitBrOnCastFail() } catch { throw makeError(error) }
+            try visitor.visitBrOnCastFail(relativeDepth: relativeDepth, castFrom: castFrom, castTo: castTo)
+            return false
+        case 0x1A:
+            try visitor.visitAnyConvertExtern()
+            return false
+        case 0x1B:
+            try visitor.visitExternConvertAny()
+            return false
+        case 0x1C:
+            try visitor.visitRefI31()
+            return false
+        case 0x1D:
+            try visitor.visitI31GetS()
+            return false
+        case 0x1E:
+            try visitor.visitI31GetU()
+            return false
+        default:
+            do { try decoder.throwUnknown(prefix: opcode0, opcode: opcode1) } catch { throw makeError(error) }
+        }
+    case 0xFC:
+
+        let opcode1: UInt32; do { opcode1 = try decoder.claimPrefixedOpcode() } catch { throw makeError(error) }
+        switch opcode1 {
+        case 0x00:
+            try visitor.visitConversion(.i32TruncSatF32S)
+            return false
+        case 0x01:
+            try visitor.visitConversion(.i32TruncSatF32U)
+            return false
+        case 0x02:
+            try visitor.visitConversion(.i32TruncSatF64S)
+            return false
+        case 0x03:
+            try visitor.visitConversion(.i32TruncSatF64U)
+            return false
+        case 0x04:
+            try visitor.visitConversion(.i64TruncSatF32S)
+            return false
+        case 0x05:
+            try visitor.visitConversion(.i64TruncSatF32U)
+            return false
+        case 0x06:
+            try visitor.visitConversion(.i64TruncSatF64S)
+            return false
+        case 0x07:
+            try visitor.visitConversion(.i64TruncSatF64U)
+            return false
+        case 0x08:
+            let (dataIndex, memory): (UInt32, UInt32)
+            do { (dataIndex, memory) = try decoder.visitMemoryInit() } catch { throw makeError(error) }
+            try visitor.visitMemoryInit(dataIndex: dataIndex, memory: memory)
+            return false
+        case 0x09:
+            let (dataIndex): (UInt32)
+            do { (dataIndex) = try decoder.visitDataDrop() } catch { throw makeError(error) }
+            try visitor.visitDataDrop(dataIndex: dataIndex)
+            return false
+        case 0x0A:
+            let (dstMem, srcMem): (UInt32, UInt32)
+            do { (dstMem, srcMem) = try decoder.visitMemoryCopy() } catch { throw makeError(error) }
+            try visitor.visitMemoryCopy(dstMem: dstMem, srcMem: srcMem)
+            return false
+        case 0x0B:
+            let (memory): (UInt32)
+            do { (memory) = try decoder.visitMemoryFill() } catch { throw makeError(error) }
+            try visitor.visitMemoryFill(memory: memory)
+            return false
+        case 0x0C:
+            let (elemIndex, table): (UInt32, UInt32)
+            do { (elemIndex, table) = try decoder.visitTableInit() } catch { throw makeError(error) }
+            try visitor.visitTableInit(elemIndex: elemIndex, table: table)
+            return false
+        case 0x0D:
+            let (elemIndex): (UInt32)
+            do { (elemIndex) = try decoder.visitElemDrop() } catch { throw makeError(error) }
+            try visitor.visitElemDrop(elemIndex: elemIndex)
+            return false
+        case 0x0E:
+            let (dstTable, srcTable): (UInt32, UInt32)
+            do { (dstTable, srcTable) = try decoder.visitTableCopy() } catch { throw makeError(error) }
+            try visitor.visitTableCopy(dstTable: dstTable, srcTable: srcTable)
+            return false
+        case 0x0F:
+            let (table): (UInt32)
+            do { (table) = try decoder.visitTableGrow() } catch { throw makeError(error) }
+            try visitor.visitTableGrow(table: table)
+            return false
+        case 0x10:
+            let (table): (UInt32)
+            do { (table) = try decoder.visitTableSize() } catch { throw makeError(error) }
+            try visitor.visitTableSize(table: table)
+            return false
+        case 0x11:
+            let (table): (UInt32)
+            do { (table) = try decoder.visitTableFill() } catch { throw makeError(error) }
+            try visitor.visitTableFill(table: table)
+            return false
+        case 0x13:
+            try visitor.visitWideArithmetic(.i64Add128)
+            return false
+        case 0x14:
+            try visitor.visitWideArithmetic(.i64Sub128)
+            return false
+        case 0x15:
+            try visitor.visitWideArithmetic(.i64MulWideS)
+            return false
+        case 0x16:
+            try visitor.visitWideArithmetic(.i64MulWideU)
+            return false
+        default:
+            do { try decoder.throwUnknown(prefix: opcode0, opcode: opcode1) } catch { throw makeError(error) }
+        }
+    case 0xFD:
+
+        let opcode1: UInt32; do { opcode1 = try decoder.claimPrefixedOpcode() } catch { throw makeError(error) }
+        switch opcode1 {
+        case 0x00:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load, memarg: memarg)
+            return false
+        case 0x01:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load8X8S) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load8X8S, memarg: memarg)
+            return false
+        case 0x02:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load8X8U) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load8X8U, memarg: memarg)
+            return false
+        case 0x03:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load16X4S) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load16X4S, memarg: memarg)
+            return false
+        case 0x04:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load16X4U) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load16X4U, memarg: memarg)
+            return false
+        case 0x05:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load32X2S) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load32X2S, memarg: memarg)
+            return false
+        case 0x06:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load32X2U) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load32X2U, memarg: memarg)
+            return false
+        case 0x07:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load8Splat) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load8Splat, memarg: memarg)
+            return false
+        case 0x08:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load16Splat) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load16Splat, memarg: memarg)
+            return false
+        case 0x09:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load32Splat) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load32Splat, memarg: memarg)
+            return false
+        case 0x0A:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load64Splat) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load64Splat, memarg: memarg)
+            return false
+        case 0x0B:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitStore(.v128Store) } catch { throw makeError(error) }
+            try visitor.visitStore(.v128Store, memarg: memarg)
+            return false
+        case 0x0C:
+            let (value): (V128)
+            do { (value) = try decoder.visitV128Const() } catch { throw makeError(error) }
+            try visitor.visitV128Const(value: value)
+            return false
+        case 0x0D:
+            let (lanes): (V128ShuffleMask)
+            do { (lanes) = try decoder.visitI8x16Shuffle() } catch { throw makeError(error) }
+            try visitor.visitI8x16Shuffle(lanes: lanes)
+            return false
+        case 0x0E:
+            try visitor.visitSimd(.i8x16Swizzle)
+            return false
+        case 0x0F:
+            try visitor.visitSimd(.i8x16Splat)
+            return false
+        case 0x10:
+            try visitor.visitSimd(.i16x8Splat)
+            return false
+        case 0x11:
+            try visitor.visitSimd(.i32x4Splat)
+            return false
+        case 0x12:
+            try visitor.visitSimd(.i64x2Splat)
+            return false
+        case 0x13:
+            try visitor.visitSimd(.f32x4Splat)
+            return false
+        case 0x14:
+            try visitor.visitSimd(.f64x2Splat)
+            return false
+        case 0x15:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i8x16ExtractLaneS) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i8x16ExtractLaneS, lane: lane)
+            return false
+        case 0x16:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i8x16ExtractLaneU) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i8x16ExtractLaneU, lane: lane)
+            return false
+        case 0x17:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i8x16ReplaceLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i8x16ReplaceLane, lane: lane)
+            return false
+        case 0x18:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i16x8ExtractLaneS) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i16x8ExtractLaneS, lane: lane)
+            return false
+        case 0x19:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i16x8ExtractLaneU) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i16x8ExtractLaneU, lane: lane)
+            return false
+        case 0x1A:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i16x8ReplaceLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i16x8ReplaceLane, lane: lane)
+            return false
+        case 0x1B:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i32x4ExtractLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i32x4ExtractLane, lane: lane)
+            return false
+        case 0x1C:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i32x4ReplaceLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i32x4ReplaceLane, lane: lane)
+            return false
+        case 0x1D:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i64x2ExtractLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i64x2ExtractLane, lane: lane)
+            return false
+        case 0x1E:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.i64x2ReplaceLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.i64x2ReplaceLane, lane: lane)
+            return false
+        case 0x1F:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.f32x4ExtractLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.f32x4ExtractLane, lane: lane)
+            return false
+        case 0x20:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.f32x4ReplaceLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.f32x4ReplaceLane, lane: lane)
+            return false
+        case 0x21:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.f64x2ExtractLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.f64x2ExtractLane, lane: lane)
+            return false
+        case 0x22:
+            let (lane): (UInt8)
+            do { (lane) = try decoder.visitSimdLane(.f64x2ReplaceLane) } catch { throw makeError(error) }
+            try visitor.visitSimdLane(.f64x2ReplaceLane, lane: lane)
+            return false
+        case 0x23:
+            try visitor.visitSimd(.i8x16Eq)
+            return false
+        case 0x24:
+            try visitor.visitSimd(.i8x16Ne)
+            return false
+        case 0x25:
+            try visitor.visitSimd(.i8x16LtS)
+            return false
+        case 0x26:
+            try visitor.visitSimd(.i8x16LtU)
+            return false
+        case 0x27:
+            try visitor.visitSimd(.i8x16GtS)
+            return false
+        case 0x28:
+            try visitor.visitSimd(.i8x16GtU)
+            return false
+        case 0x29:
+            try visitor.visitSimd(.i8x16LeS)
+            return false
+        case 0x2A:
+            try visitor.visitSimd(.i8x16LeU)
+            return false
+        case 0x2B:
+            try visitor.visitSimd(.i8x16GeS)
+            return false
+        case 0x2C:
+            try visitor.visitSimd(.i8x16GeU)
+            return false
+        case 0x2D:
+            try visitor.visitSimd(.i16x8Eq)
+            return false
+        case 0x2E:
+            try visitor.visitSimd(.i16x8Ne)
+            return false
+        case 0x2F:
+            try visitor.visitSimd(.i16x8LtS)
+            return false
+        case 0x30:
+            try visitor.visitSimd(.i16x8LtU)
+            return false
+        case 0x31:
+            try visitor.visitSimd(.i16x8GtS)
+            return false
+        case 0x32:
+            try visitor.visitSimd(.i16x8GtU)
+            return false
+        case 0x33:
+            try visitor.visitSimd(.i16x8LeS)
+            return false
+        case 0x34:
+            try visitor.visitSimd(.i16x8LeU)
+            return false
+        case 0x35:
+            try visitor.visitSimd(.i16x8GeS)
+            return false
+        case 0x36:
+            try visitor.visitSimd(.i16x8GeU)
+            return false
+        case 0x37:
+            try visitor.visitSimd(.i32x4Eq)
+            return false
+        case 0x38:
+            try visitor.visitSimd(.i32x4Ne)
+            return false
+        case 0x39:
+            try visitor.visitSimd(.i32x4LtS)
+            return false
+        case 0x3A:
+            try visitor.visitSimd(.i32x4LtU)
+            return false
+        case 0x3B:
+            try visitor.visitSimd(.i32x4GtS)
+            return false
+        case 0x3C:
+            try visitor.visitSimd(.i32x4GtU)
+            return false
+        case 0x3D:
+            try visitor.visitSimd(.i32x4LeS)
+            return false
+        case 0x3E:
+            try visitor.visitSimd(.i32x4LeU)
+            return false
+        case 0x3F:
+            try visitor.visitSimd(.i32x4GeS)
+            return false
+        case 0x40:
+            try visitor.visitSimd(.i32x4GeU)
+            return false
+        case 0x41:
+            try visitor.visitSimd(.f32x4Eq)
+            return false
+        case 0x42:
+            try visitor.visitSimd(.f32x4Ne)
+            return false
+        case 0x43:
+            try visitor.visitSimd(.f32x4Lt)
+            return false
+        case 0x44:
+            try visitor.visitSimd(.f32x4Gt)
+            return false
+        case 0x45:
+            try visitor.visitSimd(.f32x4Le)
+            return false
+        case 0x46:
+            try visitor.visitSimd(.f32x4Ge)
+            return false
+        case 0x47:
+            try visitor.visitSimd(.f64x2Eq)
+            return false
+        case 0x48:
+            try visitor.visitSimd(.f64x2Ne)
+            return false
+        case 0x49:
+            try visitor.visitSimd(.f64x2Lt)
+            return false
+        case 0x4A:
+            try visitor.visitSimd(.f64x2Gt)
+            return false
+        case 0x4B:
+            try visitor.visitSimd(.f64x2Le)
+            return false
+        case 0x4C:
+            try visitor.visitSimd(.f64x2Ge)
+            return false
+        case 0x4D:
+            try visitor.visitSimd(.v128Not)
+            return false
+        case 0x4E:
+            try visitor.visitSimd(.v128And)
+            return false
+        case 0x4F:
+            try visitor.visitSimd(.v128Andnot)
+            return false
+        case 0x50:
+            try visitor.visitSimd(.v128Or)
+            return false
+        case 0x51:
+            try visitor.visitSimd(.v128Xor)
+            return false
+        case 0x52:
+            try visitor.visitSimd(.v128Bitselect)
+            return false
+        case 0x53:
+            try visitor.visitSimd(.v128AnyTrue)
+            return false
+        case 0x54:
+            let (memarg, lane): (MemArg, UInt8)
+            do { (memarg, lane) = try decoder.visitSimdMemLane(.v128Load8Lane) } catch { throw makeError(error) }
+            try visitor.visitSimdMemLane(.v128Load8Lane, memarg: memarg, lane: lane)
+            return false
+        case 0x55:
+            let (memarg, lane): (MemArg, UInt8)
+            do { (memarg, lane) = try decoder.visitSimdMemLane(.v128Load16Lane) } catch { throw makeError(error) }
+            try visitor.visitSimdMemLane(.v128Load16Lane, memarg: memarg, lane: lane)
+            return false
+        case 0x56:
+            let (memarg, lane): (MemArg, UInt8)
+            do { (memarg, lane) = try decoder.visitSimdMemLane(.v128Load32Lane) } catch { throw makeError(error) }
+            try visitor.visitSimdMemLane(.v128Load32Lane, memarg: memarg, lane: lane)
+            return false
+        case 0x57:
+            let (memarg, lane): (MemArg, UInt8)
+            do { (memarg, lane) = try decoder.visitSimdMemLane(.v128Load64Lane) } catch { throw makeError(error) }
+            try visitor.visitSimdMemLane(.v128Load64Lane, memarg: memarg, lane: lane)
+            return false
+        case 0x58:
+            let (memarg, lane): (MemArg, UInt8)
+            do { (memarg, lane) = try decoder.visitSimdMemLane(.v128Store8Lane) } catch { throw makeError(error) }
+            try visitor.visitSimdMemLane(.v128Store8Lane, memarg: memarg, lane: lane)
+            return false
+        case 0x59:
+            let (memarg, lane): (MemArg, UInt8)
+            do { (memarg, lane) = try decoder.visitSimdMemLane(.v128Store16Lane) } catch { throw makeError(error) }
+            try visitor.visitSimdMemLane(.v128Store16Lane, memarg: memarg, lane: lane)
+            return false
+        case 0x5A:
+            let (memarg, lane): (MemArg, UInt8)
+            do { (memarg, lane) = try decoder.visitSimdMemLane(.v128Store32Lane) } catch { throw makeError(error) }
+            try visitor.visitSimdMemLane(.v128Store32Lane, memarg: memarg, lane: lane)
+            return false
+        case 0x5B:
+            let (memarg, lane): (MemArg, UInt8)
+            do { (memarg, lane) = try decoder.visitSimdMemLane(.v128Store64Lane) } catch { throw makeError(error) }
+            try visitor.visitSimdMemLane(.v128Store64Lane, memarg: memarg, lane: lane)
+            return false
+        case 0x5C:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load32Zero) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load32Zero, memarg: memarg)
+            return false
+        case 0x5D:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.v128Load64Zero) } catch { throw makeError(error) }
+            try visitor.visitLoad(.v128Load64Zero, memarg: memarg)
+            return false
+        case 0x5E:
+            try visitor.visitSimd(.f32x4DemoteF64X2Zero)
+            return false
+        case 0x5F:
+            try visitor.visitSimd(.f64x2PromoteLowF32X4)
+            return false
+        case 0x60:
+            try visitor.visitSimd(.i8x16Abs)
+            return false
+        case 0x61:
+            try visitor.visitSimd(.i8x16Neg)
+            return false
+        case 0x62:
+            try visitor.visitSimd(.i8x16Popcnt)
+            return false
+        case 0x63:
+            try visitor.visitSimd(.i8x16AllTrue)
+            return false
+        case 0x64:
+            try visitor.visitSimd(.i8x16Bitmask)
+            return false
+        case 0x65:
+            try visitor.visitSimd(.i8x16NarrowI16X8S)
+            return false
+        case 0x66:
+            try visitor.visitSimd(.i8x16NarrowI16X8U)
+            return false
+        case 0x67:
+            try visitor.visitSimd(.f32x4Ceil)
+            return false
+        case 0x68:
+            try visitor.visitSimd(.f32x4Floor)
+            return false
+        case 0x69:
+            try visitor.visitSimd(.f32x4Trunc)
+            return false
+        case 0x6A:
+            try visitor.visitSimd(.f32x4Nearest)
+            return false
+        case 0x6B:
+            try visitor.visitSimd(.i8x16Shl)
+            return false
+        case 0x6C:
+            try visitor.visitSimd(.i8x16ShrS)
+            return false
+        case 0x6D:
+            try visitor.visitSimd(.i8x16ShrU)
+            return false
+        case 0x6E:
+            try visitor.visitSimd(.i8x16Add)
+            return false
+        case 0x6F:
+            try visitor.visitSimd(.i8x16AddSatS)
+            return false
+        case 0x70:
+            try visitor.visitSimd(.i8x16AddSatU)
+            return false
+        case 0x71:
+            try visitor.visitSimd(.i8x16Sub)
+            return false
+        case 0x72:
+            try visitor.visitSimd(.i8x16SubSatS)
+            return false
+        case 0x73:
+            try visitor.visitSimd(.i8x16SubSatU)
+            return false
+        case 0x74:
+            try visitor.visitSimd(.f64x2Ceil)
+            return false
+        case 0x75:
+            try visitor.visitSimd(.f64x2Floor)
+            return false
+        case 0x76:
+            try visitor.visitSimd(.i8x16MinS)
+            return false
+        case 0x77:
+            try visitor.visitSimd(.i8x16MinU)
+            return false
+        case 0x78:
+            try visitor.visitSimd(.i8x16MaxS)
+            return false
+        case 0x79:
+            try visitor.visitSimd(.i8x16MaxU)
+            return false
+        case 0x7A:
+            try visitor.visitSimd(.f64x2Trunc)
+            return false
+        case 0x7B:
+            try visitor.visitSimd(.i8x16AvgrU)
+            return false
+        case 0x7C:
+            try visitor.visitSimd(.i16x8ExtaddPairwiseI8X16S)
+            return false
+        case 0x7D:
+            try visitor.visitSimd(.i16x8ExtaddPairwiseI8X16U)
+            return false
+        case 0x7E:
+            try visitor.visitSimd(.i32x4ExtaddPairwiseI16X8S)
+            return false
+        case 0x7F:
+            try visitor.visitSimd(.i32x4ExtaddPairwiseI16X8U)
+            return false
+        case 0x80:
+            try visitor.visitSimd(.i16x8Abs)
+            return false
+        case 0x81:
+            try visitor.visitSimd(.i16x8Neg)
+            return false
+        case 0x82:
+            try visitor.visitSimd(.i16x8Q15MulrSatS)
+            return false
+        case 0x83:
+            try visitor.visitSimd(.i16x8AllTrue)
+            return false
+        case 0x84:
+            try visitor.visitSimd(.i16x8Bitmask)
+            return false
+        case 0x85:
+            try visitor.visitSimd(.i16x8NarrowI32X4S)
+            return false
+        case 0x86:
+            try visitor.visitSimd(.i16x8NarrowI32X4U)
+            return false
+        case 0x87:
+            try visitor.visitSimd(.i16x8ExtendLowI8X16S)
+            return false
+        case 0x88:
+            try visitor.visitSimd(.i16x8ExtendHighI8X16S)
+            return false
+        case 0x89:
+            try visitor.visitSimd(.i16x8ExtendLowI8X16U)
+            return false
+        case 0x8A:
+            try visitor.visitSimd(.i16x8ExtendHighI8X16U)
+            return false
+        case 0x8B:
+            try visitor.visitSimd(.i16x8Shl)
+            return false
+        case 0x8C:
+            try visitor.visitSimd(.i16x8ShrS)
+            return false
+        case 0x8D:
+            try visitor.visitSimd(.i16x8ShrU)
+            return false
+        case 0x8E:
+            try visitor.visitSimd(.i16x8Add)
+            return false
+        case 0x8F:
+            try visitor.visitSimd(.i16x8AddSatS)
+            return false
+        case 0x90:
+            try visitor.visitSimd(.i16x8AddSatU)
+            return false
+        case 0x91:
+            try visitor.visitSimd(.i16x8Sub)
+            return false
+        case 0x92:
+            try visitor.visitSimd(.i16x8SubSatS)
+            return false
+        case 0x93:
+            try visitor.visitSimd(.i16x8SubSatU)
+            return false
+        case 0x94:
+            try visitor.visitSimd(.f64x2Nearest)
+            return false
+        case 0x95:
+            try visitor.visitSimd(.i16x8Mul)
+            return false
+        case 0x96:
+            try visitor.visitSimd(.i16x8MinS)
+            return false
+        case 0x97:
+            try visitor.visitSimd(.i16x8MinU)
+            return false
+        case 0x98:
+            try visitor.visitSimd(.i16x8MaxS)
+            return false
+        case 0x99:
+            try visitor.visitSimd(.i16x8MaxU)
+            return false
+        case 0x9B:
+            try visitor.visitSimd(.i16x8AvgrU)
+            return false
+        case 0x9C:
+            try visitor.visitSimd(.i16x8ExtmulLowI8X16S)
+            return false
+        case 0x9D:
+            try visitor.visitSimd(.i16x8ExtmulHighI8X16S)
+            return false
+        case 0x9E:
+            try visitor.visitSimd(.i16x8ExtmulLowI8X16U)
+            return false
+        case 0x9F:
+            try visitor.visitSimd(.i16x8ExtmulHighI8X16U)
+            return false
+        case 0xA0:
+            try visitor.visitSimd(.i32x4Abs)
+            return false
+        case 0xA1:
+            try visitor.visitSimd(.i32x4Neg)
+            return false
+        case 0xA3:
+            try visitor.visitSimd(.i32x4AllTrue)
+            return false
+        case 0xA4:
+            try visitor.visitSimd(.i32x4Bitmask)
+            return false
+        case 0xA7:
+            try visitor.visitSimd(.i32x4ExtendLowI16X8S)
+            return false
+        case 0xA8:
+            try visitor.visitSimd(.i32x4ExtendHighI16X8S)
+            return false
+        case 0xA9:
+            try visitor.visitSimd(.i32x4ExtendLowI16X8U)
+            return false
+        case 0xAA:
+            try visitor.visitSimd(.i32x4ExtendHighI16X8U)
+            return false
+        case 0xAB:
+            try visitor.visitSimd(.i32x4Shl)
+            return false
+        case 0xAC:
+            try visitor.visitSimd(.i32x4ShrS)
+            return false
+        case 0xAD:
+            try visitor.visitSimd(.i32x4ShrU)
+            return false
+        case 0xAE:
+            try visitor.visitSimd(.i32x4Add)
+            return false
+        case 0xB1:
+            try visitor.visitSimd(.i32x4Sub)
+            return false
+        case 0xB5:
+            try visitor.visitSimd(.i32x4Mul)
+            return false
+        case 0xB6:
+            try visitor.visitSimd(.i32x4MinS)
+            return false
+        case 0xB7:
+            try visitor.visitSimd(.i32x4MinU)
+            return false
+        case 0xB8:
+            try visitor.visitSimd(.i32x4MaxS)
+            return false
+        case 0xB9:
+            try visitor.visitSimd(.i32x4MaxU)
+            return false
+        case 0xBA:
+            try visitor.visitSimd(.i32x4DotI16X8S)
+            return false
+        case 0xBC:
+            try visitor.visitSimd(.i32x4ExtmulLowI16X8S)
+            return false
+        case 0xBD:
+            try visitor.visitSimd(.i32x4ExtmulHighI16X8S)
+            return false
+        case 0xBE:
+            try visitor.visitSimd(.i32x4ExtmulLowI16X8U)
+            return false
+        case 0xBF:
+            try visitor.visitSimd(.i32x4ExtmulHighI16X8U)
+            return false
+        case 0xC0:
+            try visitor.visitSimd(.i64x2Abs)
+            return false
+        case 0xC1:
+            try visitor.visitSimd(.i64x2Neg)
+            return false
+        case 0xC3:
+            try visitor.visitSimd(.i64x2AllTrue)
+            return false
+        case 0xC4:
+            try visitor.visitSimd(.i64x2Bitmask)
+            return false
+        case 0xC7:
+            try visitor.visitSimd(.i64x2ExtendLowI32X4S)
+            return false
+        case 0xC8:
+            try visitor.visitSimd(.i64x2ExtendHighI32X4S)
+            return false
+        case 0xC9:
+            try visitor.visitSimd(.i64x2ExtendLowI32X4U)
+            return false
+        case 0xCA:
+            try visitor.visitSimd(.i64x2ExtendHighI32X4U)
+            return false
+        case 0xCB:
+            try visitor.visitSimd(.i64x2Shl)
+            return false
+        case 0xCC:
+            try visitor.visitSimd(.i64x2ShrS)
+            return false
+        case 0xCD:
+            try visitor.visitSimd(.i64x2ShrU)
+            return false
+        case 0xCE:
+            try visitor.visitSimd(.i64x2Add)
+            return false
+        case 0xD1:
+            try visitor.visitSimd(.i64x2Sub)
+            return false
+        case 0xD5:
+            try visitor.visitSimd(.i64x2Mul)
+            return false
+        case 0xD6:
+            try visitor.visitSimd(.i64x2Eq)
+            return false
+        case 0xD7:
+            try visitor.visitSimd(.i64x2Ne)
+            return false
+        case 0xD8:
+            try visitor.visitSimd(.i64x2LtS)
+            return false
+        case 0xD9:
+            try visitor.visitSimd(.i64x2GtS)
+            return false
+        case 0xDA:
+            try visitor.visitSimd(.i64x2LeS)
+            return false
+        case 0xDB:
+            try visitor.visitSimd(.i64x2GeS)
+            return false
+        case 0xDC:
+            try visitor.visitSimd(.i64x2ExtmulLowI32X4S)
+            return false
+        case 0xDD:
+            try visitor.visitSimd(.i64x2ExtmulHighI32X4S)
+            return false
+        case 0xDE:
+            try visitor.visitSimd(.i64x2ExtmulLowI32X4U)
+            return false
+        case 0xDF:
+            try visitor.visitSimd(.i64x2ExtmulHighI32X4U)
+            return false
+        case 0xE0:
+            try visitor.visitSimd(.f32x4Abs)
+            return false
+        case 0xE1:
+            try visitor.visitSimd(.f32x4Neg)
+            return false
+        case 0xE3:
+            try visitor.visitSimd(.f32x4Sqrt)
+            return false
+        case 0xE4:
+            try visitor.visitSimd(.f32x4Add)
+            return false
+        case 0xE5:
+            try visitor.visitSimd(.f32x4Sub)
+            return false
+        case 0xE6:
+            try visitor.visitSimd(.f32x4Mul)
+            return false
+        case 0xE7:
+            try visitor.visitSimd(.f32x4Div)
+            return false
+        case 0xE8:
+            try visitor.visitSimd(.f32x4Min)
+            return false
+        case 0xE9:
+            try visitor.visitSimd(.f32x4Max)
+            return false
+        case 0xEA:
+            try visitor.visitSimd(.f32x4Pmin)
+            return false
+        case 0xEB:
+            try visitor.visitSimd(.f32x4Pmax)
+            return false
+        case 0xEC:
+            try visitor.visitSimd(.f64x2Abs)
+            return false
+        case 0xED:
+            try visitor.visitSimd(.f64x2Neg)
+            return false
+        case 0xEF:
+            try visitor.visitSimd(.f64x2Sqrt)
+            return false
+        case 0xF0:
+            try visitor.visitSimd(.f64x2Add)
+            return false
+        case 0xF1:
+            try visitor.visitSimd(.f64x2Sub)
+            return false
+        case 0xF2:
+            try visitor.visitSimd(.f64x2Mul)
+            return false
+        case 0xF3:
+            try visitor.visitSimd(.f64x2Div)
+            return false
+        case 0xF4:
+            try visitor.visitSimd(.f64x2Min)
+            return false
+        case 0xF5:
+            try visitor.visitSimd(.f64x2Max)
+            return false
+        case 0xF6:
+            try visitor.visitSimd(.f64x2Pmin)
+            return false
+        case 0xF7:
+            try visitor.visitSimd(.f64x2Pmax)
+            return false
+        case 0xF8:
+            try visitor.visitSimd(.i32x4TruncSatF32X4S)
+            return false
+        case 0xF9:
+            try visitor.visitSimd(.i32x4TruncSatF32X4U)
+            return false
+        case 0xFA:
+            try visitor.visitSimd(.f32x4ConvertI32X4S)
+            return false
+        case 0xFB:
+            try visitor.visitSimd(.f32x4ConvertI32X4U)
+            return false
+        case 0xFC:
+            try visitor.visitSimd(.i32x4TruncSatF64X2SZero)
+            return false
+        case 0xFD:
+            try visitor.visitSimd(.i32x4TruncSatF64X2UZero)
+            return false
+        case 0xFE:
+            try visitor.visitSimd(.f64x2ConvertLowI32X4S)
+            return false
+        case 0xFF:
+            try visitor.visitSimd(.f64x2ConvertLowI32X4U)
+            return false
+        case 0x100:
+            try visitor.visitSimd(.i8x16RelaxedSwizzle)
+            return false
+        case 0x101:
+            try visitor.visitSimd(.i32x4RelaxedTruncF32X4S)
+            return false
+        case 0x102:
+            try visitor.visitSimd(.i32x4RelaxedTruncF32X4U)
+            return false
+        case 0x103:
+            try visitor.visitSimd(.i32x4RelaxedTruncF64X2SZero)
+            return false
+        case 0x104:
+            try visitor.visitSimd(.i32x4RelaxedTruncF64X2UZero)
+            return false
+        case 0x105:
+            try visitor.visitSimd(.f32x4RelaxedMadd)
+            return false
+        case 0x106:
+            try visitor.visitSimd(.f32x4RelaxedNmadd)
+            return false
+        case 0x107:
+            try visitor.visitSimd(.f64x2RelaxedMadd)
+            return false
+        case 0x108:
+            try visitor.visitSimd(.f64x2RelaxedNmadd)
+            return false
+        case 0x109:
+            try visitor.visitSimd(.i8x16RelaxedLaneselect)
+            return false
+        case 0x10A:
+            try visitor.visitSimd(.i16x8RelaxedLaneselect)
+            return false
+        case 0x10B:
+            try visitor.visitSimd(.i32x4RelaxedLaneselect)
+            return false
+        case 0x10C:
+            try visitor.visitSimd(.i64x2RelaxedLaneselect)
+            return false
+        case 0x10D:
+            try visitor.visitSimd(.f32x4RelaxedMin)
+            return false
+        case 0x10E:
+            try visitor.visitSimd(.f32x4RelaxedMax)
+            return false
+        case 0x10F:
+            try visitor.visitSimd(.f64x2RelaxedMin)
+            return false
+        case 0x110:
+            try visitor.visitSimd(.f64x2RelaxedMax)
+            return false
+        case 0x111:
+            try visitor.visitSimd(.i16x8RelaxedQ15MulrS)
+            return false
+        case 0x112:
+            try visitor.visitSimd(.i16x8RelaxedDotI8X16I7X16S)
+            return false
+        case 0x113:
+            try visitor.visitSimd(.i32x4RelaxedDotI8X16I7X16AddS)
+            return false
+        default:
+            do { try decoder.throwUnknown(prefix: opcode0, opcode: opcode1) } catch { throw makeError(error) }
+        }
+    case 0xFE:
+
+        let opcode1: UInt32; do { opcode1 = try decoder.claimPrefixedOpcode() } catch { throw makeError(error) }
+        switch opcode1 {
+        case 0x00:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitMemoryAtomicNotify() } catch { throw makeError(error) }
+            try visitor.visitMemoryAtomicNotify(memarg: memarg)
+            return false
+        case 0x01:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitMemoryAtomicWait32() } catch { throw makeError(error) }
+            try visitor.visitMemoryAtomicWait32(memarg: memarg)
+            return false
+        case 0x02:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitMemoryAtomicWait64() } catch { throw makeError(error) }
+            try visitor.visitMemoryAtomicWait64(memarg: memarg)
+            return false
+        case 0x03:
+
+            let opcode2: UInt8; do { opcode2 = try decoder.claimNextByte() } catch { throw makeError(error) }
+            switch opcode2 {
+            case 0x00:
+                try visitor.visitAtomicFence()
+                return false
+            default:
+                do { try decoder.throwUnknown(prefix: opcode0, opcode: opcode1) } catch { throw makeError(error) }
+            }
+        case 0x10:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.i32AtomicLoad) } catch { throw makeError(error) }
+            try visitor.visitLoad(.i32AtomicLoad, memarg: memarg)
+            return false
+        case 0x11:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.i64AtomicLoad) } catch { throw makeError(error) }
+            try visitor.visitLoad(.i64AtomicLoad, memarg: memarg)
+            return false
+        case 0x12:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.i32AtomicLoad8U) } catch { throw makeError(error) }
+            try visitor.visitLoad(.i32AtomicLoad8U, memarg: memarg)
+            return false
+        case 0x13:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.i32AtomicLoad16U) } catch { throw makeError(error) }
+            try visitor.visitLoad(.i32AtomicLoad16U, memarg: memarg)
+            return false
+        case 0x14:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.i64AtomicLoad8U) } catch { throw makeError(error) }
+            try visitor.visitLoad(.i64AtomicLoad8U, memarg: memarg)
+            return false
+        case 0x15:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.i64AtomicLoad16U) } catch { throw makeError(error) }
+            try visitor.visitLoad(.i64AtomicLoad16U, memarg: memarg)
+            return false
+        case 0x16:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitLoad(.i64AtomicLoad32U) } catch { throw makeError(error) }
+            try visitor.visitLoad(.i64AtomicLoad32U, memarg: memarg)
+            return false
+        case 0x17:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitStore(.i32AtomicStore) } catch { throw makeError(error) }
+            try visitor.visitStore(.i32AtomicStore, memarg: memarg)
+            return false
+        case 0x18:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitStore(.i64AtomicStore) } catch { throw makeError(error) }
+            try visitor.visitStore(.i64AtomicStore, memarg: memarg)
+            return false
+        case 0x19:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitStore(.i32AtomicStore8) } catch { throw makeError(error) }
+            try visitor.visitStore(.i32AtomicStore8, memarg: memarg)
+            return false
+        case 0x1A:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitStore(.i32AtomicStore16) } catch { throw makeError(error) }
+            try visitor.visitStore(.i32AtomicStore16, memarg: memarg)
+            return false
+        case 0x1B:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitStore(.i64AtomicStore8) } catch { throw makeError(error) }
+            try visitor.visitStore(.i64AtomicStore8, memarg: memarg)
+            return false
+        case 0x1C:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitStore(.i64AtomicStore16) } catch { throw makeError(error) }
+            try visitor.visitStore(.i64AtomicStore16, memarg: memarg)
+            return false
+        case 0x1D:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitStore(.i64AtomicStore32) } catch { throw makeError(error) }
+            try visitor.visitStore(.i64AtomicStore32, memarg: memarg)
+            return false
+        case 0x1E:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmwAdd() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmwAdd(memarg: memarg)
+            return false
+        case 0x1F:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmwAdd() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmwAdd(memarg: memarg)
+            return false
+        case 0x20:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw8AddU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw8AddU(memarg: memarg)
+            return false
+        case 0x21:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw16AddU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw16AddU(memarg: memarg)
+            return false
+        case 0x22:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw8AddU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw8AddU(memarg: memarg)
+            return false
+        case 0x23:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw16AddU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw16AddU(memarg: memarg)
+            return false
+        case 0x24:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw32AddU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw32AddU(memarg: memarg)
+            return false
+        case 0x25:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmwSub() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmwSub(memarg: memarg)
+            return false
+        case 0x26:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmwSub() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmwSub(memarg: memarg)
+            return false
+        case 0x27:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw8SubU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw8SubU(memarg: memarg)
+            return false
+        case 0x28:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw16SubU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw16SubU(memarg: memarg)
+            return false
+        case 0x29:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw8SubU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw8SubU(memarg: memarg)
+            return false
+        case 0x2A:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw16SubU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw16SubU(memarg: memarg)
+            return false
+        case 0x2B:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw32SubU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw32SubU(memarg: memarg)
+            return false
+        case 0x2C:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmwAnd() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmwAnd(memarg: memarg)
+            return false
+        case 0x2D:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmwAnd() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmwAnd(memarg: memarg)
+            return false
+        case 0x2E:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw8AndU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw8AndU(memarg: memarg)
+            return false
+        case 0x2F:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw16AndU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw16AndU(memarg: memarg)
+            return false
+        case 0x30:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw8AndU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw8AndU(memarg: memarg)
+            return false
+        case 0x31:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw16AndU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw16AndU(memarg: memarg)
+            return false
+        case 0x32:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw32AndU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw32AndU(memarg: memarg)
+            return false
+        case 0x33:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmwOr() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmwOr(memarg: memarg)
+            return false
+        case 0x34:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmwOr() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmwOr(memarg: memarg)
+            return false
+        case 0x35:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw8OrU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw8OrU(memarg: memarg)
+            return false
+        case 0x36:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw16OrU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw16OrU(memarg: memarg)
+            return false
+        case 0x37:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw8OrU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw8OrU(memarg: memarg)
+            return false
+        case 0x38:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw16OrU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw16OrU(memarg: memarg)
+            return false
+        case 0x39:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw32OrU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw32OrU(memarg: memarg)
+            return false
+        case 0x3A:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmwXor() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmwXor(memarg: memarg)
+            return false
+        case 0x3B:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmwXor() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmwXor(memarg: memarg)
+            return false
+        case 0x3C:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw8XorU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw8XorU(memarg: memarg)
+            return false
+        case 0x3D:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw16XorU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw16XorU(memarg: memarg)
+            return false
+        case 0x3E:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw8XorU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw8XorU(memarg: memarg)
+            return false
+        case 0x3F:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw16XorU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw16XorU(memarg: memarg)
+            return false
+        case 0x40:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw32XorU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw32XorU(memarg: memarg)
+            return false
+        case 0x41:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmwXchg() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmwXchg(memarg: memarg)
+            return false
+        case 0x42:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmwXchg() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmwXchg(memarg: memarg)
+            return false
+        case 0x43:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw8XchgU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw8XchgU(memarg: memarg)
+            return false
+        case 0x44:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw16XchgU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw16XchgU(memarg: memarg)
+            return false
+        case 0x45:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw8XchgU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw8XchgU(memarg: memarg)
+            return false
+        case 0x46:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw16XchgU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw16XchgU(memarg: memarg)
+            return false
+        case 0x47:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw32XchgU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw32XchgU(memarg: memarg)
+            return false
+        case 0x48:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmwCmpxchg() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmwCmpxchg(memarg: memarg)
+            return false
+        case 0x49:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmwCmpxchg() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmwCmpxchg(memarg: memarg)
+            return false
+        case 0x4A:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw8CmpxchgU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw8CmpxchgU(memarg: memarg)
+            return false
+        case 0x4B:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI32AtomicRmw16CmpxchgU() } catch { throw makeError(error) }
+            try visitor.visitI32AtomicRmw16CmpxchgU(memarg: memarg)
+            return false
+        case 0x4C:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw8CmpxchgU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw8CmpxchgU(memarg: memarg)
+            return false
+        case 0x4D:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw16CmpxchgU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw16CmpxchgU(memarg: memarg)
+            return false
+        case 0x4E:
+            let (memarg): (MemArg)
+            do { (memarg) = try decoder.visitI64AtomicRmw32CmpxchgU() } catch { throw makeError(error) }
+            try visitor.visitI64AtomicRmw32CmpxchgU(memarg: memarg)
+            return false
+        default:
+            do { try decoder.throwUnknown(prefix: opcode0, opcode: opcode1) } catch { throw makeError(error) }
+        }
+    default:
+        do { try decoder.throwUnknown([opcode0]) } catch { throw makeError(error) }
+    }
+}
+
 @inlinable
 func dispatchInstruction<V: InstructionVisitor & ~Copyable>(
     _ instruction: Instruction, to visitor: inout V

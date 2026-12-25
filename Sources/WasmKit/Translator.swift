@@ -3598,17 +3598,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         emitEpochCheck()
         openFuelRegion()
         var parser = ExpressionParser(code: code)
-        while let visit = try WasmKitError.wrap({ () throws(WasmParserError) in try parser.parse() }) {
+        while !reachedFunctionEnd {
             chargeFuelForOperator()
-            guard !reachedFunctionEnd else {
-                // The expression parser only stops at an `end` that exhausts the
-                // code entry, so a body with trailing operators keeps decoding.
-                var error = WasmKitError(message: .controlStackEmpty)
-                error.location = parser.offset
-                throw error
-            }
             do throws(WasmKitError) {
-                try visit(visitor: &self)
+                guard try parser.visitNext(&self, makeError: { WasmKitError($0) }) else { break }
             } catch {
                 var errorWithOffset = error
                 if errorWithOffset.location == nil {
@@ -3616,6 +3609,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 }
                 throw errorWithOffset
             }
+        }
+        // The expression parser only stops at an `end` that exhausts the
+        // code entry, so a body with trailing operators keeps decoding.
+        if try WasmKitError.wrap({ () throws(WasmParserError) in try parser.parse() }) != nil {
+            var error = WasmKitError(message: .controlStackEmpty)
+            error.location = parser.offset
+            throw error
         }
         return try finalize()
     }

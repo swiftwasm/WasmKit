@@ -766,7 +766,28 @@ enum WasmGen {
         ) throws(WasmParserError) -> Instruction {
         """
 
+        /// Whether the instruction is visited rather than returned.
+        var visitsInstruction = false
+
+        func renderVisit(_ instruction: Instruction, indent: String) {
+            if !instruction.immediates.isEmpty {
+                let labels = instruction.immediates.map(\.label).joined(separator: ", ")
+                let types = instruction.immediates.map(\.type).joined(separator: ", ")
+                let category = instruction.category == nil ? "" : ".\(instruction.name.enumCase)"
+                code += "\(indent)    let (\(labels)): (\(types))\n"
+                code += "\(indent)    do { (\(labels)) = try decoder.\(instruction.visitMethodName)(\(category)) } catch { throw makeError(error) }\n"
+            }
+            var arguments: [String] = []
+            if instruction.category != nil {
+                arguments.append(".\(instruction.name.enumCase)")
+            }
+            arguments += instruction.immediates.map { "\($0.label): \($0.label)" }
+            code += "\(indent)    try visitor.\(instruction.visitMethodName)(\(arguments.joined(separator: ", ")))\n"
+            code += "\(indent)    return \(instruction.name.enumCase == "end")\n"
+        }
+
         func renderInstruction(_ instruction: Instruction, indent: String) {
+            if visitsInstruction { return renderVisit(instruction, indent: indent) }
             let categorized = instructions.categorized.first(where: {
                 $0.visitMethodName == instruction.visitMethodName
             })!
@@ -807,6 +828,16 @@ enum WasmGen {
 
         func opcodeByteName(_ depth: Int) -> String { "opcode\(depth)" }
 
+        func renderClaim(_ name: String, type: String, _ method: String) -> String {
+            guard visitsInstruction else { return "let \(name) = try decoder.\(method)()" }
+            return "let \(name): \(type); do { \(name) = try decoder.\(method)() } catch { throw makeError(error) }"
+        }
+
+        func renderUnknown(_ arguments: String) -> String {
+            let statement = "try decoder.throwUnknown(\(arguments))"
+            return visitsInstruction ? "do { \(statement) } catch { throw makeError(error) }" : statement
+        }
+
         /// Renders a switch over the raw bytes of `root`. `unknown` is the statement that
         /// rejects a byte with no instruction at `depth`.
         func renderParseSwitchCase(_ root: Trie, depth: Int, unknown: (Int) -> String) {
@@ -814,7 +845,7 @@ enum WasmGen {
             let opcodeByte = opcodeByteName(depth)
             code += """
 
-            \(indent)let \(opcodeByte) = try decoder.claimNextByte()
+            \(indent)\(renderClaim(opcodeByte, type: "UInt8", "claimNextByte"))
             \(indent)switch \(opcodeByte) {
 
             """
@@ -875,10 +906,10 @@ enum WasmGen {
 
             let indent = String(repeating: " ", count: (depth + 1) * 4)
             let opcodeName = opcodeByteName(depth)
-            let unknown = "try decoder.throwUnknown(prefix: \(opcodeByteName(depth - 1)), opcode: \(opcodeName))"
+            let unknown = renderUnknown("prefix: \(opcodeByteName(depth - 1)), opcode: \(opcodeName)")
             code += """
 
-            \(indent)let \(opcodeName) = try decoder.claimPrefixedOpcode()
+            \(indent)\(renderClaim(opcodeName, type: "UInt32", "claimPrefixedOpcode"))
             \(indent)switch \(opcodeName) {
 
             """
@@ -895,10 +926,27 @@ enum WasmGen {
             code += "\(indent)}\n"
         }
 
-        renderParseSwitchCase(root, depth: 0) { depth in
-            "try decoder.throwUnknown([" + (0...depth).map { opcodeByteName($0) }.joined(separator: ", ") + "])"
+        func renderBody() {
+            renderParseSwitchCase(root, depth: 0) { depth in
+                renderUnknown("[" + (0...depth).map { opcodeByteName($0) }.joined(separator: ", ") + "]")
+            }
+            code += "}\n"
         }
-        code += "}\n"
+        renderBody()
+
+        // Generate visitBinaryInstruction — the same parsing, visiting the instruction right away
+        code += """
+
+        /// Decodes the next instruction and passes it to `visitor` without building an
+        /// ``Instruction`` in between. Returns whether the instruction is an `end`.
+        @inlinable
+        func visitBinaryInstruction<V: InstructionVisitor & ~Copyable>(
+            decoder: inout some BinaryInstructionDecoder, visitor: inout V,
+            makeError: (WasmParserError) -> V.VisitorError
+        ) throws(V.VisitorError) -> Bool {
+        """
+        visitsInstruction = true
+        renderBody()
 
         // Generate dispatchInstruction — pure dispatch to visitor
         code += """

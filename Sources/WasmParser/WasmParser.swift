@@ -116,6 +116,33 @@ public struct ExpressionParser {
         return Visit(instruction: instruction, offset: instructionOffset)
     }
 
+    /// Parses the next instruction and passes it to `visitor`, without building an
+    /// ``Instruction`` in between.
+    ///
+    /// - Parameter makeError: converts a parser error to the visitor's error.
+    /// - Returns: `false` when the expression is complete and nothing was visited.
+    @inlinable
+    public mutating func visitNext<V: InstructionVisitor & ~Copyable>(
+        _ visitor: inout V, makeError: (WasmParserError) -> V.VisitorError
+    ) throws(V.VisitorError) -> Bool {
+        if reachedEnd { return false }
+        visitor.binaryOffset = offset
+        do {
+            try parser.checkOpcodeIsEnabled()
+        } catch {
+            throw makeError(error)
+        }
+        let isEnd = try visitBinaryInstruction(decoder: &parser, visitor: &visitor, makeError: makeError)
+        if isEnd {
+            do {
+                reachedEnd = try parser.stream.hasReachedEnd()
+            } catch {
+                throw makeError(error)
+            }
+        }
+        return true
+    }
+
     /// A parsed instruction ready to be dispatched to a visitor.
     public struct Visit {
         @usableFromInline
@@ -1076,13 +1103,20 @@ extension Parser: BinaryInstructionDecoder {
         return try parseUnsigned()
     }
 
+    /// Rejects the next instruction if it needs a feature that decides which opcodes exist.
+    @inline(__always)
+    @inlinable
+    func checkOpcodeIsEnabled() throws(WasmParserError) {
+        if !features.contains(.gc), let opcode = try stream.peek(), opcode == 0xFB || opcode == 0xD3 {
+            throw makeError(.illegalOpcode([opcode]))
+        }
+    }
+
     /// Parse a single binary instruction.
     @inline(__always)
     @inlinable
     mutating func parseInstruction() throws(WasmParserError) -> Instruction {
-        if !features.contains(.gc), let opcode = try stream.peek(), opcode == 0xFB || opcode == 0xD3 {
-            throw makeError(.illegalOpcode([opcode]))
-        }
+        try checkOpcodeIsEnabled()
         return try parseBinaryInstruction(decoder: &self)
     }
 
