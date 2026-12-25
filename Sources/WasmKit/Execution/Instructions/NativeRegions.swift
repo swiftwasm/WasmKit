@@ -111,6 +111,61 @@ enum NativeRegionCatalog {
         return table
     }()
 
+    /// ``generatedByFirstOpcode`` laid out for the installer, which goes through
+    /// the patterns of every candidate of every function: plain memory, so that
+    /// looking at a pattern retains no array.
+    private struct PatternTable: @unchecked Sendable {
+        struct Entry {
+            let entry: CodeSlot
+            /// The second member, compared before the others. Usually it differs.
+            let second: CodeSlot
+            let secondOffset: Int32
+            let width: Int32
+            /// The members as a range of ``memberHeads`` and ``memberOffsets``.
+            let memberStart: Int32
+            let memberEnd: Int32
+        }
+        /// The patterns starting with each opcode, as a range of ``entries``.
+        let ranges: UnsafePointer<(start: Int32, end: Int32)>
+        let entries: UnsafePointer<Entry>
+        let memberHeads: UnsafePointer<CodeSlot>
+        let memberOffsets: UnsafePointer<Int32>
+
+        init(_ patternsByFirstOpcode: [[ResolvedPattern]]) {
+            let patternCount = patternsByFirstOpcode.reduce(0) { $0 + $1.count }
+            let memberCount = patternsByFirstOpcode.reduce(0) { $0 + $1.reduce(0) { $0 + $1.members.count } }
+            let ranges = UnsafeMutablePointer<(start: Int32, end: Int32)>.allocate(capacity: patternsByFirstOpcode.count)
+            let entries = UnsafeMutablePointer<Entry>.allocate(capacity: patternCount)
+            let memberHeads = UnsafeMutablePointer<CodeSlot>.allocate(capacity: memberCount)
+            let memberOffsets = UnsafeMutablePointer<Int32>.allocate(capacity: memberCount)
+            var entryIndex = 0
+            var memberIndex = 0
+            for (opcode, patterns) in patternsByFirstOpcode.enumerated() {
+                let start = entryIndex
+                for pattern in patterns {
+                    let memberStart = memberIndex
+                    for (head, offset) in zip(pattern.members, pattern.offsets) {
+                        (memberHeads + memberIndex).initialize(to: head)
+                        (memberOffsets + memberIndex).initialize(to: Int32(offset))
+                        memberIndex += 1
+                    }
+                    (entries + entryIndex).initialize(
+                        to: Entry(
+                            entry: pattern.entry, second: pattern.second, secondOffset: Int32(pattern.secondOffset),
+                            width: Int32(pattern.width), memberStart: Int32(memberStart), memberEnd: Int32(memberIndex)))
+                    entryIndex += 1
+                }
+                (ranges + opcode).initialize(to: (Int32(start), Int32(entryIndex)))
+            }
+            self.ranges = UnsafePointer(ranges)
+            self.entries = UnsafePointer(entries)
+            self.memberHeads = UnsafePointer(memberHeads)
+            self.memberOffsets = UnsafePointer(memberOffsets)
+        }
+    }
+
+    private static let patternTable = PatternTable(generatedByFirstOpcode)
+
     /// Whether a region can start at an instruction, by its opcode. Asked about every
     /// instruction the translator emits, so it is one byte per opcode at a fixed address.
     nonisolated(unsafe) private static let startsRegion: UnsafePointer<Bool> = {
@@ -203,16 +258,21 @@ enum NativeRegionCatalog {
                     nextStoreStart = start + 4
                 }
             }
-            let generated = NativeRegionCatalog.generatedByFirstOpcode
+            let table = NativeRegionCatalog.patternTable
             var nextStart = 0
             for (start, opcode) in candidates where start >= nextStart {
+                let range = table.ranges[Int(opcode)]
                 let entry = base + start
-                for pattern in generated[Int(opcode)] {
-                    guard pattern.width <= end - entry, entry[pattern.secondOffset] == pattern.second,
-                        zip(pattern.offsets, pattern.members).allSatisfy({ entry[$0.0] == $0.1 })
-                    else { continue }
+                let remaining = end - entry
+                patterns: for index in Int(range.start)..<Int(range.end) {
+                    let pattern = table.entries[index]
+                    guard Int(pattern.width) <= remaining, entry[Int(pattern.secondOffset)] == pattern.second else { continue }
+                    for member in Int(pattern.memberStart)..<Int(pattern.memberEnd)
+                    where entry[Int(table.memberOffsets[member])] != table.memberHeads[member] {
+                        continue patterns
+                    }
                     entry.pointee = pattern.entry
-                    nextStart = start + pattern.width
+                    nextStart = start + Int(pattern.width)
                     break
                 }
             }
