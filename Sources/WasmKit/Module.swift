@@ -54,7 +54,7 @@ struct ModuleImports: Sendable {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/syntax/modules.html#modules>
 public struct Module: Sendable {
-    var functions: [GuestFunction]
+    let functions: GuestFunctions
     let elements: [ElementSegment]
     let data: [DataSegment]
     private(set) var start: FunctionIndex?
@@ -78,7 +78,7 @@ public struct Module: Sendable {
 
     init(
         types: TypeSection,
-        functions: [GuestFunction],
+        functions: GuestFunctions,
         elements: [ElementSegment],
         data: [DataSegment],
         start: FunctionIndex?,
@@ -337,6 +337,10 @@ public struct Module: Sendable {
     private func initializeActiveDataSegments(
         instance: InternalInstance, constEvalContext: ConstEvaluationContext
     ) throws {
+        var remainingByteCount = self.data.reduce(into: 0) { count, segment in
+            if case .active(let data) = segment { count += data.initializer.count }
+        }
+        var populated = PopulatedRange()
         for case .active(let data) in self.data {
             let memory = try instance.memories[validating: Int(data.index), MemoryEntity.createOutOfBoundsError]
             let isMemory64 = memory.withValue { $0.limit.isMemory64 }
@@ -359,9 +363,45 @@ public struct Module: Sendable {
                 guard let destination = Int(exactly: offset) else {
                     throw Trap(.memoryOutOfBounds)
                 }
+                populated.prepare(
+                    &memory, index: data.index, offset: destination, count: data.initializer.count,
+                    remainingByteCount: remainingByteCount)
                 try memory.write(offset: destination, bytes: data.initializer)
+                remainingByteCount -= data.initializer.count
             }
         }
+    }
+}
+
+/// Makes the pages that active data segments are about to be written to present ahead
+/// of the writes, many at once, instead of taking a page fault for each.
+///
+/// Segments usually follow each other in memory, so this looks ahead of the current one,
+/// and only as far as twice the number of bytes written since it last did. Segments that
+/// are far apart therefore do not make the memory in between present.
+private struct PopulatedRange {
+    private var memoryIndex: MemoryIndex = 0
+    private var range = 0..<0
+    private var writtenByteCount = 0
+
+    private static let minimumByteCount = 1 << 15
+    private static let maximumByteCount = 1 << 18
+
+    /// - Parameter remainingByteCount: the size of all the segments not written yet.
+    mutating func prepare(
+        _ memory: inout MemoryEntity, index: MemoryIndex, offset: Int, count: Int, remainingByteCount: Int
+    ) {
+        defer { writtenByteCount += count }
+        // A segment that is out of bounds is for `write` to report.
+        guard count <= memory.byteCount, offset <= memory.byteCount - count else { return }
+        if index == memoryIndex, range.contains(offset), offset + count <= range.upperBound { return }
+        let length = Swift.min(
+            Swift.max(writtenByteCount * 2, count), remainingByteCount, Self.maximumByteCount, memory.byteCount - offset)
+        writtenByteCount = 0
+        guard length >= Self.minimumByteCount else { return }
+        memory.populate(offset: offset, count: length)
+        memoryIndex = index
+        range = offset..<(offset + length)
     }
 }
 
@@ -416,6 +456,12 @@ struct TypeSection: Sendable {
     /// The number of type indices the section defines.
     var count: Int { definitions.count }
 
+    /// Checks that a type index names a function type.
+    func checkFunctionType(at index: TypeIndex) throws(WasmKitError) {
+        if Int(index) < definitions.count, case .function = definitions[Int(index)].body { return }
+        _ = try functionType(at: index)
+    }
+
     /// Resolves a type index that must name a function type.
     func functionType(at index: TypeIndex) throws(WasmKitError) -> FunctionType {
         guard Int(index) < definitions.count else {
@@ -436,4 +482,37 @@ struct GuestFunction: Sendable {
     let typeIndex: TypeIndex
     let type: FunctionType
     let code: Code
+}
+
+/// The functions a module defines, in the order of its code section.
+///
+/// Keeps the parsed sections as they are and puts a ``GuestFunction`` together when
+/// asked for one: a module can define tens of thousands, most of which never run.
+struct GuestFunctions: RandomAccessCollection, Sendable {
+    let types: TypeSection
+    /// The index of each function's type in ``types``, which defines a function type there.
+    let typeIndices: [TypeIndex]
+    let codes: [Code]
+
+    /// - Precondition: `typeIndices` and `codes` have the same number of elements.
+    init(types: TypeSection, typeIndices: [TypeIndex], codes: [Code]) throws(WasmKitError) {
+        precondition(typeIndices.count == codes.count)
+        for typeIndex in typeIndices {
+            try types.checkFunctionType(at: typeIndex)
+        }
+        self.types = types
+        self.typeIndices = typeIndices
+        self.codes = codes
+    }
+
+    var startIndex: Int { 0 }
+    var endIndex: Int { codes.count }
+
+    subscript(position: Int) -> GuestFunction {
+        let typeIndex = typeIndices[position]
+        guard let type = try? types.functionType(at: typeIndex) else {
+            preconditionFailure("The types of the functions were checked at initialization")
+        }
+        return GuestFunction(typeIndex: typeIndex, type: type, code: codes[position])
+    }
 }

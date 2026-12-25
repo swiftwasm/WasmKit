@@ -5,7 +5,9 @@ class BumpAllocator<T: ~Copyable> {
     private var pages: [UnsafeMutableBufferPointer<T>] = []
     private var currentPage: UnsafeMutableBufferPointer<T>
     private var currentOffset: Int = 0
-    private let currentPageSize: Int
+    private var currentPageSize: Int
+    /// Pages grow up to this many elements.
+    private static var maximumPageSize: Int { 1024 }
 
     /// Creates a new bump allocator with the given initial capacity.
     init(initialCapacity: Int) {
@@ -26,7 +28,7 @@ class BumpAllocator<T: ~Copyable> {
     /// Starts a new fresh page.
     private func startNewPage() {
         pages.append(currentPage)
-        // TODO: Should we grow the page size?
+        currentPageSize = max(currentPageSize, min(currentPageSize * 2, Self.maximumPageSize))
         let page = UnsafeMutableBufferPointer<T>.allocate(capacity: currentPageSize)
         currentPage = page
         currentOffset = 0
@@ -228,7 +230,8 @@ class StoreAllocator {
     private var tags: BumpAllocator<TagEntity>
     private var elements: BumpAllocator<ElementSegmentEntity>
     private var datas: BumpAllocator<DataSegmentEntity>
-    private var codes: BumpAllocator<Code>
+    /// The code sections of the instantiated modules, which uncompiled functions point into.
+    private var codeSections: [[Code]] = []
     private let arrayAllocator: ImmutableArrayAllocator
     let iseqAllocator: ISeqAllocator
 
@@ -244,7 +247,6 @@ class StoreAllocator {
         instances = BumpAllocator(initialCapacity: 2)
         functions = BumpAllocator(initialCapacity: 64)
         hostFunctions = BumpAllocator(initialCapacity: 32)
-        codes = BumpAllocator(initialCapacity: 64)
         tables = BumpAllocator(initialCapacity: 2)
         memories = BumpAllocator(initialCapacity: 2)
         globals = BumpAllocator(initialCapacity: 256)
@@ -412,16 +414,23 @@ extension StoreAllocator {
         let instanceHandle = InternalInstance(unsafe: instancePointer)
 
         // Step 2.
-        let functions = try allocateEntities(
-            imports: importedFunctions,
-            internals: module.functions,
-            allocateHandle: { f, index in
-                // The canonicalizer has interned every type of the type section
-                // already, so look the function's up rather than hash its signature.
-                let type = try canonicalizer.canonicalID(of: f.typeIndex)
-                return allocate(function: f, type: type, index: FunctionIndex(index), instance: instanceHandle)
-            }
-        )
+        codeSections.append(module.functions.codes)
+        let functions = try module.functions.codes.withUnsafeBufferPointer { codes in
+            try allocateEntities(
+                imports: importedFunctions,
+                internals: module.functions.typeIndices,
+                allocateHandle: { typeIndex, index in
+                    // The canonicalizer has interned every type of the type section
+                    // already, so look the function's up rather than hash its signature.
+                    let type = try canonicalizer.canonicalID(of: typeIndex)
+                    // The elements of an array stay where they are while `codeSections` holds
+                    // the array, and nothing writes to them.
+                    let code = UnsafeMutablePointer(mutating: codes.baseAddress.unsafelyUnwrapped + (index - importedFunctions.count))
+                    return allocate(
+                        code: InternalUncompiledCode(unsafe: code), type: type, index: FunctionIndex(index), instance: instanceHandle)
+                }
+            )
+        }
 
         var functionRefs = FunctionIndexSet()
         // Table initializers can only read imported globals, a global initializer can also read
@@ -521,18 +530,18 @@ extension StoreAllocator {
 
         // Step 13.
         let dataSegments = ImmutableArray<InternalDataSegment>(allocator: arrayAllocator, count: module.data.count) { buffer in
-            for (index, datum) in module.data.enumerated() {
-                let segment: InternalDataSegment
-                switch datum {
-                case .passive(let bytes):
-                    segment = allocate(bytes: bytes)
-                case .active:
-                    // Active segments are copied into memories while instantiation
-                    // They are semantically dropped after instantiation, so we don't
-                    // need them at runtime
-                    segment = allocate(bytes: ByteSlice())
+            // Active segments are copied into memories while instantiation
+            // They are semantically dropped after instantiation, so we don't
+            // need them at runtime. All of them share one empty segment.
+            var dropped: InternalDataSegment?
+            for index in module.data.indices {
+                if case .passive(let bytes) = module.data[index] {
+                    buffer.initializeElement(at: index, to: allocate(bytes: bytes))
+                } else {
+                    let segment = dropped ?? allocate(bytes: ByteSlice())
+                    dropped = segment
+                    buffer.initializeElement(at: index, to: segment)
                 }
-                buffer.initializeElement(at: index, to: segment)
             }
         }
 
@@ -590,12 +599,11 @@ extension StoreAllocator {
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#alloc-func>
     private func allocate(
-        function: GuestFunction,
+        code: InternalUncompiledCode,
         type: InternedFuncType,
         index: FunctionIndex,
         instance: InternalInstance
     ) -> InternalFunction {
-        let code = InternalUncompiledCode(unsafe: codes.allocate(initializing: function.code))
         let pointer = functions.allocate(
             initializing: WasmFunctionEntity(
                 index: index, type: type,

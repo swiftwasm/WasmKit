@@ -101,20 +101,9 @@ func parseModule<Source: ByteStreamSource>(parser: consuming WasmParser.Parser<S
             )
     }
 
-    let functions = try codes.enumerated().map { index, code throws(WasmKitError) in
-        // SAFETY: The number of typeIndices is guaranteed to be the same as the number of codes
-        let funcTypeIndex = typeIndices[index]
-        let funcType = try types.functionType(at: funcTypeIndex)
-        return GuestFunction(
-            typeIndex: funcTypeIndex,
-            type: funcType,
-            code: code
-        )
-    }
-
     return Module(
         types: types,
-        functions: functions,
+        functions: try GuestFunctions(types: types, typeIndices: typeIndices, codes: codes),
         elements: elements,
         data: data,
         start: start,

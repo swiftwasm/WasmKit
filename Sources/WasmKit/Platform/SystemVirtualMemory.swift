@@ -64,6 +64,19 @@
             Self.release(base, reservationBytes: reservationBytes)
         }
 
+        /// Makes the pages holding `count` bytes from `start` present for writing, as writing to
+        /// each of them would, with one system call. A hint: does nothing where the system has
+        /// no such call, or when it fails.
+        static func populate(_ start: UnsafeMutableRawPointer, count: Int) {
+            #if os(Linux) || os(Android)
+                guard count > 0 else { return }
+                let pageMask = UInt(getpagesize()) - 1
+                let pageStart = UnsafeMutableRawPointer(bitPattern: UInt(bitPattern: start) & ~pageMask)
+                // MADV_POPULATE_WRITE, since Linux 5.14. Not every libc declares it.
+                _ = madvise(pageStart, start + count - (pageStart ?? start), 23)
+            #endif
+        }
+
         // MARK: - Platform primitives
 
         private static func reserve(_ reservationBytes: Int) -> UnsafeMutableRawPointer? {

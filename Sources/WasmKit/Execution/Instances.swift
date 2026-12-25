@@ -979,6 +979,18 @@ struct MemoryEntity: ~Copyable {
         }
     }
 
+    /// Makes the pages of a range that is about to be written present, where the system
+    /// can do that at once. Their contents do not change.
+    ///
+    /// - Precondition: the range is within the memory.
+    func populate(offset: Int, count: Int) {
+        precondition(offset >= 0 && count >= 0 && offset <= byteCount - count)
+        guard let baseAddress else { return }
+        #if !$Embedded
+            SystemVirtualMemory.populate(baseAddress + offset, count: count)
+        #endif
+    }
+
     mutating func write(offset: Int, bytes: ByteSlice) throws {
         let (endOffset, overflow) = offset.addingReportingOverflow(bytes.count)
         guard !overflow, endOffset <= byteCount else {
