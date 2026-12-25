@@ -105,6 +105,20 @@ struct SpectestTests {
             try Self.run(test: test, configuration: defaultConfig)
         }
 
+        /// Native regions and fused sequences replace the instructions the translator
+        /// emitted by handlers that run several of them, which no guest may notice.
+        @Test(
+            .disabled("unable to run spectest on Android due to missing files on emulator", platforms: [.android]),
+            arguments: try SpectestTests.testCases(in: SpectestTests.testPaths + SpectestTests.sharedMemoryTestPaths)
+        )
+        func runWithNativeRegions(test: TestCase) throws {
+            var configuration = EngineConfiguration()
+            // They are only installed in direct-threaded code.
+            guard configuration.threadingModel == .direct else { return }
+            configuration.nativeRegions = true
+            try Self.run(test: test, configuration: configuration)
+        }
+
         @Test(
             arguments: try SpectestDiscovery(
                 path: SpectestTests.testPaths + SpectestTests.threadsSuitePaths,
