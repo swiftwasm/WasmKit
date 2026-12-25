@@ -1044,7 +1044,84 @@ enum VMGen {
         }
 
         """
+        output += generateFusedSequenceTrie(instructions: instructions, owners: owners)
 
+        return output
+    }
+
+    /// The hash of an edge of the fused sequence trie, from a node to the member
+    /// with the canonical opcode `opcode`. `NativeRegionCatalog.FusedSequenceTrie`
+    /// computes the same.
+    static func fusedEdgeHash(node: Int, opcode: Int) -> Int {
+        let hash = UInt32(truncatingIfNeeded: node) &* 0x9E37_79B1 &+ UInt32(truncatingIfNeeded: opcode) &* 0x85EB_CA6B
+        return Int(hash ^ (hash >> 15))
+    }
+
+    /// Emits the fused sequences as a trie over the opcodes of their members,
+    /// which the translator walks along the instructions it emitted.
+    ///
+    /// The tables are constant data, so that a process which translates a
+    /// handful of functions does not build them first. An opcode stands for
+    /// the first opcode that has the same handler. Node 0 is no node; an edge
+    /// is found by hashing its source and opcode into `edges`, which holds the
+    /// node an edge leads to, and comparing with what that node says about
+    /// itself.
+    static func generateFusedSequenceTrie(instructions: [Instruction], owners: [String: Instruction]) -> String {
+        let ids = Dictionary(uniqueKeysWithValues: instructions.enumerated().map { ($0.element.name, $0.offset) })
+        let canonical = instructions.map { ids[owners[$0.name]!.name]! }
+        var parents = [0]
+        var opcodes = [0]
+        var sequences = [0]
+        var children: [[Int]: Int] = [:]
+        var roots = [Int](repeating: 0, count: instructions.count)
+        for (sequence, inst) in fusedInstructions.enumerated() {
+            var node = 0
+            for name in inst.regionBody {
+                let opcode = canonical[ids[name]!]
+                if let child = children[[node, opcode]] {
+                    node = child
+                    continue
+                }
+                parents.append(node)
+                opcodes.append(opcode)
+                sequences.append(0)
+                children[[node, opcode]] = parents.count - 1
+                if node == 0 { roots[opcode] = parents.count - 1 }
+                node = parents.count - 1
+            }
+            precondition(sequences[node] == 0, "two fused sequences have the same members")
+            sequences[node] = sequence + 1
+        }
+        precondition(parents.count <= Int(UInt16.max) && instructions.count < Int(UInt16.max))
+        var size = 16
+        while size < 4 * parents.count { size *= 2 }
+        var edges = [Int](repeating: 0, count: size)
+        for node in 1..<parents.count where parents[node] != 0 {
+            var index = fusedEdgeHash(node: parents[node], opcode: opcodes[node]) & (size - 1)
+            while edges[index] != 0 { index = (index + 1) & (size - 1) }
+            edges[index] = node
+        }
+        func table(_ name: String, _ values: [Int]) -> String {
+            var text = "static const uint16_t wasmkit_fused_trie_\(name)_data[] = {\n"
+            for start in stride(from: 0, to: values.count, by: 16) {
+                text += "    " + values[start..<min(start + 16, values.count)].map { "\($0)," }.joined(separator: " ") + "\n"
+            }
+            text += "};\n"
+            text += "static inline const uint16_t * _Nonnull wasmkit_fused_trie_\(name)(void) { return wasmkit_fused_trie_\(name)_data; }\n\n"
+            return text
+        }
+        var output = """
+            // The fused sequences as a trie over the opcodes of their members.
+            // See `NativeRegionCatalog.FusedSequenceTrie`.
+
+            """
+        output += table("canonical", canonical)
+        output += table("roots", roots)
+        output += table("parents", parents)
+        output += table("opcodes", opcodes)
+        output += table("sequences", sequences)
+        output += table("edges", edges)
+        output += "static inline uint32_t wasmkit_fused_trie_edge_mask(void) { return \(size - 1); }\n"
         return output
     }
 
@@ -1087,22 +1164,8 @@ enum VMGen {
                 static let fusedSequenceMembers: [UInt16] = [
 
             """
-        var members = Set<String>()
         for inst in fusedInstructions {
-            members.formUnion(inst.regionBody)
             output += "        \(inst.regionBody.count), \(inst.regionBody.map { String(ids[$0]!) }.joined(separator: ", ")),\n"
-        }
-        output += """
-                ]
-
-                /// The number of slots each instruction that is a member of a fused
-                /// sequence takes, with its head slot.
-                static let fusedMemberWidths: [(opcode: OpcodeID, width: Int)] = [
-
-            """
-        for name in members.sorted(by: { ids[$0]! < ids[$1]! }) {
-            let width = instructions[ids[name]!].immediate.map { "\($0.type).slotCount + 1" } ?? "1"
-            output += "        (\(ids[name]!), \(width)),\n"
         }
         output += """
                 ]
@@ -1207,6 +1270,20 @@ enum VMGen {
                 extension NativeRegionCatalog {
                     /// The handler of each fused sequence, in the order of ``fusedSequenceMembers``.
                     static var fusedSequenceHandlers: UnsafePointer<UInt> { wasmkitFusedHandlerTable }
+
+                    /// The fused sequences as a trie. Constant data: nothing is built at run time.
+                    /// The handlers are read through the table above, for the reason given there.
+                    static var fusedSequenceTrie: FusedSequenceTrie? {
+                        FusedSequenceTrie(
+                            canonical: wasmkit_fused_trie_canonical(), roots: wasmkit_fused_trie_roots(),
+                            parents: wasmkit_fused_trie_parents(), opcodes: wasmkit_fused_trie_opcodes(),
+                            sequences: wasmkit_fused_trie_sequences(), edges: wasmkit_fused_trie_edges(),
+                            edgeMask: Int(wasmkit_fused_trie_edge_mask()), handlers: wasmkitFusedHandlerTable)
+                    }
+                }
+                #else
+                extension NativeRegionCatalog {
+                    static var fusedSequenceTrie: FusedSequenceTrie? { nil }
                 }
                 #endif
 

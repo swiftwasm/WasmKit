@@ -2215,7 +2215,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// at its entry in ``labels``.
         private var labelUsers = GrowableBuffer<LabelUser>()
         private var instructions: GrowableBuffer<CodeSlot>
-        private var nativeRegionSites: NativeRegionCatalog.Sites?
+        private var nativeRegionSites: NativeRegionCatalog.Sites
         private var lastEmission: LastEmission?
         /// Kept apart from a presence flag, so that forgetting the records on
         /// every operand pop is a single store.
@@ -2288,9 +2288,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.instructions = GrowableBuffer(capacity: codeSize + 2 * Instruction.maxSlotCount)
             self.emitsDirectOnlyInstructions = engineConfiguration.threadingModel == .direct && !isDebuggable
             self.handlers = engineConfiguration.threadingModel == .direct ? Instruction.handlers : nil
-            if engineConfiguration.nativeRegions && self.emitsDirectOnlyInstructions {
-                self.nativeRegionSites = .init()
-            }
+            self.nativeRegionSites = .init(isEnabled: engineConfiguration.nativeRegions && self.emitsDirectOnlyInstructions)
         }
 
         /// The handlers by opcode under direct threading, `nil` under token threading.
@@ -2475,7 +2473,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             if let prior = lastXorMultiply, prior.end.offsetFromHead > position.offsetFromHead {
                 lastXorMultiply = nil
             }
-            nativeRegionSites?.rewind(to: position.offsetFromHead)
+            nativeRegionSites.rewind(to: position.offsetFromHead)
             instructions.truncate(to: position.offsetFromHead)
             resetLastEmission()
             lastAccAndSlot = nil
@@ -2599,8 +2597,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         /// Appends the code slots of `instruction`.
-        private mutating func append(_ instruction: Instruction) {
-            let headSlot = headSlot(of: instruction)
+        @discardableResult
+        private mutating func append(_ instruction: Instruction, startsRegion: Bool = true) -> OpcodeID {
+            assert(emitsDirectOnlyInstructions || !instruction.isDirectThreadedOnly, "\(instruction) is direct-threaded only")
+            let opcode = instruction.opcodeID
+            nativeRegionSites.record(opcode, at: instructions.count, startsRegion: startsRegion)
+            let headSlot = handlers.map { CodeSlot($0[Int(opcode)]) } ?? opcode
             instructions.append(maxCount: Instruction.maxSlotCount) { slots in
                 slots.initialize(to: headSlot)
                 var end = slots + 1
@@ -2610,6 +2612,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 })
                 return end - slots
             }
+            return opcode
         }
 
         /// Copies the finished instruction sequence to where it is executed,
@@ -2626,7 +2629,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 let initializedEnd = buffer.initialize(fromContentsOf: $0)
                 assert(initializedEnd == buffer.endIndex)
             }
-            nativeRegionSites?.install(
+            nativeRegionSites.install(
                 into: buffer, allocator: allocator, stackLayout: stackLayout, constants: constants,
                 hasPrivateMemory: hasPrivateMemory, fusesSequences: fusesSequences)
             return (buffer, image)
@@ -2647,9 +2650,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             relinkedGlobalUpdate = nil
             let position = insertingPC
             trace("emitInstruction: \(instruction)")
-            let opcode = instruction.opcodeID
-            nativeRegionSites?.record(opcode, at: position.offsetFromHead)
-            append(instruction)
+            let opcode = append(instruction)
             if case .i64XorShiftMulImm(let operand) = instruction {
                 lastXorMultiply = (operand, position, insertingPC)
             }
@@ -2735,7 +2736,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         ///   - ref: The label to branch to.
         mutating func emitBranch(_ branch: Instruction, to ref: LabelRef) {
             let position = insertingPC
-            append(branch)
+            // The catalogs were made and measured with branches only inside
+            // their regions and sequences.
+            append(branch, startsRegion: false)
             let fieldOffset: Int
             if case .br = branch {
                 // The low half of the immediate slot.

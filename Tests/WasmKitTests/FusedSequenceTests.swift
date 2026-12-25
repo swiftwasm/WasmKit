@@ -78,10 +78,8 @@ import WAT
 
     #if arch(x86_64) || arch(arm64)
         /// The tables the generator emits agree: every sequence is found from the
-        /// head slots of its members, and its handler reads as its first member.
+        /// opcodes of its members, and its handler reads as its first member.
         @Test func everySequenceIsMatched() throws {
-            var widths: [OpcodeID: Int] = [:]
-            for (opcode, width) in NativeRegionCatalog.fusedMemberWidths { widths[opcode] = width }
             let members = NativeRegionCatalog.fusedSequenceMembers
             let handlers = NativeRegionCatalog.fusedSequenceHeadSlots
             #expect(handlers.count == NativeRegionCatalog.fusedSequenceCount)
@@ -92,20 +90,11 @@ import WAT
                 let opcodes = members[(cursor + 1)...(cursor + count)].map { OpcodeID($0) }
                 cursor += count + 1
                 #expect(opcodes.first == first)
-                var code: [CodeSlot] = []
-                for opcode in opcodes {
-                    let width = try #require(widths[opcode])
-                    code.append(CodeSlot(Instruction.handler(opcodeID: opcode)))
-                    code += Array(repeating: 0, count: width - 1)
-                }
-                code.withUnsafeMutableBufferPointer { buffer in
-                    let entry = buffer.baseAddress!
-                    #expect(NativeRegionCatalog.fusedSequenceHandler(at: entry, opcode: first, count: buffer.count) == handler)
-                    // Without its last member, a sequence is at most a shorter one.
-                    let shorter = NativeRegionCatalog.fusedSequenceHandler(
-                        at: entry, opcode: first, count: buffer.count - widths[opcodes.last!]!)
-                    #expect(shorter != handler)
-                }
+                #expect(NativeRegionCatalog.fusedSequenceHandler(startingWith: opcodes) == handler)
+                // Followed by something else, it is still found.
+                #expect(NativeRegionCatalog.fusedSequenceHandler(startingWith: opcodes + [OpcodeID(Instruction.opcodeCount - 1)]) != 0)
+                // Without its last member, a sequence is at most a shorter one.
+                #expect(NativeRegionCatalog.fusedSequenceHandler(startingWith: Array(opcodes.dropLast())) != handler)
                 #expect(Instruction.hasDirectThreadedOpcode(handler))
                 #expect(
                     Instruction.opcode(ofHeadSlot: handler, threadingModel: .direct)
