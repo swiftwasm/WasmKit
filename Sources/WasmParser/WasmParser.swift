@@ -371,20 +371,12 @@ extension Parser {
 extension Parser {
     @usableFromInline
     mutating func parseFloat() throws(WasmParserError) -> UInt32 {
-        let consumedLittleEndian = try stream.consume(count: 4).reversed()
-        let bitPattern = consumedLittleEndian.reduce(UInt32(0)) { acc, byte in
-            acc << 8 + UInt32(byte)
-        }
-        return bitPattern
+        try stream.consume(count: 4).withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self)) }
     }
 
     @usableFromInline
     mutating func parseDouble() throws(WasmParserError) -> UInt64 {
-        let consumedLittleEndian = try stream.consume(count: 8).reversed()
-        let bitPattern = consumedLittleEndian.reduce(UInt64(0)) { acc, byte in
-            acc << 8 + UInt64(byte)
-        }
-        return bitPattern
+        try stream.consume(count: 8).withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) }
     }
 }
 

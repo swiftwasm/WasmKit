@@ -11,6 +11,7 @@ struct ByteStream<Source: ByteStreamSource> {
     }
 
     /// Consumes and returns the next byte in the stream, or throws if the stream has ended.
+    @inline(__always)
     @inlinable
     mutating func consumeAny() throws(WasmParserError) -> UInt8 {
         guard let byte = try source.readByte(at: currentIndex) else {
@@ -78,6 +79,7 @@ public final class StaticByteStreamSource: ByteStreamSource {
         self.bytes = bytes
     }
 
+    @inline(__always)
     @inlinable
     public func readByte(at offset: Int) throws(WasmParserError) -> UInt8? {
         // `offset` is relative to the start of the backing bytes, which may be a
