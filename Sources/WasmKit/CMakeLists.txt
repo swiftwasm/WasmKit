@@ -58,6 +58,7 @@ add_wasmkit_library(WasmKit
   Execution/ExecutionStack.swift
   Execution/Function.swift
   Execution/FailableAllocation.swift
+  Execution/GrowableBuffer.swift
   Execution/Instances.swift
   Execution/MprotectLinearMemory.swift
   Execution/MprotectTrapGuard.swift
