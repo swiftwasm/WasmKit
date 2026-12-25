@@ -1,0 +1,8 @@
+.work/
+.build/
+__pycache__/
+Package.resolved
+/Plugins/swift-syntax
+/Client/Sources/MMIO/
+/Client/Sources/MMIOVolatile/
+/Client/Sources/MMIOMacrosExample/main.swift
