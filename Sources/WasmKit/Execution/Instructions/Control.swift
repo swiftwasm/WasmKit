@@ -430,7 +430,15 @@ extension Execution {
         // compilation check and instance switch.
         if function.isWasm {
             let callee = function.wasm
-            if callee.instance == callerInstance, let iseq = callee.code.instructionSequence, iseq.hasSmallFrameInit {
+            // A callee that a direct call was linked to before is entered the same
+            // way: what the call needs is in the header of the code it jumps to.
+            if callee.instance == callerInstance, let entry = callee.directEntry {
+                let newSp = sp.advanced(by: immediate.arguments).advanced(by: CallHeader(entry: entry).entryOffset)
+                if pushDirectFrame(entry: entry, sp: sp, newSp: newSp, returnPC: pc) {
+                    sp = newSp
+                    return entry.next()
+                }
+            } else if callee.instance == callerInstance, let iseq = callee.instructionSequence, iseq.hasSmallFrameInit {
                 let newSp = sp.advanced(by: immediate.arguments).advanced(by: iseq.entryOffset)
                 if pushSmallFrame(iseq: iseq, function: callee, sp: sp, newSp: newSp, returnPC: pc) {
                     sp = newSp

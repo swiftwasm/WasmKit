@@ -46,27 +46,59 @@ extension AbstractHeapType {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/binary/modules.html#binary-code>
 public struct Code: Sendable {
+    // A module can define tens of thousands of functions, most of which never
+    // run, and every one of them has a `Code`. The fields are therefore packed:
+    // the body is kept as its storage and 32-bit positions in it, not as a
+    // `ByteSlice`, and the counts are 32 bits wide.
+
+    /// The storage of ``body``.
+    @usableFromInline
+    internal let storage: ByteStorage?
+    /// The index of the first byte of ``body`` in its storage.
+    @usableFromInline
+    internal let bodyStart: UInt32
+    /// The number of bytes of ``body``.
+    @usableFromInline
+    internal let bodySize: UInt32
+    /// The offset of ``body`` in the module, which the expression is parsed with.
+    @usableFromInline
+    internal let moduleOffset: UInt32
+    /// The number of bytes the declarations of the locals take in ``body``.
+    @usableFromInline
+    internal let localDeclarationBytes: UInt32
+    @usableFromInline
+    internal let localCountStorage: UInt32
+    @usableFromInline
+    internal let vectorLocalCountStorage: UInt32
+    /// The raw value of ``features``.
+    @usableFromInline
+    internal let featureBits: UInt32
+
     /// The body of the function as it is in the module: the declarations of its
     /// locals, then its expression.
     ///
     /// The declarations are checked when the code section is parsed, and
-    /// expanded only when ``locals`` is asked for: a module can define tens of
-    /// thousands of functions, most of which never run.
-    @usableFromInline
-    internal let body: ByteSlice
-    /// The number of bytes the declarations of the locals take in ``body``.
-    @usableFromInline
-    internal let localDeclarationSize: Int
+    /// expanded only when ``locals`` is asked for.
+    @inlinable
+    internal var body: ByteSlice {
+        ByteSlice(
+            storage: storage, base: storage?.base,
+            startIndex: Int(bodyStart), endIndex: Int(bodyStart) + Int(bodySize))
+    }
+    @inlinable
+    internal var localDeclarationSize: Int { Int(localDeclarationBytes) }
     /// The number of local variables in the function, without its parameters.
-    public let localCount: Int
+    @inlinable
+    public var localCount: Int { Int(localCountStorage) }
     /// The number of local variables of type `v128`.
-    package let vectorLocalCount: Int
+    @inlinable
+    package var vectorLocalCount: Int { Int(vectorLocalCountStorage) }
 
     // Parser state used to parse the expression body lazily
-    @usableFromInline
-    internal let bodyOffset: Int
-    @usableFromInline
-    internal let features: WasmFeatureSet
+    @inlinable
+    internal var bodyOffset: Int { Int(moduleOffset) }
+    @inlinable
+    internal var features: WasmFeatureSet { WasmFeatureSet(rawValue: Int(featureBits)) }
 
     /// Local variables in the function
     public var locals: [ValueType] {
@@ -81,7 +113,7 @@ public struct Code: Sendable {
 
     /// The number of bytes of ``expression``.
     @inlinable
-    public var expressionSize: Int { body.count - localDeclarationSize }
+    public var expressionSize: Int { Int(bodySize) - Int(localDeclarationBytes) }
 
     @inlinable
     internal var offset: Int { bodyOffset + localDeclarationSize }
@@ -121,12 +153,22 @@ public struct Code: Sendable {
         guard totalLocals < maxLocals else {
             throw WasmParserError(message: .tooManyLocals(totalLocals, limit: maxLocals), offset: bodyOffset + stream.currentIndex)
         }
-        self.body = body
-        self.localDeclarationSize = stream.currentIndex
-        self.localCount = Int(totalLocals)
-        self.vectorLocalCount = Int(vectorLocals)
-        self.bodyOffset = bodyOffset
-        self.features = features
+        // A section is at most 4 GiB, and so is the number of locals; a module
+        // read from storage with larger indices than that is not supported.
+        guard let bodyStart = UInt32(exactly: body.startIndex), let moduleOffset = UInt32(exactly: bodyOffset),
+            let bodySize = UInt32(exactly: body.count), let localCount = UInt32(exactly: totalLocals),
+            let featureBits = UInt32(exactly: features.rawValue)
+        else {
+            throw WasmParserError("function body out of the supported range of offsets", offset: bodyOffset)
+        }
+        self.storage = body.storage
+        self.bodyStart = bodyStart
+        self.bodySize = bodySize
+        self.moduleOffset = moduleOffset
+        self.localDeclarationBytes = UInt32(stream.currentIndex)
+        self.localCountStorage = localCount
+        self.vectorLocalCountStorage = UInt32(vectorLocals)
+        self.featureBits = featureBits
     }
 
     /// Expands declarations that ``init(body:bodyOffset:features:maxLocals:)`` accepted.

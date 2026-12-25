@@ -3682,7 +3682,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             frameInit: image)
         let maxStackHeight = stackLayout.stackRegBaseSlotIndex + valueStack.maxSlotHeight
         CallHeader(entry: buffer.baseAddress.unsafelyUnwrapped).initialize(
-            maxStackHeight: maxStackHeight, frameInitOffset: frameInit.offset)
+            maxStackHeight: maxStackHeight, frameInitOffset: frameInit.offset, entryOffset: stackLayout.entryOffset)
         // The working buffers go back for the next function. A translation that
         // fails frees its own instead.
         valueStack.recycle(into: allocator.scratch)

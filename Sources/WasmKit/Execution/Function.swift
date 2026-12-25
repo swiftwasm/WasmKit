@@ -295,20 +295,20 @@ extension InternalFunction {
     /// callee must use this instead of ``assumeCompiled()``.
     func compiledIseq() -> InstructionSequence? {
         guard isWasm else { return nil }
-        return self.wasm.code.instructionSequence
+        return self.wasm.withValue { $0.instructionSequence }
     }
 
     /// - Precondition: the callee is a wasm function and is already compiled.
     ///   Only the engine's `internalCall` path guarantees this, because
     ///   `compilingCall` rewrites itself to `internalCall` after compiling.
+    @inline(__always)
     func assumeCompiled() -> (
         InstructionSequence,
         function: EntityHandle<WasmFunctionEntity>
     ) {
         let entity = self.wasm
-        // Unchecked: this runs on every internal call. Both compiled cases
-        // keep the sequence first in their payload, so this is a single load.
-        return (entity.code.instructionSequence.unsafelyUnwrapped, entity)
+        // Unchecked: this runs on every internal call.
+        return (entity.withValue { $0.compiledSequence }, entity)
     }
 
     /// The address a `directCall` to this function holds, or nil when it has
@@ -324,39 +324,138 @@ extension InternalFunction {
             !entity.instance.isDebuggable
         else { return nil }
         CallHeader(entry: iseq.baseAddress).rawFunction = UInt64(UInt(bitPattern: entity.bitPattern))
+        entity.withValue { $0.directEntry = iseq.baseAddress }
         return iseq.baseAddress
     }
 }
 
-struct WasmFunctionEntity {
-    let type: InternedFuncType
+/// A function defined by a module.
+///
+/// Instantiating a module makes one of these for each of its functions, tens
+/// of thousands for a large module, of which few are ever called. The entity
+/// is therefore kept to 40 bytes, and what only a compiled function has is in
+/// a ``CompiledCode`` record of its own.
+struct WasmFunctionEntity: ~Copyable {
+    /// What a compiled function has beyond its entity.
+    struct CompiledCode {
+        var sequence: InstructionSequence
+        let source: InternalUncompiledCode
+    }
+
+    // The fields an indirect call reads come first, next to each other.
     let instance: InternalInstance
+    let type: InternedFuncType
     let index: FunctionIndex
-    let numberOfNonParameterLocalSlots: Int
+    /// The address of the function's code if a call can enter it knowing no
+    /// more than that, as a `directCall` does, or zero. See
+    /// ``InternalFunction/directCallEntry(iseq:)``.
+    private var directEntryBits: UInt = 0
+    /// The address of the function's `Code` while it is not compiled, and of
+    /// its ``CompiledCode`` once it is, tagged in the low bits with one of the
+    /// constants below.
+    private var codeWord: UInt
+    private static var tagMask: UInt { 0b11 }
+    private static var compiledTag: UInt { 0b01 }
+    private static var debuggableTag: UInt { 0b10 }
+    private let localSlotCount: UInt32
+    private let expressionSize: UInt32
+
+    /// See ``directEntryBits``. Setting ``code`` clears it.
+    var directEntry: Pc? {
+        @inline(__always) get { Pc(bitPattern: directEntryBits) }
+        set { directEntryBits = UInt(bitPattern: newValue) }
+    }
+
+    /// The number of slots the function's locals take, without its parameters.
+    var numberOfNonParameterLocalSlots: Int { Int(localSlotCount) }
     /// The size of the function body in bytes, which sizes its constant pool.
-    let codeSize: Int
+    var codeSize: Int { Int(expressionSize) }
+
+    private var compiledCode: UnsafeMutablePointer<CompiledCode>? {
+        @inline(__always) get {
+            guard codeWord & Self.tagMask != 0 else { return nil }
+            return UnsafeMutablePointer(bitPattern: codeWord & ~Self.tagMask)
+        }
+    }
+
+    /// The compiled code, or nil for a function that has not been compiled.
+    var instructionSequence: InstructionSequence? {
+        @inline(__always) get { compiledCode?.pointee.sequence }
+    }
+
+    /// The compiled code.
+    ///
+    /// - Precondition: the function is compiled. Not checked: calls read this.
+    var compiledSequence: InstructionSequence {
+        @inline(__always) get {
+            UnsafeMutablePointer<CompiledCode>(bitPattern: codeWord & ~Self.tagMask).unsafelyUnwrapped.pointee.sequence
+        }
+    }
+
     var code: CodeBody {
-        didSet {
-            // A `directCall` linked to the old code holds its address and does
-            // not look here again. Frames that are running it go on doing so.
-            if let old = oldValue.instructionSequence, old.hasCallHeader,
-                old.baseAddress != code.instructionSequence?.baseAddress
-            {
-                CallHeader(entry: old.baseAddress).retire()
+        get {
+            guard let compiled = compiledCode else {
+                return .uncompiled(InternalUncompiledCode(unsafe: UnsafeMutablePointer(bitPattern: codeWord).unsafelyUnwrapped))
+            }
+            if codeWord & Self.tagMask == Self.debuggableTag {
+                return .debuggable(compiled.pointee.sequence, compiled.pointee.source)
+            }
+            return .compiled(compiled.pointee.sequence)
+        }
+        set {
+            directEntryBits = 0
+            let sequence: InstructionSequence
+            let tag: UInt
+            switch newValue {
+            case .uncompiled(let source):
+                if let compiled = compiledCode {
+                    Self.retire(compiled.pointee.sequence, replacement: nil)
+                    compiled.deallocate()
+                }
+                codeWord = UInt(bitPattern: source.bitPattern)
+                return
+            case .compiled(let iseq): (sequence, tag) = (iseq, Self.compiledTag)
+            case .debuggable(let iseq, _): (sequence, tag) = (iseq, Self.debuggableTag)
+            }
+            if let compiled = compiledCode {
+                Self.retire(compiled.pointee.sequence, replacement: sequence)
+                compiled.pointee.sequence = sequence
+                codeWord = UInt(bitPattern: compiled) | tag
+            } else {
+                let compiled = UnsafeMutablePointer<CompiledCode>.allocate(capacity: 1)
+                compiled.initialize(
+                    to: CompiledCode(
+                        sequence: sequence,
+                        source: InternalUncompiledCode(unsafe: UnsafeMutablePointer(bitPattern: codeWord).unsafelyUnwrapped)))
+                codeWord = UInt(bitPattern: compiled) | tag
             }
         }
     }
 
+    /// A `directCall` linked to the old code holds its address and does not
+    /// look at the entity again. Frames that are running it go on doing so.
+    private static func retire(_ old: InstructionSequence, replacement: InstructionSequence?) {
+        if old.hasCallHeader, old.baseAddress != replacement?.baseAddress {
+            CallHeader(entry: old.baseAddress).retire()
+        }
+    }
+
     init(index: FunctionIndex, type: InternedFuncType, code: InternalUncompiledCode, instance: InternalInstance) {
+        assert(MemoryLayout<Code>.alignment > Int(Self.tagMask) && MemoryLayout<CompiledCode>.alignment > Int(Self.tagMask))
         self.type = type
         self.instance = instance
-        self.code = .uncompiled(code)
+        self.codeWord = UInt(bitPattern: code.bitPattern)
         // Read off the declarations of the locals, which are not expanded for a
         // function that is never translated. A `v128` local takes two slots.
-        (self.numberOfNonParameterLocalSlots, self.codeSize) = code.withValue {
-            ($0.localCount + $0.vectorLocalCount, $0.expressionSize)
+        // The parser keeps both counts and the size of the body within 32 bits.
+        (self.localSlotCount, self.expressionSize) = code.withValue {
+            (UInt32(clamping: $0.localCount + $0.vectorLocalCount), UInt32($0.expressionSize))
         }
         self.index = index
+    }
+
+    deinit {
+        compiledCode?.deallocate()
     }
 
     mutating func ensureCompiled(store: StoreRef) throws -> InstructionSequence {
@@ -401,32 +500,40 @@ extension EntityHandle<WasmFunctionEntity> {
     func ensureCompiled(store: StoreRef) throws -> InstructionSequence {
         switch self.code {
         case .uncompiled(let code):
-            #if os(Linux) && (arch(x86_64) || arch(arm64)) && !hasFeature(Embedded)
-                if !store.value.acceleratorActivations.isEmpty,
-                    let iseq = store.value.acceleratorActivations[instance]?.install(function: self)
-                {
-                    return iseq
-                }
-            #endif
-            let original = try self.withValue {
-                let iseq = try $0.compile(store: store, code: code)
-                if $0.instance.isDebuggable {
-                    $0.code = .debuggable(iseq, code)
-                } else {
-                    $0.code = .compiled(iseq)
-                }
-                return iseq
-            }
-            #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
-                let value = store.value
-                if !value.catalogActivations.isEmpty, let activation = value.catalogActivations[instance] {
-                    return activation.install(function: self, original: original, store: value)
-                }
-            #endif
-            return original
+            let iseq = try compileOrInstall(store: store, code: code)
+            // Lets the calls that find the function at run time enter it as a
+            // direct call does.
+            _ = InternalFunction.wasm(self).directCallEntry(iseq: iseq)
+            return iseq
         case .compiled(let iseq), .debuggable(let iseq, _):
             return iseq
         }
+    }
+
+    private func compileOrInstall(store: StoreRef, code: InternalUncompiledCode) throws -> InstructionSequence {
+        #if os(Linux) && (arch(x86_64) || arch(arm64)) && !hasFeature(Embedded)
+            if !store.value.acceleratorActivations.isEmpty,
+                let iseq = store.value.acceleratorActivations[instance]?.install(function: self)
+            {
+                return iseq
+            }
+        #endif
+        let original = try self.withValue {
+            let iseq = try $0.compile(store: store, code: code)
+            if $0.instance.isDebuggable {
+                $0.code = .debuggable(iseq, code)
+            } else {
+                $0.code = .compiled(iseq)
+            }
+            return iseq
+        }
+        #if os(Linux) && arch(x86_64) && !hasFeature(Embedded)
+            let value = store.value
+            if !value.catalogActivations.isEmpty, let activation = value.catalogActivations[instance] {
+                return activation.install(function: self, original: original, store: value)
+            }
+        #endif
+        return original
     }
 }
 
@@ -527,7 +634,7 @@ struct CallHeader {
     /// The stack height of code that was replaced: no frame has room for it,
     /// so a `directCall` that still holds the address takes its slow path,
     /// which goes through the function entity. Far below what would wrap around.
-    static let retiredStackHeight = 1 << 40
+    static let retiredStackHeight = Int(UInt32.max)
 
     let entry: Pc
 
@@ -542,10 +649,17 @@ struct CallHeader {
         nonmutating set { entry[-3] = newValue }
     }
 
-    /// The maximum height of the value stack, in slots from `sp`.
+    /// The maximum height of the value stack, in slots from `sp`. It shares its
+    /// slot with ``entryOffset``, each in 32 bits.
     var maxStackHeight: Int {
-        @inline(__always) get { Int(truncatingIfNeeded: entry[-2]) }
-        nonmutating set { entry[-2] = UInt64(truncatingIfNeeded: newValue) }
+        @inline(__always) get { Int(UInt32(truncatingIfNeeded: entry[-2])) }
+        nonmutating set { entry[-2] = (entry[-2] & ~0xffff_ffff) | UInt64(UInt32(clamping: newValue)) }
+    }
+
+    /// The number of slots from the start of the parameter area to `sp`, which
+    /// a call that does not know its callee until it runs places `sp` with.
+    var entryOffset: Int {
+        @inline(__always) get { Int(UInt32(truncatingIfNeeded: entry[-2] >> 32)) }
     }
 
     /// The byte offset of the start of the frame image from the code, and from
@@ -555,9 +669,11 @@ struct CallHeader {
         nonmutating set { entry[-1] = UInt64(truncatingIfNeeded: newValue) }
     }
 
-    func initialize(maxStackHeight: Int, frameInitOffset: Int) {
+    func initialize(maxStackHeight: Int, frameInitOffset: Int, entryOffset: Int) {
         self.rawFunction = 0
-        self.maxStackHeight = maxStackHeight
+        // An offset that does not fit is stored as a height no frame has room for.
+        let offset = UInt32(exactly: entryOffset)
+        entry[-2] = UInt64(offset ?? 0) << 32 | UInt64(offset == nil ? UInt32.max : UInt32(clamping: maxStackHeight))
         self.frameInitOffset = frameInitOffset
     }
 
@@ -597,4 +713,10 @@ extension EntityHandle<WasmFunctionEntity> {
     var numberOfNonParameterLocalSlots: Int { withValue { $0.numberOfNonParameterLocalSlots } }
     var codeSize: Int { withValue { $0.codeSize } }
     var code: CodeBody { withValue { $0.code } }
+    var instructionSequence: InstructionSequence? {
+        @inline(__always) get { withValue { $0.instructionSequence } }
+    }
+    var directEntry: Pc? {
+        @inline(__always) get { withValue { $0.directEntry } }
+    }
 }
