@@ -940,6 +940,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
+        @inline(__always)
         private mutating func popEntry() throws(WasmKitError) -> Entry {
             guard let entry = values.popLast() else {
                 throw WasmKitError("Expected a value on stack but it's empty")
@@ -2916,7 +2917,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// The number of ``entries`` without a slot.
         private var pendingCount = 0
         private let capacity: Int
-        private static var bucketCount: Int { 32 }
+        /// A power of two. Function bodies with hundreds of distinct constants
+        /// are common, and every constant operand is looked up here.
+        private static var bucketCount: Int { 256 }
 
         init(stackLayout: borrowing StackLayout, scratch: TranslationScratch) {
             self.capacity = stackLayout.constantSlotSize
@@ -2931,7 +2934,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.buckets = scratch.constants.buckets
             scratch.constants.buckets = []
             if self.buckets.count == Self.bucketCount {
-                for index in 0..<Self.bucketCount { self.buckets[index] = -1 }
+                self.buckets.withUnsafeMutableBufferPointer { $0.update(repeating: -1) }
             } else {
                 self.buckets = Array(repeating: -1, count: Self.bucketCount)
             }
@@ -2942,7 +2945,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         private static func bucket(of value: UntypedValue) -> Int {
-            Int(truncatingIfNeeded: (value.storage &* 0x9E37_79B9_7F4A_7C15) >> 59)
+            Int(truncatingIfNeeded: (value.storage &* 0x9E37_79B9_7F4A_7C15) >> 56)
         }
 
         private func index(of value: UntypedValue) -> Int? {
@@ -2982,7 +2985,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// before allocating.
         mutating func releasePendingReservations(exceptOn stack: borrowing ValueStack, from height: Int) {
             // In place: the entries that stay keep their order and move down.
-            for index in buckets.indices { buckets[index] = -1 }
+            buckets.withUnsafeMutableBufferPointer { $0.update(repeating: -1) }
             var kept = 0
             for index in entries.indices {
                 let entry = entries[index]
