@@ -13,8 +13,8 @@ Compares six ways to run a Swift macro plugin:
 
 The optimized swift-syntax is the branch
 [`perf/macro-expansion`](https://github.com/kateinoigakukun/swift-syntax/tree/perf/macro-expansion),
-one commit on top of the unmodified revision. Its Wasm plugins are also run
-through `wasm-opt -O3`.
+based on the unmodified revision. Its Wasm plugins are also run through
+`wasm-opt -O3`.
 
 ## Requirements
 

@@ -9,7 +9,7 @@ WASM_SDK=${WASM_SDK:-swift-6.2.3-RELEASE_wasm}
 WASM_OPT=${WASM_OPT:-wasm-opt}                 # Binaryen 123
 JOBS=${JOBS:-4}
 UNMODIFIED=6a7b5285c994a1aeed7c247c7d00f01ea04597a3
-OPTIMIZED=c3fe7e60557007e5fab6f9c90f39a036255ecc66
+OPTIMIZED=0adf4d0e22f0978a697ac1c2a44540e7247c74db
 WASMKIT_MAIN_COMMIT=0d09f3ac6d3f2d257b738ea8ab1e1fc7db19a3c5
 
 # checkout <directory> <url> <commit> [<sparse path>]
