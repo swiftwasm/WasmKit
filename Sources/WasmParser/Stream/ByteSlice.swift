@@ -108,6 +108,22 @@ extension ByteSlice: RandomAccessCollection {
     package func makeIterator() -> Iterator {
         Iterator(slice: self, position: startIndex)
     }
+
+    /// Copies the bytes at once, for `Array.append(contentsOf:)` and `Array.init(_:)`.
+    @inlinable
+    package func _copyContents(initializing buffer: UnsafeMutableBufferPointer<UInt8>) -> (Iterator, Int) {
+        let copied = Swift.min(count, buffer.count)
+        if copied > 0 {
+            buffer.baseAddress.unsafelyUnwrapped.initialize(from: base.unsafelyUnwrapped + startIndex, count: copied)
+        }
+        return (Iterator(slice: self, position: startIndex + copied), copied)
+    }
+
+    @inlinable
+    package func withContiguousStorageIfAvailable<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) rethrows -> R? {
+        let bytes = UnsafeBufferPointer(start: base.map { $0 + startIndex }, count: count)
+        return try withExtendedLifetime(storage) { try body(bytes) }
+    }
 }
 
 extension ByteSlice: Equatable {
