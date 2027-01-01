@@ -363,7 +363,7 @@
             let store = makeStore(threadingModel)
             let module = try parseWasm(bytes: try wat2wasm(wat))
             var debugger = try Debugger(module: module, store: store, imports: imports(store))
-            let requested = module.functions[function].code.originalAddress + offset
+            let requested = module.codes[function].originalAddress + offset
             let bp = try debugger.enableBreakpoint(address: requested)
             #expect(bp == requested, "breakpoint resolved elsewhere; the offsets in the test are wrong", sourceLocation: sourceLocation)
 
@@ -376,49 +376,49 @@
         @Test(arguments: testedThreadingModels)
         func stepOverBrWithValueLandsAfterTheBlock(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let (landing, module) = try stepFrom(brWithValueWAT, function: 0, offset: 14, threadingModel: threadingModel)
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             #expect(landing >= base + 22, "expected to land after `end $outer` (+22), got +\(landing - base)")
         }
 
         @Test(arguments: testedThreadingModels)
         func stepOverReturnWithValueLandsInTheCaller(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let (landing, module) = try stepFrom(returnWithValueWAT, function: 0, offset: 8, threadingModel: threadingModel)
-            let startBase = module.functions[1].code.originalAddress
+            let startBase = module.codes[1].originalAddress
             #expect(landing >= startBase + 8, "expected to land in _start after the call (+8), got \(landing)")
         }
 
         @Test(arguments: testedThreadingModels)
         func stepOverTakenBrIfWithValueLandsAfterTheBlock(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let (landing, module) = try stepFrom(brIfWithValueWAT, function: 0, offset: 10, threadingModel: threadingModel)
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             #expect(landing >= base + 16, "expected to land after `end $b` (+16), got +\(landing - base)")
         }
 
         @Test(arguments: testedThreadingModels)
         func stepOverZeroArgHostCallStopsAfterIt(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let (landing, module) = try stepFrom(hostCallsWAT, function: 0, offset: 0, threadingModel: threadingModel, imports: hostImports)
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             #expect(landing > base, "expected to stop after `call $host0`, got +\(landing - base)")
         }
 
         @Test(arguments: testedThreadingModels)
         func stepOverHostCallWithConstantArgStopsAfterIt(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let (landing, module) = try stepFrom(hostCallsWAT, function: 0, offset: 4, threadingModel: threadingModel, imports: hostImports)
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             #expect(landing > base + 4, "expected to stop after the first `call $host1`, got +\(landing - base)")
         }
 
         @Test(arguments: testedThreadingModels)
         func stepOverHostCallWithComputedArgStopsAfterIt(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let (landing, module) = try stepFrom(hostCallsWAT, function: 0, offset: 11, threadingModel: threadingModel, imports: hostImports)
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             #expect(landing > base + 11, "expected to stop after the second `call $host1`, got +\(landing - base)")
         }
 
         @Test(arguments: testedThreadingModels)
         func stepOverThrowLandsInTheHandler(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let (landing, module) = try stepFrom(throwInLoopWAT, function: 0, offset: 10, threadingModel: threadingModel)
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             #expect(
                 landing >= base + 14 && landing < base + 26,
                 "expected to land in the handler continuation (+14..<+26), got +\(landing - base)")
@@ -435,7 +435,7 @@
 
             let module = try parseWasm(bytes: try wat2wasm(crossInstanceCallWAT))
             var debugger = try Debugger(module: module, store: store, imports: imports)
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             let bp = try debugger.enableBreakpoint(address: base + 6)
 
             try debugger.run()
@@ -466,7 +466,7 @@
 
             let module = try parseWasm(bytes: try wat2wasm(reenteringCallWAT))
             var debugger = try Debugger(module: module, store: store, imports: imports)
-            let base = module.functions[1].code.originalAddress
+            let base = module.codes[1].originalAddress
             let bp = try debugger.enableBreakpoint(address: base + 4)
 
             // The first call to `$f` runs `call $id` once, so `$id` is compiled by the second.
@@ -504,7 +504,7 @@
             let wat = reenteringCallWAT.replacing("(drop (call $f (i32.const 0)))", with: "")
             let module = try parseWasm(bytes: try wat2wasm(wat))
             var debugger = try Debugger(module: module, store: store, imports: imports)
-            let base = module.functions[1].code.originalAddress
+            let base = module.codes[1].originalAddress
             let bp = try debugger.enableBreakpoint(address: base + 4)
             try debugger.run()
             #expect(try stoppedPc(debugger) == bp)
@@ -534,7 +534,7 @@
 
             let module = try parseWasm(bytes: try wat2wasm(reenteringLastCallWAT))
             var debugger = try Debugger(module: module, store: store, imports: imports)
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             let bp = try debugger.enableBreakpoint(address: base + 4)
             try debugger.run()
             #expect(try stoppedPc(debugger) == bp)
@@ -566,7 +566,7 @@
 
             let module = try parseWasm(bytes: try wat2wasm(catchesFromLibraryWAT))
             var debugger = try Debugger(module: module, store: store, imports: imports)
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             let bp = try debugger.enableBreakpoint(address: base + 8)
 
             try debugger.run()
@@ -590,7 +590,7 @@
         ) throws {
             let module = try parseWasm(bytes: try wat2wasm(wat))
             var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
-            let bp = try debugger.enableBreakpoint(address: module.functions[function].code.originalAddress + offset)
+            let bp = try debugger.enableBreakpoint(address: module.codes[function].originalAddress + offset)
 
             try debugger.run()
             #expect(try stoppedPc(debugger) == bp)
@@ -628,7 +628,7 @@
         func aStepVisitsEveryWasmInstructionOfAFoldedRun(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(foldedRunsWAT))
             var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             try debugger.stopAtEntrypoint()
             try debugger.run()
 
@@ -650,7 +650,7 @@
         func aStepArrivesAtABreakpointAndTheNextResumeHitsIt(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(foldedRunsWAT))
             var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             try debugger.enableBreakpoint(address: base + 4)
             try debugger.stopAtEntrypoint()
             try debugger.run()
@@ -675,8 +675,8 @@
         func aTrapReportsTheFrameItWasRaisedIn(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(trapInCalleeWAT))
             var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
-            let calleeBase = module.functions[0].code.originalAddress
-            let startBase = module.functions[1].code.originalAddress
+            let calleeBase = module.codes[0].originalAddress
+            let startBase = module.codes[1].originalAddress
 
             try debugger.run()
             guard case .trapped(let trap) = debugger.state else {
@@ -702,7 +702,7 @@
 
             let module = try parseWasm(bytes: try wat2wasm(callsTrappingLibraryWAT))
             var debugger = try Debugger(module: module, store: store, imports: imports)
-            let startBase = module.functions[1].code.originalAddress
+            let startBase = module.codes[1].originalAddress
 
             try debugger.run()
             guard case .trapped(let trap) = debugger.state else {
@@ -719,7 +719,7 @@
         func breakpointOnACompilingCallSurvivesAStep(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(compilingCallInLoopWAT))
             var debugger = try Debugger(module: module, store: makeStore(threadingModel), imports: [:])
-            let startBase = module.functions[1].code.originalAddress
+            let startBase = module.codes[1].originalAddress
             let bp = try debugger.enableBreakpoint(address: startBase + 2)
 
             try debugger.run()
@@ -771,7 +771,7 @@
         func runningOutOfFuelTraps(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(fuelRegionsWAT))
             var debugger = try Debugger(module: module, store: makeMeteredStore(threadingModel, fuel: 0), imports: [:])
-            let startBase = module.functions[1].code.originalAddress
+            let startBase = module.codes[1].originalAddress
 
             try debugger.run()
             guard case .trapped(let trap) = debugger.state else {

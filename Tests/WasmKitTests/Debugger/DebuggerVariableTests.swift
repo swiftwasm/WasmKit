@@ -37,7 +37,7 @@
             let module = try parseWasm(bytes: try wat2wasm(localsAcrossFramesWAT))
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let startBase = module.functions[1].code.originalAddress
+            let startBase = module.codes[1].originalAddress
             // _start body: i32.const 7 (2) + local.set (2) + i32.const 10 (2) + call (2)
             let callSite = startBase + 6
             _ = try debugger.enableBreakpoint(address: callSite)

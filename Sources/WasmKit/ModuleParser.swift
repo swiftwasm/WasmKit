@@ -124,19 +124,14 @@ func parseModule(parser: consuming WasmParser.Parser, features: WasmFeatureSet =
             )
     }
 
-    let functions = try codes.enumerated().map { index, code throws(WasmKitError) in
-        // SAFETY: The number of typeIndices is guaranteed to be the same as the number of codes
-        let typeIndex = typeIndices[index]
+    for typeIndex in typeIndices {
         _ = try types.functionType(at: typeIndex)
-        return GuestFunction(
-            typeIndex: typeIndex,
-            code: code
-        )
     }
 
     return Module(
         types: types,
-        functions: functions,
+        functionTypeIndices: typeIndices,
+        codes: codes,
         elements: elements,
         data: data,
         start: start,

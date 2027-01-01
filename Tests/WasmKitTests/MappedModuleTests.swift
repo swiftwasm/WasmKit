@@ -65,6 +65,32 @@ struct MappedModuleTests {
         #expect(deallocated.count == 1)
     }
 
+    /// Functions are translated from the code that the module and its instances share, at their
+    /// first call, which can be after the module and other stores are gone.
+    @Test func instancesOutliveTheirModule() throws {
+        let deallocated = Counter()
+        func instantiate(count: Int) throws -> [Instance] {
+            let module = try parseWasm(takingOwnershipOf: Self.copy(try wat2wasm(Self.wat))) {
+                deallocated.increment()
+                $0.deallocate()
+            }
+            return try (0..<count).map { _ in try module.instantiate(store: Store(engine: Engine())) }
+        }
+        func run() throws {
+            var instances = try instantiate(count: 3)
+            while let instance = instances.popLast() {
+                let load = try #require(instance.exports[function: "load"])
+                let initialize = try #require(instance.exports[function: "init"])
+                try initialize([.i32(16)])
+                #expect(try load([.i32(18)]) == [.i32(3)])
+                #expect(try load([.i32(19)]) == [.i32(UInt32(UInt8(ascii: "p")))])
+                #expect(deallocated.count == 0)
+            }
+        }
+        try run()
+        #expect(deallocated.count == 1)
+    }
+
     @Test func deallocatesTheMemoryOfAnInvalidModule() throws {
         let truncated = Array(try wat2wasm(Self.wat).dropLast())
         for bytes in [truncated, [0, 1, 2], []] {

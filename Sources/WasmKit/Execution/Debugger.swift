@@ -39,6 +39,7 @@
 
         package enum Error: Swift.Error, @unchecked Sendable {
             case entrypointFunctionNotFound
+            case functionNotDefinedInModule
             case unknownCurrentFunctionAtBreakpoint(UnsafeMutablePointer<UInt64>)
             case noInstructionMappingAvailable(Int)
             case noReverseInstructionMappingAvailable(UnsafeMutablePointer<UInt64>)
@@ -113,12 +114,7 @@
             self.instance = instance
             self.functionAddresses = instance.handle.functions.enumerated().compactMap {
                 guard $0.element.isWasm, $0.element.wasm.instance == instance.handle else { return nil }
-                switch $0.element.wasm.code {
-                case .uncompiled(let wasm), .debuggable(_, let wasm):
-                    return (address: wasm.originalBodyAddress, instanceFunctionIndex: $0.offset)
-                case .compiled:
-                    fatalError()
-                }
+                return (address: $0.element.wasm.code.originalBodyAddress, instanceFunctionIndex: $0.offset)
             }
             self.module = module
             self.entrypointFunction = entrypointFunction
@@ -148,18 +144,13 @@
         /// Finds a Wasm address for the first instruction in a given function.
         /// - Parameter function: the Wasm function to find the first Wasm instruction address for.
         /// - Returns: byte offset of the first Wasm instruction of given function in the module it was parsed from.
+        /// - Throws: ``Error/functionNotDefinedInModule`` if the debugged module only imports the function.
         package func originalAddress(function: Function) throws -> Int {
-            precondition(function.handle.isWasm)
-
-            switch function.handle.wasm.code {
-            case .debuggable(_, let wasm):
-                return wasm.originalAddress
-            case .uncompiled:
-                try function.handle.wasm.ensureCompiled(store: StoreRef(self.store))
-                return try self.originalAddress(function: function)
-            case .compiled:
-                fatalError()
+            // An address in the binary of another module means something else in this one.
+            guard function.handle.isWasm, function.handle.wasm.instance == self.instance.handle else {
+                throw Error.functionNotDefinedInModule
             }
+            return function.handle.wasm.code.originalAddress
         }
 
         /// The Wasm function containing `address` and the start of the next function. Uses the
@@ -235,7 +226,7 @@
             function: Int,
             offsetWithinFunction: Int = 0
         ) throws -> Int {
-            try self.enableBreakpoint(address: module.functions[function].code.originalAddress + offsetWithinFunction)
+            try self.enableBreakpoint(address: module.codes[function].originalAddress + offsetWithinFunction)
         }
 
         /// Disables a breakpoint at a given Wasm address. If no breakpoint at a given address was previously set with
@@ -507,22 +498,18 @@
 
             try currentFunction.ensureCompiled(store: StoreRef(store))
 
-            guard case .debuggable(_, let wasm) = currentFunction.code else {
-                fatalError()
-            }
+            let code = currentFunction.code
 
             // Wasm function arguments are also addressed as locals.
             let functionType = store.engine.funcTypeInterner.resolve(currentFunction.type)
 
-            let localsCount = functionType.parameters.count + wasm.withValue { Int($0.localCount) }
+            let localsCount = functionType.parameters.count + Int(code.localCount)
 
             guard localIndex < localsCount else {
                 throw Debugger.Error.stackLocalIndexOOB(localIndex)
             }
 
-            let stackLayout = try wasm.withValue { code in
-                try StackLayout(type: functionType, locals: code.locals(), codeSize: code.expression.count)
-            }
+            let stackLayout = try StackLayout(type: functionType, locals: code.locals(), codeSize: code.expression.count)
             return frameSp[stackLayout.localSlotIndex(LocalIndex(localIndex))].storage
         }
 
