@@ -16,6 +16,35 @@ public func parseWasm(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .defa
     return module
 }
 
+/// Parse the given memory as a WebAssembly binary format file, without copying it
+///
+/// The module keeps referring to `memory` for its function bodies and data segments,
+/// so the memory must neither change nor go away until `deallocate` is called. Use it
+/// to parse a file mapped into memory:
+///
+/// ```swift
+/// let module = try parseWasm(takingOwnershipOf: mapping) { mapping in
+///     munmap(UnsafeMutableRawPointer(mutating: mapping.baseAddress), mapping.count)
+/// }
+/// ```
+///
+/// Functions are read when they are first called. If the mapped file is written to
+/// before then, they change, and if it is truncated, the process crashes.
+///
+/// - Parameters:
+///   - memory: The bytes of the WebAssembly binary file to parse
+///   - features: Enabled WebAssembly features for parsing
+///   - deallocate: Called once with `memory` when nothing refers to it anymore, on any
+///     thread. That is before this function returns if it throws an error.
+/// > Note: <https://webassembly.github.io/spec/core/binary/index.html>
+public func parseWasm(
+    takingOwnershipOf memory: UnsafeRawBufferPointer,
+    features: WasmFeatureSet = .default,
+    deallocate: @escaping @Sendable (UnsafeRawBufferPointer) -> Void
+) throws(WasmKitError) -> Module {
+    return try parseWasm(bytes: ByteSlice(takingOwnershipOf: memory, deallocate: deallocate), features: features)
+}
+
 func parseWasm(bytes: ByteSlice, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {
     let parser = Parser(bytes: bytes, features: features)
     return try parseModule(parser: parser, features: features)

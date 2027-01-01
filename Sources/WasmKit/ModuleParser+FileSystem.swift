@@ -3,7 +3,9 @@
 
     /// Parse a given file as a WebAssembly binary format file
     ///
-    /// The file is read into memory, so it may change afterwards.
+    /// The file is read into memory, so it may change afterwards. To parse a file that
+    /// does not change without reading all of it, map it into memory and use
+    /// ``parseWasm(takingOwnershipOf:features:deallocate:)``.
     /// > Note: <https://webassembly.github.io/spec/core/binary/index.html>
     public func parseWasm(filePath: String, features: WasmFeatureSet = .default) throws -> Module {
         let parser = try WasmParser.Parser(filePath: filePath, features: features)

@@ -5,8 +5,9 @@
 /// and its indices are those of that storage: the expression of a function
 /// parsed from a whole module starts at its offset in the module.
 ///
-/// The storage is an array for now. Unlike an `ArraySlice`, this type can later
-/// refer to other memory too.
+/// The storage is either an array or memory handed over by the caller of
+/// ``init(takingOwnershipOf:deallocate:)``, such as a mapped file. An `ArraySlice`
+/// could only refer to the former.
 @usableFromInline
 package struct ByteSlice: @unchecked Sendable {
     /// `nil` for a slice of no bytes made without any storage, such as `[]`.
@@ -44,6 +45,13 @@ package struct ByteSlice: @unchecked Sendable {
     /// Creates a slice of the bytes of an array, indexed from zero.
     package init(_ bytes: [UInt8]) {
         self.init(bytes[...])
+    }
+
+    /// Creates a slice of all bytes of `memory`, indexed from zero. Calls
+    /// `deallocate` with `memory` once no slice of it is left.
+    package init(takingOwnershipOf memory: UnsafeRawBufferPointer, deallocate: @escaping @Sendable (UnsafeRawBufferPointer) -> Void) {
+        let storage = ByteStorage(memory: memory, deallocate: deallocate)
+        self.init(storage: storage, base: storage.base, startIndex: 0, endIndex: memory.count)
     }
 
     /// Calls `body` with the bytes of the slice.
@@ -136,15 +144,31 @@ extension ByteSlice: Equatable {
 /// The bytes a `ByteSlice` refers to, kept alive while any slice of them is.
 @usableFromInline
 final class ByteStorage: Sendable {
+    private enum Owner: Sendable {
+        case array(ArraySlice<UInt8>)
+        case memory(count: Int, deallocate: @Sendable (UnsafeRawBufferPointer) -> Void)
+    }
+
     /// The address of the byte at index 0.
     nonisolated(unsafe) let base: UnsafePointer<UInt8>?
-    private let array: ArraySlice<UInt8>
+    private let owner: Owner
 
     init(array: ArraySlice<UInt8>) {
         // The elements of an array of bytes are always in its own contiguous
         // buffer, which stays where it is while this storage holds the array
         // and never changes it.
         self.base = array.withUnsafeBufferPointer { $0.baseAddress.map { $0 - array.startIndex } }
-        self.array = array
+        self.owner = .array(array)
+    }
+
+    init(memory: UnsafeRawBufferPointer, deallocate: @escaping @Sendable (UnsafeRawBufferPointer) -> Void) {
+        self.base = memory.bindMemory(to: UInt8.self).baseAddress
+        self.owner = .memory(count: memory.count, deallocate: deallocate)
+    }
+
+    deinit {
+        if case .memory(let count, let deallocate) = owner {
+            deallocate(UnsafeRawBufferPointer(start: base, count: count))
+        }
     }
 }
