@@ -83,7 +83,8 @@ package struct InstanceEntity /* : ~Copyable */ {
     var elementSegments: ImmutableArray<InternalElementSegment>
     var dataSegments: ImmutableArray<InternalDataSegment>
     var exports: [String: InternalExternalValue]
-    var functionRefs: Set<InternalFunction>
+    /// The functions that `ref.func` may name.
+    var functionRefs: FunctionIndexSet
     var features: WasmFeatureSet
     var dataCount: UInt32?
     var isDebuggable: Bool
@@ -103,7 +104,7 @@ package struct InstanceEntity /* : ~Copyable */ {
             elementSegments: ImmutableArray(),
             dataSegments: ImmutableArray(),
             exports: [:],
-            functionRefs: [],
+            functionRefs: FunctionIndexSet(functionCount: 0),
             features: [],
             dataCount: nil,
             isDebuggable: false,
@@ -1288,6 +1289,26 @@ public struct Tag: Equatable {
     }
 }
 
+/// A set of function indices of one instance.
+struct FunctionIndexSet {
+    private var words: [UInt64]
+
+    /// Creates an empty set for the indices of `functionCount` functions.
+    init(functionCount: Int) {
+        words = Array(repeating: 0, count: (functionCount + 63) / 64)
+    }
+
+    /// - Precondition: `index` is the index of a function of the instance.
+    mutating func insert(_ index: FunctionIndex) {
+        words[Int(index / 64)] |= 1 << UInt64(index % 64)
+    }
+
+    /// - Precondition: `index` is the index of a function of the instance.
+    func contains(_ index: FunctionIndex) -> Bool {
+        words[Int(index / 64)] & (1 << UInt64(index % 64)) != 0
+    }
+}
+
 /// > Note:
 /// <https://webassembly.github.io/spec/core/exec/runtime.html#element-instances>
 struct ElementSegmentEntity {
@@ -1395,7 +1416,7 @@ extension InternalInstance {
     var elementSegments: ImmutableArray<InternalElementSegment> { withValue { $0.elementSegments } }
     var dataSegments: ImmutableArray<InternalDataSegment> { withValue { $0.dataSegments } }
     var exports: [String: InternalExternalValue] { withValue { $0.exports } }
-    var functionRefs: Set<InternalFunction> { withValue { $0.functionRefs } }
+    var functionRefs: FunctionIndexSet { withValue { $0.functionRefs } }
     var features: WasmFeatureSet { withValue { $0.features } }
     var isDebuggable: Bool { withValue { $0.isDebuggable } }
 }

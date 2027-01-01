@@ -9,12 +9,12 @@ struct ConstEvaluationContext: ConstEvaluationContextProtocol {
     let functions: ImmutableArray<InternalFunction>
     /// The globals a constant expression may read, which depends on where it appears.
     var globals: [InternalGlobal]
-    let onFunctionReferenced: ((InternalFunction) -> Void)?
+    let onFunctionReferenced: ((FunctionIndex) -> Void)?
 
     init(
         functions: ImmutableArray<InternalFunction>,
         globals: [InternalGlobal],
-        onFunctionReferenced: ((InternalFunction) -> Void)? = nil
+        onFunctionReferenced: ((FunctionIndex) -> Void)? = nil
     ) {
         self.functions = functions
         self.globals = globals
@@ -28,7 +28,7 @@ struct ConstEvaluationContext: ConstEvaluationContextProtocol {
 
     func functionRef(_ index: FunctionIndex) throws -> Reference {
         let function = try self.functions[validating: Int(index)]
-        self.onFunctionReferenced?(function)
+        self.onFunctionReferenced?(index)
         return .function(from: function)
     }
     func globalValue(_ index: GlobalIndex) throws -> Value {
