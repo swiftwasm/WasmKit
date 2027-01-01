@@ -227,7 +227,37 @@ public typealias DataIndex = UInt32
 /// Index type for tags within a module
 public typealias TagIndex = UInt32
 
-public typealias ConstExpression = [Instruction]
+/// The instructions of a constant expression, without the final `end`.
+///
+/// Nearly every constant expression is one instruction, and a module can have
+/// tens of thousands of them, so the first one is kept out of the array.
+public struct ConstExpression: Equatable, Sendable, RandomAccessCollection {
+    /// `nil` only if the expression is empty, and then `rest` is empty, too.
+    public private(set) var first: Instruction?
+    @usableFromInline var rest: [Instruction] = []
+
+    /// Creates an expression of `instructions`, which must not include the final `end`.
+    public init(_ instructions: [Instruction] = []) {
+        first = instructions.first
+        rest = Array(instructions.dropFirst())
+    }
+
+    mutating func append(_ instruction: Instruction) {
+        if first == nil {
+            first = instruction
+        } else {
+            rest.append(instruction)
+        }
+    }
+
+    @inlinable public var startIndex: Int { 0 }
+    @inlinable public var endIndex: Int { first == nil ? 0 : 1 + rest.count }
+
+    @inlinable public subscript(position: Int) -> Instruction {
+        if position == 0, let first { return first }
+        return rest[position - 1]
+    }
+}
 
 /// Table entry in a module
 /// > Note:

@@ -123,3 +123,9 @@
 (assert_invalid (module (func) (elem func 1)) "unknown function")
 (assert_invalid (module (func) (elem declare func 1)) "unknown function")
 (assert_invalid (module (func) (elem declare funcref (ref.func 1))) "unknown function")
+
+;; An item without a value
+(assert_invalid
+  (module (elem funcref (item)))
+  "type mismatch"
+)

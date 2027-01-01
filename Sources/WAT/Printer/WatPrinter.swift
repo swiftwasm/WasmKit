@@ -220,8 +220,7 @@ struct WatPrinter {
             try printFunctionList(indices)
         case .expressions(let expressions):
             let functionIndices = expressions.compactMap { expression -> UInt32? in
-                let instructions = constExprInstructions(expression)
-                guard instructions.count == 1, case .refFunc(let functionIndex)? = instructions.first else { return nil }
+                guard expression.count == 1, case .refFunc(let functionIndex)? = expression.first else { return nil }
                 return functionIndex
             }
             if element.type == indexListType, functionIndices.count == expressions.count {
@@ -337,10 +336,6 @@ struct WatPrinter {
         return type.mutability == .variable ? "(mut \(valueType))" : valueType
     }
 
-    private func constExprInstructions(_ expression: ConstExpression) -> ArraySlice<Instruction> {
-        expression.last == .end ? expression.dropLast() : expression[...]
-    }
-
     private func constExprTexts(_ expression: ConstExpression) throws(WasmParserError) -> [String] {
         var text = ""
         var visitor = TextInstructionVisitor(
@@ -351,10 +346,8 @@ struct WatPrinter {
             for instruction in expression {
                 try visitor.visit(instruction)
             }
-            // An element segment that lists function indices has items with no `end`.
-            if expression.last == .end {
-                try visitor.finishExpression()
-            }
+            try visitor.visitEnd()
+            try visitor.finishExpression()
         } catch {
             // Decoded const expressions keep no offsets.
             throw WasmParserError(kind: error.kind)
