@@ -514,13 +514,13 @@ extension StoreAllocator {
             for (index, datum) in module.data.enumerated() {
                 let segment: InternalDataSegment
                 switch datum {
-                case .passive(let bytes):
-                    segment = allocate(bytes: bytes)
+                case .passive(let passive):
+                    segment = allocate(bytes: passive.initializer)
                 case .active:
                     // Active segments are copied into memories while instantiation
                     // They are semantically dropped after instantiation, so we don't
                     // need them at runtime
-                    segment = allocate(bytes: [])
+                    segment = allocate(bytes: ByteSlice())
                 }
                 buffer.initializeElement(at: index, to: segment)
             }
@@ -663,7 +663,7 @@ extension StoreAllocator {
 
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#data-segments>
-    private func allocate(bytes: ArraySlice<UInt8>) -> InternalDataSegment {
+    private func allocate(bytes: ByteSlice) -> InternalDataSegment {
         let pointer = datas.allocate(initializing: DataSegmentEntity(data: bytes))
         return EntityHandle(unsafe: pointer)
     }

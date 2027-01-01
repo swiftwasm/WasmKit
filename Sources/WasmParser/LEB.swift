@@ -83,7 +83,7 @@ func decodeLEB128<IntType>(
 
 /// Decodes an unsigned LEB128 integer from the start of `bytes`, ignoring the bytes after it.
 package func decodeLEB128<IntType>(
-    bytes: ArraySlice<UInt8>
+    bytes: ByteSlice
 ) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: UnsignedInteger {
     var stream = ByteStream(bytes)
     return try decodeLEB128(stream: &stream)

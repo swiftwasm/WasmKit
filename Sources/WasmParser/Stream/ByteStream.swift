@@ -3,10 +3,10 @@
 struct ByteStream {
     /// The offset of the next byte from the start of `bytes`, whose own indices need not start at zero.
     @usableFromInline var currentIndex: Int
-    @usableFromInline let bytes: ArraySlice<UInt8>
+    @usableFromInline let bytes: ByteSlice
 
     @inlinable
-    init(_ bytes: ArraySlice<UInt8>) {
+    init(_ bytes: ByteSlice) {
         self.currentIndex = 0
         self.bytes = bytes
     }
@@ -23,8 +23,8 @@ struct ByteStream {
 
     /// Consumes and returns the next `count` bytes in the stream, or throws if fewer than `count` bytes remain.
     @inlinable
-    mutating func consume(count: Int) throws(WasmParserError) -> ArraySlice<UInt8> {
-        guard count > 0 else { return [] }
+    mutating func consume(count: Int) throws(WasmParserError) -> ByteSlice {
+        guard count > 0 else { return ByteSlice() }
         let lowerIndex = bytes.startIndex + currentIndex
         guard count <= bytes.endIndex - lowerIndex else {
             throw WasmParserError(kind: .parserUnexpectedEnd(expected: nil), offset: currentIndex)
@@ -37,7 +37,7 @@ struct ByteStream {
     @inlinable
     func peek() -> UInt8? {
         let index = bytes.startIndex + currentIndex
-        return index < bytes.endIndex ? bytes[index] : nil
+        return index < bytes.endIndex ? bytes.base.unsafelyUnwrapped[index] : nil
     }
 
     /// Returns `true` if the stream has reached its end, or `false` otherwise.

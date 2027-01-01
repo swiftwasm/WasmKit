@@ -37,6 +37,12 @@ public struct Parser {
     ///   - bytes: The bytes of the WebAssembly binary file to parse
     ///   - features: Enabled WebAssembly features for parsing
     public init(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .default) {
+        self.init(bytes: ByteSlice(bytes), features: features)
+    }
+
+    /// Initialize a new parser with the given bytes, which what it parses refers to
+    /// without copying them
+    package init(bytes: ByteSlice, features: WasmFeatureSet = .default) {
         self.stream = ByteStream(bytes)
         self.features = features
         self.nextParseTarget = .header
@@ -608,7 +614,7 @@ extension ByteStream {
         }
     }
 
-    @inlinable mutating func parseVectorBytes() throws(WasmParserError) -> ArraySlice<UInt8> {
+    @inlinable mutating func parseVectorBytes() throws(WasmParserError) -> ByteSlice {
         let count: UInt32 = try parseUnsigned()
         return try consume(count: Int(count))
     }
@@ -1327,7 +1333,7 @@ extension Parser {
                 segments.append(.active(.init(index: 0, offset: offset, initializer: initializer)))
 
             case 1:
-                segments.append(try .passive(stream.parseVectorBytes()))
+                segments.append(try .passive(DataSegment.Passive(initializer: stream.parseVectorBytes())))
 
             case 2:
                 let index: UInt32 = try parseUnsigned()
@@ -1575,6 +1581,10 @@ public struct NameSectionParser {
 
     /// Initialize a new parser with the bytes of a name section, without its name
     public init(bytes: ArraySlice<UInt8>) {
+        self.init(bytes: ByteSlice(bytes))
+    }
+
+    package init(bytes: ByteSlice) {
         self.stream = ByteStream(bytes)
     }
 

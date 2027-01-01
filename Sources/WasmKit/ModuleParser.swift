@@ -16,6 +16,11 @@ public func parseWasm(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .defa
     return module
 }
 
+func parseWasm(bytes: ByteSlice, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {
+    let parser = Parser(bytes: bytes, features: features)
+    return try parseModule(parser: parser, features: features)
+}
+
 /// > Note:
 /// <https://webassembly.github.io/spec/core/binary/modules.html#binary-module>
 func parseModule(parser: consuming WasmParser.Parser, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {

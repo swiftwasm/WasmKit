@@ -28,10 +28,10 @@
         ///   - bytes: The bytes of the WebAssembly component binary file to parse
         ///   - features: Enabled WebAssembly features for parsing
         package init(bytes: [UInt8], features: WasmFeatureSet = .default) {
-            self.init(bytes: bytes[...], features: features)
+            self.init(bytes: ByteSlice(bytes), features: features)
         }
 
-        package init(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .default) {
+        package init(bytes: ByteSlice, features: WasmFeatureSet = .default) {
             self.stream = ByteStream(bytes)
             self.features = features
             self.nextParseTarget = .header
@@ -59,7 +59,7 @@
         case customSection(CustomSection)
 
         /// An embedded core module (section 1)
-        case coreModule(ArraySlice<UInt8>)
+        case coreModule(ByteSlice)
 
         /// Core instance definitions (section 2)
         case coreInstanceSection([CoreInstanceDefinition])
@@ -68,7 +68,7 @@
         case coreTypeSection([CoreTypeDef])
 
         /// A nested component (section 4)
-        case component(ArraySlice<UInt8>)
+        case component(ByteSlice)
 
         /// Component instance definitions (section 5)
         case instanceSection([ComponentInstanceDefinition])

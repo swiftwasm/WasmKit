@@ -21,17 +21,17 @@
         return try parseComponent(parser: ComponentParser(bytes: bytes, features: features))
     }
 
-    /// Parse a component binary from an ArraySlice into a `ParsedComponent`.
+    /// Parse a component binary from a `ByteSlice` into a `ParsedComponent`.
     ///
     /// This overload avoids copying when parsing nested component bytes.
     ///
     /// - Parameters:
-    ///   - bytes: The WebAssembly component binary bytes as an ArraySlice
+    ///   - bytes: The WebAssembly component binary bytes as a `ByteSlice`
     ///   - features: Enabled WebAssembly features for parsing
     /// - Returns: A `ParsedComponent` ready for instantiation
     /// - Throws: `WasmKitError` if parsing fails, `ComponentParseError` for semantic errors
     func parseComponent(
-        bytes: ArraySlice<UInt8>,
+        bytes: ByteSlice,
         features: WasmFeatureSet = .default
     ) throws -> ParsedComponent {
         return try parseComponent(parser: ComponentParser(bytes: bytes, features: features))
@@ -69,7 +69,7 @@
         private var coreModules: [Module] = []  // modules index space
         private var coreInstances: [CoreInstanceInfo] = []  // core instances index space
         private var coreTypes: [CoreTypeDef] = []  // core types index space
-        private var components: [ArraySlice<UInt8>] = []  // nested components index space
+        private var components: [ByteSlice] = []  // nested components index space
         private var componentInstances: [ComponentInstanceInfo] = []  // component instances
         private var aliases: [ResolvedAlias] = []  // resolved aliases
         private var componentTypes: [ComponentTypeDef] = []  // component types index space
