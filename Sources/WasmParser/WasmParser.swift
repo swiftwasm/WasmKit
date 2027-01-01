@@ -1215,7 +1215,7 @@ extension Parser {
             let flag = try ElementSegment.Flag(rawValue: parseUnsigned())
 
             let type: ReferenceType
-            let initializer: [ConstExpression]
+            let items: ElementSegment.Items
             let mode: ElementSegment.Mode
 
             if flag.contains(.isPassiveOrDeclarative) {
@@ -1266,17 +1266,12 @@ extension Parser {
                 for _ in 0..<initCount {
                     expressions.append(try parseConstExpression())
                 }
-                initializer = expressions
+                items = .expressions(expressions)
             } else {
-                let initCount: UInt32 = try parseUnsigned()
-                var expressions: [ConstExpression] = []
-                for _ in 0..<initCount {
-                    expressions.append(try [Instruction.refFunc(functionIndex: parseUnsigned() as UInt32)])
-                }
-                initializer = expressions
+                items = .functions(try parseVector { stream throws(WasmParserError) in try stream.parseUnsigned() })
             }
 
-            segments.append(ElementSegment(type: type, initializer: initializer, mode: mode))
+            segments.append(ElementSegment(type: type, items: items, mode: mode))
         }
         return segments
     }

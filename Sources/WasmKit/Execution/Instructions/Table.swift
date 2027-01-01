@@ -82,7 +82,8 @@ extension Execution {
         let tableIndex = immediate.tableIndex
         let segmentIndex = immediate.segmentIndex
         let destinationTable = getTable(tableIndex, sp: sp, store: store.value)
-        let sourceElement = currentInstance(sp: sp).elementSegments[Int(segmentIndex)]
+        let instance = currentInstance(sp: sp)
+        let items = instance.elementSegments[Int(segmentIndex)].items
 
         let copyCounter = UInt64(sp[immediate.size].i32)
         let sourceIndex = UInt64(sp[immediate.sourceOffset].i32)
@@ -94,7 +95,7 @@ extension Execution {
         }
         try destinationTable.withValue {
             try $0.initialize(
-                sourceElement,
+                items, functions: instance.functions,
                 from: Int(sourceIndex), to: destination,
                 count: Int(copyCounter)
             )

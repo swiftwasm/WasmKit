@@ -326,13 +326,20 @@ public struct ElementSegment: Equatable, Sendable {
         case passive
     }
 
+    /// The items of a segment, in one of the two forms of the binary format.
+    public enum Items: Equatable, Sendable {
+        /// Functions, by index. The type of such a segment is a `funcref`.
+        case functions([FunctionIndex])
+        case expressions([ConstExpression])
+    }
+
     public let type: ReferenceType
-    public let initializer: [ConstExpression]
+    public let items: Items
     public let mode: Mode
 
-    public init(type: ReferenceType, initializer: [ConstExpression], mode: Mode) {
+    public init(type: ReferenceType, items: Items, mode: Mode) {
         self.type = type
-        self.initializer = initializer
+        self.items = items
         self.mode = mode
     }
 }

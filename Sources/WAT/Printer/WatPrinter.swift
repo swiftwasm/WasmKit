@@ -202,12 +202,6 @@ struct WatPrinter {
         // The type a `func` index list has once assembled.
         let indexListType: ReferenceType =
             info.features.contains(.functionReferences) ? ReferenceType(isNullable: false, heapType: .funcRef) : .funcRef
-        let functionIndices = element.initializer.compactMap { expression -> UInt32? in
-            let instructions = constExprInstructions(expression)
-            guard instructions.count == 1, case .refFunc(let functionIndex)? = instructions.first else { return nil }
-            return functionIndex
-        }
-
         var header = "  (elem\(info.elementNames.definition(index)) (;\(index);)"
         switch element.mode {
         case .active(let table, let offset):
@@ -221,18 +215,32 @@ struct WatPrinter {
             header += " declare"
         }
         try append(header)
-        if element.type == indexListType, functionIndices.count == element.initializer.count {
-            try append(" func")
-            for functionIndex in functionIndices {
-                try append(" \(info.functionNames.reference(functionIndex))")
+        switch element.items {
+        case .functions(let indices):
+            try printFunctionList(indices)
+        case .expressions(let expressions):
+            let functionIndices = expressions.compactMap { expression -> UInt32? in
+                let instructions = constExprInstructions(expression)
+                guard instructions.count == 1, case .refFunc(let functionIndex)? = instructions.first else { return nil }
+                return functionIndex
             }
-        } else {
-            try append(" \(info.text(of: element.type))")
-            for expression in element.initializer {
-                try append(" (item \(try constExprText(expression)))")
+            if element.type == indexListType, functionIndices.count == expressions.count {
+                try printFunctionList(functionIndices)
+            } else {
+                try append(" \(info.text(of: element.type))")
+                for expression in expressions {
+                    try append(" (item \(try constExprText(expression)))")
+                }
             }
         }
         try writeLine(")")
+    }
+
+    private mutating func printFunctionList(_ indices: [UInt32]) throws(WasmParserError) {
+        try append(" func")
+        for functionIndex in indices {
+            try append(" \(info.functionNames.reference(functionIndex))")
+        }
     }
 
     private mutating func printData() throws(WasmParserError) {

@@ -494,19 +494,25 @@ extension StoreAllocator {
         // Step 6.
         let elements = try ImmutableArray<InternalElementSegment>(allocator: arrayAllocator, count: module.elements.count) { buffer in
             for (index, element) in module.elements.enumerated() {
-                // TODO: Avoid evaluating element expr twice in `Module.instantiate` and here.
                 let elementType = try canonicalizer.canonicalize(element.type)
-                for item in element.initializer {
-                    try item.checkType(.ref(elementType), context: constTypeContext)
+                let items: ElementSegmentEntity.Items
+                switch element.items {
+                case .functions(let indices):
+                    for index in indices {
+                        _ = try functions[validating: Int(index)]
+                        functionRefs.insert(index)
+                    }
+                    items = .functions(indices)
+                case .expressions(let expressions):
+                    for expression in expressions {
+                        try expression.checkType(.ref(elementType), context: constTypeContext)
+                    }
+                    items = .references(try expressions.map { try $0.evaluateElement(context: constEvalContext, type: elementType) })
                 }
-                var references = try element.evaluateInits(context: constEvalContext, type: elementType)
-                switch element.mode {
-                case .active, .declarative:
-                    // active & declarative segments are unavailable at runtime
-                    references = []
-                case .passive: break
-                }
-                let handle = allocate(elementType: elementType, references: references)
+                let handle = allocate(elementType: elementType, items: items)
+                // Declarative segments are unavailable at runtime. `Module.instantiate`
+                // drops active ones after copying them into their table.
+                if case .declarative = element.mode { handle.withValue { $0.drop() } }
                 buffer.initializeElement(at: index, to: handle)
             }
         }
@@ -658,8 +664,8 @@ extension StoreAllocator {
 
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#element-segments>
-    private func allocate(elementType: ReferenceType, references: [Reference]) -> InternalElementSegment {
-        let pointer = elements.allocate(initializing: ElementSegmentEntity(type: elementType, references: references))
+    private func allocate(elementType: ReferenceType, items: ElementSegmentEntity.Items) -> InternalElementSegment {
+        let pointer = elements.allocate(initializing: ElementSegmentEntity(type: elementType, items: items))
         return InternalElementSegment(unsafe: pointer)
     }
 

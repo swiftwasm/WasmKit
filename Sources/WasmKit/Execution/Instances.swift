@@ -440,24 +440,38 @@ struct TableEntity: ~Copyable {
         return true
     }
 
-    mutating func initialize(_ segment: InternalElementSegment, from source: Int, to destination: Int, count: Int) throws {
-        try self.initialize(segment.references, from: source, to: destination, count: count)
+    /// Copies `count` items of an element segment, all of them by default, into the table.
+    ///
+    /// - Parameter functions: The functions of the segment's instance.
+    mutating func initialize(
+        _ items: ElementSegmentEntity.Items, functions: ImmutableArray<InternalFunction>,
+        from source: Int = 0, to destination: Int, count: Int? = nil
+    ) throws {
+        switch items {
+        case .functions(let indices):
+            try initialize(indices, from: source, to: destination, count: count) { .function(from: functions[Int($0)]) }
+        case .references(let references):
+            try initialize(references, from: source, to: destination, count: count) { $0 }
+        }
     }
 
-    mutating func initialize(_ references: [Reference], from source: Int, to destination: Int, count: Int) throws {
+    private mutating func initialize<Item>(
+        _ items: [Item], from source: Int, to destination: Int, count: Int?, reference: (Item) -> Reference
+    ) throws {
+        let count = count ?? items.count
         let (destinationEnd, destinationOverflow) = destination.addingReportingOverflow(count)
         let (sourceEnd, sourceOverflow) = source.addingReportingOverflow(count)
 
         guard !destinationOverflow, destinationEnd <= elements.count else {
             throw Trap(.tableOutOfBounds(destinationEnd))
         }
-        guard !sourceOverflow, sourceEnd <= references.count else {
+        guard !sourceOverflow, sourceEnd <= items.count else {
             throw Trap(.tableOutOfBounds(sourceEnd))
         }
 
         elements.withUnsafeMutableBufferPointer { table in
             for offset in 0..<count {
-                table[destination + offset] = TableEntity.rawValue(references[source + offset])
+                table[destination + offset] = TableEntity.rawValue(reference(items[source + offset]))
             }
         }
     }
@@ -1312,11 +1326,17 @@ struct FunctionIndexSet {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/exec/runtime.html#element-instances>
 struct ElementSegmentEntity {
+    enum Items {
+        /// Functions of the segment's instance. Every index is one of a function.
+        case functions([FunctionIndex])
+        case references([Reference])
+    }
+
     let type: ReferenceType
-    var references: [Reference]
+    var items: Items
 
     mutating func drop() {
-        self.references = []
+        self.items = .references([])
     }
 }
 
@@ -1446,7 +1466,7 @@ extension InternalGlobal {
 
 extension InternalElementSegment {
     var type: ReferenceType { withValue { $0.type } }
-    var references: [Reference] { withValue { $0.references } }
+    var items: ElementSegmentEntity.Items { withValue { $0.items } }
 }
 
 extension InternalDataSegment {

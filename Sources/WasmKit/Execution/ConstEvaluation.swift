@@ -148,24 +148,20 @@ extension ConstExpression {
     }
 }
 
-extension WasmParser.ElementSegment {
-    /// Evaluates the segment's items, checking each against `type`, the
+extension ConstExpression {
+    /// Evaluates an item of an element segment, checking it against `type`, the
     /// segment's canonical element type.
-    func evaluateInits<C: ConstEvaluationContextProtocol>(context: C, type: ReferenceType) throws -> [Reference] {
-        return try self.initializer.map { expression -> Reference in
-            let result = try Self._evaluateInits(context: context, expression: expression)
-            try result.checkType(type)
-            return result
-        }
+    func evaluateElement<C: ConstEvaluationContextProtocol>(context: C, type: ReferenceType) throws -> Reference {
+        let result = try _evaluateElement(context: context)
+        try result.checkType(type)
+        return result
     }
-    static func _evaluateInits<C: ConstEvaluationContextProtocol>(
-        context: C, expression: ConstExpression
-    ) throws -> Reference {
-        // Function-index items have no `end`.
-        guard expression.count == 1 || (expression.count == 2 && expression[1] == .end) else {
-            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(expression)"))
+
+    private func _evaluateElement<C: ConstEvaluationContextProtocol>(context: C) throws -> Reference {
+        guard count == 2 && self[1] == .end else {
+            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(self)"))
         }
-        switch expression[0] {
+        switch self[0] {
         case .refFunc(let index):
             return try context.functionRef(index)
         case .refNull(.funcRef), .refNull(.concrete):
@@ -183,7 +179,7 @@ extension WasmParser.ElementSegment {
                 throw WasmKitError(message: .unexpectedGlobalValueType)
             }
         default:
-            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(expression)"))
+            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(self)"))
         }
     }
 }
