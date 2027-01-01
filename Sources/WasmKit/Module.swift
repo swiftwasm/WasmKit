@@ -140,7 +140,7 @@ public struct Module: Sendable {
         if Int(index) < self.moduleImports.numberOfFunctions {
             return try types.functionType(at: importedFunctionTypes[Int(index)])
         }
-        return functions[Int(index) - self.moduleImports.numberOfFunctions].type
+        return try types.functionType(at: functions[Int(index) - self.moduleImports.numberOfFunctions].typeIndex)
     }
 
     /// Drop the start section information from this module.
@@ -388,6 +388,7 @@ struct TypeSection: Sendable {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/syntax/modules.html#functions>
 struct GuestFunction: Sendable {
-    let type: FunctionType
+    /// The index of the function's type, which the parser checked to be a function type.
+    let typeIndex: TypeIndex
     let code: Code
 }
