@@ -9,7 +9,7 @@ import WasmParser
     ]
 
     @Test func tagNamesComeBackBesideTheOtherSubsections() throws {
-        var parser = NameSectionParser(stream: StaticByteStreamSource(bytes: Self.functionAndTagNames))
+        var parser = NameSectionParser(bytes: Self.functionAndTagNames)
         let parsed = try parser.parseAll()
         #expect(parsed.count == 2)
         guard case .functions(let functionNames) = try #require(parsed.first) else {

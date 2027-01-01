@@ -6,7 +6,7 @@ import WasmParser
 @Suite
 struct Wasm2watTests {
     private static func printed(_ wat: String) throws -> String {
-        try wasm2wat(StaticByteStreamSource(bytes: wat2wasm(wat)))
+        try wasm2wat(wat2wasm(wat))
     }
 
     @Test func printEmptyModule() throws {
@@ -67,7 +67,7 @@ struct Wasm2watTests {
     /// GC instructions print like any other; only GC type definitions are unsupported.
     @Test func gcInstructionsRoundTrip() throws {
         let binary = try wat2wasm("(module (func (result i32) i32.const 1 ref.i31 i31.get_s))", features: .all)
-        let text = try wasm2wat(StaticByteStreamSource(bytes: binary), features: .all)
+        let text = try wasm2wat(binary, features: .all)
         #expect(text.contains("ref.i31"))
         #expect(try wat2wasm(text, features: .all) == binary)
     }
@@ -75,7 +75,7 @@ struct Wasm2watTests {
     /// The chunks `wasm2wat` passes to its `write` closure.
     private static func chunks(of binary: [UInt8]) throws -> [String] {
         var chunks: [String] = []
-        try wasm2wat(StaticByteStreamSource(bytes: binary), features: .default) { chunks.append($0) }
+        try wasm2wat(parser: WasmParser.Parser(bytes: binary)) { chunks.append($0) }
         return chunks
     }
 
@@ -112,7 +112,7 @@ struct Wasm2watTests {
             (module (memory 1) (memory 1) (func (result i32) i32.const 0 i32.load 1))
             """
         let binary = try wat2wasm(wat, features: .all)
-        let text = try wasm2wat(StaticByteStreamSource(bytes: binary), features: .all)
+        let text = try wasm2wat(binary, features: .all)
         let binary2 = try wat2wasm(text, features: .all)
         #expect(binary == binary2)
     }
@@ -126,7 +126,7 @@ struct Wasm2watTests {
         ]
         for wat in cases {
             let binary = try wat2wasm(wat)
-            let text = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            let text = try wasm2wat(binary)
             let binary2 = try wat2wasm(text)
             #expect(binary == binary2, "Roundtrip mismatch for: \(wat)")
         }
@@ -140,7 +140,7 @@ struct Wasm2watTests {
         var withCustom = Array(originalBinary[0..<8])
         withCustom += [0x00, 0x0B, 0x09, 0x70, 0x72, 0x6F, 0x64, 0x75, 0x63, 0x65, 0x72, 0x73, 0x00]
         withCustom += Array(originalBinary[8...])
-        let text = try wasm2wat(StaticByteStreamSource(bytes: withCustom))
+        let text = try wasm2wat(withCustom)
         let binary2 = try wat2wasm(text)
         // wasm2wat drops custom sections.
         #expect(originalBinary == binary2)
@@ -154,7 +154,7 @@ struct Wasm2watTests {
               (tag (type 0)))
             """
         let binary = try wat2wasm(wat)
-        let text = try wasm2wat(StaticByteStreamSource(bytes: binary))
+        let text = try wasm2wat(binary)
         let binary2 = try wat2wasm(text)
         #expect(binary == binary2)
     }
@@ -169,7 +169,7 @@ struct Wasm2watTests {
                     (data (memory 1) (i32.const 100) "third"))
             """
         let binary = try wat2wasm(wat, features: .all)
-        let text = try wasm2wat(StaticByteStreamSource(bytes: binary), features: .all)
+        let text = try wasm2wat(binary, features: .all)
         #expect(text.contains(#"(data (;2;) (memory 1) (i32.const 100) "third")"#))
         #expect(try wat2wasm(text, features: .all) == binary)
     }
@@ -219,7 +219,7 @@ struct Wasm2watTests {
         for (alignment, expected) in cases {
             let binary = try wat2wasm(
                 "(module (memory 1) (func \(mnemonic) align=\(alignment)\(trailing)))", features: .all)
-            let text = try wasm2wat(StaticByteStreamSource(bytes: binary), features: .all)
+            let text = try wasm2wat(binary, features: .all)
             #expect(text.contains("\n    \(expected)\n"), "\(text)")
             #expect(try wat2wasm(text, features: .all) == binary)
         }

@@ -12,7 +12,7 @@ struct Wasm2watErrorTests {
     @Test func undecodableInstructionsThrowAtTheirOffset() throws {
         let binary = try wat2wasm("(module (func (result i32) i32.const 1 ref.i31 i31.get_s))", features: .all)
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "Illegal opcode: [251]")
         let location = try #require(error.location)
@@ -25,7 +25,7 @@ struct Wasm2watErrorTests {
             0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x04, 0x01, 0x60, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00,
         ]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "function/code section length mismatch (function: 1, code: 0)")
     }
@@ -34,7 +34,7 @@ struct Wasm2watErrorTests {
         // A data count section declaring 1 segment, and no data section.
         let binary: [UInt8] = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x0c, 0x01, 0x01]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "DataCount section declares 1 data segments but data section has 0")
     }
@@ -45,7 +45,7 @@ struct Wasm2watErrorTests {
             0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x0c, 0x01, 0x02, 0x0b, 0x03, 0x01, 0x01, 0x00,
         ]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "DataCount section declares 2 data segments but data section has 1")
     }
@@ -58,7 +58,7 @@ struct Wasm2watErrorTests {
     func gcTypeDefinitionsThrow(typeSection: [UInt8]) throws {
         let binary: [UInt8] = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00] + typeSection
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary), features: .all)
+            _ = try wasm2wat(binary, features: .all)
         }
         #expect(Self.messageText(error) == "GC type definitions are not supported")
     }
@@ -67,7 +67,7 @@ struct Wasm2watErrorTests {
         // A global whose initializer is `else end`.
         let binary: [UInt8] = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x06, 0x05, 0x01, 0x7f, 0x00, 0x05, 0x0b]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "else outside an if")
         #expect(error.location == nil)
@@ -79,7 +79,7 @@ struct Wasm2watErrorTests {
             0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x06, 0x06, 0x01, 0x7f, 0x00, 0x02, 0x40, 0x0b,
         ]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "expression ends inside a block")
         #expect(error.location == nil)
@@ -92,7 +92,7 @@ struct Wasm2watErrorTests {
             0x0a, 0x08, 0x01, 0x06, 0x00, 0x02, 0x40, 0x05, 0x0b, 0x0b,
         ]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "else outside an if")
         #expect(error.location == 25)
@@ -105,7 +105,7 @@ struct Wasm2watErrorTests {
             0x0a, 0x0b, 0x01, 0x09, 0x00, 0x41, 0x00, 0x04, 0x40, 0x05, 0x05, 0x0b, 0x0b,
         ]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "else outside an if")
         #expect(error.location == 28)
@@ -118,7 +118,7 @@ struct Wasm2watErrorTests {
             0x0a, 0x0d, 0x01, 0x0b, 0x00, 0x41, 0x00, 0x04, 0x40, 0x02, 0x40, 0x05, 0x0b, 0x0b, 0x0b,
         ]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "else outside an if")
         #expect(error.location == 29)
@@ -131,7 +131,7 @@ struct Wasm2watErrorTests {
             0x0a, 0x06, 0x01, 0x04, 0x00, 0x0b, 0x01, 0x0b,
         ]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "instruction after the final end of the expression")
         #expect(error.location == 24)
@@ -144,7 +144,7 @@ struct Wasm2watErrorTests {
             0x0a, 0x06, 0x01, 0x04, 0x00, 0x02, 0x40, 0x0b,
         ]
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "expression ends inside a block")
         #expect(error.location == 25)
@@ -155,7 +155,7 @@ struct Wasm2watErrorTests {
         let load = try #require(binary.indices.first { binary[$0...].starts(with: [0x28, 0x02, 0x00]) })
         binary[load + 1] = 32
         let error = try #require(throws: WasmParserError.self) {
-            _ = try wasm2wat(StaticByteStreamSource(bytes: binary))
+            _ = try wasm2wat(binary)
         }
         #expect(Self.messageText(error) == "alignment 2^32 has no text form")
         #expect(error.location == load)
@@ -165,7 +165,7 @@ struct Wasm2watErrorTests {
         var binary = try wat2wasm("(module (memory 1) (func i32.const 0 i32.load drop))")
         let load = try #require(binary.indices.first { binary[$0...].starts(with: [0x28, 0x02, 0x00]) })
         binary[load + 1] = 31
-        let text = try wasm2wat(StaticByteStreamSource(bytes: binary))
+        let text = try wasm2wat(binary)
         #expect(text.contains("i32.load align=2147483648"))
         #expect(try wat2wasm(text) == binary)
     }

@@ -65,7 +65,7 @@
         ///
         /// - Throws: `Error.noComponentTypeSections` when there are none.
         package static func decodeComponentTypeWorlds(from moduleBytes: [UInt8]) throws(Error) -> [DecodedWorld] {
-            let componentTypeSections: [(name: String, bytes: ArraySlice<UInt8>)]
+            let componentTypeSections: [(name: String, bytes: ByteSlice)]
             do throws(WasmParserError) {
                 componentTypeSections = try extractComponentTypeSections(from: moduleBytes)
             } catch {
@@ -108,9 +108,9 @@
         /// Returns the name and payload of each `component-type` or `component-type:<name>` custom section in `moduleBytes`.
         package static func extractComponentTypeSections(
             from moduleBytes: [UInt8]
-        ) throws(WasmParserError) -> [(name: String, bytes: ArraySlice<UInt8>)] {
+        ) throws(WasmParserError) -> [(name: String, bytes: ByteSlice)] {
             var parser = WasmParser.Parser(bytes: moduleBytes)
-            var results: [(name: String, bytes: ArraySlice<UInt8>)] = []
+            var results: [(name: String, bytes: ByteSlice)] = []
 
             while let payload = try parser.parseNext() {
                 if case .customSection(let section) = payload,
@@ -128,10 +128,9 @@
 
         private static func decodeComponentTypePayload(
             sectionName: String,
-            payload: ArraySlice<UInt8>
+            payload: ByteSlice
         ) throws(Error) -> DecodedWorld {
-            var componentParser = ComponentParser(
-                stream: StaticByteStreamSource(bytes: payload), features: componentTypeSectionFeatures)
+            var componentParser = ComponentParser(bytes: payload, features: componentTypeSectionFeatures)
             var encodingVersion: UInt32 = 0
             var innerTypeDecl: ComponentTypeDecl?
             var worldName: String?
@@ -141,7 +140,7 @@
                 case .customSection(let section):
                     if section.name == "wit-component-encoding" {
                         do throws(WasmParserError) {
-                            encodingVersion = try decodeLEB128(source: StaticByteStreamSource(bytes: section.bytes))
+                            encodingVersion = try decodeLEB128(bytes: section.bytes)
                         } catch {
                             throw .malformedEncodingVersion(sectionName: sectionName, error)
                         }
@@ -196,7 +195,7 @@
         }
 
         private static func nextPayload(
-            of parser: inout ComponentParser<StaticByteStreamSource>, sectionName: String
+            of parser: inout ComponentParser, sectionName: String
         ) throws(Error) -> ComponentParsingPayload? {
             do throws(WasmParserError) {
                 return try parser.parseNext()

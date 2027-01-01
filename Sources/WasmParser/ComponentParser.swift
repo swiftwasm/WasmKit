@@ -4,9 +4,9 @@
 
     /// A streaming parser for WebAssembly Component Model binary format.
     /// For proposed production rules refer to https://github.com/WebAssembly/component-model/blob/7479890cb506d0f8f687595a4d41361ff8a2a194/design/mvp/Binary.md
-    package struct ComponentParser<Source: ByteStreamSource> {
+    package struct ComponentParser {
         @usableFromInline
-        var stream: ByteStream<Source>
+        var stream: ByteStream
         @usableFromInline
         let features: WasmFeatureSet
 
@@ -22,8 +22,17 @@
             return stream.currentIndex
         }
 
-        package init(stream: Source, features: WasmFeatureSet = .default) {
-            self.stream = ByteStream(stream)
+        /// Initialize a new parser with the given bytes
+        ///
+        /// - Parameters:
+        ///   - bytes: The bytes of the WebAssembly component binary file to parse
+        ///   - features: Enabled WebAssembly features for parsing
+        package init(bytes: [UInt8], features: WasmFeatureSet = .default) {
+            self.init(bytes: ByteSlice(bytes), features: features)
+        }
+
+        package init(bytes: ByteSlice, features: WasmFeatureSet = .default) {
+            self.stream = ByteStream(bytes)
             self.features = features
             self.nextParseTarget = .header
         }
@@ -39,17 +48,6 @@
         }
     }
 
-    extension ComponentParser where Source == StaticByteStreamSource {
-        /// Initialize a new parser with the given bytes
-        ///
-        /// - Parameters:
-        ///   - bytes: The bytes of the WebAssembly component binary file to parse
-        ///   - features: Enabled WebAssembly features for parsing
-        package init(bytes: [UInt8], features: WasmFeatureSet = .default) {
-            self.init(stream: StaticByteStreamSource(bytes: bytes), features: features)
-        }
-    }
-
     // MARK: - Component Parsing Payload
 
     /// The parsed output of a component section.
@@ -61,7 +59,7 @@
         case customSection(CustomSection)
 
         /// An embedded core module (section 1)
-        case coreModule(ArraySlice<UInt8>)
+        case coreModule(ByteSlice)
 
         /// Core instance definitions (section 2)
         case coreInstanceSection([CoreInstanceDefinition])
@@ -70,7 +68,7 @@
         case coreTypeSection([CoreTypeDef])
 
         /// A nested component (section 4)
-        case component(ArraySlice<UInt8>)
+        case component(ByteSlice)
 
         /// Component instance definitions (section 5)
         case instanceSection([ComponentInstanceDefinition])
@@ -277,7 +275,7 @@
 
         /// Parse a value type (primitive or type index).
         mutating func parseValType() throws(WasmParserError) -> ComponentValType {
-            let byte = try stream.peek() ?? 0
+            let byte = stream.peek() ?? 0
             if byte >= 0x64 && byte <= 0x7F {
                 let opcode = try stream.consumeAny()
                 guard let primitive = ComponentPrimValType(rawValue: opcode) else {
@@ -309,7 +307,7 @@
 
         /// Parse a defined value type.
         mutating func parseDefValType() throws(WasmParserError) -> ComponentDefValType {
-            let byte = try stream.peek() ?? 0
+            let byte = stream.peek() ?? 0
 
             if byte < 0x64 || byte >= 0x80 {
                 return try .indexed(parseValTypeIndex(firstByte: byte))
@@ -570,7 +568,7 @@
 
         /// Parse a single type definition.
         mutating func parseTypeDef() throws(WasmParserError) -> ComponentTypeDef {
-            let byte = try stream.peek() ?? 0
+            let byte = stream.peek() ?? 0
 
             // Check if it's a defined value type (primitive or composite)
             if byte >= 0x64 {
@@ -706,7 +704,7 @@
 
         /// Parse a core type definition.
         mutating func parseCoreTypeDef() throws(WasmParserError) -> CoreTypeDef {
-            let byte = try stream.peek() ?? 0
+            let byte = stream.peek() ?? 0
             if byte == DefinedTypeOpcode.coreModule.rawValue {
                 _ = try stream.consumeAny()
                 // Module type
@@ -987,7 +985,7 @@
                 return .header(version: version)
 
             case .section:
-                guard try !stream.hasReachedEnd() else {
+                guard !stream.hasReachedEnd() else {
                     return nil
                 }
 

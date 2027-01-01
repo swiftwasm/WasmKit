@@ -2,10 +2,10 @@ import WasmTypes
 
 /// A streaming parser for WebAssembly binary format.
 ///
-/// The parser is designed to be used to incrementally parse a WebAssembly binary bytestream.
-public struct Parser<Source: ByteStreamSource> {
+/// The parser is designed to be used to incrementally parse the bytes of a WebAssembly binary.
+public struct Parser {
     @usableFromInline
-    var stream: ByteStream<Source>
+    var stream: ByteStream
     @usableFromInline let limits: ParsingLimits
     @usableFromInline var orderTracking = OrderTracking()
 
@@ -22,8 +22,28 @@ public struct Parser<Source: ByteStreamSource> {
         return stream.currentIndex
     }
 
-    public init(stream: Source, features: WasmFeatureSet = .default) {
-        self.stream = ByteStream(stream)
+    /// Initialize a new parser with the given bytes
+    ///
+    /// - Parameters:
+    ///   - bytes: The bytes of the WebAssembly binary file to parse
+    ///   - features: Enabled WebAssembly features for parsing
+    public init(bytes: [UInt8], features: WasmFeatureSet = .default) {
+        self.init(bytes: bytes[...], features: features)
+    }
+
+    /// Initialize a new parser with the given bytes
+    ///
+    /// - Parameters:
+    ///   - bytes: The bytes of the WebAssembly binary file to parse
+    ///   - features: Enabled WebAssembly features for parsing
+    public init(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .default) {
+        self.init(bytes: ByteSlice(bytes), features: features)
+    }
+
+    /// Initialize a new parser with the given bytes, which what it parses refers to
+    /// without copying them
+    package init(bytes: ByteSlice, features: WasmFeatureSet = .default) {
+        self.stream = ByteStream(bytes)
         self.features = features
         self.nextParseTarget = .header
         self.limits = .default
@@ -42,37 +62,12 @@ extension ByteStream {
     }
 }
 
-extension Parser where Source == StaticByteStreamSource {
-
-    /// Initialize a new parser with the given bytes
-    ///
-    /// - Parameters:
-    ///   - bytes: The bytes of the WebAssembly binary file to parse
-    ///   - features: Enabled WebAssembly features for parsing
-    public init(bytes: [UInt8], features: WasmFeatureSet = .default) {
-        self.init(stream: StaticByteStreamSource(bytes: bytes), features: features)
-    }
-
-    /// Initialize a new parser with the given bytes
-    ///
-    /// - Parameters:
-    ///   - bytes: The bytes of the WebAssembly binary file to parse
-    ///   - features: Enabled WebAssembly features for parsing
-    public init(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .default) {
-        self.init(stream: StaticByteStreamSource(bytes: bytes), features: features)
-    }
-}
-
 @_documentation(visibility: internal)
 public struct ExpressionParser {
     /// The byte offset of the code in the module
     let codeOffset: Int
-    /// The initial byte offset of the code buffer stream
-    /// NOTE: This might be different from `codeOffset` if the code buffer
-    /// is not a part of the initial `FileHandleStream` buffer
-    let initialStreamOffset: Int
     @usableFromInline
-    var parser: Parser<StaticByteStreamSource>
+    var parser: Parser
 
     /// Whether the final `end` opcode has been returned. We track this explicitly
     /// rather than checking `hasReachedEnd()` upfront because an exhausted stream
@@ -81,16 +76,15 @@ public struct ExpressionParser {
     var reachedEnd: Bool
 
     public var offset: Int {
-        self.codeOffset + self.parser.offset - self.initialStreamOffset
+        self.codeOffset + self.parser.offset
     }
 
     public init(code: Code) {
         self.parser = Parser(
-            stream: StaticByteStreamSource(bytes: code.expression),
+            bytes: code.expression,
             features: code.features
         )
         self.codeOffset = code.offset
-        self.initialStreamOffset = self.parser.offset
         self.reachedEnd = false
     }
 
@@ -100,7 +94,7 @@ public struct ExpressionParser {
         if reachedEnd { return nil }
         let instructionOffset = offset
         let instruction = try parser.parseInstruction()
-        if case .end = instruction, try parser.stream.hasReachedEnd() {
+        if case .end = instruction, parser.stream.hasReachedEnd() {
             reachedEnd = true
         }
         return Visit(instruction: instruction, offset: instructionOffset)
@@ -299,7 +293,7 @@ extension ByteStream {
 
 extension Parser {
     @inlinable
-    mutating func parseVector<Content>(content parser: (inout ByteStream<Source>) throws(WasmParserError) -> Content) throws(WasmParserError) -> [Content] {
+    mutating func parseVector<Content>(content parser: (inout ByteStream) throws(WasmParserError) -> Content) throws(WasmParserError) -> [Content] {
         try stream.parseVector(content: parser)
     }
 
@@ -417,7 +411,7 @@ extension ByteStream {
     /// <https://webassembly.github.io/function-references/core/binary/types.html#heap-types>
     @usableFromInline
     mutating func parseHeapType(features: WasmFeatureSet) throws(WasmParserError) -> HeapType {
-        let b = try peek()
+        let b = peek()
         switch b {
         case 0x69:
             _ = try consumeAny()
@@ -473,7 +467,7 @@ extension ByteStream {
     /// <https://webassembly.github.io/gc/core/binary/types.html#recursive-types>
     @usableFromInline
     mutating func parseRecursiveGroup(features: WasmFeatureSet) throws(WasmParserError) -> RecursiveGroup {
-        switch try peek() {
+        switch peek() {
         case 0x4E:
             _ = try consumeAny()
             let types = try parseVector { (s) throws(WasmParserError) in try s.parseSubType(features: features) }
@@ -485,7 +479,7 @@ extension ByteStream {
 
     @usableFromInline
     mutating func parseSubType(features: WasmFeatureSet) throws(WasmParserError) -> SubType {
-        switch try peek() {
+        switch peek() {
         case 0x50, 0x4F:
             let isFinal = try consumeAny() == 0x4F
             let supertypes = try parseVector { (s) throws(WasmParserError) -> UInt32 in try s.parseUnsigned() }
@@ -524,7 +518,7 @@ extension ByteStream {
 
     @usableFromInline
     mutating func parseStorageType(features: WasmFeatureSet) throws(WasmParserError) -> StorageType {
-        switch try peek() {
+        switch peek() {
         case 0x78:
             _ = try consumeAny()
             return .packed(.i8)
@@ -620,7 +614,7 @@ extension ByteStream {
         }
     }
 
-    @inlinable mutating func parseVectorBytes() throws(WasmParserError) -> ArraySlice<UInt8> {
+    @inlinable mutating func parseVectorBytes() throws(WasmParserError) -> ByteSlice {
         let count: UInt32 = try parseUnsigned()
         return try consume(count: Int(count))
     }
@@ -668,7 +662,7 @@ extension Parser {
     /// <https://webassembly.github.io/spec/core/binary/types.html#result-types>
     @inlinable
     mutating func parseResultType() throws(WasmParserError) -> BlockType {
-        guard let nextByte = try stream.peek() else {
+        guard let nextByte = stream.peek() else {
             throw makeError(.unexpectedEnd)
         }
         switch nextByte {
@@ -785,7 +779,7 @@ extension Parser: BinaryInstructionDecoder {
 
     @inlinable mutating func visitCallIndirect() throws(WasmParserError) -> (typeIndex: UInt32, tableIndex: UInt32) {
         let typeIndex: TypeIndex = try parseUnsigned()
-        let peek = try stream.peek()
+        let peek = stream.peek()
 
         if !features.contains(.referenceTypes) && peek != 0 {
             // Check that reserved byte is zero when reference-types is disabled
@@ -1061,7 +1055,7 @@ extension Parser: BinaryInstructionDecoder {
     @inline(__always)
     @inlinable
     mutating func parseInstruction() throws(WasmParserError) -> Instruction {
-        if !features.contains(.gc), let opcode = try stream.peek(), opcode == 0xFB || opcode == 0xD3 {
+        if !features.contains(.gc), let opcode = stream.peek(), opcode == 0xFB || opcode == 0xD3 {
             throw makeError(.illegalOpcode([opcode]))
         }
         return try parseBinaryInstruction(decoder: &self)
@@ -1142,7 +1136,7 @@ extension Parser {
         for _ in 0..<count {
             // A table type starts with a reference type, which is never 0x40, so
             // 0x40 introduces a table with an initializer (typed function references).
-            guard features.contains(.functionReferences), try stream.peek() == 0x40 else {
+            guard features.contains(.functionReferences), stream.peek() == 0x40 else {
                 tables.append(Table(type: try stream.parseTableType(features: features)))
                 continue
             }
@@ -1339,7 +1333,7 @@ extension Parser {
                 segments.append(.active(.init(index: 0, offset: offset, initializer: initializer)))
 
             case 1:
-                segments.append(try .passive(stream.parseVectorBytes()))
+                segments.append(try .passive(DataSegment.Passive(initializer: stream.parseVectorBytes())))
 
             case 2:
                 let index: UInt32 = try parseUnsigned()
@@ -1472,7 +1466,7 @@ extension Parser {
             self.nextParseTarget = .section
             return .header(version: version)
         case .section:
-            guard try !stream.hasReachedEnd() else {
+            guard !stream.hasReachedEnd() else {
                 return nil
             }
             let sectionID = try stream.consumeAny()
@@ -1577,11 +1571,21 @@ public enum ParsedNames {
 /// A parser for the name custom section.
 ///
 /// > Note: <https://webassembly.github.io/spec/core/appendix/custom.html#name-section>
-public struct NameSectionParser<Source: ByteStreamSource> {
-    var stream: ByteStream<Source>
+public struct NameSectionParser {
+    var stream: ByteStream
 
-    public init(stream: Source) {
-        self.stream = ByteStream(stream)
+    /// Initialize a new parser with the bytes of a name section, without its name
+    public init(bytes: [UInt8]) {
+        self.init(bytes: bytes[...])
+    }
+
+    /// Initialize a new parser with the bytes of a name section, without its name
+    public init(bytes: ArraySlice<UInt8>) {
+        self.init(bytes: ByteSlice(bytes))
+    }
+
+    package init(bytes: ByteSlice) {
+        self.stream = ByteStream(bytes)
     }
 
     /// Parses the entire name section.
@@ -1590,7 +1594,7 @@ public struct NameSectionParser<Source: ByteStreamSource> {
     /// - Returns: A list of parsed names.
     public mutating func parseAll() throws(WasmParserError) -> [ParsedNames] {
         var results: [ParsedNames] = []
-        while try !stream.hasReachedEnd() {
+        while !stream.hasReachedEnd() {
             let id = try stream.consumeAny()
             guard let result = try Self.parseNameSubsection(type: id, stream: &stream) else {
                 continue
@@ -1600,7 +1604,7 @@ public struct NameSectionParser<Source: ByteStreamSource> {
         return results
     }
 
-    static func parseNameSubsection(type: UInt8, stream: inout ByteStream<Source>) throws(WasmParserError) -> ParsedNames? {
+    static func parseNameSubsection(type: UInt8, stream: inout ByteStream) throws(WasmParserError) -> ParsedNames? {
         let size = try stream.parseUnsigned(UInt32.self)
         switch type {
         case 0: return .moduleName(try stream.parseName())
@@ -1620,7 +1624,7 @@ public struct NameSectionParser<Source: ByteStreamSource> {
         }
     }
 
-    static func parseNameMap(stream: inout ByteStream<Source>) throws(WasmParserError) -> NameMap {
+    static func parseNameMap(stream: inout ByteStream) throws(WasmParserError) -> NameMap {
         var nameMap: NameMap = [:]
         _ = try stream.parseVector { (stream) throws(WasmParserError) in
             let index = try stream.parseUnsigned(UInt32.self)
@@ -1630,7 +1634,7 @@ public struct NameSectionParser<Source: ByteStreamSource> {
         return nameMap
     }
 
-    static func parseIndirectNameMap(stream: inout ByteStream<Source>) throws(WasmParserError) -> [UInt32: NameMap] {
+    static func parseIndirectNameMap(stream: inout ByteStream) throws(WasmParserError) -> [UInt32: NameMap] {
         var map: [UInt32: NameMap] = [:]
         _ = try stream.parseVector { (stream) throws(WasmParserError) in
             let outerIndex = try stream.parseUnsigned(UInt32.self)

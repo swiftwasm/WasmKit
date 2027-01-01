@@ -130,7 +130,7 @@ struct SpectestTests {
                     binary = try wat2wasm(String(decoding: text, as: UTF8.self), features: features, options: names)
                 }
 
-                let text = try wasm2wat(StaticByteStreamSource(bytes: binary), features: features)
+                let text = try wasm2wat(binary, features: features)
                 let binary2 = try wat2wasm(text, features: features, options: names)
                 #expect(binary == binary2, "Round-trip mismatch in \(test.relativePath)")
             }

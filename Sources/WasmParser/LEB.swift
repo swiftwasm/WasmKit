@@ -5,9 +5,9 @@ public enum LEBError: Swift.Error, Equatable {
 }
 
 @inlinable
-func decodeLEB128<IntType, Source>(
-    stream: inout ByteStream<Source>
-) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: UnsignedInteger, Source: ByteStreamSource {
+func decodeLEB128<IntType>(
+    stream: inout ByteStream
+) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: UnsignedInteger {
     let firstByte = try stream.consumeAny()
     var result: IntType = IntType(firstByte & 0b0111_1111)
     if _fastPath(firstByte & 0b1000_0000 == 0) {
@@ -33,9 +33,9 @@ func decodeLEB128<IntType, Source>(
 }
 
 @inlinable
-func decodeLEB128<IntType, Source>(
-    stream: inout ByteStream<Source>, bitWidth: Int = IntType.bitWidth
-) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: RawSignedInteger, Source: ByteStreamSource {
+func decodeLEB128<IntType>(
+    stream: inout ByteStream, bitWidth: Int = IntType.bitWidth
+) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: RawSignedInteger {
     let firstByte = try stream.consumeAny()
     var result = IntType.Unsigned(firstByte & 0b0111_1111)
     if _fastPath(firstByte & 0b1000_0000 == 0) {
@@ -81,10 +81,10 @@ func decodeLEB128<IntType, Source>(
     return IntType(bitPattern: result)
 }
 
-/// Decodes an unsigned LEB128 integer from the start of `source`, ignoring the bytes after it.
-package func decodeLEB128<IntType, Source>(
-    source: Source
-) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: UnsignedInteger, Source: ByteStreamSource {
-    var stream = ByteStream(source)
+/// Decodes an unsigned LEB128 integer from the start of `bytes`, ignoring the bytes after it.
+package func decodeLEB128<IntType>(
+    bytes: ByteSlice
+) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: UnsignedInteger {
+    var stream = ByteStream(bytes)
     return try decodeLEB128(stream: &stream)
 }

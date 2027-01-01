@@ -18,33 +18,26 @@
         bytes: [UInt8],
         features: WasmFeatureSet = .default
     ) throws -> ParsedComponent {
-        let stream = StaticByteStreamSource(bytes: bytes)
-        return try parseComponent(stream: stream, features: features)
+        return try parseComponent(parser: ComponentParser(bytes: bytes, features: features))
     }
 
-    /// Parse a component binary from an ArraySlice into a `ParsedComponent`.
+    /// Parse a component binary from a `ByteSlice` into a `ParsedComponent`.
     ///
     /// This overload avoids copying when parsing nested component bytes.
     ///
     /// - Parameters:
-    ///   - bytes: The WebAssembly component binary bytes as an ArraySlice
+    ///   - bytes: The WebAssembly component binary bytes as a `ByteSlice`
     ///   - features: Enabled WebAssembly features for parsing
     /// - Returns: A `ParsedComponent` ready for instantiation
     /// - Throws: `WasmKitError` if parsing fails, `ComponentParseError` for semantic errors
     func parseComponent(
-        bytes: ArraySlice<UInt8>,
+        bytes: ByteSlice,
         features: WasmFeatureSet = .default
     ) throws -> ParsedComponent {
-        let stream = StaticByteStreamSource(bytes: bytes)
-        return try parseComponent(stream: stream, features: features)
+        return try parseComponent(parser: ComponentParser(bytes: bytes, features: features))
     }
 
-    /// Internal implementation that parses from any ByteStream.
-    private func parseComponent<Source: ByteStreamSource>(
-        stream: Source,
-        features: WasmFeatureSet
-    ) throws -> ParsedComponent {
-        var parser = WasmParser.ComponentParser(stream: stream, features: features)
+    private func parseComponent(parser: consuming ComponentParser) throws -> ParsedComponent {
         var builder = ParsedComponentBuilder()
 
         while let payload = try parser.parseNext() {
@@ -76,7 +69,7 @@
         private var coreModules: [Module] = []  // modules index space
         private var coreInstances: [CoreInstanceInfo] = []  // core instances index space
         private var coreTypes: [CoreTypeDef] = []  // core types index space
-        private var components: [ArraySlice<UInt8>] = []  // nested components index space
+        private var components: [ByteSlice] = []  // nested components index space
         private var componentInstances: [ComponentInstanceInfo] = []  // component instances
         private var aliases: [ResolvedAlias] = []  // resolved aliases
         private var componentTypes: [ComponentTypeDef] = []  // component types index space
@@ -611,19 +604,16 @@
         fileHandle: CInt,
         features: WasmFeatureSet = .default
     ) throws -> ParsedComponent {
-        let stream = try FileHandleStreamSource(fileHandle: fileHandle)
-        return try parseComponent(stream: stream, features: features)
+        return try parseComponent(parser: ComponentParser(fileHandle: fileHandle, features: features))
     }
 
     /// Parse a component binary from a file path.
     ///
-    /// The file is opened by the parser and closed when the underlying stream
-    /// source is deallocated.
+    /// The file is read into memory, so it may change afterwards.
     public func parseComponent(
         filePath: String,
         features: WasmFeatureSet = .default
     ) throws -> ParsedComponent {
-        let stream = try FileHandleStreamSource(filePath: filePath)
-        return try parseComponent(stream: stream, features: features)
+        return try parseComponent(parser: ComponentParser(filePath: filePath, features: features))
     }
 #endif

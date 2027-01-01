@@ -57,13 +57,13 @@ import Testing
 
 extension FixedWidthInteger where Self: UnsignedInteger {
     fileprivate init(LEB bytes: [UInt8]) throws {
-        self = try decodeLEB128(source: StaticByteStreamSource(bytes: bytes))
+        self = try decodeLEB128(bytes: ByteSlice(bytes))
     }
 }
 
 extension FixedWidthInteger where Self: RawSignedInteger {
     fileprivate init(LEB bytes: [UInt8]) throws {
-        var stream = ByteStream(StaticByteStreamSource(bytes: bytes))
+        var stream = ByteStream(ByteSlice(bytes))
         self = try decodeLEB128(stream: &stream)
     }
 }
