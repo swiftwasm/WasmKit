@@ -559,6 +559,8 @@ extension StoreAllocator {
                 throw WasmKitError(message: .duplicateExportName(name: export.name))
             }
             result[export.name] = try createExportValue(export)
+            // Exporting a function declares it, too.
+            if case .function(let index) = export.descriptor { functionRefs.insert(index) }
         }
 
         // Steps 20-21.
