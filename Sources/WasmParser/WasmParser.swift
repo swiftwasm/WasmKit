@@ -366,6 +366,21 @@ extension ByteStream {
         }
     }
 
+    /// Calls `body` with the count and the type of each group of local variables that a function
+    /// body declares.
+    /// > Note:
+    /// <https://webassembly.github.io/spec/core/binary/modules.html#code-section>
+    @inlinable
+    mutating func parseLocalGroups(
+        features: WasmFeatureSet, _ body: (UInt32, ValueType) throws(WasmParserError) -> Void
+    ) throws(WasmParserError) {
+        let groupCount: UInt32 = try parseUnsigned()
+        for _ in 0..<groupCount {
+            let count: UInt32 = try parseUnsigned()
+            try body(count, try parseValueType(features: features))
+        }
+    }
+
     /// - Returns: `nil` if the given `byte` discriminator is malformed
     /// > Note:
     /// <https://webassembly.github.io/function-references/core/binary/types.html#reference-types>
@@ -1288,34 +1303,31 @@ extension Parser {
         for _ in 0..<count {
             let size = try parseUnsigned() as UInt32
             let bodyStart = stream.currentIndex
-            // Expand each group of locals as it is read. A body over the limit is still read
-            // to the end of its groups, so that a malformed group is reported first.
-            let groupCount: UInt32 = try stream.parseUnsigned()
-            var totalLocals: UInt64 = 0
-            var locals: [ValueType] = []
-            for _ in 0..<groupCount {
-                let n: UInt32 = try stream.parseUnsigned()
-                let type = try stream.parseValueType(features: features)
-                totalLocals += UInt64(n)
-                if totalLocals < limits.maxFunctionLocals {
-                    locals.append(contentsOf: repeatElement(type, count: Int(n)))
-                }
+            // Only check and count the locals, as most functions of a large module never run. A body
+            // over the limit is still read to the end of its groups, so that a malformed group is
+            // reported first.
+            var localCount: UInt64 = 0
+            var v128LocalCount: UInt64 = 0
+            try stream.parseLocalGroups(features: features) { count, type throws(WasmParserError) in
+                localCount += UInt64(count)
+                if type == .v128 { v128LocalCount += UInt64(count) }
             }
-            guard totalLocals < limits.maxFunctionLocals else {
-                throw makeError(.tooManyLocals(totalLocals, limit: limits.maxFunctionLocals))
+            guard localCount < limits.maxFunctionLocals else {
+                throw makeError(.tooManyLocals(localCount, limit: limits.maxFunctionLocals))
             }
-            let expressionStart = stream.currentIndex
+            let localDeclarationSize = stream.currentIndex - bodyStart
             // The locals are read without regard to the size of the body, so they can run past it.
-            guard expressionStart - bodyStart <= size else {
+            guard localDeclarationSize <= size else {
                 throw WasmParserError(kind: .parserUnexpectedEnd(expected: nil), offset: bodyStart + Int(size))
             }
-            let expressionBytes = try stream.consume(
-                count: Int(size) - (expressionStart - bodyStart)
-            )
+            _ = try stream.consume(count: Int(clamping: size) - localDeclarationSize)
+            let bodyIndex = stream.bytes.startIndex + bodyStart
             codes.append(
                 Code(
-                    locals: locals, expression: expressionBytes,
-                    offset: expressionStart, bodyOffset: bodyStart, features: features
+                    body: stream.bytes[bodyIndex..<bodyIndex + Int(size)], bodyOffset: bodyStart,
+                    localDeclarationSize: UInt32(localDeclarationSize),
+                    localCount: UInt32(localCount), v128LocalCount: UInt32(v128LocalCount),
+                    features: features
                 )
             )
         }

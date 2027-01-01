@@ -240,7 +240,7 @@ public struct Instance {
                 let (iseq, _) = function.assumeCompiled()
 
                 // Print slot space information
-                let localTypes = code.withValue { $0.locals }
+                let localTypes = try code.withValue { try $0.locals() }
                 let stackLayout = try StackLayout(
                     type: store.engine.funcTypeInterner.resolve(function.type),
                     locals: localTypes,
@@ -1486,7 +1486,6 @@ extension EntityHandle<HostFunctionEntity> {
 }
 
 extension InternalUncompiledCode {
-    var locals: [ValueType] { withValue { $0.locals } }
     var expression: ByteSlice { withValue { $0.expression } }
     #if WasmDebuggingSupport
         var originalAddress: Int { withValue { $0.originalAddress } }

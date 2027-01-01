@@ -99,6 +99,99 @@ struct MappedModuleTests {
         }
     #endif
 
+    /// A caller places the frame of a function by the number of locals recorded when the module
+    /// was parsed, and the function is translated from the bytes as they are at its first call.
+    @Test func localsThatChangedAfterParsingAreRejected() throws {
+        let bytes = try wat2wasm(
+            """
+            (module
+              (func $callee (param i32) (result i32)
+                (local i64 i64 i64 v128 i32)
+                (i32.add (local.get 0) (i32.const 1)))
+              (func (export "call") (param i32) (result i32)
+                (call $callee (local.get 0))))
+            """)
+        // Three groups: three `i64`, one `v128`, one `i32`.
+        let declarations: [UInt8] = [3, 3, 0x7E, 1, 0x7B, 1, 0x7F]
+        let offset = try #require(bytes.indices.first { bytes[$0...].starts(with: declarations) })
+
+        let memory = UnsafeMutableRawBufferPointer.allocate(byteCount: bytes.count, alignment: 1)
+        memory.copyBytes(from: bytes)
+        func write(_ declarations: [UInt8]) {
+            UnsafeMutableRawBufferPointer(rebasing: memory[offset..<offset + declarations.count]).copyBytes(from: declarations)
+        }
+        nonisolated(unsafe) let owned = memory
+        let module = try parseWasm(takingOwnershipOf: UnsafeRawBufferPointer(memory)) { _ in owned.deallocate() }
+
+        let changes: [[UInt8]] = [
+            [3, 4, 0x7E, 1, 0x7B, 1, 0x7F],  // more locals
+            [3, 2, 0x7E, 1, 0x7B, 1, 0x7F],  // fewer locals
+            [3, 127, 0x7E, 127, 0x7B, 127, 0x7F],  // many more
+            [1, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0x7E],  // 2^32 - 1, which do not fit in memory if expanded
+            [3, 1, 0x7E, 3, 0x7B, 1, 0x7F],  // as many, in more slots
+            [3, 4, 0x7E, 0, 0x7B, 1, 0x7F],  // as many, in fewer slots
+            [2, 4, 0x7E, 1, 0x7B, 1, 0x7F],  // as many, in fewer bytes
+            [4, 3, 0x7E, 1, 0x7B, 1, 0x7F],  // a group more, which runs into the expression
+            [127, 3, 0x7E, 1, 0x7B, 1, 0x7F],
+            [3, 3, 0x7E, 1, 0x7B, 1, 0x01],  // not a type
+            [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80],  // not an integer
+        ]
+        for compilationMode in [EngineConfiguration.CompilationMode.lazy, .eager] {
+            for change in changes {
+                write(declarations)
+                let store = Store(engine: Engine(configuration: EngineConfiguration(compilationMode: compilationMode)))
+                if compilationMode == .eager {
+                    write(change)
+                    #expect(throws: WasmKitError.self) { try module.instantiate(store: store) }
+                    continue
+                }
+                let instance = try module.instantiate(store: store)
+                let call = try #require(instance.exports[function: "call"])
+                write(change)
+                for _ in 0..<2 {
+                    #expect(throws: WasmKitError.self, "\(change)") { try call([.i32(1)]) }
+                }
+                // The failed calls leave nothing behind.
+                write(declarations)
+                #expect(try call([.i32(1)]) == [.i32(2)])
+                // A function is read only once.
+                write(change)
+                #expect(try call([.i32(2)]) == [.i32(3)])
+            }
+        }
+        withExtendedLifetime(module) {}
+    }
+
+    /// Validation happens on the bytes that are translated.
+    @Test func expressionThatChangedAfterParsingIsValidated() throws {
+        let bytes = try wat2wasm(
+            """
+            (module
+              (func (export "call") (param i32) (result i32)
+                (i32.add (local.get 0) (i32.const 0x55))))
+            """)
+        let expression: [UInt8] = [0x20, 0, 0x41, 0xD5, 0, 0x6A, 0x0B]
+        let offset = try #require(bytes.indices.first { bytes[$0...].starts(with: expression) })
+        let changes: [[UInt8]] = [
+            [0x20, 9, 0x41, 0xD5, 0, 0x6A, 0x0B],  // a local out of bounds
+            [0x20, 0, 0x41, 0xD5, 0, 0x6A, 0x6A],  // too few operands, no `end`
+            [0x20, 0, 0x0B, 0xD5, 0, 0x6A, 0x0B],  // code after `end`
+            [0x20, 0, 0x0E, 0xFF, 0xFF, 0xFF, 0x7F],  // a `br_table` larger than the body
+            [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+        ]
+        for change in changes {
+            let memory = UnsafeMutableRawBufferPointer.allocate(byteCount: bytes.count, alignment: 1)
+            memory.copyBytes(from: bytes)
+            nonisolated(unsafe) let owned = memory
+            let module = try parseWasm(takingOwnershipOf: UnsafeRawBufferPointer(memory)) { _ in owned.deallocate() }
+            let instance = try module.instantiate(store: Store(engine: Engine()))
+            let call = try #require(instance.exports[function: "call"])
+            UnsafeMutableRawBufferPointer(rebasing: memory[offset..<offset + change.count]).copyBytes(from: change)
+            #expect(throws: WasmKitError.self, "\(change)") { try call([.i32(1)]) }
+            withExtendedLifetime(module) {}
+        }
+    }
+
     @Test func givesAccessToTheParsedBytes() throws {
         let bytes: [UInt8] = try wat2wasm(Self.wat) + [0, 4, 1, UInt8(ascii: "x"), 8, 9]
         var parser = Parser(bytes: bytes)

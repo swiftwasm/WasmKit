@@ -514,14 +514,14 @@
             // Wasm function arguments are also addressed as locals.
             let functionType = store.engine.funcTypeInterner.resolve(currentFunction.type)
 
-            let localsCount = functionType.parameters.count + wasm.locals.count
+            let localsCount = functionType.parameters.count + wasm.withValue { Int($0.localCount) }
 
             guard localIndex < localsCount else {
                 throw Debugger.Error.stackLocalIndexOOB(localIndex)
             }
 
             let stackLayout = try wasm.withValue { code in
-                try StackLayout(type: functionType, locals: code.locals, codeSize: code.expression.count)
+                try StackLayout(type: functionType, locals: code.locals(), codeSize: code.expression.count)
             }
             return frameSp[stackLayout.localSlotIndex(LocalIndex(localIndex))].storage
         }
