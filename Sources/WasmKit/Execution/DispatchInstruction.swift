@@ -420,55 +420,69 @@ extension Execution {
         case 363: return self.execute_i64XorMul(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 364: return self.execute_i64XorShrU(sp: &sp, pc: &pc, md: &md, ms: &ms)
         case 365: return self.execute_i32MulSubRev(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 713: return try self.executeToken_i32LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 714: return try self.executeToken_i64LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 515: return try self.executeToken_i32StoreMemory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 516: return try self.executeToken_i64StoreMemory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // f32StoreMemory32 shares i32StoreMemory32's handler body; see Instruction.handlerIdentity
+        case 517: return try self.executeToken_i32StoreMemory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // f64StoreMemory32 shares i64StoreMemory32's handler body; see Instruction.handlerIdentity
+        case 518: return try self.executeToken_i64StoreMemory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 519: return try self.executeToken_i32Store8Memory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 520: return try self.executeToken_i32Store16Memory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // i64Store8Memory32 shares i32Store8Memory32's handler body; see Instruction.handlerIdentity
+        case 521: return try self.executeToken_i32Store8Memory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // i64Store16Memory32 shares i32Store16Memory32's handler body; see Instruction.handlerIdentity
+        case 522: return try self.executeToken_i32Store16Memory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        // i64Store32Memory32 shares i32StoreMemory32's handler body; see Instruction.handlerIdentity
+        case 523: return try self.executeToken_i32StoreMemory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 722: return try self.executeToken_i32LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 723: return try self.executeToken_i64LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // f32LoadWithCopy shares i32LoadWithCopy's handler body; see Instruction.handlerIdentity
-        case 715: return try self.executeToken_i32LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 724: return try self.executeToken_i32LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // f64LoadWithCopy shares i64LoadWithCopy's handler body; see Instruction.handlerIdentity
-        case 716: return try self.executeToken_i64LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 717: return try self.executeToken_i32Load8SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 718: return try self.executeToken_i32Load8UWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 719: return try self.executeToken_i32Load16SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 720: return try self.executeToken_i32Load16UWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 721: return try self.executeToken_i64Load8SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 725: return try self.executeToken_i64LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 726: return try self.executeToken_i32Load8SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 727: return try self.executeToken_i32Load8UWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 728: return try self.executeToken_i32Load16SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 729: return try self.executeToken_i32Load16UWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 730: return try self.executeToken_i64Load8SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // i64Load8UWithCopy shares i32Load8UWithCopy's handler body; see Instruction.handlerIdentity
-        case 722: return try self.executeToken_i32Load8UWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 723: return try self.executeToken_i64Load16SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 731: return try self.executeToken_i32Load8UWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 732: return try self.executeToken_i64Load16SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // i64Load16UWithCopy shares i32Load16UWithCopy's handler body; see Instruction.handlerIdentity
-        case 724: return try self.executeToken_i32Load16UWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 725: return try self.executeToken_i64Load32SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 733: return try self.executeToken_i32Load16UWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 734: return try self.executeToken_i64Load32SWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
         // i64Load32UWithCopy shares i32LoadWithCopy's handler body; see Instruction.handlerIdentity
-        case 726: return try self.executeToken_i32LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 727: return try self.executeToken_consumeFuel(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 728: return try self.execute_outOfFuelTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 729: return try self.executeToken_checkEpoch(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 730: return try self.execute_epochDeadlineTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 731: return try self.execute_callRef(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 732: return try self.execute_returnCallRef(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 733: return try self.execute_refAsNonNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 734: return self.execute_brIfNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 735: return self.execute_brIfNotNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 736: return self.execute_selectMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 737: return self.execute_selectSharedMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 738: return self.execute_i64Add128(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 739: return self.execute_i64Sub128(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 740: return self.execute_i64MulWideS(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 741: return self.execute_i64MulWideU(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 742: return self.execute_i64XorShiftImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 743: return self.execute_i64XorShiftMulImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 744: return self.execute_i32AddImmGlobalSet(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 745: return self.execute_i32GlobalAddSet(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 746: return self.execute_i32GlobalSubSet(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 747: return try self.executeToken_i32AddImmLoad(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 748: return try self.executeToken_i32LoadMemory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 749: return self.execute_returnCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 750: return self.execute_returnCopy2(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 751: return try self.execute_compilingCopyCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 752: return self.execute_internalCopyCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 753: return try self.execute_compilingCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 754: return self.execute_internalCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 755: return self.execute_i64XorShiftReturn(sp: &sp, pc: &pc, md: &md, ms: &ms)
-        case 756: return self.execute_i64XorShiftMulPair(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 735: return try self.executeToken_i32LoadWithCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 736: return try self.executeToken_consumeFuel(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 737: return try self.execute_outOfFuelTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 738: return try self.executeToken_checkEpoch(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 739: return try self.execute_epochDeadlineTrap(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 740: return try self.execute_callRef(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 741: return try self.execute_returnCallRef(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 742: return try self.execute_refAsNonNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 743: return self.execute_brIfNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 744: return self.execute_brIfNotNull(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 745: return self.execute_selectMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 746: return self.execute_selectSharedMemory(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 747: return self.execute_i64Add128(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 748: return self.execute_i64Sub128(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 749: return self.execute_i64MulWideS(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 750: return self.execute_i64MulWideU(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 751: return self.execute_i64XorShiftImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 752: return self.execute_i64XorShiftMulImm(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 753: return self.execute_i32AddImmGlobalSet(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 754: return self.execute_i32GlobalAddSet(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 755: return self.execute_i32GlobalSubSet(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 756: return try self.executeToken_i32AddImmLoad(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 757: return try self.executeToken_i32LoadMemory32(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 758: return self.execute_returnCopy(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 759: return self.execute_returnCopy2(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 760: return try self.execute_compilingCopyCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 761: return self.execute_internalCopyCall(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 762: return try self.execute_compilingCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 763: return self.execute_internalCopy2Call(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 764: return self.execute_i64XorShiftReturn(sp: &sp, pc: &pc, md: &md, ms: &ms)
+        case 765: return self.execute_i64XorShiftMulPair(sp: &sp, pc: &pc, md: &md, ms: &ms)
         default: preconditionFailure("Unknown instruction!?")
 
         }
@@ -1159,6 +1173,78 @@ extension Execution {
     mutating func executeToken_i64AtomicRmw32CmpxchgU(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
         let immediate = Instruction.CmpxchgOperand.load(from: &pc.pointee)
         if let trap = atomicCmpxchg(sp: sp.pointee, md: md.pointee, ms: ms.pointee, cmpxchgOperand: immediate, loadAs: UInt32.self, atomicCmpxchg: { ptr, expected, desired in var exp = expected; _ = wasmkit_atomic_cmpxchg_32(ptr, &exp, desired); return exp }, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }, castToValue: { .i64(UInt64($0)) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i32StoreMemory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i32 }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64StoreMemory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_f32StoreMemory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.rawF32 }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_f64StoreMemory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.rawF64 }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i32Store8Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i32Store16Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64Store8Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64Store16Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }) { try trap.raise() }
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        return next
+    }
+    @inline(__always)
+    mutating func executeToken_i64Store32Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) throws -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }) { try trap.raise() }
         let next = pc.pointee.pointee
         pc.pointee = pc.pointee.advanced(by: 1)
         return next
@@ -5395,6 +5481,78 @@ extension Execution {
         if let trap = memoryStoreAddrFromAcc(sp: sp.pointee, md: md.pointee, ms: ms.pointee, ireg: ireg.pointee, storeOperand: immediate, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
         return next
     }
+    @_silgen_name("wasmkit_execute_i32StoreMemory32") @inline(__always)
+    mutating func execute_i32StoreMemory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i32 }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64StoreMemory32") @inline(__always)
+    mutating func execute_i64StoreMemory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.i64 }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f32StoreMemory32") @inline(__always)
+    mutating func execute_f32StoreMemory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.rawF32 }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_f64StoreMemory32") @inline(__always)
+    mutating func execute_f64StoreMemory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { $0.rawF64 }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i32Store8Memory32") @inline(__always)
+    mutating func execute_i32Store8Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i32Store16Memory32") @inline(__always)
+    mutating func execute_i32Store16Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i32) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64Store8Memory32") @inline(__always)
+    mutating func execute_i64Store8Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt8(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64Store16Memory32") @inline(__always)
+    mutating func execute_i64Store16Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt16(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
+    @_silgen_name("wasmkit_execute_i64Store32Memory32") @inline(__always)
+    mutating func execute_i64Store32Memory32(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>) -> CodeSlot {
+        let immediate = Instruction.Memory32StoreOperand.load(from: &pc.pointee)
+        let next = pc.pointee.pointee
+        pc.pointee = pc.pointee.advanced(by: 1)
+        if let trap = memoryStore32(sp: sp.pointee, md: md.pointee, ms: ms.pointee, storeOperand: immediate, castFromValue: { UInt32(truncatingIfNeeded: $0.i64) }) { return trap.directThreadedHeadSlot }
+        return next
+    }
     @_silgen_name("wasmkit_execute_f64AddToAcc") @inline(__always)
     mutating func execute_f64AddToAcc(sp: UnsafeMutablePointer<Sp>, pc: UnsafeMutablePointer<Pc>, md: UnsafeMutablePointer<Md>, ms: UnsafeMutablePointer<Ms>, freg: UnsafeMutablePointer<Double>) -> CodeSlot {
         let immediate = Instruction.AccBinaryOperand.load(from: &pc.pointee)
@@ -7501,7 +7659,7 @@ extension Instruction {
             #if !(arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32))
             fatalError("Direct threading is not supported on this platform")
             #else
-            return CodeSlot(wasmkit_tc_exec_handlers.728)
+            return CodeSlot(wasmkit_tc_exec_handlers.737)
             #endif
         }
         /// The direct-threaded head slot of the `epochDeadlineTrap` pseudo-instruction.
@@ -7514,7 +7672,7 @@ extension Instruction {
             #if !(arch(i386) || arch(x86_64) || arch(arm) || arch(arm64) || arch(arm64_32))
             fatalError("Direct threading is not supported on this platform")
             #else
-            return CodeSlot(wasmkit_tc_exec_handlers.730)
+            return CodeSlot(wasmkit_tc_exec_handlers.739)
             #endif
         }
 }

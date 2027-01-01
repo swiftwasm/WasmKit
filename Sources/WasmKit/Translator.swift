@@ -1627,20 +1627,22 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let fromAcc: (Instruction.AccMemoryPointerOperand) -> Instruction
         /// `store(ireg + offset) = sp[value]`
         let addrFromAcc: (Instruction.AccMemoryValueOperand) -> Instruction
+        /// `store(u32(sp[pointer]) + offset) = sp[value]`
+        let memory32: (Instruction.Memory32StoreOperand) -> Instruction
     }
 
     /// `nil` for the SIMD and atomic stores, which have no accumulator forms.
     fileprivate static func accStoreForms(_ store: WasmParser.Instruction.Store) -> AccStoreForms? {
         switch store {
-        case .i32Store: return AccStoreForms(plain: Instruction.i32Store, fromAcc: Instruction.i32StoreFromAcc, addrFromAcc: Instruction.i32StoreAddrFromAcc)
-        case .i64Store: return AccStoreForms(plain: Instruction.i64Store, fromAcc: Instruction.i64StoreFromAcc, addrFromAcc: Instruction.i64StoreAddrFromAcc)
-        case .f32Store: return AccStoreForms(plain: Instruction.f32Store, fromAcc: Instruction.f32StoreFromAcc, addrFromAcc: Instruction.f32StoreAddrFromAcc)
-        case .f64Store: return AccStoreForms(plain: Instruction.f64Store, fromAcc: Instruction.f64StoreFromAcc, addrFromAcc: Instruction.f64StoreAddrFromAcc)
-        case .i32Store8: return AccStoreForms(plain: Instruction.i32Store8, fromAcc: Instruction.i32Store8FromAcc, addrFromAcc: Instruction.i32Store8AddrFromAcc)
-        case .i32Store16: return AccStoreForms(plain: Instruction.i32Store16, fromAcc: Instruction.i32Store16FromAcc, addrFromAcc: Instruction.i32Store16AddrFromAcc)
-        case .i64Store8: return AccStoreForms(plain: Instruction.i64Store8, fromAcc: Instruction.i64Store8FromAcc, addrFromAcc: Instruction.i64Store8AddrFromAcc)
-        case .i64Store16: return AccStoreForms(plain: Instruction.i64Store16, fromAcc: Instruction.i64Store16FromAcc, addrFromAcc: Instruction.i64Store16AddrFromAcc)
-        case .i64Store32: return AccStoreForms(plain: Instruction.i64Store32, fromAcc: Instruction.i64Store32FromAcc, addrFromAcc: Instruction.i64Store32AddrFromAcc)
+        case .i32Store: return AccStoreForms(plain: Instruction.i32Store, fromAcc: Instruction.i32StoreFromAcc, addrFromAcc: Instruction.i32StoreAddrFromAcc, memory32: Instruction.i32StoreMemory32)
+        case .i64Store: return AccStoreForms(plain: Instruction.i64Store, fromAcc: Instruction.i64StoreFromAcc, addrFromAcc: Instruction.i64StoreAddrFromAcc, memory32: Instruction.i64StoreMemory32)
+        case .f32Store: return AccStoreForms(plain: Instruction.f32Store, fromAcc: Instruction.f32StoreFromAcc, addrFromAcc: Instruction.f32StoreAddrFromAcc, memory32: Instruction.f32StoreMemory32)
+        case .f64Store: return AccStoreForms(plain: Instruction.f64Store, fromAcc: Instruction.f64StoreFromAcc, addrFromAcc: Instruction.f64StoreAddrFromAcc, memory32: Instruction.f64StoreMemory32)
+        case .i32Store8: return AccStoreForms(plain: Instruction.i32Store8, fromAcc: Instruction.i32Store8FromAcc, addrFromAcc: Instruction.i32Store8AddrFromAcc, memory32: Instruction.i32Store8Memory32)
+        case .i32Store16: return AccStoreForms(plain: Instruction.i32Store16, fromAcc: Instruction.i32Store16FromAcc, addrFromAcc: Instruction.i32Store16AddrFromAcc, memory32: Instruction.i32Store16Memory32)
+        case .i64Store8: return AccStoreForms(plain: Instruction.i64Store8, fromAcc: Instruction.i64Store8FromAcc, addrFromAcc: Instruction.i64Store8AddrFromAcc, memory32: Instruction.i64Store8Memory32)
+        case .i64Store16: return AccStoreForms(plain: Instruction.i64Store16, fromAcc: Instruction.i64Store16FromAcc, addrFromAcc: Instruction.i64Store16AddrFromAcc, memory32: Instruction.i64Store16Memory32)
+        case .i64Store32: return AccStoreForms(plain: Instruction.i64Store32, fromAcc: Instruction.i64Store32FromAcc, addrFromAcc: Instruction.i64Store32AddrFromAcc, memory32: Instruction.i64Store32Memory32)
         default: return nil
         }
     }
@@ -1855,6 +1857,30 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         func producing(into register: AccRegister) -> Instruction? {
             guard keepsSlot else { return form.producing(into: register) }
             return register == .integer ? form.producingIntoAccAndSlot : nil
+        }
+    }
+
+    /// An emitted `i32.wrap_i64`.
+    ///
+    /// The accesses to a 32-bit memory read only the low 32 bits of their
+    /// address, so one whose address is the wrap's result can read the wrap's
+    /// operand instead, and the wrap disappears.
+    fileprivate struct WrapEmission {
+        let position: MetaProgramCounter
+        let end: MetaProgramCounter
+        /// The `i64` operand.
+        let source: VReg
+        let result: VReg
+        /// The instruction right before the wrap that computed `source`, when
+        /// it can hand it on in `ireg` instead.
+        let producer: AccProducer?
+
+        /// ``producer`` when it can still be rewound along with the wrap.
+        func rewindableProducer(in builder: borrowing ISeqBuilder) -> AccProducer? {
+            guard let producer, producer.end.offsetFromHead == position.offsetFromHead,
+                builder.canRewind(to: producer.position)
+            else { return nil }
+            return producer
         }
     }
 
@@ -2093,6 +2119,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             else { return nil }
             return (copy.instruction, copy.position)
         }
+        /// The last emitted `i32.wrap_i64`, for a following access to a 32-bit
+        /// memory to read its operand in its place.
+        private var lastWrap: WrapEmission?
         /// The last emitted single copy, for pairing it with the next one.
         private var lastCopy: (source: VReg, dest: VReg, position: MetaProgramCounter, end: MetaProgramCounter)?
         fileprivate var xorShift: (result: VReg, input: VReg, shift: UInt16, position: MetaProgramCounter, end: MetaProgramCounter)?
@@ -2300,10 +2329,26 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             relinkedGlobalUpdate = nil
             copyAfterAcc = nil
             lastCopy = nil
+            lastWrap = nil
             lastReturnCopy = nil
             lastArithmeticReturn = nil
             lastXorReturnProducer = nil
             xorShift = nil
+        }
+
+        /// Records an `i32.wrap_i64` just emitted.
+        mutating func recordWrap(_ wrap: WrapEmission) {
+            guard emitsDirectOnlyInstructions else { return }
+            lastWrap = wrap
+        }
+
+        /// The `i32.wrap_i64` right before the insertion point when it writes
+        /// `result` and no label lands after it.
+        fileprivate func wrap(into result: VReg) -> WrapEmission? {
+            guard let wrap = lastWrap, wrap.end.offsetFromHead == insertingPC.offsetFromHead,
+                wrap.result == result, canRewind(to: wrap.position)
+            else { return nil }
+            return wrap
         }
 
         /// Records a single copy just emitted at `position`.
@@ -2370,6 +2415,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                         result: newResult, rhsConstant: op.rhsConstant), prefix: candidate.prefix)
             }
             lastXorReturnProducer = nil
+            lastWrap = nil
             let newInstruction = resultRelink(newResult)
             assign(at: lastEmission.position.offsetFromHead, newInstruction)
             if let prior = lastXorMultiply, prior.position.offsetFromHead == lastEmission.position.offsetFromHead {
@@ -4956,6 +5002,9 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let pointer = try popVRegOperand(.address(isMemory64: false))
         let result = valueStack.push(load.type)
         guard let pointer else { return }
+        if let wrap = iseqBuilder.wrap(into: pointer) {
+            return visitAccLoad(load, forms, absorbing: wrap, offset: offset, result: result)
+        }
         if load == .i32Load, let accCandidate,
             case .binaryImm(.i32, .add, let lhs, let imm, let address) = accCandidate.form,
             address == pointer, iseqBuilder.canRewind(to: accCandidate)
@@ -5011,6 +5060,39 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         iseqBuilder.recordAcc(AccRecords(producer: .load(load, pointer: pointer, offset: offset, result: result)))
     }
 
+    /// A load on a 32-bit memory whose address is the result of `wrap`, which
+    /// is replaced: the load reads the wrap's operand, from the accumulator
+    /// when the instruction that computed it can hand it on there.
+    private mutating func visitAccLoad(
+        _ load: WasmParser.Instruction.Load, _ forms: AccLoadForms, absorbing wrap: WrapEmission, offset: UInt32, result: VReg
+    ) {
+        if let producer = wrap.rewindableProducer(in: iseqBuilder) {
+            rewindProducerIntoAccumulator(producer)
+            emit(
+                forms.fromAcc(Instruction.AccMemoryResultOperand(result: result, offset: offset)),
+                resultRelink: { newResult in
+                    forms.fromAcc(Instruction.AccMemoryResultOperand(result: newResult, offset: offset))
+                }
+            )
+            iseqBuilder.recordAcc(AccRecords(producer: .loadFromAcc(load, offset: offset, result: result)))
+            return
+        }
+        iseqBuilder.rewind(to: wrap.position)
+        rewindInstructionMapping(to: wrap.position)
+        let pointer = wrap.source
+        // The plain forms read the whole address slot: take a form that reads
+        // its low 32 bits.
+        let make: (VReg) -> Instruction
+        if load == .i32Load {
+            make = { .i32LoadMemory32(.init(pointer: pointer, result: $0, offset: offset)) }
+        } else {
+            let toAccAndSlot = Self.accAndSlotLoadInstruction(load)!
+            make = { toAccAndSlot(.init(pointer: pointer, result: $0, offset: offset)) }
+        }
+        emit(make(result), resultRelink: make)
+        iseqBuilder.recordAcc(AccRecords(producer: .load(load, pointer: pointer, offset: offset, result: result)))
+    }
+
     /// A store on a 32-bit memory, which can take its value or its guest
     /// address from the accumulator.
     private mutating func visitAccStore(
@@ -5022,6 +5104,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let value = try popVRegOperand(store.type)
         let pointer = try popVRegOperand(.address(isMemory64: false))
         guard let value, let pointer else { return }
+        // The address is an `i32.wrap_i64` right before, with nothing emitted
+        // for the value since: read the wrap's operand instead.
+        if value != pointer, let wrap = iseqBuilder.wrap(into: pointer) {
+            if let producer = wrap.rewindableProducer(in: iseqBuilder) {
+                rewindProducerIntoAccumulator(producer)
+                emit(forms.addrFromAcc(Instruction.AccMemoryValueOperand(value: value, offset: offset)))
+            } else {
+                iseqBuilder.rewind(to: wrap.position)
+                rewindInstructionMapping(to: wrap.position)
+                emit(forms.memory32(Instruction.Memory32StoreOperand(pointer: wrap.source, value: value, offset: offset)))
+            }
+            return
+        }
         if let accCandidate, iseqBuilder.canRewind(to: accCandidate) {
             let accResult = accCandidate.form.result
             if accResult == value, value != pointer, accCandidate.form.type == store.type {
@@ -6202,6 +6297,27 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             iseqBuilder.recordAcc(AccRecords(compare: accCompare))
         }
     }
+    /// Emits `i32.wrap_i64` and records it, for a following access to a
+    /// 32-bit memory to absorb it. See ``WrapEmission``.
+    private mutating func visitI32WrapI64() throws(WasmKitError) {
+        // Captured before `popVRegOperand`, which resets the last emission.
+        let accCandidate = iseqBuilder.accProducer
+        let value = try popVRegOperand(.i64)
+        let result = valueStack.push(.i32)
+        guard let value else { return }
+        let position = iseqBuilder.insertingPC
+        let make = { (result: VReg) in Instruction.i32WrapI64(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value))) }
+        emit(make(result), resultRelink: { newResult in make(newResult) })
+        var producer: AccProducer?
+        if let accCandidate, accCandidate.form.type == .i64, accCandidate.form.result == value,
+            accCandidate.end.offsetFromHead == position.offsetFromHead, accCandidate.producing(into: .integer) != nil
+        {
+            producer = accCandidate
+        }
+        iseqBuilder.recordWrap(
+            WrapEmission(position: position, end: iseqBuilder.insertingPC, source: value, result: result, producer: producer))
+    }
+
     private mutating func visitConversion(_ from: ValueType, _ to: ValueType, _ instruction: @escaping (Instruction.UnaryOperand) -> Instruction) throws(WasmKitError) {
         try popPushEmit(from, to) { value, result in
             return instruction(Instruction.UnaryOperand(result: LVReg(result), input: LVReg(value)))
@@ -6456,7 +6572,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let to: ValueType
         let instruction: (Instruction.UnaryOperand) -> Instruction
         switch conversion {
-        case .i32WrapI64: (from, to, instruction) = (.i64, .i32, Instruction.i32WrapI64)
+        case .i32WrapI64: return try visitI32WrapI64()
         case .i32TruncF32S: (from, to, instruction) = (.f32, .i32, Instruction.i32TruncF32S)
         case .i32TruncF32U: (from, to, instruction) = (.f32, .i32, Instruction.i32TruncF32U)
         case .i32TruncF64S: (from, to, instruction) = (.f64, .i32, Instruction.i32TruncF64S)

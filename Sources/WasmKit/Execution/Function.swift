@@ -127,6 +127,22 @@ public struct Function: Equatable {
         store.allocator.funcTypeInterner.resolve(handle.type)
     }
 
+    /// A reference to this function, as a `funcref` table element or value.
+    ///
+    /// Use it to put a function into a table, or to pass it to the guest as
+    /// a `funcref`:
+    ///
+    /// ```swift
+    /// table[slot] = function.reference
+    /// try setCallback([.ref(function.reference)])
+    /// ```
+    ///
+    /// The reference names the function within its store only: put it in a
+    /// table of the same store, or pass it to a function of the same store.
+    public var reference: Reference {
+        .function(from: handle)
+    }
+
     /// Invokes a function of the given address with the given parameters.
     ///
     /// - Parameters:

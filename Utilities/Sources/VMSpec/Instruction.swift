@@ -654,6 +654,21 @@ extension VMGen {
         var addrFromAccInstruction: Instruction {
             accInstruction("AddrFromAcc", "store(ireg + offset) = sp[value]", .accMemoryValue)
         }
+        /// Reads only the low 32 bits of its address slot, so that it can take
+        /// the `i64` operand of an `i32.wrap_i64` as its address.
+        var memory32Instruction: Instruction {
+            var inst = Instruction(
+                name: "\(type)\(op)Memory32",
+                documentation: """
+                    `store(u32(sp[pointer]) + offset) = sp[value]`, on a 32-bit memory
+
+                    `\(type).\(VMGen.snakeCase(pascalCase: op))` reading the low 32 bits of its address slot.
+                    """,
+                mayThrow: false, useCurrentMemory: .read, immediateLayout: .memory32Store)
+            inst.mayDispatchToTrap = true
+            inst.handlerIdentity = "storeMemory32(\(storeWidth))"
+            return inst
+        }
     }
     static let memoryStoreOps: [StoreOpInfo] = [
         ("i32", 32, "Store", "$0.i32", false),
@@ -677,6 +692,7 @@ extension VMGen {
         + memoryLoadOps.map(\.inAccInstruction)
         + memoryStoreOps.map(\.fromAccInstruction)
         + memoryStoreOps.map(\.addrFromAccInstruction)
+        + memoryStoreOps.map(\.memory32Instruction)
 
     // MARK: - Atomic RMW Operations
 
