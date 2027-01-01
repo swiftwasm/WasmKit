@@ -224,4 +224,19 @@ struct ExecutionTests {
             "expected a validation error, got \(error.map(String.init(describing:)) ?? "no error")"
         )
     }
+
+    /// The name section is not validated. A name of a function that does not exist used to be
+    /// registered for whatever was past the end of the function list.
+    @Test
+    func ignoresNamesOfFunctionsThatDoNotExist() throws {
+        let content: [UInt8] =
+            [4] + Array("name".utf8)
+            // function names: 0xFFFFFFFF "a", 1 "b", 0 "c"
+            + [1, 14, 3, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 1, UInt8(ascii: "a"), 1, 1, UInt8(ascii: "b"), 0, 1, UInt8(ascii: "c")]
+        let bytes = try wat2wasm("(module (func (export \"f\")))") + [0, UInt8(content.count)] + content
+        let store = Store(engine: Engine())
+        let instance = try parseWasm(bytes: bytes).instantiate(store: store)
+        let function = try #require(instance.exports[function: "f"])
+        #expect(try store.nameRegistry.lookup(function.handle) == "c")
+    }
 }
