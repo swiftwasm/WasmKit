@@ -63,12 +63,9 @@ struct ModuleInfo {
     }
 }
 
-func collectModule<Source: ByteStreamSource>(
-    stream: Source, features: WasmFeatureSet = .default
-) throws(WasmParserError) -> ModuleInfo {
+func collectModule(parser: consuming WasmParser.Parser) throws(WasmParserError) -> ModuleInfo {
     var info = ModuleInfo()
-    info.features = features
-    var parser = WasmParser.Parser(stream: stream, features: features)
+    info.features = parser.features
     while let payload = try parser.parseNext() {
         switch payload {
         case .header: break
@@ -126,7 +123,7 @@ extension ModuleInfo {
 
 /// Ignores a malformed name section, as the spec allows for custom sections.
 private func parseNameSection(_ bytes: ArraySlice<UInt8>, into info: inout ModuleInfo) {
-    var nameParser = NameSectionParser(stream: StaticByteStreamSource(bytes: bytes))
+    var nameParser = NameSectionParser(bytes: bytes)
     let parsed: [ParsedNames]
     do {
         parsed = try nameParser.parseAll()

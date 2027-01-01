@@ -24,11 +24,11 @@ package struct Wasm2wat: ParsableCommand {
     package init() {}
 
     package func run() throws {
-        let source = try FileHandleStreamSource(filePath: path)
+        let parser = try Parser(filePath: path, features: .all)
         if let output {
             let outputHandle = try CLIFile.createWrite(output)
             do {
-                try wasm2wat(source, features: .all) { text throws(WasmParserError) in
+                try wasm2wat(parser: parser) { text throws(WasmParserError) in
                     try Self.write { try outputHandle.writeAll(Array(text.utf8)) }
                 }
             } catch {
@@ -38,7 +38,7 @@ package struct Wasm2wat: ParsableCommand {
             }
             try outputHandle.close()
         } else {
-            try wasm2wat(source, features: .all) { text throws(WasmParserError) in
+            try wasm2wat(parser: parser) { text throws(WasmParserError) in
                 try Self.write { try FileHandle.standardOutput.write(contentsOf: Data(text.utf8)) }
             }
         }

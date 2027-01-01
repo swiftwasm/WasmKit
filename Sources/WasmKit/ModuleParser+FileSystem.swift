@@ -2,6 +2,8 @@
     import WasmParser
 
     /// Parse a given file as a WebAssembly binary format file
+    ///
+    /// The file is read into memory, so it may change afterwards.
     /// > Note: <https://webassembly.github.io/spec/core/binary/index.html>
     public func parseWasm(filePath: String, features: WasmFeatureSet = .default) throws -> Module {
         let parser = try WasmParser.Parser(filePath: filePath, features: features)

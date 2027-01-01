@@ -598,7 +598,7 @@ func parseWAT(_ parser: inout Parser, features: WasmFeatureSet) throws(WatParser
 /// Names from the `name` custom section become identifiers. Every other custom section is dropped.
 ///
 /// - Parameters:
-///   - stream: The raw bytes stream of a WebAssembly binary module, either `StaticByteStreamSource` or `FileHandleStreamSource`.
+///   - bytes: The bytes of a WebAssembly binary module.
 ///   - features: The feature set to use while parsing the binary (default: `.default`).
 /// - Throws: `WasmParserError` for a malformed binary, and for GC type definitions, which this
 ///   function cannot print.
@@ -606,31 +606,30 @@ func parseWAT(_ parser: inout Parser, features: WasmFeatureSet) throws(WatParser
 /// ```swift
 /// import WAT
 ///
-/// let wasm = ...  // A stream of valid .wasm binary data
+/// let wasm = ...  // The bytes of a valid .wasm binary
 /// let wat = try wasm2wat(wasm)
 /// print(wat)
 /// ```
-public func wasm2wat<Source: ByteStreamSource>(
-    _ stream: Source,
+public func wasm2wat(
+    _ bytes: [UInt8],
     features: WasmFeatureSet = .default
 ) throws(WasmParserError) -> String {
-    let info = try collectModule(stream: stream, features: features)
+    let info = try collectModule(parser: WasmParser.Parser(bytes: bytes, features: features))
     var text = ""
     var printer = WatPrinter(info: info, write: { text += $0 })
     try printer.print()
     return text
 }
 
-/// Writes the WAT text of the binary module read from `stream` through `write`, in chunks of about
+/// Writes the WAT text of the binary module read by `parser` through `write`, in chunks of about
 /// 64 KiB, never holding the whole text in memory.
 ///
 /// - Throws: `WasmParserError` for a malformed or unprintable binary, and any error `write` throws.
-package func wasm2wat<Source: ByteStreamSource>(
-    _ stream: Source,
-    features: WasmFeatureSet,
+package func wasm2wat(
+    parser: consuming WasmParser.Parser,
     write: @escaping (String) throws(WasmParserError) -> Void
 ) throws(WasmParserError) {
-    let info = try collectModule(stream: stream, features: features)
+    let info = try collectModule(parser: parser)
     var printer = WatPrinter(info: info, write: write)
     try printer.print()
 }

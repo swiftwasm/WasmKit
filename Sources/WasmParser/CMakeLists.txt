@@ -1,10 +1,10 @@
 add_wasmkit_library(WasmParser
   Platform/FileIO.swift
   Stream/ByteStream.swift
-  Stream/FileHandleStream.swift
   BinaryInstructionDecoder.swift
   InstructionVisitor.swift
   LEB.swift
+  Parser+FileSystem.swift
   ParsingLimits.swift
   WasmParserError.swift
   WasmParser.swift

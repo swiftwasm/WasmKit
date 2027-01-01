@@ -632,7 +632,7 @@ struct EncoderTests {
         var parser = WasmParser.Parser(bytes: bytes)
         while let payload = try parser.parseNext() {
             if case .customSection(let section) = payload, section.name == "name" {
-                var nameParser = NameSectionParser(stream: StaticByteStreamSource(bytes: section.bytes))
+                var nameParser = NameSectionParser(bytes: section.bytes)
                 return try nameParser.parseAll()
             }
         }

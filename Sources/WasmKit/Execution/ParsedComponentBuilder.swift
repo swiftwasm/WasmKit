@@ -18,8 +18,7 @@
         bytes: [UInt8],
         features: WasmFeatureSet = .default
     ) throws -> ParsedComponent {
-        let stream = StaticByteStreamSource(bytes: bytes)
-        return try parseComponent(stream: stream, features: features)
+        return try parseComponent(parser: ComponentParser(bytes: bytes, features: features))
     }
 
     /// Parse a component binary from an ArraySlice into a `ParsedComponent`.
@@ -35,16 +34,10 @@
         bytes: ArraySlice<UInt8>,
         features: WasmFeatureSet = .default
     ) throws -> ParsedComponent {
-        let stream = StaticByteStreamSource(bytes: bytes)
-        return try parseComponent(stream: stream, features: features)
+        return try parseComponent(parser: ComponentParser(bytes: bytes, features: features))
     }
 
-    /// Internal implementation that parses from any ByteStream.
-    private func parseComponent<Source: ByteStreamSource>(
-        stream: Source,
-        features: WasmFeatureSet
-    ) throws -> ParsedComponent {
-        var parser = WasmParser.ComponentParser(stream: stream, features: features)
+    private func parseComponent(parser: consuming ComponentParser) throws -> ParsedComponent {
         var builder = ParsedComponentBuilder()
 
         while let payload = try parser.parseNext() {
@@ -611,19 +604,16 @@
         fileHandle: CInt,
         features: WasmFeatureSet = .default
     ) throws -> ParsedComponent {
-        let stream = try FileHandleStreamSource(fileHandle: fileHandle)
-        return try parseComponent(stream: stream, features: features)
+        return try parseComponent(parser: ComponentParser(fileHandle: fileHandle, features: features))
     }
 
     /// Parse a component binary from a file path.
     ///
-    /// The file is opened by the parser and closed when the underlying stream
-    /// source is deallocated.
+    /// The file is read into memory, so it may change afterwards.
     public func parseComponent(
         filePath: String,
         features: WasmFeatureSet = .default
     ) throws -> ParsedComponent {
-        let stream = try FileHandleStreamSource(filePath: filePath)
-        return try parseComponent(stream: stream, features: features)
+        return try parseComponent(parser: ComponentParser(filePath: filePath, features: features))
     }
 #endif

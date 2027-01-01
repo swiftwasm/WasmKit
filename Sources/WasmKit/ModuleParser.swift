@@ -18,7 +18,7 @@ public func parseWasm(bytes: ArraySlice<UInt8>, features: WasmFeatureSet = .defa
 
 /// > Note:
 /// <https://webassembly.github.io/spec/core/binary/modules.html#binary-module>
-func parseModule<Source: ByteStreamSource>(parser: consuming WasmParser.Parser<Source>, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {
+func parseModule(parser: consuming WasmParser.Parser, features: WasmFeatureSet = .default) throws(WasmKitError) -> Module {
     var types = TypeSection([])
     var typeIndices: [TypeIndex] = []
     var codes: [Code] = []

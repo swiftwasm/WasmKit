@@ -8,14 +8,14 @@ struct Wasm2watNameTests {
 
     private static func printedText(of wat: String, features: WasmFeatureSet = .default) throws -> String {
         let binary = try wat2wasm(wat, features: features, options: names)
-        let text = try wasm2wat(StaticByteStreamSource(bytes: binary), features: features)
+        let text = try wasm2wat(binary, features: features)
         #expect(try wat2wasm(text, features: features, options: names) == binary)
         return text
     }
 
     @Test func importAndExportStringsKeepTheirBytes() throws {
         let binary = try wat2wasm(#"(module (import "m\u{e9}" "a\nb" (func)) (export "\u{1}x" (func 0)))"#)
-        let text = try wasm2wat(StaticByteStreamSource(bytes: binary))
+        let text = try wasm2wat(binary)
         #expect(text.contains(#"(import "mé" "a\nb" (func (type 0)))"#))
         #expect(text.contains(#"(export "\01x" (func 0))"#))
         #expect(try wat2wasm(text) == binary)
@@ -175,7 +175,7 @@ struct Wasm2watNameTests {
             0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
             0x00, 0x0C, 0x04, 0x6E, 0x61, 0x6D, 0x65, 0x00, 0x02, 0x01, 0x6D, 0x01, 0x02, 0x01,
         ]
-        let text = try wasm2wat(StaticByteStreamSource(bytes: bytes))
+        let text = try wasm2wat(bytes)
         #expect(text == "(module\n)\n")
     }
 
@@ -190,7 +190,7 @@ struct Wasm2watNameTests {
             """
         let opts = EncodeOptions(nameSection: true)
         let binary = try wat2wasm(wat, options: opts)
-        let text = try wasm2wat(StaticByteStreamSource(bytes: binary))
+        let text = try wasm2wat(binary)
         #expect(text.contains("$myMod"))
         #expect(text.contains("$T"))
         #expect(text.contains("$mem"))

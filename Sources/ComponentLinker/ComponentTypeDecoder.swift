@@ -130,8 +130,7 @@
             sectionName: String,
             payload: ArraySlice<UInt8>
         ) throws(Error) -> DecodedWorld {
-            var componentParser = ComponentParser(
-                stream: StaticByteStreamSource(bytes: payload), features: componentTypeSectionFeatures)
+            var componentParser = ComponentParser(bytes: payload, features: componentTypeSectionFeatures)
             var encodingVersion: UInt32 = 0
             var innerTypeDecl: ComponentTypeDecl?
             var worldName: String?
@@ -141,7 +140,7 @@
                 case .customSection(let section):
                     if section.name == "wit-component-encoding" {
                         do throws(WasmParserError) {
-                            encodingVersion = try decodeLEB128(source: StaticByteStreamSource(bytes: section.bytes))
+                            encodingVersion = try decodeLEB128(bytes: section.bytes)
                         } catch {
                             throw .malformedEncodingVersion(sectionName: sectionName, error)
                         }
@@ -196,7 +195,7 @@
         }
 
         private static func nextPayload(
-            of parser: inout ComponentParser<StaticByteStreamSource>, sectionName: String
+            of parser: inout ComponentParser, sectionName: String
         ) throws(Error) -> ComponentParsingPayload? {
             do throws(WasmParserError) {
                 return try parser.parseNext()
