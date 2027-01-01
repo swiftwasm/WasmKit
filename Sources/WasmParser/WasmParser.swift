@@ -1305,6 +1305,10 @@ extension Parser {
                 return Array(repeating: type, count: Int(n))
             }
             let expressionStart = stream.currentIndex
+            // The locals are read without regard to the size of the body, so they can run past it.
+            guard expressionStart - bodyStart <= size else {
+                throw WasmParserError(kind: .parserUnexpectedEnd(expected: nil), offset: bodyStart + Int(size))
+            }
             let expressionBytes = try stream.consume(
                 count: Int(size) - (expressionStart - bodyStart)
             )
