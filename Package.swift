@@ -57,6 +57,7 @@ let package = Package(
         .library(name: "WasmKit", targets: ["WasmKit"]),
         .library(name: "WasmKitWASI", targets: ["WasmKitWASI"]),
         .library(name: "WasmKitWASIThreads", targets: ["WasmKitWASIThreads"]),
+        .library(name: "WasmKitJSC", targets: ["WasmKitJSC"]),
         .library(name: "WASI", targets: ["WASI"]),
         .library(name: "WasmParser", targets: ["WasmParser"]),
         .library(name: "WAT", targets: ["WAT"]),
@@ -177,6 +178,7 @@ let package = Package(
         ),
 
         .target(name: "WasmTypes", exclude: ["CMakeLists.txt"], swiftSettings: swiftSettings),
+        .testTarget(name: "WasmTypesTests", dependencies: ["WasmTypes"], swiftSettings: swiftSettings),
 
         .target(
             name: "WasmKitWASI",
@@ -197,6 +199,12 @@ let package = Package(
             exclude: ["Fixtures"],
             swiftSettings: swiftSettings
         ),
+        .target(
+            name: "WasmKitJSC",
+            dependencies: ["WasmParser", "WasmTypes"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(name: "WasmKitJSCTests", dependencies: ["WasmKitJSC", "WAT"], swiftSettings: swiftSettings),
         .target(
             name: "WASI",
             dependencies: [

@@ -4,6 +4,7 @@ builder:
     - documentation_targets:
         - WasmKit
         - WasmKitWASI
+        - WasmKitJSC
         - WasmParser
         - WasmTypes
         - WASI
