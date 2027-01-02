@@ -569,6 +569,8 @@ enum VMGen {
 
         """
 
+        output += generateResultWriters(instructions: instructions)
+
         let directThreadedOnlyOpcodes = instructions.indices.filter { instructions[$0].isDirectThreadedOnly }
         output += """
         extension Instruction {
@@ -645,6 +647,58 @@ enum VMGen {
 
         """
         return output
+    }
+
+    /// The layout of an instruction's immediate, which another instruction defines when
+    /// this one only names the type.
+    static func immediateLayout(of instruction: Instruction, in instructions: [Instruction]) -> ImmediateLayout? {
+        if let layout = instruction.immediateLayout { return layout }
+        guard let type = instruction.immediate?.type else { return nil }
+        return instructions.lazy.compactMap(\.immediateLayout).first { type == "Instruction." + $0.name }
+    }
+
+    /// Generates the functions that overwrite a result register of an emitted instruction.
+    static func generateResultWriters(instructions: [Instruction]) -> String {
+        func writer(name: String, documentation: String, role: ImmediateField.Role) -> String {
+            var opcodesByStore: [(store: String, opcodes: [String])] = []
+            for (opcode, inst) in instructions.enumerated() {
+                guard let (byteOffset, field) = immediateLayout(of: inst, in: instructions)?.location(of: role) else { continue }
+                let type = field.type.name
+                let value = type == "VReg" ? "register" : "\(type)(register)"
+                let store = "storeOperand(\(value), at: \(byteOffset), in: code)"
+                if let index = opcodesByStore.firstIndex(where: { $0.store == store }) {
+                    opcodesByStore[index].opcodes.append(String(opcode))
+                } else {
+                    opcodesByStore.append((store, [String(opcode)]))
+                }
+            }
+            return """
+                    /// \(documentation)
+                    ///
+                    /// - Parameter code: The code of the instruction, from its head slot on.
+                    /// - Returns: `false` if the instruction has no such register.
+                    static func \(name)(_ register: VReg, of opcode: OpcodeID, in code: UnsafeMutableRawBufferPointer) -> Bool {
+                        switch opcode {
+                \(opcodesByStore.map { "        case \($0.opcodes.joined(separator: ", ")): \($0.store)" }.joined(separator: "\n"))
+                        default: return false
+                        }
+                        return true
+                    }
+
+                """
+        }
+        return """
+            extension Instruction {
+            \(writer(
+                name: "storeResult",
+                documentation: "Redirects the result of an emitted instruction, the upper one if it has two.",
+                role: .result))
+            \(writer(
+                name: "storeLowResult",
+                documentation: "Redirects the lower result of an emitted instruction that has two.",
+                role: .lowResult))}
+
+            """
     }
 
     static func generateImmediateDefinitions(instructions: [Instruction]) -> String {

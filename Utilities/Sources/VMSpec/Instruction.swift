@@ -508,11 +508,11 @@ extension VMGen {
         // Numeric
         Instruction(name: "const32", documentation: "Assign a 32-bit constant to a register") {
             $0.field(name: "value", type: .UInt32)
-            $0.field(name: "result", type: .LVReg)
+            $0.field(name: "result", type: .LVReg, role: .result)
         },
         Instruction(name: "const64", documentation: "Assign a 64-bit constant to a register") {
             $0.field(name: "value", type: .UntypedValue)
-            $0.field(name: "result", type: .LLVReg)
+            $0.field(name: "result", type: .LLVReg, role: .result)
         },
     ]
 
@@ -817,10 +817,10 @@ extension VMGen {
     static let memoryOpInsts: [Instruction] = [
         Instruction(name: "memorySize", documentation: "WebAssembly Core Instruction `memory.size`") {
             $0.field(name: "memoryIndex", type: .MemoryIndex)
-            $0.field(name: "result", type: .LVReg)
+            $0.field(name: "result", type: .LVReg, role: .result)
         },
         Instruction(name: "memoryGrow", documentation: "WebAssembly Core Instruction `memory.grow`", mayThrow: true, useCurrentMemory: .write, receivesPc: true) {
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "delta", type: .VReg)
             $0.field(name: "memory", type: .MemoryIndex)
         },
@@ -854,28 +854,28 @@ extension VMGen {
     static let miscInsts: [Instruction] = [
         // Parametric
         Instruction(name: "select", documentation: "WebAssembly Core Instruction `select`") {
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "condition", type: .VReg)
             $0.field(name: "onTrue", type: .VReg)
             $0.field(name: "onFalse", type: .VReg)
         },
         // Reference
         Instruction(name: "refNull", documentation: "WebAssembly Core Instruction `ref.null`") {
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "rawType", type: .UInt8)
         },
         Instruction(name: "refIsNull", documentation: "WebAssembly Core Instruction `ref.is_null`") {
             $0.field(name: "value", type: .LVReg)
-            $0.field(name: "result", type: .LVReg)
+            $0.field(name: "result", type: .LVReg, role: .result)
         },
         Instruction(name: "refFunc", documentation: "WebAssembly Core Instruction `ref.func`") {
             $0.field(name: "index", type: .FunctionIndex)
-            $0.field(name: "result", type: .LVReg)
+            $0.field(name: "result", type: .LVReg, role: .result)
         },
         // Table
         Instruction(name: "tableGet", documentation: "WebAssembly Core Instruction `table.get`", mayThrow: true) {
             $0.field(name: "index", type: .VReg)
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "tableIndex", type: .UInt32)
         },
         Instruction(name: "tableSet", documentation: "WebAssembly Core Instruction `table.set`", mayThrow: true) {
@@ -885,11 +885,11 @@ extension VMGen {
         },
         Instruction(name: "tableSize", documentation: "WebAssembly Core Instruction `table.size`") {
             $0.field(name: "tableIndex", type: .UInt32)
-            $0.field(name: "result", type: .LVReg)
+            $0.field(name: "result", type: .LVReg, role: .result)
         },
         Instruction(name: "tableGrow", documentation: "WebAssembly Core Instruction `table.grow`", mayThrow: true, receivesPc: true) {
             $0.field(name: "tableIndex", type: .UInt32)
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "delta", type: .VReg)
             $0.field(name: "value", type: .VReg)
         },
@@ -1569,7 +1569,7 @@ extension VMGen {
         ) {
             $0.field(name: "source", type: .VReg)
             $0.field(name: "dest", type: .VReg)
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
         }
         inst.useIreg = .read
         return inst
@@ -1581,7 +1581,7 @@ extension VMGen {
             name: "selectAcc",
             documentation: "`select` testing the low 32 bits of the integer accumulator"
         ) {
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "onTrue", type: .VReg)
             $0.field(name: "onFalse", type: .VReg)
         }
@@ -1875,7 +1875,7 @@ extension VMGen {
             },
             Instruction(name: "refAsNonNull", documentation: "WebAssembly Core Instruction `ref.as_non_null`", mayThrow: true) {
                 $0.field(name: "value", type: .LVReg)
-                $0.field(name: "result", type: .LVReg)
+                $0.field(name: "result", type: .LVReg, role: .result)
             },
             Instruction(
                 name: "brIfNull", documentation: "Conditional pc-relative branch if the condition is a null reference",
@@ -1913,32 +1913,32 @@ extension VMGen {
         ]
         instructions += wideArithmeticInsts
         instructions.append(Instruction(name: "i64XorShiftImm", documentation: "result = x ^ (x >> shift)") {
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "input", type: .VReg)
             $0.field(name: "shift", type: .UInt32)
         })
         instructions.append(Instruction(name: "i64XorShiftMulImm", documentation: "result = (x ^ (x >> shift)) * multiplier, wrapping") {
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "input", type: .VReg)
             $0.field(name: "multiplier", type: .VReg)
             $0.field(name: "shift", type: .UInt16)
         })
         instructions.append(Instruction(name: "i32AddImmGlobalSet", documentation: "Add an immediate and store the result in a register and a global") {
             $0.field(name: "rawGlobal", type: .UInt64)
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "lhs", type: .VReg)
             $0.field(name: "imm", type: .Int32)
         })
         instructions.append(Instruction(name: "i32GlobalAddSet", documentation: "Read a global, add a register, and write both destinations") {
             $0.field(name: "rawGlobal", type: .UInt64)
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "rhs", type: .VReg)
         })
         instructions.append(Instruction(name: "i32GlobalSubSet", documentation: "Read a global, subtract a register, and write both destinations", immediate: "I32GlobalAddSetOperand"))
         var addLoad = Instruction(name: "i32AddImmLoad", documentation: "Add a wrapping address immediate and load i32", useCurrentMemory: .read) {
             $0.field(name: "lhs", type: .VReg)
             $0.field(name: "pointer", type: .VReg)
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "imm", type: .Int32)
             $0.field(name: "offset", type: .UInt32)
         }
@@ -1954,13 +1954,13 @@ extension VMGen {
         instructions.append(Instruction(name: "compilingCopy2Call", documentation: "Copy argument slots and call an internal function", isControl: true, mayThrow: true, mayUpdateFrame: true, immediateLayout: .copy2Call))
         instructions.append(Instruction(name: "internalCopy2Call", documentation: "Copy argument slots and call an internal function", isControl: true, mayUpdateFrame: true, immediateLayout: .copy2Call))
         instructions.append(Instruction(name: "i64XorShiftReturn", documentation: "Compute xor-shift, copy its result, and return", isControl: true, mayUpdateFrame: true, useCurrentMemory: .write) {
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "input", type: .VReg)
             $0.field(name: "shift", type: .UInt32)
             $0.field(name: "dest", type: .LVReg)
         })
         instructions.append(Instruction(name: "i64XorShiftMulPair", documentation: "Two dependent wrapping xor-shift-multiply operations, retaining both results") {
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "intermediate", type: .VReg)
             $0.field(name: "input", type: .VReg)
             $0.field(name: "multiplier0", type: .VReg)
@@ -1969,7 +1969,7 @@ extension VMGen {
             $0.field(name: "shift1", type: .UInt16)
         })
         var addBranch = Instruction(name: "i32AddImmBrIf", documentation: "Wrapping immediate add retaining its result followed by a conditional branch", isControl: true) {
-            $0.field(name: "result", type: .VReg)
+            $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "lhs", type: .VReg)
             $0.field(name: "imm", type: .Int32)
             $0.field(name: "offset", type: .Int32)

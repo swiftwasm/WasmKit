@@ -204,6 +204,21 @@ extension Int32: InstructionImmediate {
     }
 }
 
+extension Instruction {
+    /// Overwrites an operand in already emitted code.
+    ///
+    /// - Parameter byteOffset: Where the operand is in `code`.
+    @inline(__always)
+    static func storeOperand<Operand: BitwiseCopyable>(
+        _ operand: Operand, at byteOffset: Int, in code: UnsafeMutableRawBufferPointer
+    ) {
+        precondition(
+            byteOffset >= 0 && byteOffset <= code.count - MemoryLayout<Operand>.size,
+            "The operand is outside of the emitted code")
+        code.storeBytes(of: operand, toByteOffset: byteOffset, as: Operand.self)
+    }
+}
+
 // MARK: - Immediate type extensions
 
 extension Instruction.RefNullOperand {
