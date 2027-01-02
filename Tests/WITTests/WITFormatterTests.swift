@@ -20,7 +20,6 @@ struct WITFormatterTests {
         let text = """
             package a:b;
 
-            @since(version = 0.2.0)
             use wasi:io/streams@0.2.10 as streams;
             use wasi:io/poll@0.2.10;
 

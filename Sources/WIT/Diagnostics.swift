@@ -82,4 +82,20 @@ extension Diagnostic {
     static func noPackageHeader() -> Diagnostic {
         return Diagnostic(message: "no `package` header was found in any WIT file for this package", textRange: nil)
     }
+
+    static func unreleasedSinceVersion(
+        _ version: Version, packageName: PackageNameSyntax, packageVersion: Version
+    ) -> Diagnostic {
+        return Diagnostic(
+            message: "feature gate cannot reference unreleased version \(version) of package [\(packageName)] (current version \(packageVersion))",
+            textRange: version.textRange
+        )
+    }
+
+    static func sinceInUnversionedPackage(_ packageName: PackageNameSyntax, textRange: TextRange) -> Diagnostic {
+        return Diagnostic(
+            message: "package [\(packageName)] contains a feature gate with a version specifier, so it must have a version",
+            textRange: textRange
+        )
+    }
 }

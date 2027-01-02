@@ -192,11 +192,10 @@ extension ASTItemSyntax {
                     lexer: &lexer, documents: documents, attributes: attributes
                 ))
         case .keyword(.use):
-            return try .use(
-                .init(
-                    syntax: .parse(
-                        lexer: &lexer, documents: documents, attributes: attributes
-                    )))
+            guard attributes.isEmpty else {
+                throw ParseError(description: "attributes not allowed on top-level use")
+            }
+            return try .use(.init(syntax: .parse(lexer: &lexer, documents: documents)))
         default:
             throw ParseError(description: "`world`, `interface` or `use` expected")
         }
@@ -204,10 +203,7 @@ extension ASTItemSyntax {
 }
 
 extension TopLevelUseSyntax {
-    static func parse(
-        lexer: inout Lexer,
-        documents: DocumentsSyntax, attributes: [AttributeSyntax]
-    ) throws -> TopLevelUseSyntax {
+    static func parse(lexer: inout Lexer, documents: DocumentsSyntax) throws -> TopLevelUseSyntax {
         try lexer.expect(.keyword(.use))
         let item = try UsePathSyntax.parse(lexer: &lexer)
         var asName: Identifier?
@@ -215,7 +211,7 @@ extension TopLevelUseSyntax {
             asName = try .parse(lexer: &lexer)
         }
         try lexer.expect(.semicolon)
-        return TopLevelUseSyntax(attributes: attributes, item: item, asName: asName)
+        return TopLevelUseSyntax(item: item, asName: asName)
     }
 }
 
@@ -286,6 +282,7 @@ extension DocumentsSyntax {
 extension AttributeSyntax {
     static func parseItems(lexer: inout Lexer) throws -> [AttributeSyntax] {
         var items: [AttributeSyntax] = []
+        var ids: [Identifier] = []
         while lexer.eat(.at) {
             let id = try Identifier.parse(lexer: &lexer)
             let item: AttributeSyntax
@@ -297,6 +294,27 @@ extension AttributeSyntax {
                 throw ParseError(description: "Unexpected attribute: \(id.text)")
             }
             items.append(item)
+            ids.append(id)
+        }
+        var hasSince = false
+        var hasUnstable = false
+        var hasDeprecated = false
+        for (item, id) in zip(items, ids) {
+            let isRepeated: Bool
+            switch item {
+            case .since: (isRepeated, hasSince) = (hasSince, true)
+            case .unstable: (isRepeated, hasUnstable) = (hasUnstable, true)
+            case .deprecated: (isRepeated, hasDeprecated) = (hasDeprecated, true)
+            }
+            if isRepeated {
+                throw ParseError(description: "cannot specify @\(id.text) twice")
+            }
+        }
+        if hasSince && hasUnstable {
+            throw ParseError(description: "cannot specify both @since and @unstable")
+        }
+        if hasDeprecated && !hasSince && !hasUnstable {
+            throw ParseError(description: "cannot specify both @deprecated without @since or @unstable")
         }
         return items
     }
@@ -308,15 +326,9 @@ extension SinceAttributeSyntax {
         try lexer.expectIdentifier("version")
         try lexer.expect(.equals)
         let version = try Version.parse(lexer: &lexer)
-        var feature: Identifier?
-        if lexer.eat(.comma) {
-            try lexer.expectIdentifier("feature")
-            try lexer.expect(.equals)
-            feature = try Identifier.parse(lexer: &lexer)
-        }
         try lexer.expect(.rightParen)
         return SinceAttributeSyntax(
-            version: version, feature: feature,
+            version: version,
             textRange: id.textRange.lowerBound..<lexer.cursor.nextIndex
         )
     }
