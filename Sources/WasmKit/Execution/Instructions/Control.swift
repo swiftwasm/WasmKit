@@ -8,7 +8,7 @@ extension Execution {
     }
 
     mutating func br(sp: Sp, pc: Pc, immediate: Instruction.BrOperand) -> (Pc, CodeSlot) {
-        return pc.advanced(by: Int(immediate)).next()
+        return pc.advanced(by: Int(immediate.offset)).next()
     }
     mutating func brIf(sp: Sp, pc: Pc, immediate: Instruction.BrIfOperand) -> (Pc, CodeSlot) {
         // NOTE: Marked as `_fastPath` to teach the compiler not to use conditional

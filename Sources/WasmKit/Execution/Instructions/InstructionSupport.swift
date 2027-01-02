@@ -195,15 +195,6 @@ extension UInt32: InstructionImmediate {
     }
 }
 
-extension Int32: InstructionImmediate {
-    static func load(from pc: inout Pc) -> Self {
-        Int32(bitPattern: UInt32(pc.read(UInt64.self)))
-    }
-    static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
-        emitSlot { CodeSlot(UInt32(bitPattern: $0)) }
-    }
-}
-
 extension Instruction {
     /// Overwrites an operand in already emitted code.
     ///
@@ -368,7 +359,6 @@ extension Instruction.ReturnCallIndirectOperand {
 }
 
 extension Instruction {
-    typealias BrOperand = Int32
     typealias OnEnterOperand = FunctionIndex
     typealias OnExitOperand = FunctionIndex
 }
@@ -1172,8 +1162,7 @@ extension Instruction {
             case .brIfI64AndImm(let op): target.write("br_if.i64.and \(reg(op.lhs)), #\(op.imm), \(branchTarget(instructionOffset, Int(op.offset)))")
             case .brIfNotI64AndImm(let op): target.write("br_if.not.i64.and \(reg(op.lhs)), #\(op.imm), \(branchTarget(instructionOffset, Int(op.offset)))")
             case .globalGetToAcc(let op): target.write("acc = global.get \(global(op.global))")
-            case .br(let offset):
-                target.write("br \(branchTarget(instructionOffset, Int(offset)))")
+            case .br(let op): target.write("br \(branchTarget(instructionOffset, Int(op.offset)))")
             case .brTable(let table):
                 target.write("br_table \(reg(table.index)), \(table.count) cases")
                 for i in 0..<table.count {

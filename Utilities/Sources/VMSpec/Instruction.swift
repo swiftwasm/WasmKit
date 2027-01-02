@@ -1707,8 +1707,7 @@ extension VMGen {
             Instruction(name: "nop", documentation: "WebAssembly Core Instruction `nop`"),
             Instruction(
                 name: "br", documentation: "Unconditional pc-relative branch",
-                isControl: true, mayUpdateFrame: false,
-                immediate: "BrOperand"),
+                isControl: true, mayUpdateFrame: false, immediateLayout: .brOperand),
             Instruction(
                 name: "brIf", documentation: "Conditional pc-relative branch if the condition is true",
                 isControl: true, mayUpdateFrame: false, immediateLayout: .brIfOperand),
@@ -1972,7 +1971,7 @@ extension VMGen {
             $0.field(name: "result", type: .VReg, role: .result)
             $0.field(name: "lhs", type: .VReg)
             $0.field(name: "imm", type: .Int32)
-            $0.field(name: "offset", type: .Int32)
+            $0.field(name: "offset", type: .Int32, role: .branchOffset)
         }
         addBranch.useIreg = .write
         instructions.append(addBranch)

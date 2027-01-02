@@ -43,6 +43,24 @@ import Testing
         }
     }
 
+    /// Patching the offset of any branch changes that operand and nothing else.
+    @Test func patchesOnlyTheBranchOffset() {
+        for opcode in 0..<OpcodeID(Instruction.opcodeCount) {
+            let original = Self.decode(opcode) { _ in false }.instruction
+            var expected = Self.operands(of: original)
+            let (patched, isBranch) = Self.decode(opcode) { code in
+                guard let fieldOffset = Instruction.branchOffsetField(of: opcode) else { return false }
+                Instruction.storeOperand(-5 as Int32, at: fieldOffset, in: code)
+                return true
+            }
+            // Only a branch has a signed offset; that of a memory access is unsigned.
+            let hasBranchOffset = original.rawImmediate.map { Mirror(reflecting: $0).descendant("offset") is Int32 } ?? false
+            #expect(isBranch == hasBranchOffset, "\(original)")
+            if isBranch { expected["offset"] = "-5" }
+            #expect(Self.operands(of: patched) == expected, "\(original)")
+        }
+    }
+
     #if os(macOS) || os(Linux)
         /// A patch that does not fit the code is rejected in release builds too.
         @Test func rejectsAnOperandOutsideTheCode() async {

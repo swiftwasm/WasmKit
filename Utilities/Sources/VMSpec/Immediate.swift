@@ -18,6 +18,8 @@ extension VMGen {
             case result
             /// The register of the lower one of two results.
             case lowResult
+            /// The offset of a branch, relative to the `pc` after the instruction.
+            case branchOffset
         }
         var name: String
         var type: PrimitiveType
@@ -251,9 +253,13 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "rawGlobal", type: .UInt64)
     }
 
+    static let brOperand = Self(name: "BrOperand") {
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
+    }
+
     static let brIfOperand = Self(name: "BrIfOperand") {
         $0.field(name: "condition", type: .LVReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     /// Immediate layout of the fused integer compare + branch instructions
@@ -261,7 +267,7 @@ extension VMGen.ImmediateLayout {
     static let brIfCmpOperand = Self(name: "BrIfCmpOperand") {
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "rhs", type: .VReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     /// Immediate layout of the two-operation superinstructions (`f64MulAdd`,
@@ -336,7 +342,7 @@ extension VMGen.ImmediateLayout {
     static let brIfCmpImmOperand = Self(name: "BrIfCmpImmOperand") {
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "imm", type: .Int32)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     /// `sp[result] = (sp[lhs] <cmp> sp[rhs]) ? sp[onTrue] : sp[onFalse]`.
@@ -406,11 +412,11 @@ extension VMGen.ImmediateLayout {
 
     static let brIfAccCmpOperand = Self(name: "BrIfAccCmpOperand") {
         $0.field(name: "rhs", type: .VReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     static let brIfAccOperand = Self(name: "BrIfAccOperand") {
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     static let globalOperand = Self(name: "GlobalOperand") {

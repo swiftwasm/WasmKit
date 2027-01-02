@@ -2577,6 +2577,17 @@ extension Instruction {
         }
     }
 
+    struct BrOperand: InstructionImmediate {
+        var offset: Int32
+        @inline(__always) static func load(from pc: inout Pc) -> Self {
+            let (offset, _, _, _, _) = pc.read((Int32, UInt8, UInt8, UInt8, UInt8).self)
+            return Self(offset: offset)
+        }
+        @inline(__always) static func emit(to emitSlot: ((Self) -> CodeSlot) -> Void) {
+            emitSlot { unsafeBitCast(($0.offset, 0, 0, 0, 0) as (Int32, UInt8, UInt8, UInt8, UInt8), to: CodeSlot.self) }
+        }
+    }
+
     struct BrIfOperand: InstructionImmediate {
         var condition: LVReg
         var offset: Int32
@@ -6310,6 +6321,17 @@ extension Instruction {
         default: return false
         }
         return true
+    }
+
+    /// The byte offset from the head slot of an emitted branch to its `Int32`
+    /// pc-relative offset. `nil` if the instruction is not a branch to a label.
+    static func branchOffsetField(of opcode: OpcodeID) -> Int? {
+        switch opcode {
+        case 14, 452, 453: return 8
+        case 15, 16, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 329, 330, 331, 332, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449, 450, 451, 540, 541, 542, 543, 544, 545, 546, 547, 548, 549, 734, 735: return 12
+        case 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 757: return 16
+        default: return nil
+        }
     }
 }
 extension Instruction {

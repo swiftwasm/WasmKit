@@ -569,7 +569,7 @@ enum VMGen {
 
         """
 
-        output += generateResultWriters(instructions: instructions)
+        output += generatePatching(instructions: instructions)
 
         let directThreadedOnlyOpcodes = instructions.indices.filter { instructions[$0].isDirectThreadedOnly }
         output += """
@@ -657,8 +657,8 @@ enum VMGen {
         return instructions.lazy.compactMap(\.immediateLayout).first { type == "Instruction." + $0.name }
     }
 
-    /// Generates the functions that overwrite a result register of an emitted instruction.
-    static func generateResultWriters(instructions: [Instruction]) -> String {
+    /// Generates what the translator needs to change an operand of an emitted instruction.
+    static func generatePatching(instructions: [Instruction]) -> String {
         func writer(name: String, documentation: String, role: ImmediateField.Role) -> String {
             var opcodesByStore: [(store: String, opcodes: [String])] = []
             for (opcode, inst) in instructions.enumerated() {
@@ -687,6 +687,15 @@ enum VMGen {
 
                 """
         }
+        var opcodesByOffset: [(byteOffset: Int, opcodes: [String])] = []
+        for (opcode, inst) in instructions.enumerated() {
+            guard let byteOffset = immediateLayout(of: inst, in: instructions)?.location(of: .branchOffset)?.byteOffset else { continue }
+            if let index = opcodesByOffset.firstIndex(where: { $0.byteOffset == byteOffset }) {
+                opcodesByOffset[index].opcodes.append(String(opcode))
+            } else {
+                opcodesByOffset.append((byteOffset, [String(opcode)]))
+            }
+        }
         return """
             extension Instruction {
             \(writer(
@@ -696,7 +705,16 @@ enum VMGen {
             \(writer(
                 name: "storeLowResult",
                 documentation: "Redirects the lower result of an emitted instruction that has two.",
-                role: .lowResult))}
+                role: .lowResult))
+                /// The byte offset from the head slot of an emitted branch to its `Int32`
+                /// pc-relative offset. `nil` if the instruction is not a branch to a label.
+                static func branchOffsetField(of opcode: OpcodeID) -> Int? {
+                    switch opcode {
+            \(opcodesByOffset.map { "        case \($0.opcodes.joined(separator: ", ")): return \($0.byteOffset)" }.joined(separator: "\n"))
+                    default: return nil
+                    }
+                }
+            }
 
             """
     }
