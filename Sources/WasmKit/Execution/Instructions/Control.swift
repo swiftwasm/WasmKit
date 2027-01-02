@@ -178,13 +178,18 @@ extension Execution {
         let headSlotPc = pc.advanced(by: -3)
         let callee = immediate.callee
         try callee.wasm.ensureCompiled(store: store)
-        // A large frame would make every `internalCall` fail its fast path and
-        // dispatch again to `internalCallSlow`, so go there directly.
-        let replaced: Instruction =
-            callee.assumeCompiled().0.hasSmallFrameInit
-            ? .internalCall(immediate) : .internalCallSlow(immediate)
-        headSlotPc.pointee = replaced.headSlotInline(
-            threadingModel: store.value.engine.configuration.threadingModel)
+        // A debugger puts breakpoints over head slots and keeps copies of what was
+        // there. Replacing the instruction would overwrite the breakpoint it is run
+        // from, and leave the copy stale.
+        if !callee.wasm.instance.isDebuggable {
+            // A large frame would make every `internalCall` fail its fast path and
+            // dispatch again to `internalCallSlow`, so go there directly.
+            let replaced: Instruction =
+                callee.assumeCompiled().0.hasSmallFrameInit
+                ? .internalCall(immediate) : .internalCallSlow(immediate)
+            headSlotPc.pointee = replaced.headSlotInline(
+                threadingModel: store.value.engine.configuration.threadingModel)
+        }
         try _internalCall(sp: &sp, pc: &pc, callee: callee, internalCallOperand: immediate)
         return pc.next()
     }

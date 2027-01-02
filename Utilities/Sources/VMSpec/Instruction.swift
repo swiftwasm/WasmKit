@@ -1653,7 +1653,8 @@ extension VMGen {
                 name: "compilingCall", documentation: """
                 Compile a callee function (if not compiled) and call it.
 
-                This instruction is replaced by `internalCall` after the callee is compiled.
+                This instruction is replaced by `internalCall` after the callee is compiled,
+                except in a debuggable instance.
                 """,
                 isControl: true, mayThrow: true, mayUpdateFrame: true, immediateLayout: .call
             ),
