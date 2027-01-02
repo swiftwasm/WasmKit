@@ -2068,7 +2068,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// The users of all labels, in the order they were added. Those of an
         /// unpinned label form a list that starts at its entry in ``labels``.
         private var labelUsers: [LabelUser] = []
-        private var instructions: [UInt64] = []
+        private var instructions: GrowableBuffer<CodeSlot>
         private var lastEmission: LastEmission?
         /// Kept apart from a presence flag, so that forgetting the records on
         /// every operand pop is a single store.
@@ -2134,8 +2134,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         let engineConfiguration: EngineConfiguration
 
-        init(engineConfiguration: EngineConfiguration, isDebuggable: Bool) {
+        /// The most code slots to make room for before any of the body is validated.
+        /// Few functions take more.
+        private static var maxInitialCapacity: Int { 8192 }
+
+        /// - Parameter codeSize: The size of the function body in bytes, which estimates
+        ///   how many code slots it takes.
+        init(engineConfiguration: EngineConfiguration, isDebuggable: Bool, codeSize: Int) {
             self.engineConfiguration = engineConfiguration
+            self.instructions = GrowableBuffer(capacity: min(codeSize, Self.maxInitialCapacity) + Instruction.maxSlotCount)
             self.emitsDirectOnlyInstructions = engineConfiguration.threadingModel == .direct && !isDebuggable
         }
 
@@ -2325,7 +2332,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             if let prior = lastXorMultiply, prior.end.offsetFromHead > position.offsetFromHead {
                 lastXorMultiply = nil
             }
-            instructions.removeLast(instructions.count - position.offsetFromHead)
+            instructions.truncate(to: position.offsetFromHead)
             resetLastEmission()
             lastAccAndSlot = nil
             relinkedGlobalUpdate = nil
@@ -2442,19 +2449,28 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
-        private mutating func emitSlot(_ codeSlot: CodeSlot) {
-            trace("emitSlot[\(instructions.count)]: 0x\(String(codeSlot, radix: 16))")
-            self.instructions.append(codeSlot)
-        }
-
-        func dump() {
-            for instruction in instructions {
-                print(instruction)
+        /// Appends the code slots of `instruction`.
+        private mutating func append(_ instruction: Instruction) {
+            let headSlot = headSlot(of: instruction)
+            instructions.append(maxCount: Instruction.maxSlotCount) { slots in
+                slots.initializeElement(at: 0, to: headSlot)
+                var count = 1
+                instruction.emitImmediate(to: {
+                    slots.initializeElement(at: count, to: $0)
+                    count += 1
+                })
+                return count
             }
         }
 
-        consuming func finalize() -> [UInt64] {
-            return instructions
+        /// Copies the finished code to where it is executed.
+        consuming func finalize(allocator: ISeqAllocator) -> UnsafeMutableBufferPointer<CodeSlot> {
+            let buffer = allocator.allocateInstructions(capacity: instructions.count)
+            instructions.withUnsafeMutableBufferPointer {
+                let initializedEnd = buffer.initialize(fromContentsOf: $0)
+                assert(initializedEnd == buffer.endIndex)
+            }
+            return buffer
         }
 
         /// - Parameters:
@@ -2472,8 +2488,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             relinkedGlobalUpdate = nil
             let position = insertingPC
             trace("emitInstruction: \(instruction)")
-            emitSlot(headSlot(of: instruction))
-            instruction.emitImmediate(to: { emitSlot($0) })
+            append(instruction)
             if case .i64XorShiftMulImm(let operand) = instruction {
                 lastXorMultiply = (operand, position, insertingPC)
             }
@@ -2550,8 +2565,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 preconditionFailure("Internal consistency error: \(branch) is not a branch")
             }
             let position = insertingPC
-            emitSlot(headSlot(of: branch))
-            branch.emitImmediate(to: { emitSlot($0) })
+            append(branch)
             fillOffset(
                 to: ref, from: insertingPC,
                 at: .instruction(byteOffset: position.offsetFromHead * MemoryLayout<CodeSlot>.stride + fieldOffset))
@@ -2805,7 +2819,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         self.engineConfiguration = engineConfiguration
         self.type = type
         self.module = module
-        self.iseqBuilder = ISeqBuilder(engineConfiguration: engineConfiguration, isDebuggable: module.isDebuggable)
+        self.iseqBuilder = ISeqBuilder(engineConfiguration: engineConfiguration, isDebuggable: module.isDebuggable, codeSize: codeSize)
         self.controlStack = ControlStack()
         let locals = try module.typeCanonicalizer.canonicalize(locals)
         self.stackLayout = try StackLayout(
@@ -3327,11 +3341,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             iseqBuilder.patch(at: region.meter, .consumeFuel(Instruction.ConsumeFuelOperand(raw: region.cost)))
             fuelRegion = nil
         }
-        let instructions = iseqBuilder.finalize()
-        // TODO: Figure out a way to avoid the copy here while keeping the execution performance.
-        let buffer = allocator.allocateInstructions(capacity: instructions.count)
-        let initializedElementsIndex = buffer.initialize(fromContentsOf: instructions)
-        assert(initializedElementsIndex == instructions.endIndex)
+        let buffer = iseqBuilder.finalize(allocator: allocator)
 
         #if WasmDebuggingSupport
             // What the function runs before its first instruction, such as the fuel charge for its

@@ -577,6 +577,9 @@ enum VMGen {
             /// The number of opcodes, trap pseudo-instructions included.
             static let opcodeCount = \(instructions.count)
 
+            /// The most code slots an instruction takes, its head slot included.
+            static let maxSlotCount = \(1 + instructions.map { immediateLayout(of: $0, in: instructions)?.slots().count ?? 0 }.max()!)
+
             /// Whether only the direct-threaded dispatcher implements this instruction;
             /// `Execution.doExecute` has no case for it.
             var isDirectThreadedOnly: Bool {

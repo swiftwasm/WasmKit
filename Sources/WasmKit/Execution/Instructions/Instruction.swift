@@ -6339,6 +6339,9 @@ extension Instruction {
     /// The number of opcodes, trap pseudo-instructions included.
     static let opcodeCount = 758
 
+    /// The most code slots an instruction takes, its head slot included.
+    static let maxSlotCount = 4
+
     /// Whether only the direct-threaded dispatcher implements this instruction;
     /// `Execution.doExecute` has no case for it.
     var isDirectThreadedOnly: Bool {
