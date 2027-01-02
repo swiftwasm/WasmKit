@@ -622,16 +622,11 @@
             } else {
                 head = breakpoint.iseq.pc.pointee
             }
-            var isFirst = true
             repeat {
                 head = try self.execution.stepInstruction(
                     head: head, threadingModel: self.threadingModel,
                     sp: &sp, pc: &pc, md: &self.md, ms: &self.ms
                 )
-                if isFirst {
-                    self.restoreBreakpointIfOverwritten(at: breakpoint.wasmPc)
-                    isFirst = false
-                }
                 if let function = sp.currentFunction, function.instance != self.instance.handle {
                     guard let back = try self.runOutsideInstance(sp: sp, pc: pc) else { return }
                     (sp, pc, head) = back
@@ -648,17 +643,6 @@
             // A `_return` leaving the instance hands over to `returnCrossInstance` without moving
             // `pc`, so the slot is only where the next instruction is if it holds `head`.
             return slot.pointee == head && self.instance.handle.instructionMapping.isStopPoint(slot)
-        }
-
-        /// Puts back the breakpoint at `resolved` if the instruction under it overwrote it:
-        /// `compilingCall` rewrites its own head slot to `internalCall` the first time it runs.
-        private mutating func restoreBreakpointIfOverwritten(at resolved: Int) {
-            guard let armed = self.armedBreakpoints[resolved], armed.iseq.pointee != self.breakpointHeadSlot else {
-                return
-            }
-
-            self.armedBreakpoints[resolved] = (iseq: armed.iseq, originalHeadSlot: armed.iseq.pointee)
-            armed.iseq.pointee = self.breakpointHeadSlot
         }
 
         /// Runs code of another instance, which a single step can't: it was not compiled for
@@ -712,7 +696,7 @@
                     }
                     // Another frame got to the same code: run past it and keep waiting. An instruction
                     // can hand over to a handler that is not in its slot without leaving it, as
-                    // `internalCall` does for a large callee frame, so step until the run loop can
+                    // `_return` does to leave the instance, so step until the run loop can
                     // take over from a slot other than the breakpoint's.
                     sp = hit.sp
                     var next = hit.pc.advanced(by: 1)

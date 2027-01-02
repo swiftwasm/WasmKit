@@ -21,7 +21,8 @@ enum Instruction {
     case call(Instruction.CallOperand)
     /// Compile a callee function (if not compiled) and call it.
     /// 
-    /// This instruction is replaced by `internalCall` after the callee is compiled.
+    /// This instruction is replaced by `internalCall` after the callee is compiled,
+    /// except in a debuggable instance.
     case compilingCall(Instruction.CallOperand)
     /// Call a function defined in the current module
     /// 

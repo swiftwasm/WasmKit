@@ -172,25 +172,36 @@
             (i32.mul (local.get 0) (i32.const 3))))
         """
 
-    /// `$f` calls `g` from another instance, which calls `$f` back through a table, and then
-    /// `$big`, whose frame is too large for `internalCall`'s small-frame path.
+    /// `$f` calls `g` from another instance, which calls `$f` back through a table, and then `$id`.
     ///
-    ///   $f: +0 local.get $n  +2 ref.func $f  +4 call $g  +6 call $big  +8 end
+    ///   $f: +0 local.get $n  +2 ref.func $f  +4 call $g  +6 call $id  +8 end
     private let reenteringCallWAT = """
         (module
           (import "other" "g" (func $g (param i32 funcref) (result i32)))
-          (func $big (param i32) (result i32)
-            (local i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64)
-            local.get 0)
+          (func $id (param i32) (result i32) local.get 0)
           (func $f (param $n i32) (result i32)
             local.get $n
             ref.func $f
             call $g
-            call $big)
+            call $id)
           (elem declare func $f)
           (func (export "_start") (result i32)
             (drop (call $f (i32.const 0)))
             (call $f (i32.const 1))))
+        """
+
+    /// Like `reenteringCallWAT`, but `$f` returns right after its call of `g`.
+    ///
+    ///   $f: +0 local.get $n  +2 ref.func $f  +4 call $g  +6 end
+    private let reenteringLastCallWAT = """
+        (module
+          (import "other" "g" (func $g (param i32 funcref)))
+          (func $f (param $n i32)
+            local.get $n
+            ref.func $f
+            call $g)
+          (elem declare func $f)
+          (func (export "_start") (call $f (i32.const 1))))
         """
 
     /// Calls `$k` with `$n - 1` while `$n` is non-zero.
@@ -204,6 +215,18 @@
                 (table.set (i32.const 0) (local.get $k))
                 (call_indirect (type $t) (i32.sub (local.get $n) (i32.const 1)) (i32.const 0)))
               (else (i32.const 0)))))
+        """
+
+    /// `callBackWAT` without results.
+    private let callBackWithoutResultWAT = """
+        (module
+          (type $t (func (param i32)))
+          (table 1 funcref)
+          (func (export "g") (param $n i32) (param $k funcref)
+            (if (local.get $n)
+              (then
+                (table.set (i32.const 0) (local.get $k))
+                (call_indirect (type $t) (i32.sub (local.get $n) (i32.const 1)) (i32.const 0))))))
         """
 
     /// `_start` calls `$pad`, which lies below it in the module, and then `boom` from another
@@ -431,8 +454,7 @@
 
         /// While a step waits for a call into another instance to return, a nested frame can reach
         /// the same return address. Running past it there must not stop at the same instruction
-        /// again when that instruction hands over to another handler without moving `pc`, as
-        /// `internalCall` does for a callee with a large frame.
+        /// again, nor lose track of the return it waits for.
         @Test(arguments: testedThreadingModels)
         func stepOverACallThatReentersRunsPastTheNestedReturn(
             threadingModel: EngineConfiguration.ThreadingModel
@@ -447,7 +469,7 @@
             let base = module.functions[1].code.originalAddress
             let bp = try debugger.enableBreakpoint(address: base + 4)
 
-            // The first call to `$f` runs `call $big` once, so it is an `internalCall` by the second.
+            // The first call to `$f` runs `call $id` once, so `$id` is compiled by the second.
             // Step rather than run past it: `run` disarms the breakpoint it resumes from.
             try debugger.run()
             #expect(try stoppedPc(debugger) == bp)
@@ -467,6 +489,66 @@
                 return
             }
             #expect(values == [.i32(0)])
+        }
+
+        /// As above, with the call at the return address running for the first time in the nested frame.
+        @Test(arguments: testedThreadingModels)
+        func stepOverACallThatReentersRunsPastACallNotYetCompiled(
+            threadingModel: EngineConfiguration.ThreadingModel
+        ) throws {
+            let store = makeStore(threadingModel)
+            let other = try parseWasm(bytes: try wat2wasm(callBackWAT)).instantiate(store: store)
+            var imports = Imports()
+            imports.define(module: "other", name: "g", try #require(other.exports[function: "g"]))
+
+            let wat = reenteringCallWAT.replacing("(drop (call $f (i32.const 0)))", with: "")
+            let module = try parseWasm(bytes: try wat2wasm(wat))
+            var debugger = try Debugger(module: module, store: store, imports: imports)
+            let base = module.functions[1].code.originalAddress
+            let bp = try debugger.enableBreakpoint(address: base + 4)
+            try debugger.run()
+            #expect(try stoppedPc(debugger) == bp)
+            try debugger.disableBreakpoint(address: bp)
+            try debugger.step()
+            #expect(try stoppedPc(debugger) == base + 6)
+
+            try debugger.run()
+            guard case .entrypointReturned(let values) = debugger.state else {
+                Issue.record("expected entrypointReturned, got \(debugger.state)")
+                return
+            }
+            #expect(values == [.i32(0)])
+        }
+
+        /// As above, with the nested frame returning to the other instance from the return address.
+        /// `_return` hands that over to another handler without moving `pc`, so the step must not
+        /// take it for the same instruction coming by again.
+        @Test(arguments: testedThreadingModels)
+        func stepOverACallThatReentersRunsPastANestedReturnToTheOtherInstance(
+            threadingModel: EngineConfiguration.ThreadingModel
+        ) throws {
+            let store = makeStore(threadingModel)
+            let other = try parseWasm(bytes: try wat2wasm(callBackWithoutResultWAT)).instantiate(store: store)
+            var imports = Imports()
+            imports.define(module: "other", name: "g", try #require(other.exports[function: "g"]))
+
+            let module = try parseWasm(bytes: try wat2wasm(reenteringLastCallWAT))
+            var debugger = try Debugger(module: module, store: store, imports: imports)
+            let base = module.functions[0].code.originalAddress
+            let bp = try debugger.enableBreakpoint(address: base + 4)
+            try debugger.run()
+            #expect(try stoppedPc(debugger) == bp)
+            try debugger.disableBreakpoint(address: bp)
+            try debugger.step()
+            #expect(try stoppedPc(debugger) == base + 6)
+            // The outer `$f`, not the nested one.
+            #expect(debugger.currentCallStack.count == 2)
+
+            try debugger.run()
+            guard case .entrypointReturned = debugger.state else {
+                Issue.record("expected entrypointReturned, got \(debugger.state)")
+                return
+            }
         }
 
         /// Execution comes back from another instance at an exception handler too: a step over a
@@ -631,8 +713,8 @@
             #expect(trap.callStack == [startBase + 5])
         }
 
-        /// `compilingCall` rewrites its own head slot the first time it runs, over the breakpoint
-        /// the step runs it from; the breakpoint has to survive that.
+        /// `compilingCall` rewrites its own head slot the first time it runs, but not in a debuggable
+        /// instance, where that would overwrite the breakpoint the step runs it from.
         @Test(arguments: testedThreadingModels)
         func breakpointOnACompilingCallSurvivesAStep(threadingModel: EngineConfiguration.ThreadingModel) throws {
             let module = try parseWasm(bytes: try wat2wasm(compilingCallInLoopWAT))

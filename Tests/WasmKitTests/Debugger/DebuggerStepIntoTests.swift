@@ -67,7 +67,7 @@
         """
 
     /// Zero-argument call: no prep slots, so the breakpoint sits directly on the call head, a
-    /// `compilingCall` that rewrites its own head slot when the step runs it.
+    /// `compilingCall` that the step runs from the saved head slot.
     private let stepInZeroArgCallWAT = """
         (module
           (func $callee (result i32) (local $x i32)
