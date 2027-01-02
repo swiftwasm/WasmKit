@@ -88,3 +88,120 @@
 )
 (assert_return (invoke "set_from_local" (i32.const 9)) (i32.const 9))
 
+
+;; Instructions of every shape as the producer. Each function returns the result
+;; once through local.set and once through local.tee.
+(module
+  (memory 1)
+  (table 3 funcref)
+  (global $a (mut i32) (i32.const 11))
+  (global $b (mut i64) (i64.const 22))
+  (data (i32.const 8) "\01\02\03\04\05")
+  (elem declare func $f)
+  (func $f)
+  (func (export "global.get-i32") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    global.get $a local.set $r
+    global.get $a local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "global.get-i64") (param $p i32) (param $q i64) (result i64 i64) (local $r i64) (local $s i64)
+    global.get $b local.set $r
+    global.get $b local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "memory.size") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    memory.size local.set $r
+    memory.size local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "memory.grow") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    i32.const 0 memory.grow local.set $r
+    i32.const 0 memory.grow local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "load") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    i32.const 8 i32.load local.set $r
+    i32.const 8 i32.load local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "load8_u") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    i32.const 8 i32.load8_u offset=1 local.set $r
+    i32.const 8 i32.load8_u offset=1 local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "load-local") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    local.get $p i32.load local.set $r
+    local.get $p i32.load local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "load-add") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    local.get $p i32.load i32.const 5 i32.add local.set $r
+    local.get $p i32.load i32.const 5 i32.add local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "load-and") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    local.get $p i32.load i32.const 255 i32.and local.set $r
+    local.get $p i32.load i32.const 255 i32.and local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "add-load") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    local.get $p i32.const 1 i32.add i32.load local.set $r
+    local.get $p i32.const 1 i32.add i32.load local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "mul") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    local.get $p i32.const 3 i32.mul local.set $r
+    local.get $p i32.const 3 i32.mul local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "eqz") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    local.get $p i32.eqz local.set $r
+    local.get $p i32.eqz local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "extend") (param $p i32) (param $q i64) (result i64 i64) (local $r i64) (local $s i64)
+    local.get $p i64.extend_i32_u local.set $r
+    local.get $p i64.extend_i32_u local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "shift-xor") (param $p i32) (param $q i64) (result i64 i64) (local $r i64) (local $s i64)
+    local.get $q local.get $q i64.const 3 i64.shr_u i64.xor local.set $r
+    local.get $q local.get $q i64.const 3 i64.shr_u i64.xor local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "select") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    i32.const 1 i32.const 2 local.get $p select local.set $r
+    i32.const 1 i32.const 2 local.get $p select local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "select-eq") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    i32.const 1 i32.const 2 local.get $p i32.const 8 i32.eq select local.set $r
+    i32.const 1 i32.const 2 local.get $p i32.const 8 i32.eq select local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "select-ne") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    i32.const 1 i32.const 2 local.get $p i32.const 8 i32.eq i32.eqz select local.set $r
+    i32.const 1 i32.const 2 local.get $p i32.const 8 i32.eq i32.eqz select local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "sqrt") (param $p i32) (param $q i64) (result f64 f64) (local $r f64) (local $s f64)
+    f64.const 4 f64.sqrt local.set $r
+    f64.const 4 f64.sqrt local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "table.size") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    table.size local.set $r
+    table.size local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "ref.is_null-null") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    ref.null func ref.is_null local.set $r
+    ref.null func ref.is_null local.tee $s drop
+    local.get $r local.get $s)
+  (func (export "ref.is_null-func") (param $p i32) (param $q i64) (result i32 i32) (local $r i32) (local $s i32)
+    ref.func $f ref.is_null local.set $r
+    ref.func $f ref.is_null local.tee $s drop
+    local.get $r local.get $s)
+)
+(assert_return (invoke "global.get-i32" (i32.const 8) (i64.const 100)) (i32.const 11) (i32.const 11))
+(assert_return (invoke "global.get-i64" (i32.const 8) (i64.const 100)) (i64.const 22) (i64.const 22))
+(assert_return (invoke "memory.size" (i32.const 8) (i64.const 100)) (i32.const 1) (i32.const 1))
+(assert_return (invoke "memory.grow" (i32.const 8) (i64.const 100)) (i32.const 1) (i32.const 1))
+(assert_return (invoke "load" (i32.const 8) (i64.const 100)) (i32.const 0x04030201) (i32.const 0x04030201))
+(assert_return (invoke "load8_u" (i32.const 8) (i64.const 100)) (i32.const 2) (i32.const 2))
+(assert_return (invoke "load-local" (i32.const 8) (i64.const 100)) (i32.const 0x04030201) (i32.const 0x04030201))
+(assert_return (invoke "load-add" (i32.const 8) (i64.const 100)) (i32.const 0x04030206) (i32.const 0x04030206))
+(assert_return (invoke "load-and" (i32.const 8) (i64.const 100)) (i32.const 1) (i32.const 1))
+(assert_return (invoke "add-load" (i32.const 8) (i64.const 100)) (i32.const 0x05040302) (i32.const 0x05040302))
+(assert_return (invoke "mul" (i32.const 8) (i64.const 100)) (i32.const 24) (i32.const 24))
+(assert_return (invoke "eqz" (i32.const 8) (i64.const 100)) (i32.const 0) (i32.const 0))
+(assert_return (invoke "extend" (i32.const 8) (i64.const 100)) (i64.const 8) (i64.const 8))
+(assert_return (invoke "shift-xor" (i32.const 8) (i64.const 100)) (i64.const 104) (i64.const 104))
+(assert_return (invoke "select" (i32.const 8) (i64.const 100)) (i32.const 1) (i32.const 1))
+(assert_return (invoke "select-eq" (i32.const 8) (i64.const 100)) (i32.const 1) (i32.const 1))
+(assert_return (invoke "select-ne" (i32.const 8) (i64.const 100)) (i32.const 2) (i32.const 2))
+(assert_return (invoke "sqrt" (i32.const 8) (i64.const 100)) (f64.const 2) (f64.const 2))
+(assert_return (invoke "table.size" (i32.const 8) (i64.const 100)) (i32.const 3) (i32.const 3))
+(assert_return (invoke "ref.is_null-null" (i32.const 8) (i64.const 100)) (i32.const 1) (i32.const 1))
+(assert_return (invoke "ref.is_null-func" (i32.const 8) (i64.const 100)) (i32.const 0) (i32.const 0))

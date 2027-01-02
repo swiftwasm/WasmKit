@@ -12,8 +12,18 @@ extension VMGen {
 
     /// A field in an immediate type.
     struct ImmediateField {
+        /// What the translator rewrites a field for after it emitted the instruction.
+        enum Role {
+            /// The register of the only result, or of the upper one of two.
+            case result
+            /// The register of the lower one of two results.
+            case lowResult
+            /// The offset of a branch, relative to the `pc` after the instruction.
+            case branchOffset
+        }
         var name: String
         var type: PrimitiveType
+        var role: Role?
     }
 
     /// A layout for an immediate type of VM instructions.
@@ -30,8 +40,8 @@ extension VMGen {
             build(&self)
         }
 
-        mutating func field(name: String, type: PrimitiveType) {
-            fields.append(ImmediateField(name: name, type: type))
+        mutating func field(name: String, type: PrimitiveType, role: ImmediateField.Role? = nil) {
+            fields.append(ImmediateField(name: name, type: type, role: role))
         }
 
         typealias SlotLayout = [ImmediateField]
@@ -58,6 +68,20 @@ extension VMGen {
             }
 
             return slots
+        }
+
+        /// The field with `role` and its byte offset from the head slot of an
+        /// instruction with this immediate.
+        func location(of role: ImmediateField.Role) -> (byteOffset: Int, field: ImmediateField)? {
+            for (index, slot) in slots().enumerated() {
+                var byteOffset = (index + 1) * VMGen.CodeSlotSize
+                for field in slot {
+                    byteOffset = VMGen.alignUp(byteOffset, to: field.type.alignment)
+                    if field.role == role { return (byteOffset, field) }
+                    byteOffset += field.type.size
+                }
+            }
+            return nil
         }
 
         /// The expression that extracts `field`, placed `byteOffset` bytes into its
@@ -204,18 +228,18 @@ extension VMGen.ImmediateLayout {
         // folds into the store address, which slows down serial float chains.
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "rhs", type: .VReg)
-        $0.field(name: "result", type: .LVReg)
+        $0.field(name: "result", type: .LVReg, role: .result)
     }
 
     static let unary = Self(name: "UnaryOperand") {
-        $0.field(name: "result", type: .LVReg)
+        $0.field(name: "result", type: .LVReg, role: .result)
         $0.field(name: "input", type: .LVReg)
     }
 
     static let load = Self(name: "LoadOperand") {
         $0.field(name: "offset", type: .UInt64)
         $0.field(name: "pointer", type: .VReg)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
     }
 
     static let store = Self(name: "StoreOperand") {
@@ -229,9 +253,13 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "rawGlobal", type: .UInt64)
     }
 
+    static let brOperand = Self(name: "BrOperand") {
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
+    }
+
     static let brIfOperand = Self(name: "BrIfOperand") {
         $0.field(name: "condition", type: .LVReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     /// Immediate layout of the fused integer compare + branch instructions
@@ -239,7 +267,7 @@ extension VMGen.ImmediateLayout {
     static let brIfCmpOperand = Self(name: "BrIfCmpOperand") {
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "rhs", type: .VReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     /// Immediate layout of the two-operation superinstructions (`f64MulAdd`,
@@ -252,7 +280,7 @@ extension VMGen.ImmediateLayout {
     /// an ``LVReg``; nothing is lost, since a store into a 64-bit slot folds
     /// the scale into its addressing mode either way.
     static let binBin = Self(name: "BinBinOperand") {
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
         $0.field(name: "x", type: .VReg)
         $0.field(name: "y", type: .VReg)
         $0.field(name: "z", type: .VReg)
@@ -263,8 +291,8 @@ extension VMGen.ImmediateLayout {
     static let mulWide = Self(name: "MulWideOperand") {
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "rhs", type: .VReg)
-        $0.field(name: "low", type: .VReg)
-        $0.field(name: "high", type: .VReg)
+        $0.field(name: "low", type: .VReg, role: .lowResult)
+        $0.field(name: "high", type: .VReg, role: .result)
     }
 
     /// `(sp[low], sp[high]) = (sp[lhsLow], sp[lhsHigh]) <op> (sp[rhsLow], sp[rhsHigh])`,
@@ -274,8 +302,8 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "lhsHigh", type: .VReg)
         $0.field(name: "rhsLow", type: .VReg)
         $0.field(name: "rhsHigh", type: .VReg)
-        $0.field(name: "low", type: .VReg)
-        $0.field(name: "high", type: .VReg)
+        $0.field(name: "low", type: .VReg, role: .lowResult)
+        $0.field(name: "high", type: .VReg, role: .result)
     }
 
     /// `ireg = sp[lhs] <op> sp[rhs]`.
@@ -287,7 +315,7 @@ extension VMGen.ImmediateLayout {
     /// `sp[result] = ireg <op> sp[operand]`.
     static let accUnary = Self(name: "AccUnaryOperand") {
         $0.field(name: "operand", type: .VReg)
-        $0.field(name: "result", type: .LVReg)
+        $0.field(name: "result", type: .LVReg, role: .result)
     }
 
     /// `ireg = ireg <op> sp[operand]`.
@@ -298,7 +326,7 @@ extension VMGen.ImmediateLayout {
     /// `result = lhs <op> imm`, the right operand being a constant carried in
     /// the instruction. Two `VReg`s and a 32-bit immediate fill one code slot.
     static let binaryImm = Self(name: "BinaryImmOperand") {
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "imm", type: .Int32)
     }
@@ -314,12 +342,12 @@ extension VMGen.ImmediateLayout {
     static let brIfCmpImmOperand = Self(name: "BrIfCmpImmOperand") {
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "imm", type: .Int32)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     /// `sp[result] = (sp[lhs] <cmp> sp[rhs]) ? sp[onTrue] : sp[onFalse]`.
     static let selectCmp = Self(name: "SelectCmpOperand") {
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "rhs", type: .VReg)
         $0.field(name: "onTrue", type: .VReg)
@@ -328,7 +356,7 @@ extension VMGen.ImmediateLayout {
 
     /// `sp[result] = (sp[lhs] <cmp> imm) ? sp[onTrue] : sp[onFalse]`.
     static let selectCmpImm = Self(name: "SelectCmpImmOperand") {
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "imm", type: .Int32)
         $0.field(name: "onTrue", type: .VReg)
@@ -352,7 +380,7 @@ extension VMGen.ImmediateLayout {
     /// `sp[result] = ireg = load(sp[pointer] + offset)`, on a 32-bit memory.
     static let accMemoryPointerResult = Self(name: "AccMemoryPointerResultOperand") {
         $0.field(name: "pointer", type: .VReg)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
         $0.field(name: "offset", type: .UInt32)
     }
 
@@ -360,14 +388,14 @@ extension VMGen.ImmediateLayout {
     /// on a 32-bit memory.
     static let loadWithCopy = Self(name: "LoadWithCopyOperand") {
         $0.field(name: "pointer", type: .VReg)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
         $0.field(name: "offset", type: .UInt32)
         $0.field(name: "copyDest", type: .VReg)
     }
 
     /// `sp[result] = load(ireg + offset)`, on a 32-bit memory.
     static let accMemoryResult = Self(name: "AccMemoryResultOperand") {
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
         $0.field(name: "offset", type: .UInt32)
     }
 
@@ -384,11 +412,11 @@ extension VMGen.ImmediateLayout {
 
     static let brIfAccCmpOperand = Self(name: "BrIfAccCmpOperand") {
         $0.field(name: "rhs", type: .VReg)
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     static let brIfAccOperand = Self(name: "BrIfAccOperand") {
-        $0.field(name: "offset", type: .Int32)
+        $0.field(name: "offset", type: .Int32, role: .branchOffset)
     }
 
     static let globalOperand = Self(name: "GlobalOperand") {
@@ -429,7 +457,7 @@ extension VMGen.ImmediateLayout {
     static let v128Const = Self(name: "V128ConstOperand") {
         $0.field(name: "lo", type: .UInt64)
         $0.field(name: "hi", type: .UInt64)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
     }
 
     static let i8x16Shuffle = Self(name: "I8x16ShuffleOperand") {
@@ -438,7 +466,7 @@ extension VMGen.ImmediateLayout {
         }
         $0.field(name: "lhs", type: .VReg)
         $0.field(name: "rhs", type: .VReg)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
     }
 
     static let simd = Self(name: "SimdOperand") {
@@ -449,14 +477,14 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "input0", type: .VReg)
         $0.field(name: "input1", type: .VReg)
         $0.field(name: "input2", type: .VReg)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
     }
 
     static let rmw = Self(name: "RmwOperand") {
         $0.field(name: "offset", type: .UInt64)
         $0.field(name: "pointer", type: .VReg)
         $0.field(name: "value", type: .VReg)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
     }
 
     static let cmpxchg = Self(name: "CmpxchgOperand") {
@@ -464,7 +492,7 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "pointer", type: .VReg)
         $0.field(name: "expected", type: .VReg)
         $0.field(name: "replacement", type: .VReg)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
     }
 
     static let atomicWait = Self(name: "AtomicWaitOperand") {
@@ -472,14 +500,14 @@ extension VMGen.ImmediateLayout {
         $0.field(name: "pointer", type: .VReg)
         $0.field(name: "expected", type: .VReg)
         $0.field(name: "timeout", type: .VReg)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
     }
 
     static let atomicNotify = Self(name: "AtomicNotifyOperand") {
         $0.field(name: "offset", type: .UInt64)
         $0.field(name: "pointer", type: .VReg)
         $0.field(name: "count", type: .VReg)
-        $0.field(name: "result", type: .VReg)
+        $0.field(name: "result", type: .VReg, role: .result)
     }
 }
 
