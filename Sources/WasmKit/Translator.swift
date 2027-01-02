@@ -76,11 +76,19 @@ extension InternalInstance {
         }
         return self.types[Int(index)]
     }
-    func resolveBlockType(_ blockType: BlockType) throws(WasmKitError) -> FunctionType {
-        if case .type(.ref(let referenceType)) = blockType, case .concrete = referenceType.heapType {
-            return FunctionType(parameters: [], results: [.ref(try typeCanonicalizer.canonicalize(referenceType))])
+    func resolveBlockType(_ blockType: BlockType) throws(WasmKitError) -> ResolvedBlockType {
+        switch blockType {
+        case .empty:
+            return .value(nil)
+        case .type(.ref(let referenceType)):
+            return .value(.ref(try typeCanonicalizer.canonicalize(referenceType)))
+        case .type(let valueType):
+            return .value(valueType)
+        case .funcType(let typeIndex):
+            let type = try resolveType(typeIndex)
+            try type.checkFitsInterpreter()
+            return .function(type)
         }
-        return try FunctionType(blockType: blockType, typeSection: self.types)
     }
     func functionType(_ index: FunctionIndex, interner: Interner<FunctionType>) throws(WasmKitError) -> FunctionType {
         return try interner.resolve(self.functions[validating: Int(index)].type)
@@ -293,7 +301,6 @@ struct StackLayout {
     let parameterArea: ParameterAreaLayout
     let constantSlotSize: Int
     let localTypes: [WasmTypes.ValueType]
-    private let nonParameterLocalSlotOffsets: [Int]
     let numberOfNonParameterLocalSlots: Int
 
     /// The number of slots used to save the current function, PC and SP.
@@ -338,9 +345,7 @@ struct StackLayout {
     init(type: FunctionType, locals: [WasmTypes.ValueType], codeSize: Int) throws(WasmKitError) {
         self.parameterArea = ParameterAreaLayout(type: type)
         self.localTypes = locals
-        self.nonParameterLocalSlotOffsets = Self.slotOffsets(of: locals)
-        self.numberOfNonParameterLocalSlots =
-            (nonParameterLocalSlotOffsets.last ?? 0) + (locals.last?.stackSlotCount ?? 0)
+        self.numberOfNonParameterLocalSlots = locals.reduce(0) { $0 + $1.stackSlotCount }
         self.constantSlotSize = Self.constantSlotSize(localSlotCount: numberOfNonParameterLocalSlots, codeSize: codeSize)
         guard LVReg.canRepresent(slotIndex: -entryOffset) else {
             throw WasmKitError(
@@ -357,44 +362,13 @@ struct StackLayout {
     }
 
     /// The slot index of the first non-parameter local relative to `sp`.
-    private var localBaseSlotIndex: Int {
+    fileprivate var localBaseSlotIndex: Int {
         -(numberOfNonParameterLocalSlots + Self.numberOfSavingSlots)
-    }
-
-    /// The slot index of a local relative to `sp`.
-    func localSlotIndex(_ index: LocalIndex) -> Int {
-        if isParameter(index) {
-            return parameterArea.paramSlotOffset(Int(index)) - entryOffset
-        } else {
-            let nonParamIndex = Int(index) - parameterArea.type.parameters.count
-            return localBaseSlotIndex + nonParameterLocalSlotOffsets[nonParamIndex]
-        }
     }
 
     /// The slot index of a result relative to `sp`.
     func returnSlotIndex(_ index: Int) -> Int {
         parameterArea.resultSlotOffset(index) - entryOffset
-    }
-
-    /// Whether a local is out of a ``VReg``'s reach.
-    ///
-    /// `false` for an index that is out of bounds, which is left for validation
-    /// to reject.
-    func isWideLocal(_ index: LocalIndex) -> Bool {
-        guard Int(index) < parameterArea.type.parameters.count + localTypes.count else { return false }
-        let slotCount: Int
-        if isParameter(index) {
-            slotCount = parameterArea.type.parameters[Int(index)].stackSlotCount
-        } else {
-            slotCount = localTypes[Int(index) - parameterArea.type.parameters.count].stackSlotCount
-        }
-        return Self.isWide(slotIndex: localSlotIndex(index), slotCount: slotCount)
-    }
-
-    /// The register of a local that is within a ``VReg``'s reach.
-    func localReg(_ index: LocalIndex) -> VReg {
-        assert(!isWideLocal(index), "local \(index) is out of a VReg's reach")
-        return VReg(slotIndex: localSlotIndex(index))
     }
 
     func isParameter(_ index: LocalIndex) -> Bool {
@@ -404,10 +378,13 @@ struct StackLayout {
     /// The slot indices of the non-parameter locals holding references, which
     /// start out null rather than zero, from the start of the locals.
     var nonParameterReferenceLocalSlots: [Int] {
-        zip(localTypes, nonParameterLocalSlotOffsets).compactMap { type, offset in
-            guard case .ref = type else { return nil }
-            return offset
+        var slots: [Int] = []
+        var slot = 0
+        for type in localTypes {
+            if case .ref = type { slots.append(slot) }
+            slot += type.stackSlotCount
         }
+        return slots
     }
 
     func constReg(_ index: Int) -> VReg {
@@ -454,16 +431,47 @@ struct StackLayout {
             }
         }
     #endif  // Disassembler
+}
 
-    private static func slotOffsets(of types: [WasmTypes.ValueType]) -> [Int] {
-        var offsets: [Int] = []
-        offsets.reserveCapacity(types.count)
-        var next = 0
-        for t in types {
-            offsets.append(next)
-            next += t.stackSlotCount
+/// The type of a block, with its type index looked up. Most blocks have at most one
+/// result and no parameters, which takes no array.
+enum ResolvedBlockType {
+    case value(ValueType?)
+    case function(FunctionType)
+
+    var parameters: ValueTypes {
+        switch self {
+        case .value: return .optional(nil)
+        case .function(let type): return .array(type.parameters)
         }
-        return offsets
+    }
+
+    var results: ValueTypes {
+        switch self {
+        case .value(let type): return .optional(type)
+        case .function(let type): return .array(type.results)
+        }
+    }
+
+    /// The parameters or the results of a block.
+    enum ValueTypes: RandomAccessCollection {
+        case optional(ValueType?)
+        case array([ValueType])
+
+        var startIndex: Int { 0 }
+        var endIndex: Int {
+            switch self {
+            case .optional(let type): return type == nil ? 0 : 1
+            case .array(let types): return types.count
+            }
+        }
+        subscript(position: Int) -> ValueType {
+            switch self {
+            case .optional(let type?) where position == 0: return type
+            case .optional: preconditionFailure("Index out of range")
+            case .array(let types): return types[position]
+            }
+        }
     }
 }
 
@@ -488,9 +496,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         var cost: UInt64
     }
 
-    struct ControlStack {
-        typealias BlockType = FunctionType
-
+    struct ControlStack: ~Copyable {
         struct ControlFrame {
             enum Kind {
                 case block(root: Bool)
@@ -501,7 +507,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 static var block: Kind { .block(root: false) }
             }
 
-            let blockType: BlockType
+            let blockType: ResolvedBlockType
             /// The logical value height of `ValueStack` without including the frame parameters.
             let valueStackHeight: Int
             /// The physical slot height of `ValueStack` without including the frame parameters.
@@ -521,20 +527,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// The enclosing region, saved while this frame's region is the current one.
             fileprivate var enclosingFuelRegion: FuelRegion? = nil
 
-            var copyTypes: [ValueType] {
-                switch self.kind {
-                case .block, .if, .tryTable:
-                    return blockType.results
-                case .loop:
-                    return blockType.parameters
-                }
+            /// The types of the values a branch to this frame takes.
+            var copyTypes: ResolvedBlockType.ValueTypes {
+                if case .loop = kind { return blockType.parameters }
+                return blockType.results
             }
             var copySlotCount: UInt16 {
                 UInt16(copyTypes.reduce(into: 0) { $0 += $1.stackSlotCount })
             }
         }
 
-        private var frames: [ControlFrame] = []
+        private var frames = GrowableBuffer<ControlFrame>()
 
         var numberOfFrames: Int { frames.count }
 
@@ -547,30 +550,39 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         mutating func markUnreachable() throws(WasmKitError) {
-            try setReachability(false)
-        }
-        mutating func resetReachability() throws(WasmKitError) {
-            try setReachability(true)
-        }
-
-        private mutating func setReachability(_ value: Bool) throws(WasmKitError) {
             guard !self.frames.isEmpty else {
                 throw WasmKitError(message: .controlStackEmpty)
             }
-            self.frames[self.frames.count - 1].reachable = value
+            self.frames[self.frames.count - 1].reachable = false
         }
 
         /// Whether the operators being translated right now will ever run.
         ///
-        /// Reads the flag in place rather than copying the frame, because fuel metering consults
-        /// it once per operator.
+        /// Reads the flag in place rather than copying the frame, because every pop consults it.
         var isCurrentFrameReachable: Bool {
-            self.frames.last?.reachable ?? false
+            !self.frames.isEmpty && self.frames[self.frames.count - 1].reachable
         }
 
         /// The value-stack height where the frame on top of the stack starts.
         var currentValueStackHeight: Int {
-            self.frames.last?.valueStackHeight ?? 0
+            self.frames.isEmpty ? 0 : self.frames[self.frames.count - 1].valueStackHeight
+        }
+
+        /// Checks that the value at `index` of the value stack is an operand in the
+        /// current frame, and not below it.
+        ///
+        /// - Parameter expected: The type of the operand, for the error message.
+        /// - Returns: `false` for a missing operand in unreachable code, where the stack
+        ///   holds as many values of any type as needed.
+        func checkOperand(at index: Int, expected: ValueType?) throws(WasmKitError) -> Bool {
+            if _fastPath(index >= currentValueStackHeight) { return true }
+            guard !frames.isEmpty else {
+                throw WasmKitError(message: .controlStackEmpty)
+            }
+            if isCurrentFrameReachable {
+                throw WasmKitError(message: .expectedTypeOnStackButEmpty(expected: expected))
+            }
+            return false
         }
 
         /// Records the fuel region opened by the frame on top of the stack.
@@ -581,15 +593,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         func currentFrame() throws(WasmKitError) -> ControlFrame {
-            guard let frame = self.frames.last else {
+            guard !self.frames.isEmpty else {
                 throw WasmKitError(message: .controlStackEmpty)
             }
-            return frame
+            return self.frames[self.frames.count - 1]
         }
 
         func branchTarget(relativeDepth: UInt32) throws(WasmKitError) -> ControlFrame {
             let index = frames.count - 1 - Int(relativeDepth)
-            guard frames.indices.contains(index) else {
+            guard index >= 0 else {
                 throw WasmKitError(message: .relativeDepthOutOfRange(relativeDepth: relativeDepth))
             }
             return frames[index]
@@ -652,9 +664,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
-    struct ValueStack {
-        private var values: [MetaValueOnStack] = []
-        private var startSlotOffsets: [Int] = []
+    struct ValueStack: ~Copyable {
+        private struct Entry {
+            var value: MetaValueOnStack
+            /// The first physical slot of the value.
+            let startSlotOffset: Int32
+        }
+        private var values = GrowableBuffer<Entry>()
+        /// How many of the values refer to a local. Most operators find none to materialize.
+        private(set) var localCount = 0
+        /// How many of the values are constants.
+        private(set) var constantCount = 0
         /// The current physical slot height of the stack (excluding locals/const pool base).
         private(set) var slotHeight: Int = 0
         /// The maximum physical slot height of the stack within the function.
@@ -662,146 +682,133 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// The current logical value height of the stack.
         var valueHeight: Int { values.count }
         let stackRegBase: VReg
-        let stackLayout: StackLayout
 
         init(stackLayout: StackLayout) {
             self.stackRegBase = stackLayout.stackRegBase
-            self.stackLayout = stackLayout
         }
 
         mutating func push(_ value: ValueType) -> VReg {
             push(.some(value))
         }
         mutating func push(_ value: MetaValue) -> VReg {
-            // Record the maximum height of the stack we have seen
-            let type = value.concreteType
-            let width = type?.stackSlotCount ?? 1
-            maxSlotHeight = max(maxSlotHeight, slotHeight + width)
             let usedSlotOffset = slotHeight
-            self.values.append(.stack(value))
-            self.startSlotOffsets.append(usedSlotOffset)
-            self.slotHeight += width
+            append(.stack(value), width: value.concreteType?.stackSlotCount ?? 1)
             assert(valueHeight < UInt16.max)
             return stackRegBase + VReg(slotIndex: usedSlotOffset)
-        }
-        mutating func pushLocal(_ localIndex: LocalIndex, locals: inout Locals) throws(WasmKitError) {
-            pushLocal(localIndex, type: try locals.type(of: localIndex))
         }
         /// Pushes a reference to a local, typed `type`: the local's own type or a
         /// supertype of it.
         mutating func pushLocal(_ localIndex: LocalIndex, type: ValueType) {
-            self.values.append(.local(type, localIndex))
-            self.startSlotOffsets.append(slotHeight)
-            self.slotHeight += type.stackSlotCount
-            maxSlotHeight = max(maxSlotHeight, slotHeight)
+            localCount += 1
+            append(.local(type, localIndex), width: type.stackSlotCount)
         }
         mutating func pushConst(_ value: UntypedValue, type: ValueType) {
-            self.values.append(.const(type, value))
-            self.startSlotOffsets.append(slotHeight)
-            self.slotHeight += type.stackSlotCount
+            constantCount += 1
+            append(.const(type, value), width: type.stackSlotCount)
+        }
+        private mutating func append(_ value: MetaValueOnStack, width: Int) {
+            values.append(Entry(value: value, startSlotOffset: Int32(slotHeight)))
+            slotHeight += width
+            // Record the maximum height of the stack we have seen
             maxSlotHeight = max(maxSlotHeight, slotHeight)
         }
-        /// The constants on the stack from `height` up, whether or not they
-        /// already have a constant-pool slot.
-        func constants(from height: Int) -> some Sequence<UntypedValue> {
-            values[height...].lazy.compactMap {
-                guard case .const(_, let value) = $0 else { return nil }
-                return value
+
+        /// Whether `value` is on the stack as a constant at `height` or above,
+        /// whether or not it already has a constant-pool slot.
+        func containsConstant(_ value: UntypedValue, from height: Int) -> Bool {
+            guard constantCount > 0 else { return false }
+            for index in height..<values.count {
+                if case .const(_, value) = values[index].value { return true }
             }
+            return false
         }
 
-        mutating func preserveLocalsOnStack(_ localIndex: LocalIndex) -> [(to: VReg, type: ValueType)] {
-            var copyTo: [(to: VReg, type: ValueType)] = []
-            for i in 0..<values.count {
-                guard case .local(let type, localIndex) = self.values[i] else { continue }
-                self.values[i] = .stack(.some(type))
-                copyTo.append((to: stackRegBase + VReg(slotIndex: startSlotOffsets[i]), type: type))
+        /// Makes the value at `index` live in its physical slot, `to`, if it is still a
+        /// reference to a local or a constant. The caller has to copy `source` there.
+        mutating func materialize(at index: Int) -> (source: ValueSource, to: VReg, type: ValueType)? {
+            let entry = values[index]
+            let type: ValueType
+            switch entry.value {
+            case .stack: return nil
+            case .local(let localType, _):
+                type = localType
+                localCount -= 1
+            case .const(let constantType, _):
+                type = constantType
+                constantCount -= 1
             }
-            return copyTo
+            values[index].value = .stack(.some(type))
+            return (source(of: entry), slot(of: entry), type)
         }
 
-        mutating func preserveLocalsOnStack(depth: Int) -> [(source: LocalIndex, to: VReg, type: ValueType)] {
-            var copies: [(source: LocalIndex, to: VReg, type: ValueType)] = []
-            for offset in 0..<min(depth, self.valueHeight) {
-                let valueIndex = self.values.count - 1 - offset
-                let value = self.values[valueIndex]
-                guard case .local(let type, let localIndex) = value else { continue }
-                self.values[valueIndex] = .stack(.some(type))
-                copies.append((localIndex, self.stackRegBase + VReg(slotIndex: startSlotOffsets[valueIndex]), type))
-            }
-            return copies
-        }
-
-        mutating func preserveConstsOnStack(depth: Int) -> [(value: UntypedValue, to: VReg, type: ValueType)] {
-            var copies: [(value: UntypedValue, to: VReg, type: ValueType)] = []
-            for offset in 0..<min(depth, self.valueHeight) {
-                let valueIndex = self.values.count - 1 - offset
-                let value = self.values[valueIndex]
-                guard case .const(let type, let constant) = value else { continue }
-                self.values[valueIndex] = .stack(.some(type))
-                copies.append((constant, self.stackRegBase + VReg(slotIndex: startSlotOffsets[valueIndex]), type))
-            }
-            return copies
-        }
-
-        /// Whether the value at `index` already lives in its physical slot,
-        /// rather than being a reference to a local or a constant slot.
-        func isMaterialized(at index: Int) -> Bool {
-            guard case .stack = values[index] else { return false }
-            return true
+        /// Checks ``localCount`` and ``constantCount``, which decide whether there is
+        /// anything to materialize.
+        func assertCounts() {
+            #if DEBUG
+                var localCount = 0
+                var constantCount = 0
+                for index in 0..<values.count {
+                    switch values[index].value {
+                    case .local: localCount += 1
+                    case .const: constantCount += 1
+                    case .stack: break
+                    }
+                }
+                assert(localCount == self.localCount && constantCount == self.constantCount)
+            #endif
         }
 
         func peek(depth: Int) -> ValueSource {
-            return makeValueSource(valueIndexFromTop: depth)
+            return source(at: valueHeight - 1 - depth)
+        }
+
+        func source(at index: Int) -> ValueSource {
+            return source(of: values[index])
         }
 
         func peekType(depth: Int) -> MetaValue {
-            return self.values[valueHeight - 1 - depth].type
+            return values[valueHeight - 1 - depth].value.type
         }
 
-        private func makeValueSource(valueIndexFromTop depth: Int) -> ValueSource {
-            let valueIndex = valueHeight - 1 - depth
-            let value = values[valueIndex]
-            let source: ValueSource
-            switch value {
-            case .local(_, let localIndex):
-                source = .local(localIndex)
-            case .stack:
-                source = .vreg(stackRegBase + VReg(slotIndex: startSlotOffsets[valueIndex]))
-            case .const(let type, let constant):
-                source = .const(constant, type)
+        private func slot(of entry: Entry) -> VReg {
+            stackRegBase + VReg(slotIndex: Int(entry.startSlotOffset))
+        }
+
+        private func source(of entry: Entry) -> ValueSource {
+            switch entry.value {
+            case .local(_, let localIndex): return .local(localIndex)
+            case .stack: return .vreg(slot(of: entry))
+            case .const(let type, let constant): return .const(constant, type)
             }
-            return source
+        }
+
+        @inline(__always)
+        private mutating func popEntry() throws(WasmKitError) -> Entry {
+            guard let entry = values.popLast() else {
+                throw WasmKitError("Expected a value on stack but it's empty")
+            }
+            slotHeight = Int(entry.startSlotOffset)
+            switch entry.value {
+            case .local: localCount -= 1
+            case .const: constantCount -= 1
+            case .stack: break
+            }
+            return entry
         }
 
         mutating func pop() throws(WasmKitError) -> (MetaValue, ValueSource) {
-            guard let value = self.values.popLast() else {
-                throw WasmKitError("Expected a value on stack but it's empty")
-            }
-            guard let startSlotOffset = self.startSlotOffsets.popLast() else {
-                throw WasmKitError("Internal consistency error: missing slot offset")
-            }
-            let width = value.type.concreteType?.stackSlotCount ?? 1
-            self.slotHeight -= width
-            let source: ValueSource
-            switch value {
-            case .local(_, let localIndex):
-                source = .local(localIndex)
-            case .stack:
-                source = .vreg(stackRegBase + VReg(slotIndex: startSlotOffset))
-            case .const(let type, let constant):
-                source = .const(constant, type)
-            }
-            return (value.type, source)
+            let entry = try popEntry()
+            return (entry.value.type, source(of: entry))
         }
         mutating func pop(_ expected: ValueType) throws(WasmKitError) -> ValueSource {
-            let (value, register) = try pop()
+            let entry = try popEntry()
+            let type = entry.value.type
             // Keep the common exact match inline; this runs for every operand.
-            if case .some(let actual) = value, actual == expected {
-                return register
+            if case .some(let actual) = type, actual == expected {
+                return source(of: entry)
             }
-            try Self.check(value, matches: expected)
-            return register
+            try Self.check(type, matches: expected)
+            return source(of: entry)
         }
         /// Checks that a value of type `actual` can be used where `expected` is.
         @inline(never)
@@ -2078,7 +2085,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         /// The users of all labels, in the order they were added. Those of an
         /// unpinned label form a list that starts at its entry in ``labels``.
         private var labelUsers: [LabelUser] = []
-        private var instructions: [UInt64] = []
+        private var instructions: GrowableBuffer<CodeSlot>
         private var lastEmission: LastEmission?
         /// Kept apart from a presence flag, so that forgetting the records on
         /// every operand pop is a single store.
@@ -2144,8 +2151,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
         let engineConfiguration: EngineConfiguration
 
-        init(engineConfiguration: EngineConfiguration, isDebuggable: Bool) {
+        /// The most code slots to make room for before any of the body is validated.
+        /// Few functions take more.
+        private static var maxInitialCapacity: Int { 8192 }
+
+        /// - Parameter codeSize: The size of the function body in bytes, which estimates
+        ///   how many code slots it takes.
+        init(engineConfiguration: EngineConfiguration, isDebuggable: Bool, codeSize: Int) {
             self.engineConfiguration = engineConfiguration
+            self.instructions = GrowableBuffer(capacity: min(codeSize, Self.maxInitialCapacity) + Instruction.maxSlotCount)
             self.emitsDirectOnlyInstructions = engineConfiguration.threadingModel == .direct && !isDebuggable
         }
 
@@ -2335,7 +2349,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             if let prior = lastXorMultiply, prior.end.offsetFromHead > position.offsetFromHead {
                 lastXorMultiply = nil
             }
-            instructions.removeLast(instructions.count - position.offsetFromHead)
+            instructions.truncate(to: position.offsetFromHead)
             resetLastEmission()
             lastAccAndSlot = nil
             relinkedGlobalUpdate = nil
@@ -2452,19 +2466,28 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
         }
 
-        private mutating func emitSlot(_ codeSlot: CodeSlot) {
-            trace("emitSlot[\(instructions.count)]: 0x\(String(codeSlot, radix: 16))")
-            self.instructions.append(codeSlot)
-        }
-
-        func dump() {
-            for instruction in instructions {
-                print(instruction)
+        /// Appends the code slots of `instruction`.
+        private mutating func append(_ instruction: Instruction) {
+            let headSlot = headSlot(of: instruction)
+            instructions.append(maxCount: Instruction.maxSlotCount) { slots in
+                slots.initializeElement(at: 0, to: headSlot)
+                var count = 1
+                instruction.emitImmediate(to: {
+                    slots.initializeElement(at: count, to: $0)
+                    count += 1
+                })
+                return count
             }
         }
 
-        consuming func finalize() -> [UInt64] {
-            return instructions
+        /// Copies the finished code to where it is executed.
+        consuming func finalize(allocator: ISeqAllocator) -> UnsafeMutableBufferPointer<CodeSlot> {
+            let buffer = allocator.allocateInstructions(capacity: instructions.count)
+            instructions.withUnsafeMutableBufferPointer {
+                let initializedEnd = buffer.initialize(fromContentsOf: $0)
+                assert(initializedEnd == buffer.endIndex)
+            }
+            return buffer
         }
 
         /// - Parameters:
@@ -2482,8 +2505,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             relinkedGlobalUpdate = nil
             let position = insertingPC
             trace("emitInstruction: \(instruction)")
-            emitSlot(headSlot(of: instruction))
-            instruction.emitImmediate(to: { emitSlot($0) })
+            append(instruction)
             if case .i64XorShiftMulImm(let operand) = instruction {
                 lastXorMultiply = (operand, position, insertingPC)
             }
@@ -2560,8 +2582,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 preconditionFailure("Internal consistency error: \(branch) is not a branch")
             }
             let position = insertingPC
-            emitSlot(headSlot(of: branch))
-            branch.emitImmediate(to: { emitSlot($0) })
+            append(branch)
             fillOffset(
                 to: ref, from: insertingPC,
                 at: .instruction(byteOffset: position.offsetFromHead * MemoryLayout<CodeSlot>.stride + fieldOffset))
@@ -2594,22 +2615,57 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
-    struct Locals {
-        let types: [ValueType]
+    /// The type and the position of each local, parameters included.
+    struct Locals: ~Copyable {
+        struct Local {
+            let type: ValueType
+            /// The slot index of the local relative to `sp`.
+            let slotIndex: Int32
+            /// Whether the local is out of a ``VReg``'s reach.
+            let isWide: Bool
 
-        var count: Int { types.count }
-
+            /// The register of a local that is within a ``VReg``'s reach.
+            var register: VReg {
+                assert(!isWide, "the local is out of a VReg's reach")
+                return VReg(slotIndex: Int(slotIndex))
+            }
+        }
+        private var locals: GrowableBuffer<Local>
         /// Whether any local lacks a default value (a non-nullable reference), and
         /// so must be written before it is read.
-        var hasNonDefaultable: Bool {
-            types.contains { !$0.isDefaultable }
+        private(set) var hasNonDefaultable = false
+
+        init(stackLayout: StackLayout) {
+            let parameters = stackLayout.parameterArea.type.parameters
+            locals = GrowableBuffer(capacity: parameters.count + stackLayout.localTypes.count)
+            append(parameters, slotIndex: -stackLayout.entryOffset)
+            append(stackLayout.localTypes, slotIndex: stackLayout.localBaseSlotIndex)
         }
 
-        func type(of localIndex: UInt32) throws(WasmKitError) -> ValueType {
-            guard Int(localIndex) < types.count else {
-                throw WasmKitError("Local index \(localIndex) is out of range")
+        private mutating func append(_ types: [ValueType], slotIndex: Int) {
+            var slotIndex = slotIndex
+            for type in types {
+                let slotCount = type.stackSlotCount
+                let isWide = StackLayout.isWide(slotIndex: slotIndex, slotCount: slotCount)
+                locals.append(Local(type: type, slotIndex: Int32(slotIndex), isWide: isWide))
+                slotIndex += slotCount
+                if !type.isDefaultable { hasNonDefaultable = true }
             }
-            return self.types[Int(localIndex)]
+        }
+
+        subscript(localIndex: LocalIndex) -> Local {
+            get throws(WasmKitError) {
+                guard Int(localIndex) < locals.count else {
+                    throw WasmKitError("Local index \(localIndex) is out of range")
+                }
+                return locals[Int(localIndex)]
+            }
+        }
+
+        /// The register of a local that validation has accepted and that is within
+        /// a ``VReg``'s reach.
+        func register(of localIndex: LocalIndex) -> VReg {
+            locals[Int(localIndex)].register
         }
     }
 
@@ -2648,19 +2704,20 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         var hasPendingReservations: Bool { pendingCount > 0 }
 
-        /// Releases the reservations of constants that are not in `live`.
+        /// Releases the reservations of constants that are not on `stack` at `height`
+        /// or above.
         ///
-        /// `live` must hold every unallocated constant that may still be
-        /// allocated, so call this only between operators, with no popped value
+        /// Every unallocated constant that may still be allocated must be there, so
+        /// call this only between operators, with no popped value
         /// source in flight. Outside the value stack, only a fused binary
         /// operation's `rhsConstant` holds a constant, and it reserves again
         /// before allocating.
-        mutating func releasePendingReservations(keeping live: some Sequence<UntypedValue>) {
+        mutating func releasePendingReservations(exceptOn stack: borrowing ValueStack, from height: Int) {
             var kept = 0
             for i in pendingValues.indices {
                 let value = pendingValues[i]
                 guard slotByValue[value] == Self.unallocated else { continue }
-                if live.contains(value) {
+                if stack.containsConstant(value, from: height) {
                     pendingValues[kept] = value
                     kept += 1
                 } else {
@@ -2779,7 +2836,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         self.engineConfiguration = engineConfiguration
         self.type = type
         self.module = module
-        self.iseqBuilder = ISeqBuilder(engineConfiguration: engineConfiguration, isDebuggable: module.isDebuggable)
+        self.iseqBuilder = ISeqBuilder(engineConfiguration: engineConfiguration, isDebuggable: module.isDebuggable, codeSize: codeSize)
         self.controlStack = ControlStack()
         let locals = try module.typeCanonicalizer.canonicalize(locals)
         self.stackLayout = try StackLayout(
@@ -2788,11 +2845,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             codeSize: codeSize
         )
         self.valueStack = ValueStack(stackLayout: stackLayout)
-        self.locals = Locals(types: type.parameters + locals)
+        self.locals = Locals(stackLayout: stackLayout)
         self.tracksLocalInitialization = self.locals.hasNonDefaultable
         self.isLocalInitialized =
             tracksLocalInitialization
-            ? self.locals.types.enumerated().map { index, localType in
+            ? (type.parameters + locals).enumerated().map { index, localType in
                 index < type.parameters.count || localType.isDefaultable
             } : []
         self.functionIndex = functionIndex
@@ -2804,7 +2861,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         do {
             let endLabel = self.iseqBuilder.allocLabel()
             let rootFrame = ControlStack.ControlFrame(
-                blockType: type,
+                blockType: .function(type),
                 valueStackHeight: 0,
                 slotStackHeight: 0,
                 continuation: endLabel,
@@ -2812,10 +2869,6 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             )
             self.controlStack.pushFrame(rootFrame)
         }
-    }
-
-    private func localReg(_ index: LocalIndex) -> VReg {
-        return stackLayout.localReg(index)
     }
 
     private mutating func emit(
@@ -2966,12 +3019,13 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// check catches any site that reintroduces the hazard.
     private func assertPreservationStaysInCurrentFrame(depth: Int, caller: StaticString = #function) {
         #if DEBUG
+            valueStack.assertCounts()
             guard let frame = try? controlStack.currentFrame() else { return }
             for offset in 0..<Swift.min(depth, valueStack.valueHeight) {
                 let index = valueStack.valueHeight - 1 - offset
                 guard index < frame.valueStackHeight else { continue }
                 assert(
-                    valueStack.isMaterialized(at: index),
+                    valueStack.source(at: index).stackRegister != nil,
                     "[\(caller)] value at stack index \(index) belongs to an enclosing"
                         + " control frame (which starts at \(frame.valueStackHeight)); its"
                         + " copy would not dominate all later reads of the slot"
@@ -2993,15 +3047,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     private mutating func preserveOnStack(depth: Int, site: StaticString = #function) {
         assertPreservationStaysInCurrentFrame(depth: depth, caller: site)
         preserveLocalsOnStack(depth: depth)
-        for (value, dest, type) in valueStack.preserveConstsOnStack(depth: depth) {
-            emitCopyValueSlots(type, from: stackLayout.constReg(constantSlots.allocate(value)), to: dest)
+        guard valueStack.constantCount > 0 else { return }
+        for index in Self.topValues(depth, of: valueStack.valueHeight) {
+            if case .const = valueStack.source(at: index) { materialize(at: index) }
         }
     }
 
     private mutating func preserveLocalsOnStack(_ localIndex: LocalIndex) {
         assertPreservationStaysInCurrentFrame(depth: valueStack.valueHeight)
-        for (copyTo, type) in valueStack.preserveLocalsOnStack(localIndex) {
-            emitCopyValueSlots(type, from: localReg(localIndex), to: copyTo)
+        guard valueStack.localCount > 0 else { return }
+        // Entering a block materializes the whole stack, so only the values of the
+        // current frame can refer to a local.
+        for index in controlStack.currentValueStackHeight..<valueStack.valueHeight {
+            if case .local(localIndex) = valueStack.source(at: index) { materialize(at: index) }
         }
     }
 
@@ -3011,35 +3069,29 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// - Parameter depth: The depth of the logical stack to ensure the values
     ///   are on the physical stack.
     private mutating func preserveLocalsOnStack(depth: Int) {
-        for (sourceLocal, destReg, type) in valueStack.preserveLocalsOnStack(depth: depth) {
-            emitCopyValueSlots(type, from: localReg(sourceLocal), to: destReg)
+        guard valueStack.localCount > 0 else { return }
+        for index in Self.topValues(depth, of: valueStack.valueHeight) {
+            if case .local = valueStack.source(at: index) { materialize(at: index) }
         }
     }
 
-    /// Perform a precondition check for pop operation on value stack.
-    ///
-    /// - Parameter typeHint: A type expected to be popped. Only used for diagnostic purpose.
-    /// - Returns: `true` if check succeed. `false` if the pop operation is going to be performed in unreachable code path.
-    private func checkBeforePop(typeHint: ValueType?, depth: Int = 0, controlFrame: ControlStack.ControlFrame) throws(WasmKitError) -> Bool {
-        if _slowPath(valueStack.valueHeight - depth <= controlFrame.valueStackHeight) {
-            if controlFrame.reachable {
-                throw WasmKitError(message: .expectedTypeOnStackButEmpty(expected: typeHint))
-            }
-            // Too many pop on unreachable path is ignored
-            return false
-        }
-        return true
+    /// The indices of the top `depth` values of a stack of `height` values, or of all if
+    /// there are fewer, from the top down.
+    private static func topValues(_ depth: Int, of height: Int) -> ReversedCollection<Range<Int>> {
+        (height - min(depth, height)..<height).reversed()
     }
-    private func checkBeforePop(typeHint: ValueType?, depth: Int = 0) throws(WasmKitError) -> Bool {
-        let controlFrame = try controlStack.currentFrame()
-        return try self.checkBeforePop(typeHint: typeHint, depth: depth, controlFrame: controlFrame)
+
+    private mutating func materialize(at index: Int) {
+        guard let (source, dest, type) = valueStack.materialize(at: index) else { return }
+        emitCopyValueSlots(type, from: ensureOnVReg(source), to: dest)
     }
+
     /// The slot `source` occupies without materializing it: `nil` for a
     /// constant.
     private func existingSlot(of source: ValueSource) -> VReg? {
         switch source {
         case .vreg(let register): return register
-        case .local(let index): return stackLayout.localReg(index)
+        case .local(let index): return locals.register(of: index)
         case .const: return nil
         }
     }
@@ -3051,7 +3103,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .vreg(let register):
             return register
         case .local(let index):
-            return stackLayout.localReg(index)
+            return locals.register(of: index)
         case .const(let value, _):
             return stackLayout.constReg(constantSlots.allocate(value))
         }
@@ -3062,7 +3114,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .vreg(let vReg):
             return vReg
         case .local(let localIndex):
-            emitCopyValueSlots(type, from: localReg(localIndex), to: copyTo)
+            emitCopyValueSlots(type, from: locals.register(of: localIndex), to: copyTo)
             return copyTo
         case .const(let value, _):
             emitCopyValueSlots(type, from: stackLayout.constReg(constantSlots.allocate(value)), to: copyTo)
@@ -3070,7 +3122,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
     private mutating func popOperand(_ type: ValueType) throws(WasmKitError) -> ValueSource? {
-        guard try checkBeforePop(typeHint: type) else {
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: type) else {
             return nil
         }
         iseqBuilder.resetLastEmission()
@@ -3091,7 +3143,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// reference of unknown heap type, and no source for a missing operand of an
     /// unreachable, polymorphic stack.
     private mutating func popRefOperand() throws(WasmKitError) -> (type: ReferenceType?, source: ValueSource?) {
-        guard try checkBeforePop(typeHint: nil) else {
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: nil) else {
             return (nil, nil)
         }
         iseqBuilder.resetLastEmission()
@@ -3100,7 +3152,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
 
     private mutating func popAnyOperand() throws(WasmKitError) -> (MetaValue, ValueSource?) {
-        guard try checkBeforePop(typeHint: nil) else {
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: nil) else {
             return (.unknown, nil)
         }
         iseqBuilder.resetLastEmission()
@@ -3108,30 +3160,29 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
 
     @discardableResult
-    private mutating func popPushValues(_ valueTypes: [ValueType]) throws(WasmKitError) -> (valueHeight: Int, slotHeight: Int) {
+    private mutating func popPushValues(_ valueTypes: ResolvedBlockType.ValueTypes) throws(WasmKitError) -> (valueHeight: Int, slotHeight: Int) {
+        // One value, the usual case, needs no array.
+        if valueTypes.count == 1 {
+            let value = try popOperand(valueTypes[0])
+            let stackHeight = (valueHeight: self.valueStack.valueHeight, slotHeight: self.valueStack.slotHeight)
+            repushOperand(value, type: .some(valueTypes[0]))
+            return stackHeight
+        }
         var values: [ValueSource?] = []
         for type in valueTypes.reversed() {
             values.append(try popOperand(type))
         }
         let stackHeight = (valueHeight: self.valueStack.valueHeight, slotHeight: self.valueStack.slotHeight)
         for (type, value) in zip(valueTypes, values.reversed()) {
-            // Re-push with the expected type, which may be a supertype of the
-            // value's own.
-            switch value {
-            case .local(let localIndex):
-                valueStack.pushLocal(localIndex, type: type)
-            case .vreg, nil:
-                _ = valueStack.push(type)
-            case .const(let value, _):
-                valueStack.pushConst(value, type: type)
-            }
+            // The expected type may be a supertype of the value's own.
+            repushOperand(value, type: .some(type))
         }
         return stackHeight
     }
 
-    private func checkStackTop(_ valueTypes: [ValueType]) throws(WasmKitError) {
+    private func checkStackTop(_ valueTypes: ResolvedBlockType.ValueTypes) throws(WasmKitError) {
         for (stackDepth, type) in valueTypes.reversed().enumerated() {
-            guard try checkBeforePop(typeHint: type, depth: stackDepth) else { return }
+            guard try controlStack.checkOperand(at: valueStack.valueHeight - 1 - stackDepth, expected: type) else { return }
             let actual = valueStack.peekType(depth: stackDepth)
             if case .some(let actualType) = actual, actualType == type { continue }
             try ValueStack.check(actual, matches: type)
@@ -3154,7 +3205,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 // Parameter space is shared with return values, so we need to copy it to the stack
                 // before copying to the return slot to avoid overwriting the parameter value.
                 let copyTo = valueStack.stackRegBase + VReg(slotIndex: valueStack.slotHeight)
-                emitCopyValueSlots(resultType, from: localReg(localIndex), to: copyTo)
+                emitCopyValueSlots(resultType, from: locals.register(of: localIndex), to: copyTo)
                 source = copyTo
             }
             let dest = stackLayout.returnSlotIndex(index)
@@ -3233,8 +3284,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     private mutating func markUnreachable() throws(WasmKitError) {
         try controlStack.markUnreachable()
-        let currentFrame = try controlStack.currentFrame()
-        try valueStack.truncate(height: currentFrame.valueStackHeight)
+        try valueStack.truncate(height: controlStack.currentValueStackHeight)
     }
 
     /// The extent of the frame this function addresses, as the closed range
@@ -3286,11 +3336,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             iseqBuilder.patch(at: region.meter, .consumeFuel(Instruction.ConsumeFuelOperand(raw: region.cost)))
             fuelRegion = nil
         }
-        let instructions = iseqBuilder.finalize()
-        // TODO: Figure out a way to avoid the copy here while keeping the execution performance.
-        let buffer = allocator.allocateInstructions(capacity: instructions.count)
-        let initializedElementsIndex = buffer.initialize(fromContentsOf: instructions)
-        assert(initializedElementsIndex == instructions.endIndex)
+        let buffer = iseqBuilder.finalize(allocator: allocator)
 
         #if WasmDebuggingSupport
             // What the function runs before its first instruction, such as the fuel charge for its
@@ -3497,12 +3543,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             throw WasmKitError(message: .expectedIfControlFrame)
         }
         preserveOnStack(depth: valueStack.valueHeight - frame.valueStackHeight)
-        try controlStack.resetReachability()
         iseqBuilder.resetLastEmission()
 
         emitBranch(.br(.init(offset: 0)), to: endLabel)
         for result in frame.blockType.results.reversed() {
-            guard try checkBeforePop(typeHint: result, controlFrame: frame) else { continue }
+            guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: result) else { continue }
             _ = try valueStack.pop(result)
         }
         guard valueStack.valueHeight == frame.valueStackHeight else {
@@ -3548,10 +3593,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return
         }
 
+        // Without an `else`, the parameters are the results when the condition is false.
         if case .if(_, _, isElse: false) = toBePopped.kind {
-            let blockType = toBePopped.blockType
-            guard blockType.parameters.isSubtype(of: blockType.results) else {
-                throw WasmKitError(message: .parameterResultTypeMismatch(blockType: blockType))
+            let parameters = Array(toBePopped.blockType.parameters)
+            let results = Array(toBePopped.blockType.results)
+            guard parameters.isSubtype(of: results) else {
+                throw WasmKitError(message: .parameterResultTypeMismatch(blockType: FunctionType(parameters: parameters, results: results)))
             }
         }
 
@@ -3569,7 +3616,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             try iseqBuilder.pinLabelHere(toBePopped.continuation)
         }
         for result in toBePopped.blockType.results.reversed() {
-            guard try checkBeforePop(typeHint: result, controlFrame: toBePopped) else { continue }
+            guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: result) else { continue }
             _ = try valueStack.pop(result)
         }
         guard valueStack.valueHeight == toBePopped.valueStackHeight else {
@@ -3591,11 +3638,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// Checks that the stack holds the values a branch to `destination` takes.
     private static func checkBranchStackHeight(
         destination: ControlStack.ControlFrame,
-        currentFrame: ControlStack.ControlFrame,
+        isReachable: Bool,
         currentHeight: Int
     ) throws(WasmKitError) {
         // Nothing to check for a `br` after `unreachable`: it never executes.
-        guard _fastPath(currentFrame.reachable) else { return }
+        guard _fastPath(isReachable) else { return }
         let required = destination.slotStackHeight + Int(destination.copySlotCount)
         guard currentHeight >= required else {
             throw WasmKitError(message: .stackHeightUnderflow(available: currentHeight, required: required))
@@ -3707,7 +3754,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let frame = try controlStack.branchTarget(relativeDepth: relativeDepth)
         try Self.checkBranchStackHeight(
             destination: frame,
-            currentFrame: try controlStack.currentFrame(),
+            isReachable: controlStack.isCurrentFrameReachable,
             currentHeight: valueStack.slotHeight
         )
 
@@ -3917,10 +3964,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let defaultFrame = try controlStack.branchTarget(relativeDepth: targets.defaultIndex)
 
         // If this instruction is unreachable, copyCount might be greater than the actual stack height
-        try preserveOnStack(
+        preserveOnStack(
             depth: min(
                 defaultFrame.copyTypes.count,
-                valueStack.valueHeight - controlStack.currentFrame().valueStackHeight
+                valueStack.valueHeight - controlStack.currentValueStackHeight
             )
         )
         let allLabelIndices = targets.labelIndices + [targets.defaultIndex]
@@ -3974,8 +4021,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 throw WasmKitError(
                     message:
                         .expectedSameCopyTypes(
-                            frameCopyTypes: frame.copyTypes,
-                            defaultFrameCopyTypes: defaultFrame.copyTypes
+                            frameCopyTypes: Array(frame.copyTypes),
+                            defaultFrameCopyTypes: Array(defaultFrame.copyTypes)
                         )
                 )
             }
@@ -4268,7 +4315,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
 
             // Validate that the caught value types match the target label's copy types
-            guard catchTypes.isSubtype(of: targetFrame.copyTypes) else {
+            guard catchTypes.isSubtype(of: Array(targetFrame.copyTypes)) else {
                 throw WasmKitError(message: .catchTypeMismatch)
             }
 
@@ -4403,22 +4450,21 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         )
     }
     mutating func visitLocalGet(localIndex: UInt32) throws(WasmKitError) -> Output {
+        let local = try locals[localIndex]
         if tracksLocalInitialization {
-            _ = try locals.type(of: localIndex)
             guard isLocalInitialized[Int(localIndex)] else {
                 throw WasmKitError(message: .uninitializedLocal(localIndex))
             }
         }
-        if stackLayout.isWideLocal(localIndex) {
+        if local.isWide {
             // Out of a `VReg`'s reach, so the value cannot stay a reference to
             // the local's slot: copy it onto the stack.
-            let type = try locals.type(of: localIndex)
-            let result = valueStack.push(type)
-            emitWideCopyValueSlots(type, fromSlotIndex: stackLayout.localSlotIndex(localIndex), toSlotIndex: Int(result.slotIndex))
+            let result = valueStack.push(local.type)
+            emitWideCopyValueSlots(local.type, fromSlotIndex: Int(local.slotIndex), toSlotIndex: Int(result.slotIndex))
             return
         }
         iseqBuilder.dropResultRelink()
-        try valueStack.pushLocal(localIndex, locals: &locals)
+        valueStack.pushLocal(localIndex, type: local.type)
     }
 
     /// Records that a local has been written, for the locals that must be
@@ -4439,15 +4485,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// Lowering of `local.set` and `local.tee` for a local out of a ``VReg``'s
     /// reach. Such a local is never referenced from the value stack (see
     /// ``visitLocalGet(localIndex:)``), so there is nothing to preserve.
-    private mutating func visitWideLocalSetOrTee(localIndex: UInt32, isTee: Bool) throws(WasmKitError) {
-        let type = try locals.type(of: localIndex)
+    private mutating func visitWideLocalSetOrTee(localIndex: UInt32, _ local: Locals.Local, isTee: Bool) throws(WasmKitError) {
+        let type = local.type
         markLocalInitialized(localIndex)
-        guard try checkBeforePop(typeHint: type) else {
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: type) else {
             if isTee { _ = valueStack.push(type) }
             return
         }
         let op = try valueStack.pop(type)
-        let dest = stackLayout.localSlotIndex(localIndex)
+        let dest = Int(local.slotIndex)
         if case .const(let value, _) = op {
             // Constants are written straight into the slot, which the 32/64-bit
             // result operands of `const32`/`const64` reach.
@@ -4456,7 +4502,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             } else {
                 emit(.const64(Instruction.Const64Operand(value: value, result: LLVReg(storage: Int64(dest * MemoryLayout<StackSlot>.size)))))
             }
-        } else if try controlStack.currentFrame().reachable {
+        } else if controlStack.isCurrentFrameReachable {
             let value = ensureOnVReg(op)
             emitWideCopyValueSlots(type, fromSlotIndex: Int(value.slotIndex), toSlotIndex: dest)
         }
@@ -4466,20 +4512,20 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .vreg:
             _ = valueStack.push(type)
         case .local(let sourceIndex):
-            try valueStack.pushLocal(sourceIndex, locals: &locals)
+            valueStack.pushLocal(sourceIndex, type: try locals[sourceIndex].type)
         case .const(let value, let type):
             valueStack.pushConst(value, type: type)
         }
     }
     /// Shared lowering of `local.set` and `local.tee`. `local.tee` differs
     /// only in that its caller re-pushes the local afterwards.
-    mutating func visitLocalSetOrTee(localIndex: UInt32) throws(WasmKitError) {
+    private mutating func visitLocalSetOrTee(localIndex: UInt32, _ local: Locals.Local) throws(WasmKitError) {
         preserveLocalsOnStack(localIndex)
-        let type = try locals.type(of: localIndex)
+        let type = local.type
         markLocalInitialized(localIndex)
-        let result = localReg(localIndex)
+        let result = local.register
 
-        guard try checkBeforePop(typeHint: type) else { return }
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: type) else { return }
         let op = try valueStack.pop(type)
 
         if case .const(let value, _) = op {
@@ -4494,7 +4540,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         let value = ensureOnVReg(op)
-        guard try controlStack.currentFrame().reachable else { return }
+        guard controlStack.isCurrentFrameReachable else { return }
         // Relink the producing instruction to write the local's slot directly,
         // dropping the copy that would otherwise move the value there.
         //
@@ -4531,17 +4577,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         emitCopyValueSlots(type, from: value, to: result)
     }
     mutating func visitLocalSet(localIndex: UInt32) throws(WasmKitError) -> Output {
-        if stackLayout.isWideLocal(localIndex) {
-            return try visitWideLocalSetOrTee(localIndex: localIndex, isTee: false)
+        let local = try locals[localIndex]
+        if local.isWide {
+            return try visitWideLocalSetOrTee(localIndex: localIndex, local, isTee: false)
         }
-        try visitLocalSetOrTee(localIndex: localIndex)
+        try visitLocalSetOrTee(localIndex: localIndex, local)
     }
     mutating func visitLocalTee(localIndex: UInt32) throws(WasmKitError) -> Output {
-        if stackLayout.isWideLocal(localIndex) {
-            return try visitWideLocalSetOrTee(localIndex: localIndex, isTee: true)
+        let local = try locals[localIndex]
+        if local.isWide {
+            return try visitWideLocalSetOrTee(localIndex: localIndex, local, isTee: true)
         }
-        try visitLocalSetOrTee(localIndex: localIndex)
-        _ = try valueStack.pushLocal(localIndex, locals: &locals)
+        try visitLocalSetOrTee(localIndex: localIndex, local)
+        valueStack.pushLocal(localIndex, type: local.type)
     }
     mutating func visitGlobalGet(globalIndex: UInt32) throws(WasmKitError) -> Output {
         let type = try module.globalType(globalIndex)
@@ -5227,7 +5275,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             // the current frame's values can still be constants.
             let frameHeight = controlStack.currentValueStackHeight
             if valueStack.valueHeight - frameHeight <= Self.maxReservationReclaimScan {
-                constantSlots.releasePendingReservations(keeping: valueStack.constants(from: frameHeight))
+                constantSlots.releasePendingReservations(exceptOn: valueStack, from: frameHeight)
                 reserved = constantSlots.reserve(value)
             }
         }
@@ -5370,7 +5418,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         try requireFunctionReferences("br_on_non_null")
         let frame = try controlStack.branchTarget(relativeDepth: relativeDepth)
         guard case .ref = frame.copyTypes.last else {
-            throw WasmKitError("br_on_non_null's label must take a reference as its last value, but takes \(frame.copyTypes)")
+            throw WasmKitError("br_on_non_null's label must take a reference as its last value, but takes \(Array(frame.copyTypes))")
         }
         // Taken: the label gets the reference as non-null, after the other values.
         let (referenceType, reference) = try popRefOperand()
@@ -6859,26 +6907,6 @@ extension FunctionType {
         guard resultSlots <= Int(UInt16.max) else {
             throw WasmKitError(message: .blockTypeTooLargeForInterpreter("results", slots: resultSlots))
         }
-    }
-
-    fileprivate init(blockType: WasmParser.BlockType, typeSection: [FunctionType]) throws(WasmKitError) {
-        switch blockType {
-        case .type(let valueType):
-            self.init(parameters: [], results: [valueType])
-        case .empty:
-            self.init(parameters: [], results: [])
-        case .funcType(let typeIndex):
-            let typeIndex = Int(typeIndex)
-            guard typeIndex < typeSection.count else {
-                throw WasmKitError(message: .indexOutOfBounds("type", typeIndex, max: typeSection.count))
-            }
-            let funcType = typeSection[typeIndex]
-            self.init(
-                parameters: funcType.parameters,
-                results: funcType.results
-            )
-        }
-        try checkFitsInterpreter()
     }
 }
 

@@ -61,6 +61,16 @@ import Testing
         }
     }
 
+    /// The translator reserves this much room for every instruction.
+    @Test func maxSlotCountCoversEveryInstruction() {
+        let slotCounts = (0..<OpcodeID(Instruction.opcodeCount)).map { opcode in
+            var count = 1
+            Self.decode(opcode) { _ in false }.instruction.emitImmediate { _ in count += 1 }
+            return count
+        }
+        #expect(slotCounts.max() == Instruction.maxSlotCount)
+    }
+
     #if os(macOS) || os(Linux)
         /// A patch that does not fit the code is rejected in release builds too.
         @Test func rejectsAnOperandOutsideTheCode() async {
