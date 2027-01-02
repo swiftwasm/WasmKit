@@ -38,7 +38,7 @@
                 })
 
             var debugger = try Debugger(module: module, store: store, imports: imports)
-            let startBase = module.functions[0].code.originalAddress
+            let startBase = module.codes[0].originalAddress
 
             // _start body: i32.const 7 (2 bytes) + call
             let bp = try debugger.enableBreakpoint(address: startBase + 2)

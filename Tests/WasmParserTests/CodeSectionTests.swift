@@ -19,7 +19,7 @@ import WasmTypes
         // A body of two locals, `i32` and `i64`, and `end`
         let body: [UInt8] = [0x02, 0x01, 0x7F, 0x01, 0x7E, 0x0B]
         let next: [UInt8] = [0x02, 0x00, 0x0B]
-        #expect(try Self.bodies([0x02, 0x06] + body + next).map(\.locals) == [[.i32, .i64], []])
+        #expect(try Self.bodies([0x02, 0x06] + body + next).map { try $0.locals() } == [[.i32, .i64], []])
         for size in 0..<5 as Range<UInt8> {
             #expect(throws: WasmParserError.self) { try Self.bodies([0x02, size] + body.dropLast() + next) }
         }
@@ -27,7 +27,7 @@ import WasmTypes
 
     private static func locals(_ groups: [UInt8]) throws -> [ValueType] {
         let body = groups + [0x0B]
-        return try bodies([1] + TestSupport.unsignedLEB128(body.count) + body)[0].locals
+        return try bodies([1] + TestSupport.unsignedLEB128(body.count) + body)[0].locals()
     }
 
     @Test func locals() throws {
@@ -55,5 +55,19 @@ import WasmTypes
         let malformed = message([2] + limit + [0x7F, 1, 0x01])
         #expect(tooMany.contains("locals"))
         #expect(!malformed.isEmpty && !malformed.contains("locals"))
+    }
+
+    @Test func functionBodiesEqualByTheirBytes() throws {
+        func code(_ body: [UInt8]) throws -> Code {
+            try Self.bodies([1, UInt8(body.count)] + body)[0]
+        }
+        let body: [UInt8] = [1, 2, 0x7F, 0x0B]
+        #expect(try code(body) == code(body))
+        #expect(try code(body) != code([1, 2, 0x7E, 0x0B]))
+        #expect(try code(body) != code([1, 2, 0x7F, 0x01, 0x0B]))
+        let parsed = try code([3, 2, 0x7F, 5, 0x7B, 1, 0x7B, 0x41, 0, 0x0B])
+        #expect(parsed.localCount == 8)
+        #expect(parsed.v128LocalCount == 6)
+        #expect(Array(parsed.expression) == [0x41, 0, 0x0B])
     }
 }

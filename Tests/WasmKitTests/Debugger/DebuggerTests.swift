@@ -469,11 +469,11 @@
             let bytes = try wat2wasm(multiFunctionWAT)
             let module = try parseWasm(bytes: bytes)
 
-            #expect(module.functions.count == 2)
+            #expect(module.codes.count == 2)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
             let breakpointAddress = try debugger.enableBreakpoint(
-                address: module.functions[1].code.originalAddress
+                address: module.codes[1].originalAddress
             )
             try debugger.run()
 
@@ -529,7 +529,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             // _start expression body layout:
             //   offset  0: i32.const 3 (2 bytes)
             //   offset  2: local.set 0 (2 bytes)
@@ -570,7 +570,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             // _start expression body layout:
             //   offset  0: i32.const 2       (2 bytes)
             //   offset  2: local.set 0       (2 bytes)
@@ -612,7 +612,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             // _start expression body layout:
             //   offset  0: i32.const 2       (2 bytes)
             //   offset  2: local.set 0       (2 bytes)
@@ -650,8 +650,8 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let startBase = module.functions[0].code.originalAddress
-            let calleeOrigin = module.functions[1].code.originalAddress  // $add_one, defined after _start
+            let startBase = module.codes[0].originalAddress
+            let calleeOrigin = module.codes[1].originalAddress  // $add_one, defined after _start
             // _start body: i32.const 10 (2) + call 1 (2) + end (1)
             let breakpointAddress = try debugger.enableBreakpoint(address: startBase + 2)
 
@@ -672,8 +672,8 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let startBase = module.functions[0].code.originalAddress
-            let calleeOrigin = module.functions[1].code.originalAddress  // $add_one, defined after _start
+            let startBase = module.codes[0].originalAddress
+            let calleeOrigin = module.codes[1].originalAddress  // $add_one, defined after _start
             // _start body: i32.const 10 (2) + i32.const 0 (2) + call_indirect (3) + end (1)
             let breakpointAddress = try debugger.enableBreakpoint(address: startBase + 4)
 
@@ -697,8 +697,8 @@
             let module = try parseWasm(bytes: bytes, features: features)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let startBase = module.functions[0].code.originalAddress
-            let startEnd = module.functions[0].code.expression.endIndex
+            let startBase = module.codes[0].originalAddress
+            let startEnd = module.codes[0].expression.endIndex
 
             // _start body: return_call 1 (2 bytes) + end (1 byte)
             try debugger.stopAtEntrypoint()
@@ -725,7 +725,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let startBase = module.functions[0].code.originalAddress
+            let startBase = module.codes[0].originalAddress
             // _start body: i32.const 3 (2) + call $recurse (2) + end (1)
             let breakpointAddress = try debugger.enableBreakpoint(address: startBase + 2)
 
@@ -751,7 +751,7 @@
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
             // _start body: i32.const 2 (2) + i32.const 0 (2) + call_indirect (3) + end (1)
-            let startBase = module.functions[0].code.originalAddress
+            let startBase = module.codes[0].originalAddress
             let breakpointAddress = try debugger.enableBreakpoint(address: startBase + 4)
 
             try debugger.run()
@@ -811,7 +811,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             let breakpointAddress = try debugger.enableBreakpoint(address: base + 17)  // br_if
 
             // First hit: $i decremented from 3 to 2.
@@ -841,7 +841,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             let breakpointAddress = try debugger.enableBreakpoint(address: base + 20)  // br $continue
 
             // First hit: $i=2 -> 1, eqz false, br_if not taken, br reached.
@@ -864,7 +864,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             let breakpointAddress = try debugger.enableBreakpoint(address: base + 17)  // br_table
 
             // First hit: $i=2 -> 1. br_table index=1, default -> $continue.
@@ -890,7 +890,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             // _start body layout:
             //   offset  0: i32.const 3       (2)
             //   offset  2: local.set $i      (2)
@@ -933,7 +933,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             // _start body layout:
             //   offset  0: i32.const 3            (2)
             //   offset  2: local.set $i           (2)
@@ -979,7 +979,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let recurseBase = module.functions[1].code.originalAddress
+            let recurseBase = module.codes[1].originalAddress
             // $recurse body layout:
             //   offset  0: local.get $n          (2)
             //   offset  2: i32.eqz              (1)
@@ -1020,7 +1020,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let recurseBase = module.functions[1].code.originalAddress
+            let recurseBase = module.codes[1].originalAddress
             // $recurse body layout:
             //   offset  0: local.get 0           (2)
             //   offset  2: i32.eqz              (1)
@@ -1065,7 +1065,7 @@
             let module = try parseWasm(bytes: bytes, features: features)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let countdownBase = module.functions[1].code.originalAddress
+            let countdownBase = module.codes[1].originalAddress
             let breakpointAddress = try debugger.enableBreakpoint(address: countdownBase)
 
             // Hit 1: $countdown(3) entered from _start's call.
@@ -1287,7 +1287,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let requestedAddress = module.functions[1].code.originalAddress
+            let requestedAddress = module.codes[1].originalAddress
             let breakpointAddress = try debugger.enableBreakpoint(
                 module: module,
                 function: 1
@@ -1325,7 +1325,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             let breakpointAddress = try debugger.enableBreakpoint(address: base + 17)  // br_if
 
             // First of three iterations: $i goes from 3 to 2, so the branch back is taken and the
@@ -1353,7 +1353,7 @@
             let module = try parseWasm(bytes: bytes)
             var debugger = try Debugger(module: module, store: store, imports: [:])
 
-            let base = module.functions[0].code.originalAddress
+            let base = module.codes[0].originalAddress
             let breakpointAddress = try debugger.enableBreakpoint(address: base + 17)  // br_if
 
             try debugger.run()
@@ -1428,8 +1428,8 @@
             _ = try debugger.enableBreakpoint(module: module, function: 2)
             let firstBp = try debugger.enableBreakpoint(module: module, function: 1)
 
-            #expect(firstBp >= module.functions[1].code.originalAddress)
-            #expect(firstBp < module.functions[2].code.originalBodyAddress)
+            #expect(firstBp >= module.codes[1].originalAddress)
+            #expect(firstBp < module.codes[2].originalBodyAddress)
 
             // `$first` is called first, so that is where execution has to stop.
             try debugger.run()
@@ -1447,10 +1447,10 @@
 
             // Compile `$second` first, so the address has something above it to slide into.
             _ = try debugger.enableBreakpoint(module: module, function: 2)
-            let firstBp = try debugger.enableBreakpoint(address: module.functions[1].code.originalBodyAddress)
+            let firstBp = try debugger.enableBreakpoint(address: module.codes[1].originalBodyAddress)
 
-            #expect(firstBp >= module.functions[1].code.originalAddress)
-            #expect(firstBp < module.functions[2].code.originalBodyAddress)
+            #expect(firstBp >= module.codes[1].originalAddress)
+            #expect(firstBp < module.codes[2].originalBodyAddress)
         }
 
         /// Verify that an address past every instruction in a function does not resolve into
@@ -1464,7 +1464,7 @@
 
             // The size prefix of `$second`'s code entry: still within `$first`'s range, and past
             // every instruction it has.
-            let past = module.functions[2].code.originalBodyAddress - 1
+            let past = module.codes[2].originalBodyAddress - 1
             // Compile `$second` so there is something above the address to slide into.
             _ = try debugger.enableBreakpoint(module: module, function: 2)
 
@@ -1478,6 +1478,32 @@
             }
         }
 
+        /// An entrypoint that the module only imports has no address in the module's own binary.
+        @Test(arguments: testedThreadingModels)
+        func stopAtAnImportedEntrypointIsRejected(threadingModel: EngineConfiguration.ThreadingModel) throws {
+            let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel)))
+            let wasm = try parseWasm(bytes: wat2wasm("(module (func (export \"start\") (nop)))")).instantiate(store: store)
+            let importer = try parseWasm(
+                bytes: wat2wasm(
+                    """
+                    (module
+                      (import "lib" "start" (func $start))
+                      (func (drop (i32.const 1)))
+                      (export "_start" (func $start)))
+                    """))
+            let host = Function(store: store, parameters: []) { _, _ in [] }
+            for start in [try #require(wasm.exports[function: "start"]), host] {
+                var debugger = try Debugger(module: importer, store: store, imports: ["lib": ["start": start]])
+                #expect {
+                    try debugger.stopAtEntrypoint()
+                } throws: { error in
+                    guard case .functionNotDefinedInModule = error as? Debugger.Error else { return false }
+                    return true
+                }
+                #expect(debugger.armedBreakpointAddresses.isEmpty)
+            }
+        }
+
         /// Imported function addresses are offsets into their defining binary. Verify they
         /// do not displace this module's own addresses.
         @Test(arguments: testedThreadingModels)
@@ -1488,7 +1514,7 @@
 
             // What makes the import's address misleading: it lies above everything in the module
             // that imports it.
-            #expect(libModule.functions[1].code.originalBodyAddress > module.functions[1].code.originalBodyAddress)
+            #expect(libModule.codes[1].originalBodyAddress > module.codes[1].originalBodyAddress)
 
             let libInstance = try libModule.instantiate(store: store)
             guard case .function(let helper) = libInstance.exports["helper"] else {

@@ -96,7 +96,7 @@ struct WatPrinter {
         let name = info.functionNames.definition(index) + info.functionNames.nameAnnotation(index)
         let typeUse = "(type \(info.typeNames.reference(typeIndex)))"
         try writeLine("  (func\(name) (;\(index);) \(typeUse)\(signatureText(type, parameterNames: locals))")
-        for (offset, localType) in code.locals.enumerated() {
+        for (offset, localType) in try code.locals().enumerated() {
             let localIndex = UInt32(type.parameters.count + offset)
             try writeLine("    (local\(locals.definition(localIndex)) \(info.text(of: localType)))")
         }

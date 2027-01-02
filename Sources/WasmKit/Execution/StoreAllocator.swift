@@ -228,7 +228,6 @@ class StoreAllocator {
     private var tags: BumpAllocator<TagEntity>
     private var elements: BumpAllocator<ElementSegmentEntity>
     private var datas: BumpAllocator<DataSegmentEntity>
-    private var codes: BumpAllocator<Code>
     private let arrayAllocator: ImmutableArrayAllocator
     let iseqAllocator: ISeqAllocator
 
@@ -244,7 +243,6 @@ class StoreAllocator {
         instances = BumpAllocator(initialCapacity: 2)
         functions = BumpAllocator(initialCapacity: 64)
         hostFunctions = BumpAllocator(initialCapacity: 32)
-        codes = BumpAllocator(initialCapacity: 64)
         tables = BumpAllocator(initialCapacity: 2)
         memories = BumpAllocator(initialCapacity: 2)
         globals = BumpAllocator(initialCapacity: 256)
@@ -414,12 +412,12 @@ extension StoreAllocator {
         // Step 2.
         let functions = try allocateEntities(
             imports: importedFunctions,
-            internals: module.functions,
-            allocateHandle: { f, index in
+            internals: module.codes.indices,
+            allocateHandle: { definedIndex, index in
                 // The canonicalizer has interned every type of the type section
                 // already, so look the function's up rather than hash its signature.
-                let type = try canonicalizer.canonicalID(of: f.typeIndex)
-                return allocate(function: f, type: type, index: FunctionIndex(index), instance: instanceHandle)
+                let type = try canonicalizer.canonicalID(of: module.functionTypeIndices[definedIndex])
+                return allocate(code: module.codes[definedIndex], type: type, index: FunctionIndex(index), instance: instanceHandle)
             }
         )
 
@@ -568,6 +566,7 @@ extension StoreAllocator {
             types: canonicalizer.typeIDs.map { engine.resolveType($0) },
             typeIDs: canonicalizer.typeIDs,
             functions: functions,
+            codes: module.codes,
             tables: tables,
             memories: memories,
             globals: globals,
@@ -590,12 +589,11 @@ extension StoreAllocator {
     /// > Note:
     /// <https://webassembly.github.io/spec/core/exec/modules.html#alloc-func>
     private func allocate(
-        function: GuestFunction,
+        code: Code,
         type: InternedFuncType,
         index: FunctionIndex,
         instance: InternalInstance
     ) -> InternalFunction {
-        let code = InternalUncompiledCode(unsafe: codes.allocate(initializing: function.code))
         let pointer = functions.allocate(
             initializing: WasmFunctionEntity(
                 index: index, type: type,
@@ -704,6 +702,7 @@ extension StoreAllocator {
                 types: [],
                 typeIDs: [],
                 functions: ImmutableArray(),
+                codes: [],
                 tables: ImmutableArray(),
                 memories: ImmutableArray(),
                 globals: ImmutableArray(),

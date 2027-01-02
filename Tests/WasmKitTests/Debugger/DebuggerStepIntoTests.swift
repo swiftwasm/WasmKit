@@ -99,8 +99,8 @@
             let store = Store(engine: Engine(configuration: EngineConfiguration(threadingModel: threadingModel, features: features)))
             let module = try parseWasm(bytes: try wat2wasm(wat, features: features), features: features)
             var debugger = try Debugger(module: module, store: store, imports: [:])
-            let calleeOrigin = module.functions[0].code.originalAddress
-            let startBase = module.functions[1].code.originalAddress
+            let calleeOrigin = module.codes[0].originalAddress
+            let startBase = module.codes[1].originalAddress
             let bp = try debugger.enableBreakpoint(address: startBase + callOffset)
 
             try debugger.run()

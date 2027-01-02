@@ -54,7 +54,12 @@ struct ModuleImports: Sendable {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/syntax/modules.html#modules>
 public struct Module: Sendable {
-    var functions: [GuestFunction]
+    /// The type index of each function defined in the module, which the parser checked to name a
+    /// function type.
+    let functionTypeIndices: [TypeIndex]
+    /// The code of each function defined in the module. Instances share this array, as a module can
+    /// define tens of thousands of functions.
+    let codes: [Code]
     let elements: [ElementSegment]
     let data: [DataSegment]
     private(set) var start: FunctionIndex?
@@ -78,7 +83,8 @@ public struct Module: Sendable {
 
     init(
         types: TypeSection,
-        functions: [GuestFunction],
+        functionTypeIndices: [TypeIndex],
+        codes: [Code],
         elements: [ElementSegment],
         data: [DataSegment],
         start: FunctionIndex?,
@@ -92,7 +98,8 @@ public struct Module: Sendable {
         features: WasmFeatureSet,
         dataCount: UInt32?
     ) {
-        self.functions = functions
+        self.functionTypeIndices = functionTypeIndices
+        self.codes = codes
         self.elements = elements
         self.data = data
         self.start = start
@@ -134,13 +141,13 @@ public struct Module: Sendable {
     }
 
     internal func resolveFunctionType(_ index: FunctionIndex) throws(WasmKitError) -> FunctionType {
-        guard Int(index) < functions.count + self.moduleImports.numberOfFunctions else {
+        guard Int(index) < functionTypeIndices.count + self.moduleImports.numberOfFunctions else {
             throw WasmKitError("Function index \(index) is out of range")
         }
         if Int(index) < self.moduleImports.numberOfFunctions {
             return try types.functionType(at: importedFunctionTypes[Int(index)])
         }
-        return try types.functionType(at: functions[Int(index) - self.moduleImports.numberOfFunctions].typeIndex)
+        return try types.functionType(at: functionTypeIndices[Int(index) - self.moduleImports.numberOfFunctions])
     }
 
     /// Drop the start section information from this module.
@@ -381,13 +388,4 @@ struct TypeSection: Sendable {
         }
         return type
     }
-}
-
-/// An executable function representation in a module
-/// > Note:
-/// <https://webassembly.github.io/spec/core/syntax/modules.html#functions>
-struct GuestFunction: Sendable {
-    /// The index of the function's type, which the parser checked to be a function type.
-    let typeIndex: TypeIndex
-    let code: Code
 }

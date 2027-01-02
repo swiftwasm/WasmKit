@@ -38,7 +38,7 @@
         private func divergentAddresses() throws -> (requested: Int, resolved: Int) {
             let bytes = try wat2wasm(Self.wat)
             let module = try parseWasm(bytes: bytes)
-            let base = module.functions[1].code.originalAddress
+            let base = module.codes[1].originalAddress
 
             let firstEmitted = try resolve(module: module, address: base)
             var site: (requested: Int, resolved: Int)?
@@ -94,7 +94,7 @@
         private func aliasingAddresses() throws -> (lower: Int, higher: Int) {
             let bytes = try wat2wasm(Self.wat)
             let module = try parseWasm(bytes: bytes)
-            let base = module.functions[1].code.originalAddress
+            let base = module.codes[1].originalAddress
 
             var byResolved = [Int: [Int]]()
             for delta in 0..<0x40 {
@@ -157,7 +157,7 @@
         @Test
         func stopWithoutABreakpointReportsTheRunStartNotTheEmittingInstruction() throws {
             let module = try parseWasm(bytes: try wat2wasm(Self.wat))
-            let base = module.functions[1].code.originalAddress
+            let base = module.codes[1].originalAddress
 
             try withHandler(debugging: Self.wat) { h in
                 try insert(h, at: base)

@@ -73,6 +73,9 @@ package struct InstanceEntity /* : ~Copyable */ {
     /// The canonical type ID of each type in the module's type section.
     var typeIDs: [InternedFuncType]
     var functions: ImmutableArray<InternalFunction>
+    /// The code of the functions the module defines, which are the last ones of ``functions``.
+    /// Shared with the module and its other instances.
+    let codes: [Code]
     var tables: ImmutableArray<InternalTable>
     var memories: ImmutableArray<InternalMemory>
     var globals: ImmutableArray<InternalGlobal>
@@ -96,6 +99,7 @@ package struct InstanceEntity /* : ~Copyable */ {
             types: [],
             typeIDs: [],
             functions: ImmutableArray(),
+            codes: [],
             tables: ImmutableArray(),
             memories: ImmutableArray(),
             globals: ImmutableArray(),
@@ -233,17 +237,13 @@ public struct Instance {
                     target.write(" '\(name)'")
                 }
                 target.write(" ====\n")
-                guard case .uncompiled(let code) = function.wasm.code else {
-                    fatalError("Already compiled!?")
-                }
-                try function.wasm.ensureCompiled(store: StoreRef(store))
-                let (iseq, _) = function.assumeCompiled()
+                let iseq = try function.wasm.ensureCompiled(store: StoreRef(store))
 
                 // Print slot space information
-                let localTypes = code.withValue { $0.locals }
+                let code = function.wasm.code
                 let stackLayout = try StackLayout(
                     type: store.engine.funcTypeInterner.resolve(function.type),
-                    locals: localTypes,
+                    locals: code.locals(),
                     codeSize: code.expression.count
                 )
                 stackLayout.dump(to: &target, iseq: iseq)
@@ -1439,6 +1439,11 @@ extension InternalInstance {
     var functionRefs: FunctionIndexSet { withValue { $0.functionRefs } }
     var features: WasmFeatureSet { withValue { $0.features } }
     var isDebuggable: Bool { withValue { $0.isDebuggable } }
+
+    /// The code of a function that the module defines.
+    func code(of index: FunctionIndex) -> Code {
+        withValue { $0.codes[Int(index) - ($0.functions.count - $0.codes.count)] }
+    }
 }
 
 extension InternalTable {
@@ -1483,13 +1488,4 @@ extension EntityHandle<HostFunctionEntity> {
     var resultTypes: [ValueType] { withValue { $0.resultTypes } }
     var layout: ParameterAreaLayout { withValue { $0.layout } }
     var implementation: Function.RawImplementation { withValue { $0.implementation } }
-}
-
-extension InternalUncompiledCode {
-    var locals: [ValueType] { withValue { $0.locals } }
-    var expression: ByteSlice { withValue { $0.expression } }
-    #if WasmDebuggingSupport
-        var originalAddress: Int { withValue { $0.originalAddress } }
-        var originalBodyAddress: Int { withValue { $0.originalBodyAddress } }
-    #endif
 }

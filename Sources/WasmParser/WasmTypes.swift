@@ -46,18 +46,45 @@ extension AbstractHeapType {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/binary/modules.html#binary-code>
 public struct Code: Sendable {
-    /// Local variables in the function
-    public let locals: [ValueType]
-    /// Expression body of the function
-    @usableFromInline package let expression: ByteSlice
-
-    // Parser state used to parse the expression body lazily
+    /// The body of the function as it is in the module: the declarations of its locals, then its
+    /// expression.
     @usableFromInline
-    internal let offset: Int
+    internal let body: ByteSlice
+    /// The offset of ``body`` in the module.
     @usableFromInline
     internal let bodyOffset: Int
+    /// The number of bytes the declarations of the locals take in ``body``.
+    @usableFromInline
+    internal let localDeclarationSize: UInt32
+    /// The number of local variables, without the parameters.
+    package let localCount: UInt32
+    /// The number of local variables of type `v128`.
+    package let v128LocalCount: UInt32
     @usableFromInline
     internal let features: WasmFeatureSet
+
+    @usableFromInline
+    init(
+        body: ByteSlice, bodyOffset: Int, localDeclarationSize: UInt32, localCount: UInt32, v128LocalCount: UInt32,
+        features: WasmFeatureSet
+    ) {
+        self.body = body
+        self.bodyOffset = bodyOffset
+        self.localDeclarationSize = localDeclarationSize
+        self.localCount = localCount
+        self.v128LocalCount = v128LocalCount
+        self.features = features
+    }
+
+    /// Expression body of the function
+    @usableFromInline
+    package var expression: ByteSlice {
+        body[(body.startIndex + Int(localDeclarationSize))..<body.endIndex]
+    }
+
+    /// The offset of ``expression`` in the module.
+    @usableFromInline
+    internal var offset: Int { bodyOffset + Int(localDeclarationSize) }
 
     #if WasmDebuggingSupport
         package var originalAddress: Int { self.offset }
@@ -67,13 +94,31 @@ public struct Code: Sendable {
         package var originalBodyAddress: Int { self.bodyOffset }
     #endif
 
-    @inlinable
-    init(locals: [ValueType], expression: ByteSlice, offset: Int, bodyOffset: Int, features: WasmFeatureSet) {
-        self.locals = locals
-        self.expression = expression
-        self.offset = offset
-        self.bodyOffset = bodyOffset
-        self.features = features
+    /// Reads the types of the local variables in the function, without its parameters.
+    ///
+    /// The declarations were checked when the module was parsed, but the bytes may have changed
+    /// since if they are a file mapped into memory. Callers place the frame of a function by the
+    /// counts recorded back then, so this throws an error if the declarations no longer match them.
+    public func locals() throws(WasmParserError) -> [ValueType] {
+        let bodyChanged = WasmParserError("The function body has changed since the module was parsed", offset: bodyOffset)
+        var stream = ByteStream(body[body.startIndex..<body.startIndex + Int(localDeclarationSize)])
+        var locals: [ValueType] = []
+        locals.reserveCapacity(Int(localCount))
+        var v128LocalCount: UInt32 = 0
+        do throws(WasmParserError) {
+            try stream.parseLocalGroups(features: features) { count, type throws(WasmParserError) in
+                // Checked before the group is expanded, as its count can be anything.
+                guard count <= Int(localCount) - locals.count else { throw bodyChanged }
+                locals.append(contentsOf: repeatElement(type, count: Int(count)))
+                if type == .v128 { v128LocalCount += count }
+            }
+        } catch {
+            throw bodyChanged
+        }
+        guard locals.count == localCount, v128LocalCount == self.v128LocalCount, stream.hasReachedEnd() else {
+            throw bodyChanged
+        }
+        return locals
     }
 
     /// Calls `body` with the bytes of the expression body, which are valid only during the call.
@@ -84,8 +129,9 @@ public struct Code: Sendable {
 }
 
 extension Code: Equatable {
+    /// Compares the bytes of the function bodies.
     public static func == (lhs: Code, rhs: Code) -> Bool {
-        return lhs.locals == rhs.locals && lhs.expression == rhs.expression
+        return lhs.body == rhs.body
     }
 }
 

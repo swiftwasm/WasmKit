@@ -291,7 +291,7 @@ extension InternalFunction {
     /// callee must use this instead of ``assumeCompiled()``.
     func compiledIseq() -> InstructionSequence? {
         guard isWasm else { return nil }
-        return self.wasm.code.instructionSequence
+        return self.wasm.iseq
     }
 
     /// - Precondition: the callee is a wasm function and is already compiled.
@@ -302,9 +302,8 @@ extension InternalFunction {
         function: EntityHandle<WasmFunctionEntity>
     ) {
         let entity = self.wasm
-        // Unchecked: this runs on every internal call. Both compiled cases
-        // keep the sequence first in their payload, so this is a single load.
-        return (entity.code.instructionSequence.unsafelyUnwrapped, entity)
+        // Unchecked: this runs on every internal call.
+        return (entity.iseq.unsafelyUnwrapped, entity)
     }
 }
 
@@ -315,28 +314,21 @@ struct WasmFunctionEntity {
     let numberOfNonParameterLocalSlots: Int
     /// The size of the function body in bytes, which sizes its constant pool.
     let codeSize: Int
-    var code: CodeBody
+    /// The compiled code, or `nil` until the function is first called.
+    var iseq: InstructionSequence?
 
-    init(index: FunctionIndex, type: InternedFuncType, code: InternalUncompiledCode, instance: InternalInstance) {
+    init(index: FunctionIndex, type: InternedFuncType, code: Code, instance: InternalInstance) {
         self.type = type
         self.instance = instance
-        self.code = .uncompiled(code)
-        self.numberOfNonParameterLocalSlots = code.locals.reduce(into: 0) { $0 += $1.stackSlotCount }
+        self.iseq = nil
+        // A `v128` local takes two slots, any other takes one.
+        self.numberOfNonParameterLocalSlots = Int(code.localCount) + Int(code.v128LocalCount)
         self.codeSize = code.expression.count
         self.index = index
     }
 
-    mutating func ensureCompiled(store: StoreRef) throws -> InstructionSequence {
-        switch code {
-        case .uncompiled(let code):
-            return try compile(store: store, code: code)
-        case .compiled(let iseq), .debuggable(let iseq, _):
-            return iseq
-        }
-    }
-
     @inline(never)
-    mutating func compile(store: StoreRef, code: InternalUncompiledCode) throws -> InstructionSequence {
+    mutating func compile(store: StoreRef) throws -> InstructionSequence {
         let store = store.value
         let engine = store.engine
         let type = self.type
@@ -344,20 +336,19 @@ struct WasmFunctionEntity {
         // go through `resolveBlockType`. The translator is noncopyable, so this
         // cannot be a throw inside its `init`.
         try engine.resolveType(type).checkFitsInterpreter()
-        let iseq = try code.withValue { code in
-            try InstructionTranslator(
-                allocator: store.allocator.iseqAllocator,
-                engineConfiguration: engine.configuration,
-                funcTypeInterner: engine.funcTypeInterner,
-                module: instance,
-                type: engine.resolveType(type),
-                locals: code.locals,
-                functionIndex: index,
-                codeSize: code.expression.count,
-                isIntercepting: engine.interceptor != nil
-            ).translate(code: code)
-        }
-        self.code = .compiled(iseq)
+        let code = instance.code(of: index)
+        let iseq = try InstructionTranslator(
+            allocator: store.allocator.iseqAllocator,
+            engineConfiguration: engine.configuration,
+            funcTypeInterner: engine.funcTypeInterner,
+            module: instance,
+            type: engine.resolveType(type),
+            locals: WasmKitError.wrap { () throws(WasmParserError) in try code.locals() },
+            functionIndex: index,
+            codeSize: code.expression.count,
+            isIntercepting: engine.interceptor != nil
+        ).translate(code: code)
+        self.iseq = iseq
         return iseq
     }
 }
@@ -366,24 +357,10 @@ extension EntityHandle<WasmFunctionEntity> {
     @inline(never)
     @discardableResult
     func ensureCompiled(store: StoreRef) throws -> InstructionSequence {
-        switch self.code {
-        case .uncompiled(let code):
-            return try self.withValue {
-                let iseq = try $0.compile(store: store, code: code)
-                if $0.instance.isDebuggable {
-                    $0.code = .debuggable(iseq, code)
-                } else {
-                    $0.code = .compiled(iseq)
-                }
-                return iseq
-            }
-        case .compiled(let iseq), .debuggable(let iseq, _):
-            return iseq
-        }
+        if let iseq { return iseq }
+        return try self.withValue { try $0.compile(store: store) }
     }
 }
-
-typealias InternalUncompiledCode = EntityHandle<Code>
 
 /// A compiled instruction sequence.
 struct InstructionSequence {
@@ -453,21 +430,6 @@ struct InstructionSequence {
     }
 }
 
-enum CodeBody {
-    case uncompiled(InternalUncompiledCode)
-    case compiled(InstructionSequence)
-    /// The sequence comes first, as in `compiled`, so that reading it does not
-    /// depend on which of the two cases this is.
-    case debuggable(InstructionSequence, InternalUncompiledCode)
-
-    var instructionSequence: InstructionSequence? {
-        switch self {
-        case .compiled(let iseq), .debuggable(let iseq, _): return iseq
-        case .uncompiled: return nil
-        }
-    }
-}
-
 extension Reference {
     static func function(from value: InternalFunction) -> Reference {
         // TODO: Consider having internal reference representation instead
@@ -482,5 +444,7 @@ extension EntityHandle<WasmFunctionEntity> {
     var index: FunctionIndex { withValue { $0.index } }
     var numberOfNonParameterLocalSlots: Int { withValue { $0.numberOfNonParameterLocalSlots } }
     var codeSize: Int { withValue { $0.codeSize } }
-    var code: CodeBody { withValue { $0.code } }
+    var iseq: InstructionSequence? { withValue { $0.iseq } }
+    /// The code of the function in its module.
+    var code: Code { instance.code(of: index) }
 }
