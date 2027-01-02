@@ -568,6 +568,23 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             self.frames.isEmpty ? 0 : self.frames[self.frames.count - 1].valueStackHeight
         }
 
+        /// Checks that the value at `index` of the value stack is an operand in the
+        /// current frame, and not below it.
+        ///
+        /// - Parameter expected: The type of the operand, for the error message.
+        /// - Returns: `false` for a missing operand in unreachable code, where the stack
+        ///   holds as many values of any type as needed.
+        func checkOperand(at index: Int, expected: ValueType?) throws(WasmKitError) -> Bool {
+            if _fastPath(index >= currentValueStackHeight) { return true }
+            guard !frames.isEmpty else {
+                throw WasmKitError(message: .controlStackEmpty)
+            }
+            if isCurrentFrameReachable {
+                throw WasmKitError(message: .expectedTypeOnStackButEmpty(expected: expected))
+            }
+            return false
+        }
+
         /// Records the fuel region opened by the frame on top of the stack.
         fileprivate mutating func setCurrentFuelRegion(_ region: FuelRegion, enclosing: FuelRegion?) {
             guard !self.frames.isEmpty else { return }
@@ -2854,10 +2871,6 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
-    private func localReg(_ index: LocalIndex) -> VReg {
-        return locals.register(of: index)
-    }
-
     private mutating func emit(
         _ instruction: Instruction,
         resultRelink: ISeqBuilder.ResultRelink = .none,
@@ -3035,7 +3048,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         assertPreservationStaysInCurrentFrame(depth: depth, caller: site)
         preserveLocalsOnStack(depth: depth)
         guard valueStack.constantCount > 0 else { return }
-        for index in topValues(depth) {
+        for index in Self.topValues(depth, of: valueStack.valueHeight) {
             if case .const = valueStack.source(at: index) { materialize(at: index) }
         }
     }
@@ -3057,16 +3070,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     ///   are on the physical stack.
     private mutating func preserveLocalsOnStack(depth: Int) {
         guard valueStack.localCount > 0 else { return }
-        for index in topValues(depth) {
+        for index in Self.topValues(depth, of: valueStack.valueHeight) {
             if case .local = valueStack.source(at: index) { materialize(at: index) }
         }
     }
 
-    /// The indices of the top `depth` values of the stack, or of all if there are fewer,
-    /// from the top down.
-    private func topValues(_ depth: Int) -> ReversedCollection<Range<Int>> {
-        let height = valueStack.valueHeight
-        return (height - min(depth, height)..<height).reversed()
+    /// The indices of the top `depth` values of a stack of `height` values, or of all if
+    /// there are fewer, from the top down.
+    private static func topValues(_ depth: Int, of height: Int) -> ReversedCollection<Range<Int>> {
+        (height - min(depth, height)..<height).reversed()
     }
 
     private mutating func materialize(at index: Int) {
@@ -3074,29 +3086,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         emitCopyValueSlots(type, from: ensureOnVReg(source), to: dest)
     }
 
-    /// Perform a precondition check for pop operation on value stack.
-    ///
-    /// - Parameter typeHint: A type expected to be popped. Only used for diagnostic purpose.
-    /// - Returns: `true` if check succeed. `false` if the pop operation is going to be performed in unreachable code path.
-    private func checkBeforePop(typeHint: ValueType?, depth: Int = 0) throws(WasmKitError) -> Bool {
-        if _slowPath(valueStack.valueHeight - depth <= controlStack.currentValueStackHeight) {
-            guard controlStack.numberOfFrames > 0 else {
-                throw WasmKitError(message: .controlStackEmpty)
-            }
-            if controlStack.isCurrentFrameReachable {
-                throw WasmKitError(message: .expectedTypeOnStackButEmpty(expected: typeHint))
-            }
-            // Too many pop on unreachable path is ignored
-            return false
-        }
-        return true
-    }
     /// The slot `source` occupies without materializing it: `nil` for a
     /// constant.
     private func existingSlot(of source: ValueSource) -> VReg? {
         switch source {
         case .vreg(let register): return register
-        case .local(let index): return localReg(index)
+        case .local(let index): return locals.register(of: index)
         case .const: return nil
         }
     }
@@ -3108,7 +3103,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .vreg(let register):
             return register
         case .local(let index):
-            return localReg(index)
+            return locals.register(of: index)
         case .const(let value, _):
             return stackLayout.constReg(constantSlots.allocate(value))
         }
@@ -3119,7 +3114,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .vreg(let vReg):
             return vReg
         case .local(let localIndex):
-            emitCopyValueSlots(type, from: localReg(localIndex), to: copyTo)
+            emitCopyValueSlots(type, from: locals.register(of: localIndex), to: copyTo)
             return copyTo
         case .const(let value, _):
             emitCopyValueSlots(type, from: stackLayout.constReg(constantSlots.allocate(value)), to: copyTo)
@@ -3127,7 +3122,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
     private mutating func popOperand(_ type: ValueType) throws(WasmKitError) -> ValueSource? {
-        guard try checkBeforePop(typeHint: type) else {
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: type) else {
             return nil
         }
         iseqBuilder.resetLastEmission()
@@ -3148,7 +3143,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// reference of unknown heap type, and no source for a missing operand of an
     /// unreachable, polymorphic stack.
     private mutating func popRefOperand() throws(WasmKitError) -> (type: ReferenceType?, source: ValueSource?) {
-        guard try checkBeforePop(typeHint: nil) else {
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: nil) else {
             return (nil, nil)
         }
         iseqBuilder.resetLastEmission()
@@ -3157,7 +3152,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
 
     private mutating func popAnyOperand() throws(WasmKitError) -> (MetaValue, ValueSource?) {
-        guard try checkBeforePop(typeHint: nil) else {
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: nil) else {
             return (.unknown, nil)
         }
         iseqBuilder.resetLastEmission()
@@ -3187,7 +3182,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     private func checkStackTop(_ valueTypes: ResolvedBlockType.ValueTypes) throws(WasmKitError) {
         for (stackDepth, type) in valueTypes.reversed().enumerated() {
-            guard try checkBeforePop(typeHint: type, depth: stackDepth) else { return }
+            guard try controlStack.checkOperand(at: valueStack.valueHeight - 1 - stackDepth, expected: type) else { return }
             let actual = valueStack.peekType(depth: stackDepth)
             if case .some(let actualType) = actual, actualType == type { continue }
             try ValueStack.check(actual, matches: type)
@@ -3210,7 +3205,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 // Parameter space is shared with return values, so we need to copy it to the stack
                 // before copying to the return slot to avoid overwriting the parameter value.
                 let copyTo = valueStack.stackRegBase + VReg(slotIndex: valueStack.slotHeight)
-                emitCopyValueSlots(resultType, from: localReg(localIndex), to: copyTo)
+                emitCopyValueSlots(resultType, from: locals.register(of: localIndex), to: copyTo)
                 source = copyTo
             }
             let dest = stackLayout.returnSlotIndex(index)
@@ -3552,7 +3547,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
         emitBranch(.br(.init(offset: 0)), to: endLabel)
         for result in frame.blockType.results.reversed() {
-            guard try checkBeforePop(typeHint: result) else { continue }
+            guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: result) else { continue }
             _ = try valueStack.pop(result)
         }
         guard valueStack.valueHeight == frame.valueStackHeight else {
@@ -3621,7 +3616,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             try iseqBuilder.pinLabelHere(toBePopped.continuation)
         }
         for result in toBePopped.blockType.results.reversed() {
-            guard try checkBeforePop(typeHint: result) else { continue }
+            guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: result) else { continue }
             _ = try valueStack.pop(result)
         }
         guard valueStack.valueHeight == toBePopped.valueStackHeight else {
@@ -4493,7 +4488,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     private mutating func visitWideLocalSetOrTee(localIndex: UInt32, _ local: Locals.Local, isTee: Bool) throws(WasmKitError) {
         let type = local.type
         markLocalInitialized(localIndex)
-        guard try checkBeforePop(typeHint: type) else {
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: type) else {
             if isTee { _ = valueStack.push(type) }
             return
         }
@@ -4530,7 +4525,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         markLocalInitialized(localIndex)
         let result = local.register
 
-        guard try checkBeforePop(typeHint: type) else { return }
+        guard try controlStack.checkOperand(at: valueStack.valueHeight - 1, expected: type) else { return }
         let op = try valueStack.pop(type)
 
         if case .const(let value, _) = op {
