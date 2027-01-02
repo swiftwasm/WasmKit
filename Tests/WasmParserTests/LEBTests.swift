@@ -49,9 +49,25 @@ import Testing
         #expect(try Int16(LEB: [0x80, 0x7f]) == -128)
         #expect(try Int16(LEB: [0x81, 1]) == 129)
         #expect(try Int16(LEB: [0xff, 0x7e]) == -129)
+        // The largest and smallest integers of one byte
+        #expect(try Int32(LEB: [0x3f]) == 63)
+        #expect(try Int32(LEB: [0x40]) == -64)
+        #expect(try Int64(LEB: [0x3f]) == 63)
+        #expect(try Int64(LEB: [0x40]) == -64)
         #expect(throws: (any Error).self) { try Int32(LEB: [0x80, 0x80, 0x80, 0x80, 0x70]) }
         #expect(throws: (any Error).self) { try Int8(LEB: []) }
         #expect(throws: (any Error).self) { try Int8(LEB: [0x80]) }
+    }
+
+    @Test func signed33() throws {
+        func decode(_ bytes: [UInt8]) throws -> Int64 {
+            var stream = ByteStream(ByteSlice(bytes))
+            return try stream.parseVarSigned33()
+        }
+        #expect(try decode([0x3f]) == 63)
+        #expect(try decode([0x40]) == -64)
+        #expect(try decode([0xff, 0xff, 0xff, 0xff, 0x0f]) == 0xffff_ffff)
+        #expect(throws: (any Error).self) { try decode([0x80]) }
     }
 }
 
