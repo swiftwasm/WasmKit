@@ -280,10 +280,6 @@ extension WasmKitError.Message {
         Self("expect \(expected) offset but got \(got)")
     }
 
-    static var expectedEndAtOffsetExpression: Self {
-        Self("expect `end` at the end of offset expression")
-    }
-
     static func invalidConstExpressionArity(count: Int) -> Self {
         Self("constant expression must produce exactly one value, but produced \(count)")
     }

@@ -1063,15 +1063,12 @@ extension Parser: BinaryInstructionDecoder {
 
     @usableFromInline
     mutating func parseConstExpression() throws(WasmParserError) -> ConstExpression {
-        var insts: [Instruction] = []
-        // Most constant expressions are one instruction and `end`.
-        insts.reserveCapacity(2)
+        var expression = ConstExpression()
         while true {
             let instruction = try self.parseInstruction()
-            insts.append(instruction)
-            if case .end = instruction { break }
+            if case .end = instruction { return expression }
+            expression.append(instruction)
         }
-        return insts
     }
 }
 

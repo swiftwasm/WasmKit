@@ -73,14 +73,11 @@ extension ConstExpression {
     }
 
     private func _evaluate<C: ConstEvaluationContextProtocol>(context: C) throws -> Value {
-        guard self.last == .end else {
-            throw WasmKitError(message: .expectedEndAtOffsetExpression)
-        }
-        // Evaluate the expression as a small stack machine: a sequence of const-safe instructions
-        // terminated by `end`. Extended constant expressions allow more than one instruction; anything
-        // not handled below throws.
+        // Evaluate the expression as a small stack machine: a sequence of const-safe instructions.
+        // Extended constant expressions allow more than one instruction; anything not handled below
+        // throws.
         var stack = ConstStack<Value>()
-        for constInst in self.dropLast() {
+        for constInst in self {
             switch constInst {
             case .i32Const(let value): stack.append(.i32(UInt32(bitPattern: value)))
             case .i64Const(let value): stack.append(.i64(UInt64(bitPattern: value)))
@@ -158,8 +155,8 @@ extension ConstExpression {
     }
 
     private func _evaluateElement<C: ConstEvaluationContextProtocol>(context: C) throws -> Reference {
-        guard count == 2 && self[1] == .end else {
-            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(self)"))
+        guard count == 1 else {
+            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(Array(self))"))
         }
         switch self[0] {
         case .refFunc(let index):
@@ -179,7 +176,7 @@ extension ConstExpression {
                 throw WasmKitError(message: .unexpectedGlobalValueType)
             }
         default:
-            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(self)"))
+            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(Array(self))"))
         }
     }
 }
@@ -212,7 +209,6 @@ extension ConstExpression {
         var stack = ConstStack<ValueType>()
         for instruction in self {
             switch instruction {
-            case .end: break
             case .i32Const: stack.append(.i32)
             case .i64Const: stack.append(.i64)
             case .f32Const: stack.append(.f32)
