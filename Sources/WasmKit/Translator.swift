@@ -76,11 +76,19 @@ extension InternalInstance {
         }
         return self.types[Int(index)]
     }
-    func resolveBlockType(_ blockType: BlockType) throws(WasmKitError) -> FunctionType {
-        if case .type(.ref(let referenceType)) = blockType, case .concrete = referenceType.heapType {
-            return FunctionType(parameters: [], results: [.ref(try typeCanonicalizer.canonicalize(referenceType))])
+    func resolveBlockType(_ blockType: BlockType) throws(WasmKitError) -> ResolvedBlockType {
+        switch blockType {
+        case .empty:
+            return .value(nil)
+        case .type(.ref(let referenceType)):
+            return .value(.ref(try typeCanonicalizer.canonicalize(referenceType)))
+        case .type(let valueType):
+            return .value(valueType)
+        case .funcType(let typeIndex):
+            let type = try resolveType(typeIndex)
+            try type.checkFitsInterpreter()
+            return .function(type)
         }
-        return try FunctionType(blockType: blockType, typeSection: self.types)
     }
     func functionType(_ index: FunctionIndex, interner: Interner<FunctionType>) throws(WasmKitError) -> FunctionType {
         return try interner.resolve(self.functions[validating: Int(index)].type)
@@ -467,6 +475,48 @@ struct StackLayout {
     }
 }
 
+/// The type of a block, with its type index looked up. Most blocks have at most one
+/// result and no parameters, which takes no array.
+enum ResolvedBlockType {
+    case value(ValueType?)
+    case function(FunctionType)
+
+    var parameters: ValueTypes {
+        switch self {
+        case .value: return .optional(nil)
+        case .function(let type): return .array(type.parameters)
+        }
+    }
+
+    var results: ValueTypes {
+        switch self {
+        case .value(let type): return .optional(type)
+        case .function(let type): return .array(type.results)
+        }
+    }
+
+    /// The parameters or the results of a block.
+    enum ValueTypes: RandomAccessCollection {
+        case optional(ValueType?)
+        case array([ValueType])
+
+        var startIndex: Int { 0 }
+        var endIndex: Int {
+            switch self {
+            case .optional(let type): return type == nil ? 0 : 1
+            case .array(let types): return types.count
+            }
+        }
+        subscript(position: Int) -> ValueType {
+            switch self {
+            case .optional(let type?) where position == 0: return type
+            case .optional: preconditionFailure("Index out of range")
+            case .array(let types): return types[position]
+            }
+        }
+    }
+}
+
 struct InstructionTranslator: ~Copyable, InstructionVisitor {
     typealias VisitorError = WasmKitError
     typealias Output = Void
@@ -488,9 +538,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         var cost: UInt64
     }
 
-    struct ControlStack {
-        typealias BlockType = FunctionType
-
+    struct ControlStack: ~Copyable {
         struct ControlFrame {
             enum Kind {
                 case block(root: Bool)
@@ -501,7 +549,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 static var block: Kind { .block(root: false) }
             }
 
-            let blockType: BlockType
+            let blockType: ResolvedBlockType
             /// The logical value height of `ValueStack` without including the frame parameters.
             let valueStackHeight: Int
             /// The physical slot height of `ValueStack` without including the frame parameters.
@@ -521,20 +569,17 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             /// The enclosing region, saved while this frame's region is the current one.
             fileprivate var enclosingFuelRegion: FuelRegion? = nil
 
-            var copyTypes: [ValueType] {
-                switch self.kind {
-                case .block, .if, .tryTable:
-                    return blockType.results
-                case .loop:
-                    return blockType.parameters
-                }
+            /// The types of the values a branch to this frame takes.
+            var copyTypes: ResolvedBlockType.ValueTypes {
+                if case .loop = kind { return blockType.parameters }
+                return blockType.results
             }
             var copySlotCount: UInt16 {
                 UInt16(copyTypes.reduce(into: 0) { $0 += $1.stackSlotCount })
             }
         }
 
-        private var frames: [ControlFrame] = []
+        private var frames = GrowableBuffer<ControlFrame>()
 
         var numberOfFrames: Int { frames.count }
 
@@ -547,30 +592,22 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         mutating func markUnreachable() throws(WasmKitError) {
-            try setReachability(false)
-        }
-        mutating func resetReachability() throws(WasmKitError) {
-            try setReachability(true)
-        }
-
-        private mutating func setReachability(_ value: Bool) throws(WasmKitError) {
             guard !self.frames.isEmpty else {
                 throw WasmKitError(message: .controlStackEmpty)
             }
-            self.frames[self.frames.count - 1].reachable = value
+            self.frames[self.frames.count - 1].reachable = false
         }
 
         /// Whether the operators being translated right now will ever run.
         ///
-        /// Reads the flag in place rather than copying the frame, because fuel metering consults
-        /// it once per operator.
+        /// Reads the flag in place rather than copying the frame, because every pop consults it.
         var isCurrentFrameReachable: Bool {
-            self.frames.last?.reachable ?? false
+            !self.frames.isEmpty && self.frames[self.frames.count - 1].reachable
         }
 
         /// The value-stack height where the frame on top of the stack starts.
         var currentValueStackHeight: Int {
-            self.frames.last?.valueStackHeight ?? 0
+            self.frames.isEmpty ? 0 : self.frames[self.frames.count - 1].valueStackHeight
         }
 
         /// Records the fuel region opened by the frame on top of the stack.
@@ -581,15 +618,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         func currentFrame() throws(WasmKitError) -> ControlFrame {
-            guard let frame = self.frames.last else {
+            guard !self.frames.isEmpty else {
                 throw WasmKitError(message: .controlStackEmpty)
             }
-            return frame
+            return self.frames[self.frames.count - 1]
         }
 
         func branchTarget(relativeDepth: UInt32) throws(WasmKitError) -> ControlFrame {
             let index = frames.count - 1 - Int(relativeDepth)
-            guard frames.indices.contains(index) else {
+            guard index >= 0 else {
                 throw WasmKitError(message: .relativeDepthOutOfRange(relativeDepth: relativeDepth))
             }
             return frames[index]
@@ -2804,7 +2841,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         do {
             let endLabel = self.iseqBuilder.allocLabel()
             let rootFrame = ControlStack.ControlFrame(
-                blockType: type,
+                blockType: .function(type),
                 valueStackHeight: 0,
                 slotStackHeight: 0,
                 continuation: endLabel,
@@ -3020,19 +3057,18 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     ///
     /// - Parameter typeHint: A type expected to be popped. Only used for diagnostic purpose.
     /// - Returns: `true` if check succeed. `false` if the pop operation is going to be performed in unreachable code path.
-    private func checkBeforePop(typeHint: ValueType?, depth: Int = 0, controlFrame: ControlStack.ControlFrame) throws(WasmKitError) -> Bool {
-        if _slowPath(valueStack.valueHeight - depth <= controlFrame.valueStackHeight) {
-            if controlFrame.reachable {
+    private func checkBeforePop(typeHint: ValueType?, depth: Int = 0) throws(WasmKitError) -> Bool {
+        if _slowPath(valueStack.valueHeight - depth <= controlStack.currentValueStackHeight) {
+            guard controlStack.numberOfFrames > 0 else {
+                throw WasmKitError(message: .controlStackEmpty)
+            }
+            if controlStack.isCurrentFrameReachable {
                 throw WasmKitError(message: .expectedTypeOnStackButEmpty(expected: typeHint))
             }
             // Too many pop on unreachable path is ignored
             return false
         }
         return true
-    }
-    private func checkBeforePop(typeHint: ValueType?, depth: Int = 0) throws(WasmKitError) -> Bool {
-        let controlFrame = try controlStack.currentFrame()
-        return try self.checkBeforePop(typeHint: typeHint, depth: depth, controlFrame: controlFrame)
     }
     /// The slot `source` occupies without materializing it: `nil` for a
     /// constant.
@@ -3108,28 +3144,27 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
 
     @discardableResult
-    private mutating func popPushValues(_ valueTypes: [ValueType]) throws(WasmKitError) -> (valueHeight: Int, slotHeight: Int) {
+    private mutating func popPushValues(_ valueTypes: ResolvedBlockType.ValueTypes) throws(WasmKitError) -> (valueHeight: Int, slotHeight: Int) {
+        // One value, the usual case, needs no array.
+        if valueTypes.count == 1 {
+            let value = try popOperand(valueTypes[0])
+            let stackHeight = (valueHeight: self.valueStack.valueHeight, slotHeight: self.valueStack.slotHeight)
+            repushOperand(value, type: .some(valueTypes[0]))
+            return stackHeight
+        }
         var values: [ValueSource?] = []
         for type in valueTypes.reversed() {
             values.append(try popOperand(type))
         }
         let stackHeight = (valueHeight: self.valueStack.valueHeight, slotHeight: self.valueStack.slotHeight)
         for (type, value) in zip(valueTypes, values.reversed()) {
-            // Re-push with the expected type, which may be a supertype of the
-            // value's own.
-            switch value {
-            case .local(let localIndex):
-                valueStack.pushLocal(localIndex, type: type)
-            case .vreg, nil:
-                _ = valueStack.push(type)
-            case .const(let value, _):
-                valueStack.pushConst(value, type: type)
-            }
+            // The expected type may be a supertype of the value's own.
+            repushOperand(value, type: .some(type))
         }
         return stackHeight
     }
 
-    private func checkStackTop(_ valueTypes: [ValueType]) throws(WasmKitError) {
+    private func checkStackTop(_ valueTypes: ResolvedBlockType.ValueTypes) throws(WasmKitError) {
         for (stackDepth, type) in valueTypes.reversed().enumerated() {
             guard try checkBeforePop(typeHint: type, depth: stackDepth) else { return }
             let actual = valueStack.peekType(depth: stackDepth)
@@ -3233,8 +3268,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
 
     private mutating func markUnreachable() throws(WasmKitError) {
         try controlStack.markUnreachable()
-        let currentFrame = try controlStack.currentFrame()
-        try valueStack.truncate(height: currentFrame.valueStackHeight)
+        try valueStack.truncate(height: controlStack.currentValueStackHeight)
     }
 
     /// The extent of the frame this function addresses, as the closed range
@@ -3497,12 +3531,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             throw WasmKitError(message: .expectedIfControlFrame)
         }
         preserveOnStack(depth: valueStack.valueHeight - frame.valueStackHeight)
-        try controlStack.resetReachability()
         iseqBuilder.resetLastEmission()
 
         emitBranch(.br(.init(offset: 0)), to: endLabel)
         for result in frame.blockType.results.reversed() {
-            guard try checkBeforePop(typeHint: result, controlFrame: frame) else { continue }
+            guard try checkBeforePop(typeHint: result) else { continue }
             _ = try valueStack.pop(result)
         }
         guard valueStack.valueHeight == frame.valueStackHeight else {
@@ -3548,10 +3581,12 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             return
         }
 
+        // Without an `else`, the parameters are the results when the condition is false.
         if case .if(_, _, isElse: false) = toBePopped.kind {
-            let blockType = toBePopped.blockType
-            guard blockType.parameters.isSubtype(of: blockType.results) else {
-                throw WasmKitError(message: .parameterResultTypeMismatch(blockType: blockType))
+            let parameters = Array(toBePopped.blockType.parameters)
+            let results = Array(toBePopped.blockType.results)
+            guard parameters.isSubtype(of: results) else {
+                throw WasmKitError(message: .parameterResultTypeMismatch(blockType: FunctionType(parameters: parameters, results: results)))
             }
         }
 
@@ -3569,7 +3604,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             try iseqBuilder.pinLabelHere(toBePopped.continuation)
         }
         for result in toBePopped.blockType.results.reversed() {
-            guard try checkBeforePop(typeHint: result, controlFrame: toBePopped) else { continue }
+            guard try checkBeforePop(typeHint: result) else { continue }
             _ = try valueStack.pop(result)
         }
         guard valueStack.valueHeight == toBePopped.valueStackHeight else {
@@ -3591,11 +3626,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// Checks that the stack holds the values a branch to `destination` takes.
     private static func checkBranchStackHeight(
         destination: ControlStack.ControlFrame,
-        currentFrame: ControlStack.ControlFrame,
+        isReachable: Bool,
         currentHeight: Int
     ) throws(WasmKitError) {
         // Nothing to check for a `br` after `unreachable`: it never executes.
-        guard _fastPath(currentFrame.reachable) else { return }
+        guard _fastPath(isReachable) else { return }
         let required = destination.slotStackHeight + Int(destination.copySlotCount)
         guard currentHeight >= required else {
             throw WasmKitError(message: .stackHeightUnderflow(available: currentHeight, required: required))
@@ -3707,7 +3742,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let frame = try controlStack.branchTarget(relativeDepth: relativeDepth)
         try Self.checkBranchStackHeight(
             destination: frame,
-            currentFrame: try controlStack.currentFrame(),
+            isReachable: controlStack.isCurrentFrameReachable,
             currentHeight: valueStack.slotHeight
         )
 
@@ -3917,10 +3952,10 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         let defaultFrame = try controlStack.branchTarget(relativeDepth: targets.defaultIndex)
 
         // If this instruction is unreachable, copyCount might be greater than the actual stack height
-        try preserveOnStack(
+        preserveOnStack(
             depth: min(
                 defaultFrame.copyTypes.count,
-                valueStack.valueHeight - controlStack.currentFrame().valueStackHeight
+                valueStack.valueHeight - controlStack.currentValueStackHeight
             )
         )
         let allLabelIndices = targets.labelIndices + [targets.defaultIndex]
@@ -3974,8 +4009,8 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
                 throw WasmKitError(
                     message:
                         .expectedSameCopyTypes(
-                            frameCopyTypes: frame.copyTypes,
-                            defaultFrameCopyTypes: defaultFrame.copyTypes
+                            frameCopyTypes: Array(frame.copyTypes),
+                            defaultFrameCopyTypes: Array(defaultFrame.copyTypes)
                         )
                 )
             }
@@ -4268,7 +4303,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             }
 
             // Validate that the caught value types match the target label's copy types
-            guard catchTypes.isSubtype(of: targetFrame.copyTypes) else {
+            guard catchTypes.isSubtype(of: Array(targetFrame.copyTypes)) else {
                 throw WasmKitError(message: .catchTypeMismatch)
             }
 
@@ -4456,7 +4491,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             } else {
                 emit(.const64(Instruction.Const64Operand(value: value, result: LLVReg(storage: Int64(dest * MemoryLayout<StackSlot>.size)))))
             }
-        } else if try controlStack.currentFrame().reachable {
+        } else if controlStack.isCurrentFrameReachable {
             let value = ensureOnVReg(op)
             emitWideCopyValueSlots(type, fromSlotIndex: Int(value.slotIndex), toSlotIndex: dest)
         }
@@ -4494,7 +4529,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
 
         let value = ensureOnVReg(op)
-        guard try controlStack.currentFrame().reachable else { return }
+        guard controlStack.isCurrentFrameReachable else { return }
         // Relink the producing instruction to write the local's slot directly,
         // dropping the copy that would otherwise move the value there.
         //
@@ -5370,7 +5405,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         try requireFunctionReferences("br_on_non_null")
         let frame = try controlStack.branchTarget(relativeDepth: relativeDepth)
         guard case .ref = frame.copyTypes.last else {
-            throw WasmKitError("br_on_non_null's label must take a reference as its last value, but takes \(frame.copyTypes)")
+            throw WasmKitError("br_on_non_null's label must take a reference as its last value, but takes \(Array(frame.copyTypes))")
         }
         // Taken: the label gets the reference as non-null, after the other values.
         let (referenceType, reference) = try popRefOperand()
@@ -6859,26 +6894,6 @@ extension FunctionType {
         guard resultSlots <= Int(UInt16.max) else {
             throw WasmKitError(message: .blockTypeTooLargeForInterpreter("results", slots: resultSlots))
         }
-    }
-
-    fileprivate init(blockType: WasmParser.BlockType, typeSection: [FunctionType]) throws(WasmKitError) {
-        switch blockType {
-        case .type(let valueType):
-            self.init(parameters: [], results: [valueType])
-        case .empty:
-            self.init(parameters: [], results: [])
-        case .funcType(let typeIndex):
-            let typeIndex = Int(typeIndex)
-            guard typeIndex < typeSection.count else {
-                throw WasmKitError(message: .indexOutOfBounds("type", typeIndex, max: typeSection.count))
-            }
-            let funcType = typeSection[typeIndex]
-            self.init(
-                parameters: funcType.parameters,
-                results: funcType.results
-            )
-        }
-        try checkFitsInterpreter()
     }
 }
 
