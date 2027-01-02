@@ -140,7 +140,7 @@ public struct Module: Sendable {
         if Int(index) < self.moduleImports.numberOfFunctions {
             return try types.functionType(at: importedFunctionTypes[Int(index)])
         }
-        return functions[Int(index) - self.moduleImports.numberOfFunctions].type
+        return try types.functionType(at: functions[Int(index) - self.moduleImports.numberOfFunctions].typeIndex)
     }
 
     /// Drop the start section information from this module.
@@ -247,8 +247,10 @@ public struct Module: Sendable {
     private func initializeActiveElementSegments(
         instance: InternalInstance, constEvalContext: ConstEvaluationContext
     ) throws {
-        for element in elements {
+        for (index, element) in elements.enumerated() {
             guard case .active(let tableIndex, let offset) = element.mode else { continue }
+            let segment = instance.elementSegments[index]
+            let (elementType, items) = segment.withValue { ($0.type, $0.items) }
             let table = try instance.tables[validating: Int(tableIndex)]
             let offsetValue = try offset.evaluate(
                 context: constEvalContext,
@@ -265,7 +267,6 @@ public struct Module: Sendable {
                         )
                     )
                 }
-                let elementType = try instance.typeCanonicalizer.canonicalize(element.type)
                 guard elementType.isSubtype(of: table.tableType.elementType) else {
                     throw WasmKitError(
                         kind: .message(
@@ -281,11 +282,9 @@ public struct Module: Sendable {
                 guard let destination = Int(exactly: offset) else {
                     throw Trap(.tableOutOfBounds(Int(clamping: offset)))
                 }
-                let references = try element.evaluateInits(context: constEvalContext, type: elementType)
-                try table.initialize(
-                    references, from: 0, to: destination, count: references.count
-                )
+                try table.initialize(items, functions: instance.functions, to: destination)
             }
+            segment.withValue { $0.drop() }
         }
     }
 
@@ -388,6 +387,7 @@ struct TypeSection: Sendable {
 /// > Note:
 /// <https://webassembly.github.io/spec/core/syntax/modules.html#functions>
 struct GuestFunction: Sendable {
-    let type: FunctionType
+    /// The index of the function's type, which the parser checked to be a function type.
+    let typeIndex: TypeIndex
     let code: Code
 }

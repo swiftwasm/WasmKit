@@ -64,6 +64,18 @@ struct Wasm2watTests {
         #expect(wat.contains("hello"))
     }
 
+    /// Items print as a list of functions if they all are, however the binary stores them.
+    @Test(arguments: [
+        ("func 1 0", " func 1 0)"),
+        ("funcref (ref.func 1) (ref.func 0)", " func 1 0)"),
+        ("funcref (ref.func 1) (ref.null func)", " funcref (item ref.func 1) (item ref.null func))"),
+    ])
+    func printElementSegment(items: String, expected: String) throws {
+        let wat = try Self.printed("(module (table 2 funcref) (func) (func) (elem (i32.const 0) \(items)))")
+        #expect(wat.contains("(elem"))
+        #expect(wat.contains(expected))
+    }
+
     /// GC instructions print like any other; only GC type definitions are unsupported.
     @Test func gcInstructionsRoundTrip() throws {
         let binary = try wat2wasm("(module (func (result i32) i32.const 1 ref.i31 i31.get_s))", features: .all)

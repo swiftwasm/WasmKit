@@ -9,12 +9,12 @@ struct ConstEvaluationContext: ConstEvaluationContextProtocol {
     let functions: ImmutableArray<InternalFunction>
     /// The globals a constant expression may read, which depends on where it appears.
     var globals: [InternalGlobal]
-    let onFunctionReferenced: ((InternalFunction) -> Void)?
+    let onFunctionReferenced: ((FunctionIndex) -> Void)?
 
     init(
         functions: ImmutableArray<InternalFunction>,
         globals: [InternalGlobal],
-        onFunctionReferenced: ((InternalFunction) -> Void)? = nil
+        onFunctionReferenced: ((FunctionIndex) -> Void)? = nil
     ) {
         self.functions = functions
         self.globals = globals
@@ -28,7 +28,7 @@ struct ConstEvaluationContext: ConstEvaluationContextProtocol {
 
     func functionRef(_ index: FunctionIndex) throws -> Reference {
         let function = try self.functions[validating: Int(index)]
-        self.onFunctionReferenced?(function)
+        self.onFunctionReferenced?(index)
         return .function(from: function)
     }
     func globalValue(_ index: GlobalIndex) throws -> Value {
@@ -40,6 +40,28 @@ struct ConstEvaluationContext: ConstEvaluationContextProtocol {
             throw WasmKitError(message: .mutableGlobalInConstExpression(index: index))
         }
         return global.value
+    }
+}
+
+/// The operand stack of a constant expression.
+///
+/// Nearly every constant expression is one instruction, and a module can have
+/// tens of thousands of them, so the top is kept out of the array: a stack that
+/// never holds more than one value does not allocate.
+private struct ConstStack<Element> {
+    private var top: Element?
+    private var rest: [Element] = []
+
+    var count: Int { rest.count + (top == nil ? 0 : 1) }
+
+    mutating func append(_ element: Element) {
+        if let top { rest.append(top) }
+        top = element
+    }
+
+    mutating func popLast() -> Element? {
+        defer { top = rest.popLast() }
+        return top
     }
 }
 
@@ -57,7 +79,7 @@ extension ConstExpression {
         // Evaluate the expression as a small stack machine: a sequence of const-safe instructions
         // terminated by `end`. Extended constant expressions allow more than one instruction; anything
         // not handled below throws.
-        var stack: [Value] = []
+        var stack = ConstStack<Value>()
         for constInst in self.dropLast() {
             switch constInst {
             case .i32Const(let value): stack.append(.i32(UInt32(bitPattern: value)))
@@ -102,47 +124,44 @@ extension ConstExpression {
                 throw WasmKitError(message: .illegalConstExpressionInstruction(constInst))
             }
         }
-        guard stack.count == 1 else {
-            throw WasmKitError(message: .invalidConstExpressionArity(count: stack.count))
+        let count = stack.count
+        guard count == 1, let result = stack.popLast() else {
+            throw WasmKitError(message: .invalidConstExpressionArity(count: count))
         }
-        return stack[0]
+        return result
     }
 
     /// Pops the two `i32` operands of a binary const-arithmetic instruction (right operand first, so the
     /// result is `lhs op rhs`). Throws on stack underflow or non-`i32` operands.
-    private static func popI32Pair(_ stack: inout [Value], _ op: WasmParser.Instruction.Binary) throws -> (UInt32, UInt32) {
-        guard stack.count >= 2, case .i32(let rhs) = stack.removeLast(), case .i32(let lhs) = stack.removeLast()
+    private static func popI32Pair(_ stack: inout ConstStack<Value>, _ op: WasmParser.Instruction.Binary) throws -> (UInt32, UInt32) {
+        guard case .i32(let rhs) = stack.popLast(), case .i32(let lhs) = stack.popLast()
         else { throw WasmKitError(message: .illegalConstExpressionInstruction(.binary(op))) }
         return (lhs, rhs)
     }
 
     /// Pops the two `i64` operands of a binary const-arithmetic instruction (right operand first, so the
     /// result is `lhs op rhs`). Throws on stack underflow or non-`i64` operands.
-    private static func popI64Pair(_ stack: inout [Value], _ op: WasmParser.Instruction.Binary) throws -> (UInt64, UInt64) {
-        guard stack.count >= 2, case .i64(let rhs) = stack.removeLast(), case .i64(let lhs) = stack.removeLast()
+    private static func popI64Pair(_ stack: inout ConstStack<Value>, _ op: WasmParser.Instruction.Binary) throws -> (UInt64, UInt64) {
+        guard case .i64(let rhs) = stack.popLast(), case .i64(let lhs) = stack.popLast()
         else { throw WasmKitError(message: .illegalConstExpressionInstruction(.binary(op))) }
         return (lhs, rhs)
     }
 }
 
-extension WasmParser.ElementSegment {
-    /// Evaluates the segment's items, checking each against `type`, the
+extension ConstExpression {
+    /// Evaluates an item of an element segment, checking it against `type`, the
     /// segment's canonical element type.
-    func evaluateInits<C: ConstEvaluationContextProtocol>(context: C, type: ReferenceType) throws -> [Reference] {
-        return try self.initializer.map { expression -> Reference in
-            let result = try Self._evaluateInits(context: context, expression: expression)
-            try result.checkType(type)
-            return result
-        }
+    func evaluateElement<C: ConstEvaluationContextProtocol>(context: C, type: ReferenceType) throws -> Reference {
+        let result = try _evaluateElement(context: context)
+        try result.checkType(type)
+        return result
     }
-    static func _evaluateInits<C: ConstEvaluationContextProtocol>(
-        context: C, expression: ConstExpression
-    ) throws -> Reference {
-        // Function-index items have no `end`.
-        guard expression.count == 1 || (expression.count == 2 && expression[1] == .end) else {
-            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(expression)"))
+
+    private func _evaluateElement<C: ConstEvaluationContextProtocol>(context: C) throws -> Reference {
+        guard count == 2 && self[1] == .end else {
+            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(self)"))
         }
-        switch expression[0] {
+        switch self[0] {
         case .refFunc(let index):
             return try context.functionRef(index)
         case .refNull(.funcRef), .refNull(.concrete):
@@ -160,7 +179,7 @@ extension WasmParser.ElementSegment {
                 throw WasmKitError(message: .unexpectedGlobalValueType)
             }
         default:
-            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(expression)"))
+            throw WasmKitError(message: .unexpectedElementInitializer(expression: "\(self)"))
         }
     }
 }
@@ -190,7 +209,7 @@ extension ConstExpression {
     /// The type of the value the expression produces, or `nil` if the
     /// expression is not a well-formed constant expression.
     private func staticType(context: ConstExpressionTypeContext) throws(WasmKitError) -> ValueType? {
-        var stack: [ValueType] = []
+        var stack = ConstStack<ValueType>()
         for instruction in self {
             switch instruction {
             case .end: break
@@ -216,6 +235,6 @@ extension ConstExpression {
                 return nil
             }
         }
-        return stack.count == 1 ? stack[0] : nil
+        return stack.count == 1 ? stack.popLast() : nil
     }
 }

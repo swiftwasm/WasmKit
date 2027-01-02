@@ -83,7 +83,8 @@ package struct InstanceEntity /* : ~Copyable */ {
     var elementSegments: ImmutableArray<InternalElementSegment>
     var dataSegments: ImmutableArray<InternalDataSegment>
     var exports: [String: InternalExternalValue]
-    var functionRefs: Set<InternalFunction>
+    /// The functions that `ref.func` may name.
+    var functionRefs: FunctionIndexSet
     var features: WasmFeatureSet
     var dataCount: UInt32?
     var isDebuggable: Bool
@@ -103,7 +104,7 @@ package struct InstanceEntity /* : ~Copyable */ {
             elementSegments: ImmutableArray(),
             dataSegments: ImmutableArray(),
             exports: [:],
-            functionRefs: [],
+            functionRefs: FunctionIndexSet(functionCount: 0),
             features: [],
             dataCount: nil,
             isDebuggable: false,
@@ -439,24 +440,38 @@ struct TableEntity: ~Copyable {
         return true
     }
 
-    mutating func initialize(_ segment: InternalElementSegment, from source: Int, to destination: Int, count: Int) throws {
-        try self.initialize(segment.references, from: source, to: destination, count: count)
+    /// Copies `count` items of an element segment, all of them by default, into the table.
+    ///
+    /// - Parameter functions: The functions of the segment's instance.
+    mutating func initialize(
+        _ items: ElementSegmentEntity.Items, functions: ImmutableArray<InternalFunction>,
+        from source: Int = 0, to destination: Int, count: Int? = nil
+    ) throws {
+        switch items {
+        case .functions(let indices):
+            try initialize(indices, from: source, to: destination, count: count) { .function(from: functions[Int($0)]) }
+        case .references(let references):
+            try initialize(references, from: source, to: destination, count: count) { $0 }
+        }
     }
 
-    mutating func initialize(_ references: [Reference], from source: Int, to destination: Int, count: Int) throws {
+    private mutating func initialize<Item>(
+        _ items: [Item], from source: Int, to destination: Int, count: Int?, reference: (Item) -> Reference
+    ) throws {
+        let count = count ?? items.count
         let (destinationEnd, destinationOverflow) = destination.addingReportingOverflow(count)
         let (sourceEnd, sourceOverflow) = source.addingReportingOverflow(count)
 
         guard !destinationOverflow, destinationEnd <= elements.count else {
             throw Trap(.tableOutOfBounds(destinationEnd))
         }
-        guard !sourceOverflow, sourceEnd <= references.count else {
+        guard !sourceOverflow, sourceEnd <= items.count else {
             throw Trap(.tableOutOfBounds(sourceEnd))
         }
 
         elements.withUnsafeMutableBufferPointer { table in
             for offset in 0..<count {
-                table[destination + offset] = TableEntity.rawValue(references[source + offset])
+                table[destination + offset] = TableEntity.rawValue(reference(items[source + offset]))
             }
         }
     }
@@ -1288,14 +1303,40 @@ public struct Tag: Equatable {
     }
 }
 
+/// A set of function indices of one instance.
+struct FunctionIndexSet {
+    private var words: [UInt64]
+
+    /// Creates an empty set for the indices of `functionCount` functions.
+    init(functionCount: Int) {
+        words = Array(repeating: 0, count: (functionCount + 63) / 64)
+    }
+
+    /// - Precondition: `index` is the index of a function of the instance.
+    mutating func insert(_ index: FunctionIndex) {
+        words[Int(index / 64)] |= 1 << UInt64(index % 64)
+    }
+
+    /// - Precondition: `index` is the index of a function of the instance.
+    func contains(_ index: FunctionIndex) -> Bool {
+        words[Int(index / 64)] & (1 << UInt64(index % 64)) != 0
+    }
+}
+
 /// > Note:
 /// <https://webassembly.github.io/spec/core/exec/runtime.html#element-instances>
 struct ElementSegmentEntity {
+    enum Items {
+        /// Functions of the segment's instance. Every index is one of a function.
+        case functions([FunctionIndex])
+        case references([Reference])
+    }
+
     let type: ReferenceType
-    var references: [Reference]
+    var items: Items
 
     mutating func drop() {
-        self.references = []
+        self.items = .references([])
     }
 }
 
@@ -1395,7 +1436,7 @@ extension InternalInstance {
     var elementSegments: ImmutableArray<InternalElementSegment> { withValue { $0.elementSegments } }
     var dataSegments: ImmutableArray<InternalDataSegment> { withValue { $0.dataSegments } }
     var exports: [String: InternalExternalValue] { withValue { $0.exports } }
-    var functionRefs: Set<InternalFunction> { withValue { $0.functionRefs } }
+    var functionRefs: FunctionIndexSet { withValue { $0.functionRefs } }
     var features: WasmFeatureSet { withValue { $0.features } }
     var isDebuggable: Bool { withValue { $0.isDebuggable } }
 }
@@ -1425,7 +1466,7 @@ extension InternalGlobal {
 
 extension InternalElementSegment {
     var type: ReferenceType { withValue { $0.type } }
-    var references: [Reference] { withValue { $0.references } }
+    var items: ElementSegmentEntity.Items { withValue { $0.items } }
 }
 
 extension InternalDataSegment {
