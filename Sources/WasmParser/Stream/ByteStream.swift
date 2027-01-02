@@ -12,6 +12,7 @@ struct ByteStream {
     }
 
     /// Consumes and returns the next byte in the stream, or throws if the stream has ended.
+    @inline(__always)
     @inlinable
     mutating func consumeAny() throws(WasmParserError) -> UInt8 {
         guard let byte = peek() else {
@@ -34,6 +35,7 @@ struct ByteStream {
     }
 
     /// Returns the next byte in the stream without consuming it, or `nil` if the stream has ended.
+    @inline(__always)
     @inlinable
     func peek() -> UInt8? {
         let index = bytes.startIndex + currentIndex

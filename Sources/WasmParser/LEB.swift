@@ -4,16 +4,26 @@ public enum LEBError: Swift.Error, Equatable {
     case insufficientBytes
 }
 
+/// Decodes an unsigned integer. Only the case of a single byte, by far the most common,
+/// is inlined.
+@inline(__always)
 @inlinable
 func decodeLEB128<IntType>(
     stream: inout ByteStream
 ) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: UnsignedInteger {
     let firstByte = try stream.consumeAny()
-    var result: IntType = IntType(firstByte & 0b0111_1111)
     if _fastPath(firstByte & 0b1000_0000 == 0) {
-        return result
+        return IntType(truncatingIfNeeded: firstByte)
     }
+    return try decodeLEB128Rest(stream: &stream, firstByte: firstByte)
+}
 
+@inline(never)
+@inlinable
+func decodeLEB128Rest<IntType>(
+    stream: inout ByteStream, firstByte: UInt8
+) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: UnsignedInteger {
+    var result: IntType = IntType(firstByte & 0b0111_1111)
     var shift: UInt = 7
 
     while true {
@@ -32,16 +42,26 @@ func decodeLEB128<IntType>(
     return result
 }
 
+/// Decodes a signed integer. Only the case of a single byte is inlined.
+@inline(__always)
 @inlinable
 func decodeLEB128<IntType>(
     stream: inout ByteStream, bitWidth: Int = IntType.bitWidth
 ) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: RawSignedInteger {
     let firstByte = try stream.consumeAny()
-    var result = IntType.Unsigned(firstByte & 0b0111_1111)
     if _fastPath(firstByte & 0b1000_0000 == 0) {
-        // Interpret Int${Self.bitWidth-1} as Int${Self.bitWidth}
-        return (IntType(bitPattern: result) << (IntType.bitWidth - 7)) >> (IntType.bitWidth - 7)
+        // Bit 6 is the sign.
+        return IntType(truncatingIfNeeded: Int8(bitPattern: firstByte << 1) >> 1)
     }
+    return try decodeLEB128Rest(stream: &stream, firstByte: firstByte, bitWidth: bitWidth)
+}
+
+@inline(never)
+@inlinable
+func decodeLEB128Rest<IntType>(
+    stream: inout ByteStream, firstByte: UInt8, bitWidth: Int
+) throws(WasmParserError) -> IntType where IntType: FixedWidthInteger, IntType: RawSignedInteger {
+    var result = IntType.Unsigned(firstByte & 0b0111_1111)
 
     var shift: IntType = 7
 

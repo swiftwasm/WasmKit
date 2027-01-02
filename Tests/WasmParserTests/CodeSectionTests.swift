@@ -1,4 +1,5 @@
 import Testing
+import WasmTypes
 
 @testable import WasmParser
 
@@ -22,5 +23,37 @@ import Testing
         for size in 0..<5 as Range<UInt8> {
             #expect(throws: WasmParserError.self) { try Self.bodies([0x02, size] + body.dropLast() + next) }
         }
+    }
+
+    private static func locals(_ groups: [UInt8]) throws -> [ValueType] {
+        let body = groups + [0x0B]
+        return try bodies([1] + TestSupport.unsignedLEB128(body.count) + body)[0].locals
+    }
+
+    @Test func locals() throws {
+        #expect(try Self.locals([0]) == [])
+        #expect(try Self.locals([3, 2, 0x7F, 0, 0x7E, 1, 0x7C]) == [.i32, .i32, .f64])
+    }
+
+    @Test func numberOfLocalsIsLimited() throws {
+        let limit = Int(ParsingLimits.default.maxFunctionLocals)
+        let largestCount: [UInt8] = [0xFF, 0xFF, 0xFF, 0xFF, 0x0F]
+        #expect(try Self.locals([1] + TestSupport.unsignedLEB128(limit - 1) + [0x7F]).count == limit - 1)
+        #expect(throws: WasmParserError.self) { try Self.locals([1] + TestSupport.unsignedLEB128(limit) + [0x7F]) }
+        #expect(throws: WasmParserError.self) { try Self.locals([2, 1, 0x7F] + TestSupport.unsignedLEB128(limit - 1) + [0x7E]) }
+        #expect(throws: WasmParserError.self) { try Self.locals([2] + largestCount + [0x7F] + largestCount + [0x7F]) }
+    }
+
+    /// A malformed group after too many locals is what gets reported.
+    @Test func malformedLocalsAreReportedBeforeTheLimit() {
+        let limit = TestSupport.unsignedLEB128(Int(ParsingLimits.default.maxFunctionLocals))
+        func message(_ groups: [UInt8]) -> String {
+            do { _ = try Self.locals(groups) } catch { return "\(error)" }
+            return ""
+        }
+        let tooMany = message([1] + limit + [0x7F])
+        let malformed = message([2] + limit + [0x7F, 1, 0x01])
+        #expect(tooMany.contains("locals"))
+        #expect(!malformed.isEmpty && !malformed.contains("locals"))
     }
 }
