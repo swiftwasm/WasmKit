@@ -32,9 +32,10 @@ struct NameRegistry {
     }
 
     private mutating func register(instance: InternalInstance, nameMap: NameMap) {
-        for (index, name) in nameMap {
-            let addr = instance.functions[Int(index)]
-            self.functionNames[addr] = name
+        let functions = instance.functions
+        // The name section is not validated, so it can name functions that do not exist.
+        for (index, name) in nameMap where index < functions.count {
+            self.functionNames[functions[Int(index)]] = name
         }
     }
 
