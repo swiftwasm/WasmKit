@@ -523,7 +523,8 @@
             let stackLayout = try wasm.withValue { code in
                 try StackLayout(type: functionType, locals: code.locals, codeSize: code.expression.count)
             }
-            return frameSp[stackLayout.localSlotIndex(LocalIndex(localIndex))].storage
+            let local = try InstructionTranslator.Locals(stackLayout: stackLayout)[LocalIndex(localIndex)]
+            return frameSp[Int(local.slotIndex)].storage
         }
 
         /// The global at `index` in the debugged instance's global index space.

@@ -301,7 +301,6 @@ struct StackLayout {
     let parameterArea: ParameterAreaLayout
     let constantSlotSize: Int
     let localTypes: [WasmTypes.ValueType]
-    private let nonParameterLocalSlotOffsets: [Int]
     let numberOfNonParameterLocalSlots: Int
 
     /// The number of slots used to save the current function, PC and SP.
@@ -346,9 +345,7 @@ struct StackLayout {
     init(type: FunctionType, locals: [WasmTypes.ValueType], codeSize: Int) throws(WasmKitError) {
         self.parameterArea = ParameterAreaLayout(type: type)
         self.localTypes = locals
-        self.nonParameterLocalSlotOffsets = Self.slotOffsets(of: locals)
-        self.numberOfNonParameterLocalSlots =
-            (nonParameterLocalSlotOffsets.last ?? 0) + (locals.last?.stackSlotCount ?? 0)
+        self.numberOfNonParameterLocalSlots = locals.reduce(0) { $0 + $1.stackSlotCount }
         self.constantSlotSize = Self.constantSlotSize(localSlotCount: numberOfNonParameterLocalSlots, codeSize: codeSize)
         guard LVReg.canRepresent(slotIndex: -entryOffset) else {
             throw WasmKitError(
@@ -365,44 +362,13 @@ struct StackLayout {
     }
 
     /// The slot index of the first non-parameter local relative to `sp`.
-    private var localBaseSlotIndex: Int {
+    fileprivate var localBaseSlotIndex: Int {
         -(numberOfNonParameterLocalSlots + Self.numberOfSavingSlots)
-    }
-
-    /// The slot index of a local relative to `sp`.
-    func localSlotIndex(_ index: LocalIndex) -> Int {
-        if isParameter(index) {
-            return parameterArea.paramSlotOffset(Int(index)) - entryOffset
-        } else {
-            let nonParamIndex = Int(index) - parameterArea.type.parameters.count
-            return localBaseSlotIndex + nonParameterLocalSlotOffsets[nonParamIndex]
-        }
     }
 
     /// The slot index of a result relative to `sp`.
     func returnSlotIndex(_ index: Int) -> Int {
         parameterArea.resultSlotOffset(index) - entryOffset
-    }
-
-    /// Whether a local is out of a ``VReg``'s reach.
-    ///
-    /// `false` for an index that is out of bounds, which is left for validation
-    /// to reject.
-    func isWideLocal(_ index: LocalIndex) -> Bool {
-        guard Int(index) < parameterArea.type.parameters.count + localTypes.count else { return false }
-        let slotCount: Int
-        if isParameter(index) {
-            slotCount = parameterArea.type.parameters[Int(index)].stackSlotCount
-        } else {
-            slotCount = localTypes[Int(index) - parameterArea.type.parameters.count].stackSlotCount
-        }
-        return Self.isWide(slotIndex: localSlotIndex(index), slotCount: slotCount)
-    }
-
-    /// The register of a local that is within a ``VReg``'s reach.
-    func localReg(_ index: LocalIndex) -> VReg {
-        assert(!isWideLocal(index), "local \(index) is out of a VReg's reach")
-        return VReg(slotIndex: localSlotIndex(index))
     }
 
     func isParameter(_ index: LocalIndex) -> Bool {
@@ -412,10 +378,13 @@ struct StackLayout {
     /// The slot indices of the non-parameter locals holding references, which
     /// start out null rather than zero, from the start of the locals.
     var nonParameterReferenceLocalSlots: [Int] {
-        zip(localTypes, nonParameterLocalSlotOffsets).compactMap { type, offset in
-            guard case .ref = type else { return nil }
-            return offset
+        var slots: [Int] = []
+        var slot = 0
+        for type in localTypes {
+            if case .ref = type { slots.append(slot) }
+            slot += type.stackSlotCount
         }
+        return slots
     }
 
     func constReg(_ index: Int) -> VReg {
@@ -462,17 +431,6 @@ struct StackLayout {
             }
         }
     #endif  // Disassembler
-
-    private static func slotOffsets(of types: [WasmTypes.ValueType]) -> [Int] {
-        var offsets: [Int] = []
-        offsets.reserveCapacity(types.count)
-        var next = 0
-        for t in types {
-            offsets.append(next)
-            next += t.stackSlotCount
-        }
-        return offsets
-    }
 }
 
 /// The type of a block, with its type index looked up. Most blocks have at most one
@@ -720,9 +678,6 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             append(.stack(value), width: value.concreteType?.stackSlotCount ?? 1)
             assert(valueHeight < UInt16.max)
             return stackRegBase + VReg(slotIndex: usedSlotOffset)
-        }
-        mutating func pushLocal(_ localIndex: LocalIndex, locals: inout Locals) throws(WasmKitError) {
-            pushLocal(localIndex, type: try locals.type(of: localIndex))
         }
         /// Pushes a reference to a local, typed `type`: the local's own type or a
         /// supertype of it.
@@ -2629,22 +2584,57 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         }
     }
 
-    struct Locals {
-        let types: [ValueType]
+    /// The type and the position of each local, parameters included.
+    struct Locals: ~Copyable {
+        struct Local {
+            let type: ValueType
+            /// The slot index of the local relative to `sp`.
+            let slotIndex: Int32
+            /// Whether the local is out of a ``VReg``'s reach.
+            let isWide: Bool
 
-        var count: Int { types.count }
-
+            /// The register of a local that is within a ``VReg``'s reach.
+            var register: VReg {
+                assert(!isWide, "the local is out of a VReg's reach")
+                return VReg(slotIndex: Int(slotIndex))
+            }
+        }
+        private var locals: GrowableBuffer<Local>
         /// Whether any local lacks a default value (a non-nullable reference), and
         /// so must be written before it is read.
-        var hasNonDefaultable: Bool {
-            types.contains { !$0.isDefaultable }
+        private(set) var hasNonDefaultable = false
+
+        init(stackLayout: StackLayout) {
+            let parameters = stackLayout.parameterArea.type.parameters
+            locals = GrowableBuffer(capacity: parameters.count + stackLayout.localTypes.count)
+            append(parameters, slotIndex: -stackLayout.entryOffset)
+            append(stackLayout.localTypes, slotIndex: stackLayout.localBaseSlotIndex)
         }
 
-        func type(of localIndex: UInt32) throws(WasmKitError) -> ValueType {
-            guard Int(localIndex) < types.count else {
-                throw WasmKitError("Local index \(localIndex) is out of range")
+        private mutating func append(_ types: [ValueType], slotIndex: Int) {
+            var slotIndex = slotIndex
+            for type in types {
+                let slotCount = type.stackSlotCount
+                let isWide = StackLayout.isWide(slotIndex: slotIndex, slotCount: slotCount)
+                locals.append(Local(type: type, slotIndex: Int32(slotIndex), isWide: isWide))
+                slotIndex += slotCount
+                if !type.isDefaultable { hasNonDefaultable = true }
             }
-            return self.types[Int(localIndex)]
+        }
+
+        subscript(localIndex: LocalIndex) -> Local {
+            get throws(WasmKitError) {
+                guard Int(localIndex) < locals.count else {
+                    throw WasmKitError("Local index \(localIndex) is out of range")
+                }
+                return locals[Int(localIndex)]
+            }
+        }
+
+        /// The register of a local that validation has accepted and that is within
+        /// a ``VReg``'s reach.
+        func register(of localIndex: LocalIndex) -> VReg {
+            locals[Int(localIndex)].register
         }
     }
 
@@ -2824,11 +2814,11 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
             codeSize: codeSize
         )
         self.valueStack = ValueStack(stackLayout: stackLayout)
-        self.locals = Locals(types: type.parameters + locals)
+        self.locals = Locals(stackLayout: stackLayout)
         self.tracksLocalInitialization = self.locals.hasNonDefaultable
         self.isLocalInitialized =
             tracksLocalInitialization
-            ? self.locals.types.enumerated().map { index, localType in
+            ? (type.parameters + locals).enumerated().map { index, localType in
                 index < type.parameters.count || localType.isDefaultable
             } : []
         self.functionIndex = functionIndex
@@ -2851,7 +2841,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     }
 
     private func localReg(_ index: LocalIndex) -> VReg {
-        return stackLayout.localReg(index)
+        return locals.register(of: index)
     }
 
     private mutating func emit(
@@ -3092,7 +3082,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     private func existingSlot(of source: ValueSource) -> VReg? {
         switch source {
         case .vreg(let register): return register
-        case .local(let index): return stackLayout.localReg(index)
+        case .local(let index): return localReg(index)
         case .const: return nil
         }
     }
@@ -3104,7 +3094,7 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .vreg(let register):
             return register
         case .local(let index):
-            return stackLayout.localReg(index)
+            return localReg(index)
         case .const(let value, _):
             return stackLayout.constReg(constantSlots.allocate(value))
         }
@@ -4455,22 +4445,21 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         )
     }
     mutating func visitLocalGet(localIndex: UInt32) throws(WasmKitError) -> Output {
+        let local = try locals[localIndex]
         if tracksLocalInitialization {
-            _ = try locals.type(of: localIndex)
             guard isLocalInitialized[Int(localIndex)] else {
                 throw WasmKitError(message: .uninitializedLocal(localIndex))
             }
         }
-        if stackLayout.isWideLocal(localIndex) {
+        if local.isWide {
             // Out of a `VReg`'s reach, so the value cannot stay a reference to
             // the local's slot: copy it onto the stack.
-            let type = try locals.type(of: localIndex)
-            let result = valueStack.push(type)
-            emitWideCopyValueSlots(type, fromSlotIndex: stackLayout.localSlotIndex(localIndex), toSlotIndex: Int(result.slotIndex))
+            let result = valueStack.push(local.type)
+            emitWideCopyValueSlots(local.type, fromSlotIndex: Int(local.slotIndex), toSlotIndex: Int(result.slotIndex))
             return
         }
         iseqBuilder.dropResultRelink()
-        try valueStack.pushLocal(localIndex, locals: &locals)
+        valueStack.pushLocal(localIndex, type: local.type)
     }
 
     /// Records that a local has been written, for the locals that must be
@@ -4491,15 +4480,15 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
     /// Lowering of `local.set` and `local.tee` for a local out of a ``VReg``'s
     /// reach. Such a local is never referenced from the value stack (see
     /// ``visitLocalGet(localIndex:)``), so there is nothing to preserve.
-    private mutating func visitWideLocalSetOrTee(localIndex: UInt32, isTee: Bool) throws(WasmKitError) {
-        let type = try locals.type(of: localIndex)
+    private mutating func visitWideLocalSetOrTee(localIndex: UInt32, _ local: Locals.Local, isTee: Bool) throws(WasmKitError) {
+        let type = local.type
         markLocalInitialized(localIndex)
         guard try checkBeforePop(typeHint: type) else {
             if isTee { _ = valueStack.push(type) }
             return
         }
         let op = try valueStack.pop(type)
-        let dest = stackLayout.localSlotIndex(localIndex)
+        let dest = Int(local.slotIndex)
         if case .const(let value, _) = op {
             // Constants are written straight into the slot, which the 32/64-bit
             // result operands of `const32`/`const64` reach.
@@ -4518,18 +4507,18 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         case .vreg:
             _ = valueStack.push(type)
         case .local(let sourceIndex):
-            try valueStack.pushLocal(sourceIndex, locals: &locals)
+            valueStack.pushLocal(sourceIndex, type: try locals[sourceIndex].type)
         case .const(let value, let type):
             valueStack.pushConst(value, type: type)
         }
     }
     /// Shared lowering of `local.set` and `local.tee`. `local.tee` differs
     /// only in that its caller re-pushes the local afterwards.
-    mutating func visitLocalSetOrTee(localIndex: UInt32) throws(WasmKitError) {
+    private mutating func visitLocalSetOrTee(localIndex: UInt32, _ local: Locals.Local) throws(WasmKitError) {
         preserveLocalsOnStack(localIndex)
-        let type = try locals.type(of: localIndex)
+        let type = local.type
         markLocalInitialized(localIndex)
-        let result = localReg(localIndex)
+        let result = local.register
 
         guard try checkBeforePop(typeHint: type) else { return }
         let op = try valueStack.pop(type)
@@ -4583,17 +4572,19 @@ struct InstructionTranslator: ~Copyable, InstructionVisitor {
         emitCopyValueSlots(type, from: value, to: result)
     }
     mutating func visitLocalSet(localIndex: UInt32) throws(WasmKitError) -> Output {
-        if stackLayout.isWideLocal(localIndex) {
-            return try visitWideLocalSetOrTee(localIndex: localIndex, isTee: false)
+        let local = try locals[localIndex]
+        if local.isWide {
+            return try visitWideLocalSetOrTee(localIndex: localIndex, local, isTee: false)
         }
-        try visitLocalSetOrTee(localIndex: localIndex)
+        try visitLocalSetOrTee(localIndex: localIndex, local)
     }
     mutating func visitLocalTee(localIndex: UInt32) throws(WasmKitError) -> Output {
-        if stackLayout.isWideLocal(localIndex) {
-            return try visitWideLocalSetOrTee(localIndex: localIndex, isTee: true)
+        let local = try locals[localIndex]
+        if local.isWide {
+            return try visitWideLocalSetOrTee(localIndex: localIndex, local, isTee: true)
         }
-        try visitLocalSetOrTee(localIndex: localIndex)
-        _ = try valueStack.pushLocal(localIndex, locals: &locals)
+        try visitLocalSetOrTee(localIndex: localIndex, local)
+        valueStack.pushLocal(localIndex, type: local.type)
     }
     mutating func visitGlobalGet(globalIndex: UInt32) throws(WasmKitError) -> Output {
         let type = try module.globalType(globalIndex)
