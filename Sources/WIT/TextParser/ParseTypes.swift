@@ -148,7 +148,7 @@ extension TypeDefSyntax {
             while !lexer.eat(.rightBrace) {
                 let docs = try DocumentsSyntax.parse(lexer: &lexer)
                 let attributes = try AttributeSyntax.parseItems(lexer: &lexer)
-                functions.append(try ResourceFunctionSyntax.parse(lexer: &lexer, documents: docs, attributes: attributes))
+                functions.append(try ResourceFunctionSyntax.parse(lexer: &lexer, documents: docs, attributes: attributes, resourceName: name.text))
             }
         } else {
             try lexer.expect(.semicolon)

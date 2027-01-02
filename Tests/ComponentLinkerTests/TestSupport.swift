@@ -104,9 +104,9 @@
     }
 
     /// Returns the module that `wasm-tools component embed --dummy` writes for world `my-world` of `wit`.
-    func referenceModule(_ wit: String) throws -> [UInt8] {
+    func referenceModule(_ wit: String, flags: [String] = []) throws -> [UInt8] {
         let result = try runWasmTools(
-            args: ["component", "embed", "--dummy", "/w.wit", "-w", "my-world", "-o", "/out.wasm"],
+            args: ["component", "embed", "--dummy", "/w.wit", "-w", "my-world", "-o", "/out.wasm"] + flags,
             inputFiles: [WasmToolsInputFile(guestPath: "/w.wit", content: wit)],
             outputPaths: ["/out.wasm"])
         try #require(result.exitCode == 0, Comment(rawValue: result.stderrString))
@@ -114,8 +114,8 @@
     }
 
     /// Returns the payload of the `component-type` custom section of `referenceModule(wit)`.
-    func referencePayload(_ wit: String) throws -> [UInt8] {
-        Array(try #require(ComponentTypeDecoder.extractComponentTypeSections(from: referenceModule(wit)).first).bytes)
+    func referencePayload(_ wit: String, flags: [String] = []) throws -> [UInt8] {
+        Array(try #require(ComponentTypeDecoder.extractComponentTypeSections(from: referenceModule(wit, flags: flags)).first).bytes)
     }
 
     /// Encodes `world` and returns, for each instance type declared in the world type, one line per declaration.
